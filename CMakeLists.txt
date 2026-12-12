@@ -712,6 +712,12 @@ if(ST_SDL3 AND WIN32)
     add_custom_target(st_sdl3_dll ALL DEPENDS ${CMAKE_BINARY_DIR}/SDL3.dll)
     add_dependencies(zeptar st_sdl3_dll)
 endif()
+# the launcher (launcher/, docs/LAUNCHER.md): the first start's disc page, "the game stopped", self-update; a
+# window of its own on SDL3 and RmlUi, beside zeptar in the build folder
+option(ST_LAUNCHER "Build the launcher (zeptar-launcher)" ON)
+if(ST_SDL3 AND ST_LAUNCHER)
+    add_subdirectory(launcher)
+endif()
 
 # st_state_tool: looks into save state files (tools/state_tool.c, docs/SAVE_STATES.md)
 add_executable(st_state_tool tools/state_tool.c port/platform/state_file.c port/platform/lz4_block.c)
