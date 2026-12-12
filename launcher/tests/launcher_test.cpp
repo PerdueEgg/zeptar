@@ -1,6 +1,7 @@
 // The launcher's parts without a window (launcher/CMakeLists.txt: st_launcher_core), with a pretend game
 // (fake_game.cpp, its path the first argument): the game's commands and their report lines, playing and the log, how
 // the game ended, the setup's flow, and the update's checks (release_update.h, update_check.h).
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -179,6 +180,19 @@ void test_updates(const fs::path &scratch) {
     CHECK(release_signed_by(key, sums, signature_hex + "\n"));
     CHECK(!release_signed_by(key, sums + " ", signature_hex));
     CHECK(!release_signed_by(ReleaseKey{}, sums, signature_hex)); // (the all-zero key of a build without one)
+    // ... even with the all-zero signature, which Ed25519's check alone lets through for some texts
+    const std::string zero_signature(128, '0');
+    const std::array<std::uint8_t, 32> zero_key{};
+    const std::array<std::uint8_t, 64> zero_bytes{};
+    int passing = 0;
+    for (int n = 0; n < 32; n++) {
+        const std::string text = "pretend SHA256SUMS " + std::to_string(n);
+        if (crypto_ed25519_check(zero_bytes.data(), zero_key.data(), reinterpret_cast<const std::uint8_t *>(text.data()),
+                                 text.size()) == 0)
+            passing++;
+        CHECK(!release_signed_by(ReleaseKey{}, text, zero_signature));
+    }
+    std::printf("launcher: %d of 32 texts pass Ed25519's own check with the all-zero key and signature\n", passing);
 
     const fs::path request = scratch / "update-request.json";
     CHECK(update_request_write(request, "v0.2.0"));

@@ -130,6 +130,10 @@ std::optional<std::string> release_sums_digest(std::string_view sums, std::strin
 }
 
 bool release_signed_by(const ReleaseKey &key, std::string_view text, std::string_view signature_hex) {
+    // The all-zero key (a build without deploy/release-key.pub) trusts nothing. It must be refused here: it is a point
+    // of small order, so an all-zero signature passes Ed25519's check for about one text in four.
+    if (std::all_of(key.begin(), key.end(), [](std::uint8_t b) { return b == 0; }))
+        return false;
     std::array<std::uint8_t, signature_bytes> signature{};
     if (!hex_bytes(trimmed(signature_hex), signature))
         return false;
