@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -29,10 +30,19 @@ constexpr int shot_frame = 10;                 // ZEPTAR_LAUNCHER_SHOT: the fram
 constexpr const char *art_prefix = "art:";     // launcher.rcss's pictures drawn by the F1 menu's code (game_art.h)
 
 // ZEPTAR_LAUNCHER_SHOT=FILE.bmp (checking the pages without a screenshot of the desktop): the window's picture at
-// its tenth frame
-void save_shot(SDL_Renderer *renderer, int frame) {
+// the tenth frame of a page (with ZEPTAR_LAUNCHER_SHOT_PAGE=NAME.rml, of that page; ZEPTAR_LAUNCHER_SHOT_FRAME=N, the
+// Nth), then the launcher ends
+bool shooting() {
     const char *file = SDL_getenv("ZEPTAR_LAUNCHER_SHOT");
-    if (!file || !*file || frame != shot_frame)
+    return file && *file;
+}
+
+void save_shot(SDL_Renderer *renderer, const std::string &page, int frame) {
+    const char *file = SDL_getenv("ZEPTAR_LAUNCHER_SHOT");
+    const char *wanted = SDL_getenv("ZEPTAR_LAUNCHER_SHOT_PAGE");
+    const char *at = SDL_getenv("ZEPTAR_LAUNCHER_SHOT_FRAME"); // (later, for a page that changes: a check's answer)
+    const int when = at && std::atoi(at) > 0 ? std::atoi(at) : shot_frame;
+    if (!file || !*file || frame != when || (wanted && *wanted && page != wanted))
         return;
     SDL_Surface *picture = SDL_RenderReadPixels(renderer, nullptr);
     if (!picture || !SDL_SaveBMP(picture, file))
@@ -40,6 +50,8 @@ void save_shot(SDL_Renderer *renderer, int frame) {
     else
         std::fprintf(stderr, "[launcher] saved the window's picture to %s\n", file);
     SDL_DestroySurface(picture);
+    std::fflush(nullptr);
+    std::_Exit(0);
 }
 
 float display_scale() {
@@ -135,7 +147,12 @@ private:
 
 class SdlRenderer final : public Rml::RenderInterface {
 public:
-    explicit SdlRenderer(SDL_Renderer *renderer) : renderer_(renderer) {}
+    // (SDL's software renderer blends textured triangles only with straight alpha: there RmlUi's premultiplied
+    // colours and textures are made straight again)
+    explicit SdlRenderer(SDL_Renderer *renderer)
+        : renderer_(renderer), straight_(std::string_view(SDL_GetRendererName(renderer)) == SDL_SOFTWARE_RENDERER) {
+        SDL_SetRenderDrawBlendMode(renderer, blend_mode());
+    }
     ~SdlRenderer() override {
         for (auto &[id, texture] : textures_)
             SDL_DestroyTexture(texture);
@@ -149,8 +166,10 @@ public:
         for (const Rml::Vertex &v : vertices) {
             geometry.xy.push_back(v.position.x);
             geometry.xy.push_back(v.position.y);
-            geometry.colours.push_back(SDL_FColor{v.colour.red / 255.0f, v.colour.green / 255.0f,
-                                                  v.colour.blue / 255.0f, v.colour.alpha / 255.0f});
+            const float a = v.colour.alpha / 255.0f, unmultiply = straight_ && a > 0.0f ? 1.0f / a : 1.0f;
+            geometry.colours.push_back(SDL_FColor{std::min(1.0f, v.colour.red / 255.0f * unmultiply),
+                                                  std::min(1.0f, v.colour.green / 255.0f * unmultiply),
+                                                  std::min(1.0f, v.colour.blue / 255.0f * unmultiply), a});
             geometry.uv.push_back(v.tex_coord.x);
             geometry.uv.push_back(v.tex_coord.y);
         }
@@ -245,11 +264,25 @@ private:
         std::vector<int> indices;
     };
 
-    Rml::TextureHandle make_texture(const std::uint8_t *rgba, int width, int height) {
+    SDL_BlendMode blend_mode() const {
+        return straight_ ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_BLEND_PREMULTIPLIED;
+    }
+
+    Rml::TextureHandle make_texture(const std::uint8_t *premultiplied, int width, int height) {
+        const std::uint8_t *rgba = premultiplied;
+        std::vector<std::uint8_t> unmultiplied;
+        if (straight_) {
+            unmultiplied.assign(premultiplied, premultiplied + size_t(width) * size_t(height) * 4);
+            for (size_t i = 0; i < unmultiplied.size(); i += 4)
+                if (const int a = unmultiplied[i + 3]; a != 0)
+                    for (size_t c = 0; c < 3; c++)
+                        unmultiplied[i + c] = std::uint8_t(std::min(255, unmultiplied[i + c] * 255 / a));
+            rgba = unmultiplied.data();
+        }
         SDL_Texture *texture =
             SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, width, height);
         if (!texture || !SDL_UpdateTexture(texture, nullptr, rgba, width * 4) ||
-            !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED)) {
+            !SDL_SetTextureBlendMode(texture, blend_mode())) {
             std::fprintf(stderr, "[launcher] a texture of the window: %s\n", SDL_GetError());
             if (texture)
                 SDL_DestroyTexture(texture);
@@ -265,6 +298,7 @@ private:
     void apply_clip() { SDL_SetRenderClipRect(renderer_, clipping_ ? &clip_ : nullptr); }
 
     SDL_Renderer *renderer_;
+    bool straight_; // (the software renderer: straight alpha)
     std::unordered_map<uintptr_t, Geometry> geometries_;
     uintptr_t next_geometry_ = 1;
     std::unordered_map<uintptr_t, SDL_Texture *> textures_;
@@ -423,7 +457,8 @@ std::unique_ptr<Window> Window::open(const char *title) {
     auto state = std::make_unique<State>();
     const float scale = display_scale();
     state->window = SDL_CreateWindow(title, int(width_dp * scale), int(height_dp * scale),
-                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                                     SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                         (shooting() ? SDL_WINDOW_HIDDEN : 0)); // (a picture: never on the desktop)
     if (!state->window) {
         std::fprintf(stderr, "[launcher] no window: %s\n", SDL_GetError());
         return nullptr;
@@ -439,7 +474,6 @@ std::unique_ptr<Window> Window::open(const char *title) {
     std::printf("[launcher] drawing with SDL's %s renderer\n", SDL_GetRendererName(state->renderer));
     if (!SDL_SetRenderVSync(state->renderer, 1))
         std::fprintf(stderr, "[launcher] no vsync for the window: %s\n", SDL_GetError());
-    SDL_SetRenderDrawBlendMode(state->renderer, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     if (!SDL_StartTextInput(state->window))
         std::fprintf(stderr, "[launcher] no text input: %s\n", SDL_GetError());
     state->drawing = std::make_unique<SdlRenderer>(state->renderer);
@@ -546,7 +580,7 @@ void Window::end_frame() {
     SDL_RenderClear(s.renderer);
     s.context->Render();
     SDL_SetRenderClipRect(s.renderer, nullptr);
-    save_shot(s.renderer, ++s.frames_drawn);
+    save_shot(s.renderer, s.page_name, ++s.frames_drawn);
     SDL_RenderPresent(s.renderer);
 }
 
@@ -570,6 +604,7 @@ void Window::show_page(std::string_view document) {
     s.page = found->second;
     s.page->Show();
     s.page_name = std::string(document);
+    s.frames_drawn = 0; // (ZEPTAR_LAUNCHER_SHOT counts each page's frames)
 }
 
 void Window::set_rml(std::string_view id, std::string_view rml) {
