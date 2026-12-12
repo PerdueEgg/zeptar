@@ -215,8 +215,14 @@ static void absolute_path(const char *path, char *out, size_t size) {
     }
 #else
     char full[PATH_MAX];
+    const char *from = realpath(path, full) != NULL ? full : path;
+    size_t length = strlen(from);
 
-    snprintf(out, size, "%s", realpath(path, full) != NULL ? full : path);
+    if (length >= size) {
+        length = size - 1; /* (cut short: the check then finds no such file) */
+    }
+    memcpy(out, from, length);
+    out[length] = '\0';
 #endif
 }
 
