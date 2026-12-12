@@ -271,6 +271,15 @@ int main(int argc, char **argv) {
     const char *dump_names = NULL;
     int card_given[2] = {0, 0}; /* --card, --card2 was given (a file, or none) */
 
+    if (getenv("ZEPTAR_LAUNCHER") != NULL) {
+        /* run by the launcher, which keeps the output in zeptar.log: each line as it is printed, in order with
+         * stderr's, and none lost when the game dies (the Windows CRT has no line buffering) */
+#ifdef _WIN32
+        setvbuf(stdout, NULL, _IONBF, 0);
+#else
+        setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
+    }
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--data-status") == 0) {
             return command_data_status();
