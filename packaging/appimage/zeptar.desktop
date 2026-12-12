@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Zeptar
+Comment=Shadow Tower (PS1) as a native PC game
+Exec=zeptar-launcher
+Icon=zeptar
+Categories=Game;RolePlaying;
+Terminal=false
+Actions=launcher;
+
+[Desktop Action launcher]
+Name=Zeptar launcher (disc, data folder, updates)
+Exec=zeptar-launcher --launcher
