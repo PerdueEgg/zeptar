@@ -561,6 +561,7 @@ add_library(st_platform STATIC
     port/automap/status_hud.c
     port/platform/data_dir.c
     port/platform/disc.c
+    port/platform/disc_check.c
     port/platform/fiber.c
     port/platform/host.c
     port/platform/images.c
@@ -836,6 +837,20 @@ endfunction()
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_names)
 st_disc_test(st_names_disc COMMAND st_names_test --disc ${ST_TEST_DISC} --dump ${CMAKE_BINARY_DIR}/test_names/names.txt)
 st_disc_test(dump_names COMMAND zeptar --disc ${ST_TEST_DISC} --dump-names ${CMAKE_BINARY_DIR}/test_names/names_cli.txt)
+# the launcher's questions to the game (docs/LAUNCHER.md): the disc check on the retail disc and on a file that is
+# no disc (the build folder's CMakeCache.txt), each in a data folder of its own; the data status after the check
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_launcher) # (the data folder is made, not its parents)
+st_disc_test(check_disc COMMAND zeptar --check-disc ${ST_TEST_DISC})
+add_test(NAME check_disc_wrong COMMAND zeptar --check-disc ${CMAKE_BINARY_DIR}/CMakeCache.txt)
+set_tests_properties(check_disc_wrong PROPERTIES PASS_REGULAR_EXPRESSION "@error "
+    ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_launcher/wrong_data")
+if(ST_HAVE_DISC)
+    set_tests_properties(check_disc PROPERTIES PASS_REGULAR_EXPRESSION "@done"
+        ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_launcher/disc_data")
+    add_test(NAME data_status COMMAND zeptar --data-status)
+    set_tests_properties(data_status PROPERTIES DEPENDS check_disc PASS_REGULAR_EXPRESSION "@disc-ok"
+        ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_launcher/disc_data")
+endif()
 # (no --renderer: the default, the native renderer; every other test names its renderer)
 st_disc_test(boot_headless COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend --frames 300
     --max-vblanks 20000)
