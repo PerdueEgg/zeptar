@@ -1,0 +1,31 @@
+<rml>
+<head>
+	<title>A new release</title>
+	<link type="text/rcss" href="launcher.rcss"/>
+</head>
+<!-- A newer release, offered before the game (launcher/update_offer.cpp fills #heading-text) -->
+<body>
+	<div id="frame"><div></div></div>
+	<div id="side">
+		<div id="name"><lens/>ZEPTAR</div>
+		<div id="subtitle">SHADOW TOWER</div>
+		<div id="sections">
+			<section class="lit"><lens/>UPDATE</section>
+		</div>
+		<div id="version"></div>
+	</div>
+	<div id="main">
+		<div id="heading"><span class="big">UPDATE</span></div>
+		<h2 id="heading-text"></h2>
+		<p>Zeptar can update itself now: it downloads the new release, checks its signature and starts it. Your
+		settings and saves stay as they are.</p>
+		<div class="buttons">
+			<span class="button main" data-action="update">Update</span>
+			<span class="button" data-action="skip">Skip this version</span>
+			<span class="button" data-action="later">Later</span>
+		</div>
+	</div>
+	<div id="rule"></div>
+	<div id="foot"><div id="dots"></div></div>
+</body>
+</rml>

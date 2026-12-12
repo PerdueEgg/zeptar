@@ -1,0 +1,422 @@
+/* The launcher's look (launcher/window.h): the F1 menu's (port/ui/res/menu.rcss), laid out as its window is: the
+   port's name, the steps and the version on the left, the page in the middle, a rule and the foot along the bottom.
+   The launcher runs before there is a disc, so nothing of the game's is drawn: the frame is borders, the headings are
+   the launcher's own pixel font (family `st`, launcher/fonts.h), the lenses under the name and the steps are the F1
+   menu's drawn ones (art:row-lit, art:row-dim: port/ui/game_art.h, from the game's recipe, not the disc). What is read
+   is Cabin (family `text`).
+
+   Colours, the F1 menu's: orange accent #f88000, labels #c48460, values #909090, help #a8a8a8, the rule #505860.
+   A dp is one of the screen's units (the window is 900 x 640 dp); the pixel font draws at whole multiples of its
+   12-pixel cell, so its sizes here are 12, 24, 36 and 48. */
+
+div, p, h1, h2, section {
+	display: block;
+}
+
+body {
+	width: 100%;
+	height: 100%;
+	font-family: text;
+	font-size: 17dp;
+	line-height: 24dp;
+	color: #a8a8a8;
+}
+
+/* ---- The window's frame: a bevelled metal edge around a dark panel ------------------------------------------------ */
+#frame {
+	position: absolute;
+	left: 8dp;
+	top: 8dp;
+	right: 8dp;
+	bottom: 8dp;
+	border-width: 3dp;
+	border-color: #74787e #2c2e32 #2c2e32 #74787e;
+	decorator: vertical-gradient(#161a20 #0c0e11);
+}
+
+#frame div {
+	position: absolute;
+	left: 3dp;
+	top: 3dp;
+	right: 3dp;
+	bottom: 3dp;
+	border-width: 1dp;
+	border-color: #24272c #4c5056 #4c5056 #24272c;
+}
+
+/* ---- The sidebar: ZEPTAR, SHADOW TOWER, the steps, the version ---------------------------------------------------- */
+#side {
+	position: absolute;
+	left: 36dp;
+	top: 34dp;
+	width: 216dp;
+	bottom: 80dp;
+}
+
+#name {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: 56dp;
+	font-family: st;
+	font-size: 48dp;
+	line-height: 56dp;
+	text-align: center;
+	color: #f88000;
+}
+
+lens {
+	display: block;
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 1dp;
+	height: 16dp;
+	decorator: image(art:row-dim);
+}
+
+#name lens, section.lit lens {
+	decorator: image(art:row-lit);
+}
+
+#subtitle {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 62dp;
+	font-family: st;
+	font-size: 24dp;
+	line-height: 28dp;
+	text-align: center;
+	color: #c48460;
+}
+
+#sections {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 116dp;
+}
+
+section {
+	position: relative;
+	height: 40dp;
+	margin-bottom: 4dp;
+	font-family: st;
+	font-size: 24dp;
+	line-height: 40dp;
+	text-align: center;
+	color: #707478;
+}
+
+section.lit {
+	color: #f8c088;
+}
+
+/* (the steps the game's own SETUP takes after the launcher's) */
+#later {
+	margin: 10dp 0 6dp 0;
+	font-size: 13dp;
+	line-height: 18dp;
+	text-align: center;
+	color: #686868;
+}
+
+#version {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	font-family: st;
+	font-size: 12dp;
+	line-height: 14dp;
+	text-align: center;
+	color: #686868;
+	white-space: nowrap;
+}
+
+/* ---- The page ----------------------------------------------------------------------------------------------------- */
+#main {
+	position: absolute;
+	left: 284dp;
+	right: 40dp;
+	top: 34dp;
+	bottom: 80dp;
+}
+
+/* SETUP  DISC: the page's name large and white, its part in orange, as the F1 menu's OPTIONS  DISPLAY */
+#heading {
+	height: 56dp;
+	font-family: st;
+	white-space: nowrap;
+}
+
+#heading .big {
+	font-size: 36dp;
+	line-height: 56dp;
+	color: #e8e8e8;
+}
+
+#heading .sub {
+	margin-left: 18dp;
+	font-size: 24dp;
+	line-height: 56dp;
+	color: #f88000;
+}
+
+h1 {
+	font-family: st;
+	font-size: 24dp;
+	line-height: 32dp;
+	color: #f88000;
+	margin: 6dp 0 10dp 0;
+}
+
+h2 {
+	font-size: 20dp;
+	line-height: 28dp;
+	color: #c48460;
+	margin: 0 0 4dp 0;
+}
+
+p {
+	margin: 0 0 8dp 0;
+	word-break: break-word; /* (a long path breaks where it must) */
+}
+
+.dim {
+	color: #808080;
+}
+
+.error {
+	color: #f07050;
+}
+
+.column {
+	display: block;
+	width: 100%;
+}
+
+/* ---- Buttons: the setup's tiles, an orange bar on the left, lit as the F1 menu's chosen row ------------------------ */
+.button {
+	display: inline-block;
+	padding: 9dp 22dp 9dp 26dp;
+	margin: 0 10dp 10dp 0;
+	border-width: 1dp 1dp 1dp 5dp;
+	border-color: #3c4046 #3c4046 #3c4046 #6a3a10;
+	background-color: #101317;
+	color: #c48460;
+	cursor: pointer;
+}
+
+.button:hover {
+	border-color: #6a6e74 #6a6e74 #6a6e74 #f88000;
+	color: #ffd8b0;
+	decorator: horizontal-gradient(#a0560cd0 #a0560c10);
+}
+
+.button.main {
+	border-left-color: #f88000;
+	color: #f8a040;
+}
+
+.buttons {
+	margin: 18dp 0 4dp 0;
+}
+
+.link {
+	display: inline-block;
+	color: #c48460;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.link:hover {
+	color: #f88000;
+}
+
+/* ---- The disc page ------------------------------------------------------------------------------------------------ */
+#page {
+	width: 100%;
+}
+
+#drop {
+	display: block;
+	width: 100%;
+	height: 180dp;
+	box-sizing: border-box;
+	padding-top: 34dp;
+	margin: 4dp 0 16dp 0;
+	border-width: 1dp 1dp 1dp 5dp;
+	border-color: #3c4046 #3c4046 #3c4046 #6a3a10;
+	background-color: #101317;
+	text-align: center;
+	cursor: pointer;
+}
+
+#drop h2 {
+	text-align: center;
+	color: #d0d0d0;
+}
+
+#drop p {
+	text-align: center;
+}
+
+#drop:hover, #drop.over {
+	border-color: #6a6e74 #6a6e74 #6a6e74 #f88000;
+	decorator: horizontal-gradient(#a0560cb0 #a0560c08);
+}
+
+#drop:hover h2, #drop.over h2 {
+	color: #ffd8b0;
+}
+
+#drop.choosing {
+	cursor: default;
+	border-color: #3c4046 #3c4046 #3c4046 #6a3a10;
+	decorator: none;
+}
+
+/* a disc, drawn: a ring with a hole */
+.disc {
+	width: 44dp;
+	height: 44dp;
+	box-sizing: border-box;
+	margin: 0 auto 12dp auto;
+	border: 2dp #909090;
+	border-radius: 22dp;
+}
+
+.disc div {
+	width: 12dp;
+	height: 12dp;
+	box-sizing: border-box;
+	margin: 14dp 14dp;
+	border: 2dp #909090;
+	border-radius: 6dp;
+}
+
+#drop:hover .disc, #drop:hover .disc div, #drop.over .disc, #drop.over .disc div {
+	border-color: #f88000;
+}
+
+.row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	width: 100%;
+	margin-top: 10dp;
+}
+
+.row .button {
+	margin: 0 0 0 10dp;
+}
+
+#path {
+	flex: 1;
+	padding: 8dp 10dp;
+	border: 1dp #3c4046;
+	background-color: #07080a;
+	color: #e0e0e0;
+	cursor: text;
+}
+
+#path:focus {
+	border-color: #f88000;
+}
+
+#path selection {
+	background-color: #6a3a10;
+	color: #ffffff;
+}
+
+#type-link {
+	margin-top: 8dp;
+}
+
+#disc-line {
+	color: #909090;
+}
+
+/* the progress: the F1 menu's rule, its done part orange */
+.bar {
+	width: 100%;
+	height: 4dp;
+	margin: 14dp 0;
+	background-color: #2c3036;
+}
+
+.bar div {
+	height: 100%;
+	background-color: #f88000;
+}
+
+/* ---- The game stopped: what happened, the log's end ---------------------------------------------------------------- */
+.log {
+	width: 100%;
+	max-height: 250dp;
+	overflow: auto;
+	box-sizing: border-box;
+	margin-top: 8dp;
+	padding: 8dp 12dp;
+	border: 1dp #2a2e34;
+	background-color: #060708;
+	font-size: 13dp;
+	line-height: 17dp;
+	color: #8c8c8c;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+scrollbarvertical {
+	width: 4dp;
+	margin-left: 2dp;
+}
+
+scrollbarvertical sliderbar {
+	background-color: rgba(196, 132, 96, 140);
+}
+
+/* ---- The foot: the F1 menu's rule, the page's place ---------------------------------------------------------------- */
+#rule {
+	position: absolute;
+	left: 36dp;
+	right: 36dp;
+	bottom: 62dp;
+	height: 1dp;
+	background-color: #505860;
+}
+
+#foot {
+	position: absolute;
+	left: 36dp;
+	right: 36dp;
+	bottom: 26dp;
+	height: 24dp;
+	text-align: center;
+	color: #686868;
+	font-size: 14dp;
+}
+
+#dots {
+	display: inline-block;
+}
+
+.dot {
+	display: inline-block;
+	width: 8dp;
+	height: 8dp;
+	margin: 0 4dp;
+	background-color: #3c4046;
+}
+
+.dot.here {
+	background-color: #f88000;
+}
+
+/* (last, and doubled, so it wins over .row, .column, .link and .button) */
+.hidden.hidden {
+	display: none;
+}
