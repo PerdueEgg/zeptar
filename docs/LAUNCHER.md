@@ -1,0 +1,149 @@
+# The launcher
+
+`zeptar-launcher` (`launcher/`) is what a player starts. On the first start it asks for the disc in a window of its
+own, then runs the game, which shows its own first-start SETUP (presets, controls, display: [PRESETS.md](PRESETS.md)).
+Later starts go straight into the game. When the game crashes or stops with an error it shows the end of the log. It
+looks for a newer release while the game runs and can update itself from the project's GitHub releases.
+
+It is Verdite1's launcher (verdite-project/verdite1, `launcher/` and `libverdite/`) in shape, drawn in the F1 menu's
+look ([F1_MENU.md](F1_MENU.md)) instead of Verdite1's. Releases ship `zeptar.exe` already built: nothing is built on
+the player's machine, unlike KF4 holyland's launcher.
+
+## What it does
+
+`zeptar-launcher [--launcher] [--disc PATH | PATH] [-- game options...]`
+
+1. It asks the game what it has: `zeptar --data-status` (below).
+2. **A disc that plays** and no `--launcher`: the game starts (`zeptar`, with the options after `--`), with no window of
+   the launcher's. A release the last check found is offered first (below).
+3. **No disc yet, or one that no longer plays** (moved, deleted): the setup page asks for it (`res/setup.rml`,
+   `setup_pages.cpp`). The disc is dropped on the window, chosen with the system's file chooser (`.cue`, `.bin`,
+   `.iso`) or typed. The game checks it (`zeptar --check-disc PATH`) while the page shows "Checking the disc"; a wrong
+   disc's reason shows on the page (for example the serial of the disc it is). A good one is remembered and the game
+   starts on its SETUP.
+4. **`--launcher`** opens the home page (`res/home.rml`): Play, Change disc (the setup page again), Open data folder,
+   and Update to vX when a newer release is known.
+5. The game's output goes to the console the launcher was started from and to `zeptar.log` in the data folder (the
+   last run's is kept as `zeptar.prev.log`). Under the launcher the game's stdout is unbuffered (`ZEPTAR_LAUNCHER=1`),
+   so the log holds every line in order, also when the game dies.
+6. After the game: the stopped page, if it stopped badly (below); the update the player asked for (below).
+
+The disc is read where it is; nothing is copied. Verdite1 imports its disc once into a data folder because its game
+reads files; Zeptar reads the `.cue`/`.bin` itself (`port/platform/disc.c`), so remembering the path is enough, and
+`zeptar` alone (without the launcher, without `--disc`) also plays the remembered disc. A disc given to the launcher
+when one is already remembered plays once and is not remembered.
+
+The launcher's setup is only the disc: the game's SETUP follows in the game, unchanged, so the sidebar shows DISC lit
+and then "then, in the game: WELCOME / CONTROLS / DISPLAY". There is no translation page (the disc is the North
+American release) and no mods site.
+
+## The game's commands
+
+The launcher never reads the disc itself; it asks the game, which answers in report lines (`@key value`, `\n` and `\\`
+escaped; `launcher/report_lines.h`, Verdite1's) on stdout, mixed with its ordinary log lines:
+
+| Command | Answer |
+|---|---|
+| `zeptar --data-status` | `@user-folder` (the data folder), then, with a remembered disc, `@disc PATH` and `@disc-ok` or `@disc-error WHY`; `@done` |
+| `zeptar --check-disc PATH` | `@progress 0.5 Checking the disc`, then `@disc FULLPATH` and `@done` (exit 0) or `@error WHY` (exit 1) |
+
+The check (`port/platform/disc_check.c`, `port_disc_check`) is the game's own: the image opened by `port_disc_open`,
+SYSTEM.CNF's `BOOT` line must name `SLUS_008.63` (Shadow Tower, North America), and `\ST\COM\FDAT.T` must be there. A
+`.chd` is refused with the chdman command that makes a `.cue`/`.bin` of it. A good disc is remembered in `disc.txt` in
+the data folder; without `--disc` or `ST_DISC` the game starts on it (`port/platform/main.c`).
+
+## The game stopped
+
+Zeptar writes no crash reports (Verdite1's game writes a report folder with a stack; the stopped page there opens
+it). So the launcher decides from the exit code (`launcher/game_stopped.cpp`):
+
+- a crash: exit code 3 (the game's crash handler, `port/platform/host.c`, logs the fault and exits with 3), or a fault
+  the system ended it for (Windows' `0xC0000005` and the like, a signal on Linux): "The game stopped";
+- an error: any other code but 0, such as a missing file the game names in its log: "The game could not go on";
+- nothing for 0, Ctrl+C, closing the console or a kill asked for (SIGHUP, SIGINT, SIGTERM).
+
+The page (`res/stopped.rml`, `stopped_page.cpp`) shows the log's last 12 lines (the launcher appends "the game ended
+with exit code N"), Open the log's folder, Copy the log, Close. Without a window, an SDL message box says the same.
+What Verdite1 has and Zeptar lacks: a stack in a report, and a report folder to send.
+
+## The window
+
+RmlUi 6.3 (`cmake/rmlui.cmake`, the F1 menu's copy) drawn straight onto SDL3's renderer (`launcher/window.cpp`: a
+`Rml::RenderInterface` over `SDL_RenderGeometryRaw`, premultiplied alpha), so no GL or Vulkan context: Direct3D 11 on
+Windows, whatever SDL picks elsewhere, SDL's software renderer as the last resort (which blends textured triangles only
+with straight alpha, so there the colours and textures are made straight). 900 x 640 at a display scale of 1,
+resizable. The pages and the style sheet (`launcher/res/`) and Cabin are carried inside the program
+(`launcher_files.h`, written by CMake).
+
+**The look** is the F1 menu's (`port/ui/res/menu.rcss`): the sidebar with ZEPTAR over the lit lens, SHADOW TOWER under
+it, the steps over their lenses (orange for the page's, blue for the rest); the heading in white with the page in
+orange; buttons as the menu's tiles with the orange bar; `#f88000` for the accent, `#c48460` for labels, `#909090`
+for values, Cabin for the text. The game's art and font are on the disc, which the launcher may not have yet, and no
+game data is in the repository, so:
+
+- **ZEPTAR and the headings** are in a pixel font of our own drawing (`launcher/pixel_font_glyphs.h`: A to Z, 0 to 9
+  and some punctuation in a 10-row cell, `launcher/fonts.h`), drawn at whole multiples with a light top, a darker
+  foot and a drop shadow, after the game font's manner but not copied from it;
+- **the lenses** under the name and the steps are the F1 menu's drawn ones (`art:row-lit`, `art:row-dim`:
+  `port/ui/game_art.h`), made from the game's recipe (`menu_main_draw`'s points and colours), not read from the disc;
+- **the frame** is drawn in the style sheet (a bevel of four greys), not the disc's window tiles.
+
+`ZEPTAR_LAUNCHER_SHOT=FILE.bmp` saves the window's picture and ends the launcher: the window is opened hidden (nothing
+on the desktop, the real renderer), the picture is the 10th frame of a page, or of the page
+`ZEPTAR_LAUNCHER_SHOT_PAGE=NAME.rml`, or frame `ZEPTAR_LAUNCHER_SHOT_FRAME=N`.
+
+## Updates
+
+The player can let Zeptar update itself in one step, as Verdite1's launcher does: download, check, put in place,
+start again. The code is Verdite1's (`release_update`, `self_update`, `installation_*`, `curl_download`, `update_page`)
+with Zeptar's names; the repository is `verdite-project/zeptar`.
+
+**Finding a release.** Verdite1's game finds releases and shows a notice at its title; Zeptar's game has no notice, so
+the launcher looks (`launcher/update_offer.cpp`, `update_check.cpp`): while the game runs, a thread asks GitHub for
+`releases/latest` at most once an hour (kept in `update.json` in the data folder). A newer tag is offered at the next
+start, before the game (`res/update_offer.rml`: Update, Skip this version, Later), and on the home page. A developer's
+build (no `ZEPTAR_VERSION`) never looks. `ZEPTAR_UPDATE_CHECK=0` turns the check off. The game may later write
+`update-request.json` (`{"tag": "v0.2.0"}`) and quit, as Verdite1's notice does: the launcher reads it after the game
+and updates.
+
+**Updating** (`res/updating.rml`):
+1. GitHub's answer about that release (`api.github.com/repos/verdite-project/zeptar/releases/tags/<tag>`): this way of
+   installing's file, `SHA256SUMS` and `SHA256SUMS.sig`. A release without the two is not installed from here.
+2. `SHA256SUMS.sig` must be `SHA256SUMS`'s Ed25519 signature by the release key (`deploy/release-key.pub`, read by
+   CMake into `ZEPTAR_RELEASE_KEY_HEX`; checked with Monocypher). **There is no key yet**: until the owner makes one
+   (`scripts/release-sign.sh new-key`, then `public-key` into `deploy/release-key.pub`), the key is all zeros and no
+   release installs. The all-zero key is refused outright (`release_signed_by`): it is a point of small order, and
+   Monocypher's check alone passes an all-zero signature for it (`tests/launcher_test.cpp` shows it).
+3. The file is downloaded beside what it replaces by the system's curl (https only) and its SHA-256 must be the one
+   `SHA256SUMS` gives.
+4. It is put in place and the new launcher started with the same arguments; settings and saves are in the data folder
+   and are not touched.
+
+Any failure shows why (`res/update_failed.rml`): Try again, Download page, Play this version, Close.
+
+| Installed as | Found by | The file | Put in place |
+|---|---|---|---|
+| AppImage | `$APPIMAGE`, its folder writable | `*-x86_64.AppImage` | downloaded beside it, renamed over it, started again |
+| Windows installer | `unins000.exe` beside the launcher | `*-win-x64-setup.exe` | the launcher and `SDL3.dll` renamed to `.old`, the installer run with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ZEPTARRELAUNCH`; `zeptar.iss` starts the new launcher |
+| Windows zip | `zeptar.exe` beside the launcher, the folder writable | `*-win-x64.zip` | unpacked with Windows' `tar.exe`, each file put in place after the old one is renamed to `.old`; all moved back if one fails |
+
+**Testing.** `ZEPTAR_UPDATE_URL` (a test only; `file://` works) answers instead of GitHub for the update, its files may
+then be `file://` too, signed with `ZEPTAR_UPDATE_KEY` (64 hex digits). `ZEPTAR_UPDATE_LATEST_URL` answers instead of
+`releases/latest` for the check.
+
+## Running it here
+
+The launcher is built beside the game (`ST_LAUNCHER`, on with SDL3): `out/<preset>/zeptar-launcher(.exe)`. Point the
+data folder elsewhere to see a first start without touching your own: `ST_DATA_DIR=<empty folder>`.
+`ZEPTAR_LAUNCHER_GAME` names another game program (the tests' pretend game). The test `launcher`
+(`launcher/tests/launcher_test.cpp` with `tests/fake_game.cpp`) covers the report lines, the commands, the log, the
+stopped decision, the setup flow and the update checks; `check_disc`, `check_disc_wrong` and `data_status` run the
+game's commands (the first and last on the retail disc).
+
+## Not done
+
+- A crash report with a stack, and a "Report the problem" button (Holyland makes a zip and opens the issue form).
+- Delta updates (Holyland's): the packages are small enough without.
+- macOS: Zeptar has no Mac build.
+- `.chd` discs: the game reads `.cue`/`.bin`/`.iso` only.
+- A disc path with characters outside the system's code page on Windows (the game opens files with `fopen`).
