@@ -91,7 +91,7 @@ live; none needs a restart.
 | | Panel Text Size | `stats_scale` (new) | 50..200 % | yes |
 | Controls | (held for the keyboard and mouse controls) | | | |
 | Map | Automap, Pause While Open, Full Map Opacity, Fog Reach, Trail, Recent Trail Length, Minimap, Corner, Size, Range, Opacity, Area Name (new: the area's name above the minimap) | `automap`, `automap_*` | see [AUTOMAP.md](AUTOMAP.md) | yes |
-| Tools | Slot, Save / Load (F2 / F4) | | the slot's save time | the keys' own functions (`port_quick_request_save` / `_load`) |
+| Tools | Save / Load (F2 / F4) | | the save slot's number and its newest quick save's time | the keys' own functions (`port_quick_request_save` / `_load`) |
 | | Teleport: Area, Place, Teleport (F9 / F10) | | every area's arrival points | `port_teleport_select` + `port_teleport_go` |
 | | Copy Position, Paste Position | | where you stand, to and from the clipboard (one line: `area 0 pos 250160 263616 258048 heading 3072  # SHADOW TOWER (load: F1 > Tools > Paste Position)`) | `port_teleport_exact` |
 | | Performance | | pictures a second, mean and worst frame time, a graph of the last 240 pictures | |
@@ -324,7 +324,7 @@ in the game's vblanks. Never shown headless or with `--kbm-events` (the tests' p
 | `port/render/render.c` | `render_set_option`, `render_get_option`, `render_settings_save`; the new keys `volume`, `music_volume`, `sfx_volume`, `video_volume`, `mute_footsteps`, `menu_pause`, `show_fps`, `ui_scale` |
 | `port/platform/platform_sdl.c` | `menu_event` first in the event loop, `menu_pad_filter` on the pad, `menu_draw` before each swap, `menu_pause_loop`, `platform_apply_settings` (window, fullscreen, vsync, title) |
 | `port/audio/audio.c` | `audio_set_volume`, `audio_set_channel_volume`, `audio_device_pause` |
-| `port/platform/quicksave.c`, `savestate.c` | `port_teleport_select`, `port_teleport_describe`, `port_quick_slot_file`, `port_state_pending`, `port_state_slot_file` |
+| `port/platform/quicksave.c`, `savestate.c` | `port_teleport_select`, `port_teleport_describe`, `port_quick_newest`, `port_state_pending`, `port_state_slot_file` |
 | `third_party/imgui` | Dear ImGui 1.92.9b (`UPSTREAM.md`) |
 
 The menu runs on the host's stack (`host_vblank` -> `platform_vblank` and the pictures it presents), one thread, as

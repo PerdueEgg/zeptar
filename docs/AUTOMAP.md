@@ -282,7 +282,7 @@ either renderer and at the window's resolution.
   - it holds the input, as the F1 menu does: the game sees no keys, buttons or mouse;
   - with `automap_pause` (default on) the game holds still. Headless runs and runs taking pictures never pause;
   - M, Escape or the controller's B close it;
-  - the save, load, slot and teleport keys (F2, F4, F6, F9, F10) close it, then do what they do;
+  - the save, load and teleport keys (F2, F4, F9, F10) close it, then do what they do;
   - F1 closes it and opens the menu.
 - **Its controls.** The wheel zooms at the cursor and a drag moves the map; a right click fits the area again.
   PgUp and PgDn (or Shift+wheel, or the controller's L1 and R1) show the level above or below, and Home goes back
@@ -1022,7 +1022,7 @@ The walked floor ("Walked" above) is the trail the player leaves. The owner's ca
 | When | File | How |
 |---|---|---|
 | Always (the live fog) | `<data>/automap/live.stamap` | read when the automap first runs, written 5 s after the last change and at exit |
-| A quick save (F2) | `quickN.stamap` beside `quickN.stquick` | written with it (`port/platform/quicksave.c` `write_now`); with the automap off an old one there is removed |
+| A quick save (F2) | `qN.stamap` beside `qN.stquick` (the save slot's ring, `saves/slotNN/quick/`) | written with it (`port/platform/quicksave.c` `write_now`); with the automap off an old one there is removed |
 | A quick load (F4) | the same | read with the image (`read_now`) or before the exact state (`load_exact_now`; the state's own `amap` then comes after it, the same fog) |
 | A save state (F2's beside the quick save, `--save-state-at`) | the state's `amap` section | the fog's file form; empty with the automap off. A state with none leaves the fog as it is |
 | A card save | `<data>/automap/card/<hash>.stamap` | the hash is FNV-1a 64 of the 7560-byte save data (`StSaveData`, after the 0x200-byte card header of a `BASLUS-00863FS_ST*` file) |
