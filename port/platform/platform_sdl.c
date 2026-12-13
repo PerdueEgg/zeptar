@@ -563,9 +563,10 @@ static void frame_shown(unsigned int shown) {
     }
 }
 
-/* M2h: pictures between the game's ticks are interpolated: native, not the PS1 look (20 fps), interpolation on */
+/* M2h: pictures between the game's ticks are interpolated: native, interpolation on (the PS1 look too: it is the
+ * picture, the frame rate is the player's; docs/M2_HIGHFPS.md section 10) */
 static int high_rate(void) {
-    return picture_ready && render_settings.mode == RENDER_NATIVE && render_settings.interpolate && !render_settings.ps1_look;
+    return picture_ready && render_settings.mode == RENDER_NATIVE && render_settings.interpolate;
 }
 
 /* M2h, the display loop: while the host waits for the next simulated vblank, a picture per display refresh (vsync),

@@ -78,7 +78,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | Key | F1 row | Class | Classic | Classic + Visuals | Remake | Why |
 | --- | --- | --- | --- | --- | --- | --- |
 | `renderer` | (developers' menu) | a | native | native | native | The PS1 look and every upgrade need the native renderer. |
-| `ps1_look` | Display > PS1 Look | a | 1 | 0 | 0 | The PS1's own picture: 320x240, wobble, 20 fps, 4:3. |
+| `ps1_look` | Display > PS1 Look | a | 1 | 0 | 0 | The PS1's own picture: 320x240, wobble, 4:3. The picture only: the frame rate is `interpolate`'s. |
 | `gpu` | Display > Graphics API | c | - | - | - | Hardware. |
 | `fullscreen` | Display > Fullscreen | c | - | - | - | Personal (the setup's Display page asks). |
 | `window` | Display > Window Size | c | - | - | - | Personal. |
@@ -103,7 +103,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `film_grain` | Graphics > Film Grain | a\* | 0 | 0 | 0 | Borderline: a style. |
 | `status_display` | Graphics > Status Timers | b | 0 | 0 | 1 | Borderline: display only, but it tells you more (seconds left) than the PS1 did. |
 | `message_dim` | Graphics > Dim Behind Inscriptions | a | 0 | 1 | 1 | Fixes a PS1 flash; reads the same. |
-| `interpolate` | Frame Rate > Interpolate | a | 0 | 1 | 1 | The high frame rate. The game still ticks at its own rate. |
+| `interpolate` | Frame Rate > Interpolate | a | 0 | 1 | 1 | The high frame rate. The game still ticks at its own rate. Classic sets it off itself: the PS1 look no longer does (12-13), so Classic's 20 fps is this row's. |
 | `vsync` | Frame Rate > Vertical Sync | c | - | - | - | Hardware. |
 | `frame_cap` | Frame Rate > Frame Cap | c | - | - | - | Hardware. |
 | `extrapolate_camera` | Frame Rate > Extrapolate Camera | a\* | 0 | 0 | 0 | Borderline: can overshoot, and is one of the mouse-jitter suspects (WRAPUP). |
@@ -167,8 +167,9 @@ Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`),
 - Tick rate: never touched (game speed).
 - Area name over the minimap: never touched.
 - Supersampling: never touched (hardware).
-- The PS1 look and the frame rate (WRAPUP "PS1 mode: allow an fps unlock"): Classic keeps the PS1's frame rate.
-  Today the PS1 look forces interpolation off anyway.
+- The PS1 look and the frame rate (WRAPUP "PS1 mode: allow an fps unlock", decided 12-13): the PS1 look is the
+  picture only, the frame rate the player's ([M2_HIGHFPS.md](M2_HIGHFPS.md) section 10). Classic keeps the PS1's
+  frame rate through `interpolate = 0`; a player who turns the PS1 look on later keeps the frame rate they had.
 
 ## Tests
 

@@ -341,6 +341,17 @@ typedef struct {
     RCamera view;         /* the picture's camera (cur when not interpolating) */
 } RInterp;
 
+/* the PS1 look between the ticks (render_world.c, render_model.c; docs/M2_HIGHFPS.md section 10): the pictures whose
+ * world and model parts were replayed through the picture's camera, and the check made once a record (the replay
+ * through the tick's own camera against what the record holds: `differ` 0 means the in-between pictures use the
+ * PS1's own arithmetic) */
+typedef struct {
+    unsigned long world, parts;      /* worlds and parts drawn through an in-between camera */
+    unsigned long checked, differ;   /* records checked (world, parts), and those that differed */
+    unsigned long parts_checked, parts_differ;
+} RPs1Interp;
+extern RPs1Interp render_ps1_interp;
+
 /* the camera a record's world chunk holds (0: none) */
 int render_camera_of(const RFrame *f, RCamera *c);
 /* the picture's interpolation from the two records' cameras: snaps by the rules above */
@@ -376,8 +387,8 @@ typedef struct {
     const RenderSettings *settings;
     float wide;               /* M2g: the picture's width over a 4:3 one's (Hor+: the world draws the blocks the
                                  wider view sees); 1: 4:3 */
-    const RInterp *ip;        /* M2h: the picture's interpolation (NULL: none: the PS1 look, the comparison, the
-                                 saved screen, interpolation off) */
+    const RInterp *ip;        /* M2h: the picture's interpolation (NULL: none: the comparison, the saved screen,
+                                 interpolation off) */
 } RDrawCtx;
 
 /* M2h: a model part's pose for a picture (render_model.c): camera space as it is drawn, and world space
@@ -476,6 +487,7 @@ typedef struct {
         int x, y, w, h;       /* the VRAM rectangle (x and w in halfwords) */
         float rows;
     } scroll[R_TEXANIM_MAX];
+    int whole;                /* the PS1 look: rows in whole texels, the faces not stretched (render_texanim_whole) */
 } RTexAnimPicture;
 /* the picture at factor t (render_tick_factor) between `prev` and `cur` (NULL: none): every scrolling page of cur,
  * listed; one that continues prev's slot (one tick on: its countdown or phase stepped as texanim_update steps them)
@@ -488,6 +500,10 @@ int render_texanim_setup(const RFrame *cur, const RFrame *prev, float t, RTexAni
  * v moved by the page's rows and RGpuVertex.pad set to the page's rows (page-relative first row | rows << 8), so
  * the shader wraps its taps inside the page */
 void render_texanim_verts(const RTexAnimPicture *p, RGpuVertex *v, int n);
+/* the PS1 look: each page's rows rounded to whole texels (the UVs stay the GPU's whole numbers: the page moves a
+ * texel at a time, each step at its own time), and no stretch (the PS1's seam stays, as on the tick pictures);
+ * `moving` counts the pages still moved */
+void render_texanim_whole(RTexAnimPicture *p);
 
 /* M2g: a record whose picture is 4:3 in a widescreen picture (1: drawn pillarboxed, into the 4:3 box): the front
  * end's (movies, the title, the logos, the opening text, the ending), a picture shown from VRAM (the loading

@@ -235,8 +235,9 @@ The trade-off:
   camera, turned back by the mouse's waiting movement (0.1 to 4 degrees), the next turning forward again: the
   owner's ghost pictures with a frame cap (uncapped such a picture lasts a fraction of a millisecond), and likely
   Fatalis's mouse jitter (WRAPUP.md). Test: `cap_lead`, and `st_render_test`'s lead at t = 1.
-- **Where it applies.** The lead only acts on interpolated pictures (and at t = 1, above). It never acts in the PS1 look, with
-  interpolation off, in the comparison, or in headless runs without `--display-hz`.
+- **Where it applies.** The lead only acts on interpolated pictures (and at t = 1, above), also in the PS1 look (its
+  in-between pictures go through the turned view in the GTE's units: [M2_HIGHFPS.md](M2_HIGHFPS.md) section 10; test
+  `cap_lead_ps1`). It never acts with interpolation off, in the comparison, or in headless runs without `--display-hz`.
 
 **Capture.**
 - Relative mouse mode is on while the window is focused, the player has not let go (F8), and the F1 menu is

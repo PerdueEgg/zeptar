@@ -54,7 +54,8 @@ const Row display_rows[] = {
      "(the window opens again); OpenGL is used when Vulkan does not start.",
      RowKind::choice, gpus, COUNT(gpus)},
     {"ps1_look", "PS1 Look",
-     "The PS1's own picture: 320x240, wobble, dither, 20 fps, 4:3. Turns every picture feature off.", RowKind::toggle,
+     "The PS1's own picture: 320x240, wobble, dither, 4:3. Turns every picture feature off; the frame rate stays "
+     "yours (Frame Rate > Interpolate).", RowKind::toggle,
      nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
     {nullptr, "Window", "", RowKind::heading},
     {"fullscreen", "Fullscreen", "Borderless at the screen's resolution. F11 or Alt+Enter also switch it.",
@@ -139,7 +140,7 @@ const Row frame_rows[] = {
     {nullptr, "High Frame Rate", "", RowKind::heading},
     {"interpolate", "Interpolate",
      "Pictures between the game's 20 ticks a second, moved smoothly (one tick behind). Off: 20 fps as the PS1.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
     {"vsync", "Vertical Sync", "One picture per display refresh. Off: as many as the frame cap allows.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
     {"frame_cap", "Frame Cap", "At most this many pictures a second (with vertical sync off, or under it).",
@@ -348,7 +349,7 @@ const char *row_blocked(const Row &row, bool headless) {
     if ((row.needs & NEEDS_MODERN) && is("ps1_look", "1")) {
         return "Off in the PS1 look (Display > PS1 Look).";
     }
-    if ((row.needs & NEEDS_HIGH_RATE) && (is("interpolate", "0") || is("ps1_look", "1"))) {
+    if ((row.needs & NEEDS_HIGH_RATE) && is("interpolate", "0")) {
         return "Needs Interpolate on.";
     }
     return nullptr;

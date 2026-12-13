@@ -759,6 +759,13 @@ if(ST_SDL3)
     set_target_properties(st_player_menu_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_player_menu_test PRIVATE -Wall -Wextra)
     add_test(NAME st_player_menu_test COMMAND st_player_menu_test)
+    # the settings rows' gates (port/ui/menu_tables.cpp row_blocked): the PS1 look leaves Interpolate and the high frame
+    # rate's rows usable (docs/M2_HIGHFPS.md section 10)
+    add_executable(st_menu_rows_test port/ui/tests/test_menu_rows.cpp port/ui/menu_tables.cpp)
+    target_include_directories(st_menu_rows_test PRIVATE port/include port/ui)
+    set_target_properties(st_menu_rows_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_menu_rows_test PRIVATE -Wall -Wextra)
+    add_test(NAME st_menu_rows_test COMMAND st_menu_rows_test)
 endif()
 
 add_executable(st_stats_test port/stats/tests/test_stats_model.c port/stats/stats_model.c)
@@ -1020,9 +1027,21 @@ st_disc_test(render_highfps_extrapolate COMMAND zeptar --disc ${ST_TEST_DISC} --
     --extrapolate-camera 1 --window 1280x720)
 set_tests_properties(render_highfps_extrapolate PROPERTIES PASS_REGULAR_EXPRESSION
     "pictures: [0-9]+ presented, [1-9][0-9]+ interpolated")
+# the PS1 look keeps the player's frame rate (docs/M2_HIGHFPS.md section 10): in-between pictures, the world and the
+# models replayed through the picture's camera in the PS1's arithmetic; the check (the replay through each tick's own
+# camera gives the record's translations and vertices) finds no difference. Standing (area 0), in a fight (area 20:
+# moving creatures, parts replayed), and none with interpolation off
 st_disc_test(render_highfps_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
     --frames 300 --max-vblanks 20000 --renderer native --display-hz 240 --ps1-look)
 set_tests_properties(render_highfps_ps1 PROPERTIES PASS_REGULAR_EXPRESSION
+    "pictures: [0-9]+ presented, [1-9][0-9]+ interpolated, 0 snapped .interpolate 1, the PS1 look.\n[^\n]*PS1 look between the ticks: [1-9][0-9]+ worlds and [0-9]+ parts replayed through the picture's camera; checked [1-9][0-9]+ records .0 differ. and [1-9][0-9]+ parts .0 differ.")
+st_disc_test(render_highfps_ps1_combat COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+    --teleport 20 --max-vblanks 700 --renderer native --display-hz 240 --ps1-look)
+set_tests_properties(render_highfps_ps1_combat PROPERTIES PASS_REGULAR_EXPRESSION
+    "PS1 look between the ticks: [1-9][0-9]+ worlds and [1-9][0-9][0-9]+ parts replayed through the picture's camera; checked [1-9][0-9]+ records .0 differ. and [1-9][0-9][0-9]+ parts .0 differ.")
+st_disc_test(render_highfps_ps1_off COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+    --frames 300 --max-vblanks 20000 --renderer native --display-hz 240 --ps1-look --interpolate 0)
+set_tests_properties(render_highfps_ps1_off PROPERTIES PASS_REGULAR_EXPRESSION
     "pictures: [0-9]+ presented, 0 interpolated, 0 snapped .interpolate 0, the PS1 look.")
 # smooth texture animation (docs/M2_HIGHFPS.md section 9): area 3's lava page placed between the ticks at a
 # simulated 240 Hz display; none with the switch off
@@ -1034,6 +1053,11 @@ st_disc_test(render_texanim_off COMMAND zeptar --disc ${ST_TEST_DISC} --headless
     --frames 120 --max-vblanks 20000 --renderer native --display-hz 240 --smooth-texture-anim 0)
 set_tests_properties(render_texanim_off PROPERTIES PASS_REGULAR_EXPRESSION
     "smooth texture animation: 0 pictures .smooth_texture_anim 0.")
+# in the PS1 look the page moves in whole texels (render_texanim_whole): the pictures between the ticks still move it
+st_disc_test(render_texanim_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --start st --teleport 3
+    --frames 120 --max-vblanks 20000 --renderer native --display-hz 240 --ps1-look)
+set_tests_properties(render_texanim_ps1 PROPERTIES PASS_REGULAR_EXPRESSION
+    "smooth texture animation: [1-9][0-9][0-9]+ pictures .smooth_texture_anim 1.")
 st_disc_test(render_settings_file COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
     --frames 60 --max-vblanks 20000 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/render_settings.ini
     --msaa 2)
@@ -1597,6 +1621,9 @@ st_state_test(area0_lighting 1000 2000 "--skip-frontend;--renderer;native;--wind
 st_state_test(area0_highfps 1000 2000 "--skip-frontend;--renderer;native;--display-hz;240")
 st_state_test(combat_highfps 400 1000 "--skip-frontend;--teleport;20;--renderer;native;--display-hz;240;--extrapolate-camera;1"
     start "--skip-frontend;--renderer;native;--display-hz;240")
+# and in the PS1 look, which keeps the player's frame rate (its in-between pictures are presentation only)
+st_state_test(combat_ps1_highfps 400 1000 "--skip-frontend;--teleport;20;--renderer;native;--ps1-look;--display-hz;240"
+    start "--skip-frontend;--renderer;native;--ps1-look;--display-hz;240")
 # an in-game state loaded anywhere in the front end (the program and overlay switch with it): in
 # the F1 menu open (two of its pictures between the states) changes nothing in the game: the run that loads the
 # first state without the menu reaches the same second state (both renderers)
@@ -1670,12 +1697,23 @@ st_disc_test(cap_lead
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_cap_lead
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/cap_lead_turn.txt -P ${CMAKE_SOURCE_DIR}/cmake/cap_lead_check.cmake)
 set_tests_properties(cap_lead PROPERTIES RUN_SERIAL TRUE)
+# the same in the PS1 look (it keeps the player's frame rate: docs/M2_HIGHFPS.md section 10)
+st_disc_test(cap_lead_ps1
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_cap_lead_ps1
+        -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/cap_lead_turn.txt -DEXTRA=--ps1-look
+        -P ${CMAKE_SOURCE_DIR}/cmake/cap_lead_check.cmake)
+set_tests_properties(cap_lead_ps1 PROPERTIES RUN_SERIAL TRUE)
 # a frame cap slower than the vblanks (30): 30 pictures a second, the game's vblanks still about 59.8 a second (its
 # sound is made per vblank: until 12-13 each vblank waited for a picture's slot, the vblanks ran at the cap's rate,
 # the game at half speed and its sound starved, scratchy and lagging)
 st_disc_test(cap_30 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
     --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --window 640x360 --max-vblanks 400)
 set_tests_properties(cap_30 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+# and in the PS1 look
+st_disc_test(cap_30_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
+    --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --ps1-look --window 640x360 --max-vblanks 400)
+set_tests_properties(cap_30_ps1 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also

@@ -70,8 +70,8 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
    little late) is not drawn in that vblank but as the next one's first, its slot kept: drawn there, its time
    was past the next tick's, which the game had not run yet (12-13: t = 1, and the mouse lead dropped, below).
    The frame cap's slots run on an even
-   clock (each from the last slot, not the last start). The PS1 look,
-   interpolation off, fast forward and the oracle keep the old path (a picture per vblank; fast
+   clock (each from the last slot, not the last start). Interpolation off, fast forward and the oracle keep the
+   old path (the PS1 look runs the display loop like any other picture since 12-13, section 10) (a picture per vblank; fast
    forward one per refresh). The records' stamps and the pictures' times are on a clock that fast forward
    moves on by a whole vblank per vblank (`clock_ahead`), so a tick is 50 ms on it at any speed and the
    pictures go on evenly when the key is pressed or let go.
@@ -100,7 +100,7 @@ are drawn once per tick, not per picture, so an interpolated KEEP record never s
 
 | Key / option | Default | |
 | --- | --- | --- |
-| `interpolate` / `--interpolate 0\|1` | 1 | in-between pictures (native, not the PS1 look; 0: the ticks as they are, 20 fps) |
+| `interpolate` / `--interpolate 0\|1` | 1 | in-between pictures (native, also in the PS1 look: section 10; 0: the ticks as they are, 20 fps) |
 | `vsync` / `--vsync 0\|1` | 1 | one picture per display refresh (with a window) |
 | `frame_cap` / `--frame-cap N` | 0 | at most N pictures a second (20..1000; 0: none; with vsync 0 and no cap, uncapped) |
 | `extrapolate_camera` / `--extrapolate-camera 0\|1` | 0 | the camera a tick ahead (`tcam = 1 + t`): no latency on turns, may overshoot when a turn stops. Models stay interpolated |
@@ -113,11 +113,13 @@ are drawn once per tick, not per picture, so an interpolated KEEP record never s
 
 The first four and `smooth_texture_anim` are in `settings.ini` (written with the defaults). Headless without `--display-hz` or
 `--realtime` there is one picture per frame shown, at the tick: no interpolation, exactly as M2g
-(`--dump-frames`, the comparison, the tests unchanged). The comparison (`--render-compare`) and the PS1
-look are never interpolated (the plan: 1x, 20 fps). The exit log says
+(`--dump-frames`, the comparison, the tests unchanged). The comparison (`--render-compare`) is never
+interpolated; the PS1 look is, with interpolation on (section 10). The exit log says
 `[render] pictures: N presented, M interpolated, S snapped (interpolate X[, the PS1 look])`, and with a
 window `[platform] display loop: P pictures in V vblanks (R a second), L vblanks behind, B started late
-(mean X ms, max Y)` (B: vblanks whose due time had passed when the picture before it finished).
+(mean X ms, max Y)` (B: vblanks whose due time had passed when the picture before it finished). In the PS1
+look with interpolation on a line follows: `[render] PS1 look between the ticks: W worlds and P parts replayed
+through the picture's camera; checked R records (D differ) and Q parts (E differ)` (section 10).
 The native settings line adds `interpolate, vsync, frame cap, extrapolate camera`.
 
 ## 5. Tests
@@ -132,11 +134,13 @@ The native settings line adds `interpolate, vsync, frame cap, extrapolate camera
   is bit-identical to the tick's primitives, `t` = 0.5 moves. `test_hud_gauges` (`test_render.c`): a gauge's edge
   lerps, and t = 1, interpolation off and the other HUD records draw the latest tick's.
 - ctest `render_highfps` (240 Hz simulated, at least 100 interpolated pictures), `render_highfps_extrapolate`
-  (area 20, 144 Hz, extrapolation), `render_highfps_ps1` (the PS1 look: none interpolated), `cap_lead`
+  (area 20, 144 Hz, extrapolation), `render_highfps_ps1`, `render_highfps_ps1_combat` (the PS1 look: interpolated, the replay's check 0 differ;
+section 10), `render_highfps_ps1_off` (the PS1 look with interpolation off: none), `cap_lead`, `cap_lead_ps1`
   (`cmake/cap_lead_check.cmake`: headless at real time, frame cap 240, vsync off, a steady mouse turn with the
   lead; no picture's yaw steps back).
 - Save-state round trips with interpolation on at a simulated 240 Hz: `state_area0_highfps`,
-  `state_combat_highfps` (with extrapolation).
+  `state_combat_highfps` (with extrapolation), `state_combat_ps1_highfps` (the PS1 look).
+- `cap_30`, `cap_30_ps1`: a frame cap of 30 gives 30 pictures and about 59.8 vblanks a second, also in the PS1 look.
 
 ## 6. Measurements
 
@@ -200,7 +204,7 @@ Results (RTX 5080, Windows, 2026-12-05):
   high-rate tests (`render_highfps*`, `state_*_highfps`) and `st_render_test`'s interpolation cases stay
   as they are (they need no oracle).
 - With native the default, the display loop runs by default with a window; the per-vblank path stays for
-  the PS1 look, interpolation off and fast forward.
+  interpolation off and fast forward.
 
 ## 9. Smooth texture animation
 
@@ -251,7 +255,10 @@ off), faint on a still page and plain once the page glides across it, the eye fo
 on, every page's faces are stretched by size / (size - 1) from the page's corner, in u and v, in every picture
 (the ticks' too, so nothing pops): a tile ends on the next one's first texel, the rows wrapping in the shader and
 the columns ending on the last, clamped. Faces outside the pages are untouched; the PS1 look and the switch off keep
-retail's seam.
+retail's seam. In the PS1 look the page moves in whole texels (`render_texanim_whole`: the rows rounded, the faces not
+stretched), so its UVs stay the GPU's whole numbers and the seam stays; between the ticks it steps a texel at a time
+(4 rows a tick: about one step every 12 ms), each step at its own time (test `render_texanim_ps1`, and
+`st_render_test`).
 
 **The colour cycle is left in its steps.** A crossfade (each entry blended toward the colour the next rotation
 gives it, uploaded over the VRAM mirror for the picture) was tried on area 24: at the mid-points between two
@@ -266,3 +273,48 @@ on, it moves about 0.8 pixels every picture, 9.9 over each 12 (`tex_rows` falls 
 the same with it on and off (area 3's walls and HUD; area 24's walls and floor). Area 24's cone glides the same
 way. Tests: `st_render_test`'s `test_texanim` (the factor, the snaps, the vertices, the wrap bits, the cycle left
 alone, a slower slot), ctest `render_texanim` (area 3 at 240 Hz: pictures moved) and `render_texanim_off`.
+
+## 10. The PS1 look and the frame rate
+
+Decision of 12-13 (WRAPUP "PS1 mode: allow an fps unlock"): the PS1 look (`ps1_look`) is the **picture**: 320x240,
+the GTE's whole-pixel vertices (the wobble), affine texturing with retail's subdivision, OT order, 15-bit colour
+and dither, 4:3. The frame rate is the player's: with `interpolate` on, the PS1 look gets in-between pictures, the
+frame cap and vsync, Extrapolate Camera and Smooth Texture Animation as without it. Until 12-13 the PS1 look forced
+20 fps (`high_rate()` in platform_sdl.c, the gate in `draw_record`, and the F1 menu greyed Interpolate and the rows
+under it). Classic (docs/PRESETS.md) sets `interpolate = 0` itself, so a Classic start is still 20 fps; a player who
+turns the PS1 look on later keeps the frame rate they had.
+
+**The look is kept between the ticks.** The modern path interpolates in floating point and lets the GPU project; the
+PS1 look's pictures are a replay of the retail drawers in integer arithmetic from the record (render_world.c,
+render_model.c). An in-between picture replays them through the picture's camera as the PS1 would have held it, so it
+is a picture the PS1 could have drawn:
+
+- **The world** (`ps_view`, render_world.c): the picture's camera (`RInterp.view`: the eye lerped and the view
+  slerped between the ticks, turned by the mouse lead) is rounded to the GTE's units: the view rotation and its four
+  quarter turns in 4096ths, the eye and the translation whole. Each block's camera translation is then made by
+  `world_transform_parts`' own steps (the offset from the eye halved until it fits 16 bits, RTV0TR, doubled back),
+  and the drawers' replay projects with RTPT's UNR divide to whole pixels, culls, keys, lights and subdivides as on a
+  tick picture. The blocks are the latest tick's, plus those the previous tick drew that the latest left out (turning,
+  they are still at the screen's edge one tick behind; their meshes come from the latest record's undrawn PVS blocks,
+  their band from the previous tick).
+- **The models** (`ps_between`, render_model.c): the part's pose for the picture (`part_interp`, the modern path's:
+  the world pose lerped and seen through the picture's camera; the hands lerped in camera space) rounded to the GTE's
+  (rotation in 4096ths, translation whole), the model-space vertices projected again by RTPS with `MODEL_PROJECT`'s
+  depth-cue p. A part whose rounded pose is the record's keeps the record's vertices. Camera-space parts (the
+  screen-space effects) stay the tick's, as in the modern picture.
+- **The HUD gauges** lerp to whole pixels (render_2d.c `lerp_gauge`); the rest of the 2D is the latest tick's, as
+  in the modern picture.
+- **Texture animation**: whole texels (section 9).
+- Light, colour, tints and fog are the latest tick's, as in the modern picture.
+
+**The check.** Once a record (the first picture of each), the replay is run through the tick's own camera and
+compared with what the record holds: the blocks' translations (and quarter turns) and every part's screen vertices.
+They match (the exit log's `0 differ`), so the in-between pictures use exactly the PS1's arithmetic, and a picture at
+t = 1 is the tick's own. Tests: `render_highfps_ps1` (area 0), `render_highfps_ps1_combat` (area 20, creatures
+moving: hundreds of parts replayed), `cap_lead_ps1`, `cap_30_ps1`, `render_texanim_ps1`, `state_combat_ps1_highfps`,
+`st_menu_rows_test` (the F1 rows).
+
+**Limits.** The comparison (`--render-compare`), state compares against PCSX-Redux and replays run without
+interpolation (headless, one picture per tick), so nothing there changes. The oracle renderer has no in-between
+pictures (it draws the PS1's own GPU output once a vblank); the PS1 look's in-between pictures are the native
+renderer's.
