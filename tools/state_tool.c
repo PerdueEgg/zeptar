@@ -7,6 +7,8 @@
  *                                     frames hold what library calls left there (docs/SAVE_STATES.md)
  *   st_state_tool diff A B [MAX]      the parts that differ, with their first differing offsets
  *                                     (at most MAX lines each, default 8); exit 0 when none differ
+ *   st_state_tool spoil FILE build|body  (tests) changes FILE in place: `build` gives its header another build's id,
+ *                                     `body` flips a byte of its body (the file no longer reads: damaged)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -165,6 +167,32 @@ int main(int argc, char **argv) {
         free(b);
         return differ;
     }
-    fprintf(stderr, "usage: st_state_tool info FILE... | same A B | diff A B [MAX]\n");
+    if (argc == 4 && strcmp(argv[1], "spoil") == 0 && (strcmp(argv[3], "build") == 0 || strcmp(argv[3], "body") == 0)) {
+        FILE *f = fopen(argv[2], "r+b");
+        StateHeader h;
+        long at;
+        int c, ok;
+
+        if (f == NULL || fread(&h, sizeof(h), 1, f) != 1 || memcmp(h.magic, STATE_MAGIC, 8) != 0) {
+            fprintf(stderr, "%s: not a save state\n", argv[2]);
+            return 2;
+        }
+        if (strcmp(argv[3], "build") == 0) {
+            h.build_id ^= 0x5a5a5a5a5a5a5a5aull;
+            ok = fseek(f, 0, SEEK_SET) == 0 && fwrite(&h, sizeof(h), 1, f) == 1;
+        } else {
+            /* a byte in the middle of the body's blocks */
+            ok = fseek(f, 0, SEEK_END) == 0 && (at = ftell(f)) > (long)sizeof(h) + 16;
+            at = (long)sizeof(h) + (at - (long)sizeof(h)) / 2;
+            ok = ok && fseek(f, at, SEEK_SET) == 0 && (c = fgetc(f)) != EOF && fseek(f, at, SEEK_SET) == 0 &&
+                 fputc(c ^ 0xff, f) != EOF;
+        }
+        if (fclose(f) != 0 || !ok) {
+            fprintf(stderr, "%s: cannot change it\n", argv[2]);
+            return 2;
+        }
+        return 0;
+    }
+    fprintf(stderr, "usage: st_state_tool info FILE... | same A B | diff A B [MAX] | spoil FILE build|body\n");
     return 2;
 }

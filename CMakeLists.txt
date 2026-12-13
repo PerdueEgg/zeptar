@@ -1883,6 +1883,11 @@ set_tests_properties(state_keys_save PROPERTIES FIXTURES_SETUP state_keys
     ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "Saved: slot 1.*wrote [^ ]*quick1.ststate")
 set_tests_properties(state_keys_load PROPERTIES FIXTURES_REQUIRED state_keys
     ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "Loaded: slot 1.*Saved: slot 1")
+# F2 writes both, F4 loads the state or falls back to the quick save (another build's, missing, damaged, earlier),
+# the slots (cmake/quick_state_pair.cmake)
+st_disc_test(quick_state_pair
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DTOOL=$<TARGET_FILE:st_state_tool>
+        -DDIR=${CMAKE_BINARY_DIR}/test_quick_pair -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/quick_state_pair.cmake)
 # quick saves: the save image loaded (not the exact state beside it) puts back the area and place
 st_disc_test(quick_image
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${state_dir} -DDISC=${ST_TEST_DISC}
