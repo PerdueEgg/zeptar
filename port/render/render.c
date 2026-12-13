@@ -2406,6 +2406,73 @@ void render_finish(void) {
     }
 }
 
+int render_thumbnail(unsigned char *out, int max_w, int max_h, int *out_w, int *out_h) {
+    int w = 0, h = 0, tw, th, x, y;
+    double aspect = 4.0 / 3.0;
+    const unsigned char *src;
+
+    if (max_w <= 0 || max_h <= 0) {
+        return -1;
+    }
+    if (backend != NULL && render_settings.mode == RENDER_NATIVE && pictures_presented > 0) {
+        /* target 0 as last presented: the game's picture alone (the menus and the OSD are drawn into the window) */
+        if (ensure_pixels(slots[0].w, slots[0].h) != 0 || backend->read_rgba(0, pixels, PIXELS_MAX, &w, &h) != 0) {
+            return -1;
+        }
+        src = pixels;
+        if (!render_settings.ps1_look && h > 0 && (double)w / (double)h < 2.0) {
+            aspect = (double)w / (double)h; /* (its own shape: wider than 4:3 with a wide aspect; a hi-res screen's
+                                             * 640 columns at a small scale stay 4:3) */
+        }
+    } else {
+        if (ensure_pixels(1024, 512) != 0 || !gpu_display_rgba(pixels2, &w, &h)) {
+            return -1;
+        }
+        src = pixels2;
+    }
+    if (w <= 0 || h <= 0) {
+        return -1;
+    }
+    tw = max_w;
+    th = (int)((double)max_w / aspect + 0.5);
+    if (th > max_h) {
+        th = max_h;
+        tw = (int)((double)max_h * aspect + 0.5);
+    }
+    tw = tw < 1 ? 1 : tw;
+    th = th < 1 ? 1 : th;
+    /* a box filter: each pixel the mean of the source pixels under it */
+    for (y = 0; y < th; y++) {
+        int y0 = y * h / th, y1 = (y + 1) * h / th;
+
+        y1 = y1 > y0 ? y1 : y0 + 1;
+        for (x = 0; x < tw; x++) {
+            int x0 = x * w / tw, x1 = (x + 1) * w / tw, sx, sy, c;
+            unsigned int sum[3] = { 0, 0, 0 }, n;
+            unsigned char *o = out + ((size_t)y * (size_t)tw + (size_t)x) * 4;
+
+            x1 = x1 > x0 ? x1 : x0 + 1;
+            for (sy = y0; sy < y1; sy++) {
+                const unsigned char *p = src + ((size_t)sy * (size_t)w + (size_t)x0) * 4;
+
+                for (sx = x0; sx < x1; sx++, p += 4) {
+                    sum[0] += p[0];
+                    sum[1] += p[1];
+                    sum[2] += p[2];
+                }
+            }
+            n = (unsigned int)((x1 - x0) * (y1 - y0));
+            for (c = 0; c < 3; c++) {
+                o[c] = (unsigned char)(sum[c] / n);
+            }
+            o[3] = 255;
+        }
+    }
+    *out_w = tw;
+    *out_h = th;
+    return 0;
+}
+
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;

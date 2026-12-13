@@ -572,6 +572,7 @@ add_library(st_platform STATIC
     port/platform/keys.c
     port/platform/quicksave.c
     port/platform/save_slots.c
+    port/platform/save_file.c
     port/platform/gameplay.c
     port/platform/fx_test.c
     port/stats/stats_options.c

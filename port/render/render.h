@@ -519,6 +519,10 @@ void render_window_picture(int win_w, int win_h, double *left, double *top, doub
 /* M2h: pictures presented so far; waits until the GPU has drawn them (the headless timing harness) */
 unsigned long render_pictures_presented(void);
 void render_finish(void);
+/* the picture last presented, without the menus (native: target 0; the oracle: the display area), box-filtered to
+ * fit max_w x max_h at its shape into out (max_w * max_h * 4 bytes, RGBA8, rows top first); its size into out_w,
+ * out_h; 0 when taken (the save thumbnails: port/platform/save_file.c) */
+int render_thumbnail(unsigned char *out, int max_w, int max_h, int *out_w, int *out_h);
 /* a frame was shown (PutDispEnv): native --dump-frames and --render-compare work here; n is the
  * frames-shown count before it */
 void render_frame_shown(unsigned int n);
