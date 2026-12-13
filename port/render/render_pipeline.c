@@ -142,18 +142,18 @@ int render_order(const RDrawList *list, int ps1_look, int *order, int *layer_fir
         int depth = depth_layer(layer, ps1_look), start;
 
         layer_first[layer] = n;
-        /* the opaque, depth-written part, in insertion order: the world's faces first (the ambient occlusion is
-         * worked out from their depth alone, before the rest is drawn: render_draw_out_ms), then the others */
+        /* the opaque, depth-written part, in insertion order: those inside the ambient occlusion first (it is
+         * worked out from their depth alone, before the rest is drawn: render_draw_out_ms), then R_PRIM_NO_AO ones */
         if (depth) {
             for (i = 0; i < list->count; i++) {
                 if (list->prims[i].layer == layer && !is_ordered(&list->prims[i], 1) &&
-                        list->prims[i].path == R_PATH_WORLD) {
+                        !(list->prims[i].flags & R_PRIM_NO_AO)) {
                     order[n++] = i;
                 }
             }
             for (i = 0; i < list->count; i++) {
                 if (list->prims[i].layer == layer && !is_ordered(&list->prims[i], 1) &&
-                        list->prims[i].path != R_PATH_WORLD) {
+                        (list->prims[i].flags & R_PRIM_NO_AO)) {
                     order[n++] = i;
                 }
             }
@@ -298,7 +298,7 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
     static int *order;
     static int order_cap;
     int layer_first[R_LAYER_COUNT + 1], opaque_end[R_LAYER_COUNT];
-    int n, k, layer, world_k;
+    int n, k, layer, ao_k;
     r_u32 i;
 
     list->count = 0;
@@ -334,12 +334,12 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
     for (layer = 0; layer <= R_LAYER_COUNT; layer++) {
         out->layer_first[layer] = 0;
     }
-    /* where the scene's opaque world faces end (render_order puts them first) */
-    world_k = layer_first[R_LAYER_SCENE];
-    while (world_k < opaque_end[R_LAYER_SCENE] && list->prims[order[world_k]].path == R_PATH_WORLD) {
-        world_k++;
+    /* where the scene's opaque faces inside the ambient occlusion end (render_order puts them first) */
+    ao_k = layer_first[R_LAYER_SCENE];
+    while (ao_k < opaque_end[R_LAYER_SCENE] && !(list->prims[order[ao_k]].flags & R_PRIM_NO_AO)) {
+        ao_k++;
     }
-    out->world_end = 0;
+    out->ao_end = 0;
     layer = -1;
     for (k = 0; k < n; k++) {
         const RPrim *p = &list->prims[order[k]];
@@ -357,9 +357,9 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
             out->layer_first[layer] = out->nbatches;
             merge = 0;
         }
-        /* the world's opaque faces end a batch of their own */
-        if (k == world_k) {
-            out->world_end = out->nbatches;
+        /* the faces inside the occlusion end a batch of their own */
+        if (k == ao_k) {
+            out->ao_end = out->nbatches;
             merge = 0;
         }
         depth = depth_layer(layer, ctx->settings->ps1_look);
@@ -459,8 +459,8 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
     for (layer = layer + 1; layer <= R_LAYER_COUNT; layer++) {
         out->layer_first[layer] = out->nbatches;
     }
-    if (world_k >= n) {
-        out->world_end = out->nbatches;
+    if (ao_k >= n) {
+        out->ao_end = out->nbatches;
     }
 }
 
@@ -499,18 +499,17 @@ void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUnif
     first2d = first2d > out->nbatches ? out->nbatches : first2d;
     if (u->look.on && first2d > 0 && b->look_begin != NULL && b->look_begin(samples, clear_rgb) == 0) {
         /* lighting (docs/M2_LIGHTING.md): the 3D at 10 bits, then the look pass into the picture before the 2D.
-         * The ambient occlusion is the world's own: worked out from the depth of the world's opaque faces alone
-         * and multiplied into them before anything else is drawn. The models (creatures, area objects, ground
-         * items and the item a pick-up holds, effects), the world's semi-transparent faces, the 2D under the
-         * hands and the hands come after it, so a model neither casts occlusion nor takes it: a ground item
-         * cast a dark halo up to the 1000-unit disc wide over the floor, which moved with it through the
-         * pick-up and stayed around it while held */
-        int world_end = out->world_end;
+         * The ambient occlusion is worked out from the depth of the scene's opaque faces but the ground items'
+         * (R_PRIM_NO_AO) and multiplied into them before the rest is drawn: the ground items (also while a
+         * pick-up holds one), the semi-transparent faces, the 2D under the hands and the hands come after it, so
+         * an item neither casts occlusion nor takes it. A ground item cast a dark halo up to the 1000-unit disc
+         * wide over the floor, which moved with it through the pick-up and stayed around it while held */
+        int ao_end = out->ao_end;
 
-        world_end = world_end < 0 ? 0 : world_end > first2d ? first2d : world_end;
-        draw_range(b, out, u, 0, world_end);
+        ao_end = ao_end < 0 ? 0 : ao_end > first2d ? first2d : ao_end;
+        draw_range(b, out, u, 0, ao_end);
         b->look_scene(u);
-        draw_range(b, out, u, world_end, first2d);
+        draw_range(b, out, u, ao_end, first2d);
         b->look_resolve(u);
     } else if (samples > 1 && first2d > 0 && b->ms_begin != NULL && b->ms_begin(samples, clear_rgb) == 0) {
         /* M2g: the 3D (the scene, the 2D under the hands, the hands) multisampled, resolved before the 2D */

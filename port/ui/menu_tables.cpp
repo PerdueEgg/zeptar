@@ -111,7 +111,7 @@ const Row graphics_rows[] = {
     {"dither", "Dither", "The 3D at 10 bits, dithered to the screen: no bands in dark gradients and fog.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"ssao", "Ambient Occlusion",
-     "Soft shadows in corners and at the foot of walls and pillars. 0 is off (the PS1's look).",
+     "Soft shadows in corners and at the foot of walls, pillars and creatures. 0 is off (the PS1's look).",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"darkness", "Deeper Shadows", "Darkens the shadows; black stays black, bright parts barely change. 0 is the PS1's.",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_MODERN},

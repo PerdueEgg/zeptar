@@ -105,6 +105,7 @@ typedef struct {
     r_u16 tpage, clut;
     int semi, raw, abr;
     int ghost;             /* R_PRIM_GHOST: see-through and unlit (the first-person shield) */
+    int no_ao;             /* R_PRIM_NO_AO: outside the ambient occlusion (ground items) */
 } MFace;
 
 /* the camera sees the front of the triangle (the sign of det[a b c]: the PS1's NCLIP > 0, from
