@@ -16,6 +16,8 @@ extern "C" {
 #include "../platform/save_slots.h"
 #include <port/controls.h>
 #include <port/presets.h>
+#include <port/problem_report.h>
+#include <port/update_notice.h>
 int render_get_option(const char *key, char *out, int size);
 int render_set_option(const char *key, const char *value);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -32,6 +34,8 @@ enum class Source {
     controls, // the mouse and the controller
     bindings, // the keys and buttons of each action
     guide,    // the extended stats' guide
+    updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
+    report,   // Make a Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
 };
 
@@ -40,14 +44,16 @@ struct SectionSpec {
     Source source;
 };
 
-// (the order the other ports keep: the picture, the sound, the controls, then play; the Guide, a reference page,
-// then the Cheats, hidden until unlocked, last, as holyland's)
+// (the order the other ports keep: the picture, the sound, the controls, then play; the Guide, a reference page; then
+// Updates and Report a Problem (Citadel's name; Holyland's Report an Issue), then the Cheats, hidden until unlocked,
+// last, as holyland's)
 const SectionSpec section_specs[] = {
     {"display", "Display", Source::tab},         {"graphics", "Graphics", Source::tab},
     {"framerate", "Frame Rate", Source::tab},    {"audio", "Sound", Source::tab},
     {"controls", "Controls", Source::controls},  {"bindings", "Key Bindings", Source::bindings},
     {"gameplay", "Gameplay", Source::gameplay},  {"map", "Map", Source::tab},
-    {"guide", "Guide", Source::guide},          {"cheats", "Cheats", Source::cheats},
+    {"guide", "Guide", Source::guide},          {"updates", "Updates", Source::updates},
+    {"report", "Report a Problem", Source::report}, {"cheats", "Cheats", Source::cheats},
 };
 
 // the Cheats section's heading for each shared tab's cheat rows
@@ -193,6 +199,8 @@ struct OwnRow {
     int min = 0, max = 1, step = 1;              // number
     void (*describe)(int value, char *out, size_t size) = nullptr; // number: its text (nullptr: the number)
     void (*act)() = nullptr;                                       // action
+    std::string (*text_now)() = nullptr; // the label (an action) or the words (a note) as they are now
+    bool (*enabled)() = nullptr;         // nullptr: always
 };
 
 namespace {
@@ -260,6 +268,64 @@ const OwnRow open_saves_folder = {
             SDL_OpenURL(url.c_str());
         }
     },
+};
+
+// ---- Updates (port/include/port/update_notice.h) ----
+bool update_known() {
+    return port_update_newer()[0] != 0;
+}
+const OwnRow update_status = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        const std::string version = port_update_version(), newer = port_update_newer();
+        if (version.empty()) {
+            return std::string("This is a developer's build: it is not told about releases.");
+        }
+        if (!newer.empty()) {
+            return "Zeptar " + newer + " is out. You have " + version + ".";
+        }
+        return "You have Zeptar " + version + ", the newest release known.";
+    },
+};
+const OwnRow update_now = {
+    "Update",
+    "Closes the game: the launcher downloads the new release, checks its signature and starts it. Your settings and "
+    "saves stay as they are.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_start(); },
+    [] {
+        const std::string newer = port_update_newer();
+        if (newer.empty()) {
+            return std::string("Update");
+        }
+        return port_update_by_launcher() ? "Update to " + newer : "Open the Download Page (" + newer + ")";
+    },
+    update_known,
+};
+const OwnRow update_skip = {
+    "Skip This Version", "No more notices for this release. A later one is announced again.", RowKind::action,
+    nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_skip(); }, nullptr, update_known,
+};
+const OwnRow update_how = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return std::string(port_update_by_launcher()
+                               ? "The launcher looks for a new release at most once an hour while you play."
+                               : "Started without the launcher: the game asks no one and knows only the releases the "
+                                 "launcher found before. Start Zeptar from its launcher to update in one step.");
+    },
+};
+
+// ---- Report a Problem (port/include/port/problem_report.h) ----
+const OwnRow make_report = {
+    "Make a Report",
+    "Saves a report file (.zip) and opens GitHub's issue form in your browser, with the file's folder: drag the file "
+    "into the form.\nIt holds the game's log, your PC's details and your settings, with your user and computer names "
+    "taken out. The game sends nothing itself.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_report_start(); },
+};
+const OwnRow include_quick = {
+    "Include My Quick Save",
+    "Adds the current slot's newest quick save and its map to the report, so the problem can be seen where you are. "
+    "It holds your character, and is posted with the issue. Off again at the next start.",
+    RowKind::toggle, [] { return port_report_include_quick(); }, [](int v) { port_report_set_include_quick(v); },
 };
 
 constexpr int binding_slots = PORT_CONTROLS_MAX_BINDS; // (two keys or mouse buttons, then two controller buttons)
@@ -348,6 +414,18 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             break;
         }
+        case Source::updates:
+            own(update_status);
+            own(update_now);
+            own(update_skip);
+            own(update_how);
+            break;
+        case Source::report:
+            words(RowKind::note, "Something wrong? A report gives us what we need to find it.");
+            own(make_report);
+            own(include_quick);
+            words(RowKind::note, "Reports are kept in the reports folder of Zeptar's data folder.");
+            break;
         case Source::guide:
             for (const StatsGuideTopic &topic : stats_guide()) {
                 words(RowKind::heading, topic.title);
@@ -372,6 +450,9 @@ const PlayerRows::Line &PlayerRows::line(int section, int row) const {
 }
 
 bool PlayerRows::blocked(const Line &l) const {
+    if (l.own != nullptr && l.own->enabled != nullptr) {
+        return !l.own->enabled();
+    }
     return l.setting != nullptr && menu::row_blocked(*l.setting, headless_) != nullptr;
 }
 
@@ -553,7 +634,7 @@ void PlayerRows::drag_end(int section, int row) {
 
 void PlayerRows::activate(int section, int row) {
     const Line &l = line(section, row);
-    if (l.kind == RowKind::action && l.own != nullptr && l.own->act != nullptr) {
+    if (l.kind == RowKind::action && l.own != nullptr && l.own->act != nullptr && !blocked(l)) {
         l.own->act();
     }
 }
@@ -604,6 +685,9 @@ int PlayerRows::section_of(const char *id) const {
 
 std::string PlayerRows::label(int section, int row) const {
     const Line &l = line(section, row);
+    if (l.own != nullptr && l.own->text_now != nullptr) {
+        return l.own->text_now();
+    }
     return l.text.empty() ? l.label : l.text;
 }
 
@@ -648,6 +732,10 @@ std::string PlayerRows::help(int section, int row) const {
     if (l.setting != nullptr) {
         return l.setting->help != nullptr ? l.setting->help : "";
     }
+    if (l.own == &update_now && !port_update_by_launcher()) {
+        return "Opens the release's page in your browser, to download it. Started from its launcher "
+               "(zeptar-launcher), Zeptar updates itself in one step.";
+    }
     if (l.own != nullptr) {
         return l.own->help;
     }
@@ -673,6 +761,15 @@ std::string PlayerRows::help_note(int section, int row) const {
         port_save_slot_folder(folder, sizeof folder, nullptr, 0);
         return std::string("You play in ") + name + " (" + folder + "). Load, and choose another slot, from CONTINUE "
                "on the title or LOAD DATA in the game's menu.";
+    }
+    if (l.own == &make_report) {
+        return port_report_message();
+    }
+    if (l.own == &update_now || l.own == &update_skip) {
+        if (port_update_message()[0] != 0) {
+            return port_update_message();
+        }
+        return update_known() ? "" : "No newer release is known.";
     }
     if (l.own == &run_setup) {
         std::string preset = value_of("preset");
@@ -753,7 +850,8 @@ bool PlayerRows::listening(int section, int row, int slot) const {
 }
 
 const char *player_section_ids() {
-    return "display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, cheats (once shown)";
+    return "display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates, report, cheats (once "
+           "shown)";
 }
 
 bool take_setup_request() {

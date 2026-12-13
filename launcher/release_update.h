@@ -17,6 +17,8 @@
 #include <string>
 #include <string_view>
 
+#include "update_request.h" // (release_tag_is_plain, update_request_write, update_request_take)
+
 namespace launcher {
 
 using ReleaseKey = std::array<std::uint8_t, 32>; // an Ed25519 public key
@@ -74,15 +76,6 @@ struct TrustedAssetOrWhy {
 
 // 64 hex digits as a key (a test's key, given in the environment).
 [[nodiscard]] std::optional<ReleaseKey> release_key_from_hex(std::string_view hex);
-
-// Whether `tag` reads as a release's tag (v1.2.3, 1.2.3-rc1): what may go into a URL.
-[[nodiscard]] bool release_tag_is_plain(std::string_view tag);
-
-// The request for the update to `tag`, as update_request_take reads it. False when `tag` is not
-// plain or the file cannot be written.
-[[nodiscard]] bool update_request_write(const std::filesystem::path &file, std::string_view tag);
-// The tag of the update asked for, the file removed; nothing when there is none or it is not one.
-[[nodiscard]] std::optional<std::string> update_request_take(const std::filesystem::path &file);
 
 } // namespace launcher
 

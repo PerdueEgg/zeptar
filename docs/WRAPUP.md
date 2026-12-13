@@ -35,7 +35,7 @@ Tick an item off in a PR once it's done, and write down what was decided next to
 - [x] The `kbm_menu_mouse` / `kbm_menu_mouse_fast` tests fail on main. Fixed in #95: the tests were stale after #96 changed the wheel to one entry a notch.
 - [ ] Check that #107 (no warnings) also removed the lld duplicate-symbol warnings (`game_exit_request`, `overlay_area_hooks`). Checked 12-12: they're still printed; the build allows them through `ST_ALLOWED_DUPLICATES`. Still to do: remove them in the decomp, or decide they stay.
 - [ ] Check whether loading a save resets the per-area kill % on the secret stats page (seen once, not confirmed).
-- [ ] A hands-on Linux play session. So far Linux has only been run headless and in CI.
+- [x] A hands-on Linux play session. Voicedrew and Fatalis both play on Linux (owner, 12-13).
 - [ ] A controller-only run: every menu, F1, the automap and the stats panels without a keyboard.
 - [ ] README pass: screenshots, settings, known issues, credits.
 - [ ] Clean up stale remote branches.
