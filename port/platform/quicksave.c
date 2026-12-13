@@ -33,15 +33,15 @@
 #include <port/savestate.h>
 
 #include "data_dir.h"
+#include "save_file.h"
 #include "save_slots.h"
+#include "saves.h"
 #include "state_file.h"
 #include "../sdk/menu_load.h"
 
 extern int port_program_current; /* game/st_overlay.c: the running program (3 = ST.EXE) */
 
-#define QUICK_MAGIC "STQUICK"
-#define QUICK_VERSION 1
-#define IMAGE_MAX 0x4000
+#define IMAGE_MAX SAVE_FILE_IMAGE_MAX
 #define KEY_PATIENCE 2.0 /* seconds a key's request waits for the game */
 #define MAX_AT 16
 #define RING 3 /* the quick saves kept per save slot */
@@ -49,17 +49,8 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 uint64_t port_build_id(void); /* port/platform/savestate.c */
 int port_state_boot_into_game(void);
 
-typedef struct {
-    char magic[8];
-    uint32_t version;
-    uint32_t header_size;
-    uint32_t image_size;
-    uint32_t vblank;       /* its exact state's StateHeader.vblank (the count after this vblank) */
-    int64_t time;
-    uint64_t build_id;     /* the build that wrote it (for information: any build loads it) */
-    /* (time and vblank are the pair's stamp: the exact state beside it has the same) */
-    PortQuickInfo info;
-} QuickHeader;
+/* (save_file.h's header: time and vblank are the pair's stamp, the exact state beside it has the same) */
+typedef SaveFileHeader QuickHeader;
 
 typedef struct {
     int kind;              /* PORT_QUICK_ */
@@ -111,13 +102,7 @@ static void quick_path(char *out, size_t size, const Request *r) {
 
 /* the exact state beside a quick save: <file without .stquick>.ststate */
 static void exact_path(char *out, size_t size, const char *quick) {
-    size_t n = strlen(quick);
-
-    if (n > 8 && strcmp(quick + n - 8, ".stquick") == 0) {
-        snprintf(out, size, "%.*s.ststate", (int)(n - 8), quick);
-    } else {
-        snprintf(out, size, "%s.ststate", quick);
-    }
+    save_file_sidecar(out, size, quick, "ststate");
 }
 
 /* the name a message gives the save: "" for the slot's ring (nothing to name: "Saved"), else its file */
@@ -312,17 +297,7 @@ static void fail_now(const char *why) {
 int port_quick_vblank_end;
 
 static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t max) {
-    FILE *f = fopen(path, "rb");
-    int ok;
-
-    if (f == NULL) {
-        return 0;
-    }
-    ok = fread(h, sizeof(*h), 1, f) == 1 && memcmp(h->magic, QUICK_MAGIC, 8) == 0 && h->version == QUICK_VERSION &&
-         h->header_size == sizeof(*h) && h->image_size <= max &&
-         (image == NULL || fread(image, 1, h->image_size, f) == h->image_size);
-    fclose(f);
-    return ok;
+    return save_file_read(path, h, image, max);
 }
 
 /* ---- The ring: the current save slot's last three quick saves ----------------------------------------- */
@@ -391,9 +366,8 @@ static int ring_resolve_load(Request *r) {
 }
 
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
-    char path[1024], exact[1100], name[1100];
+    char path[1024], exact[1100], name[1100], thumb[1100];
     QuickHeader h;
-    FILE *f;
     int ok;
 
     describe(name, sizeof(name), &active);
@@ -404,21 +378,11 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
         port_log("[quick] slot %d: F2 writes q%d\n", port_save_slot(), i);
     }
     quick_path(path, sizeof(path), &active);
-    memset(&h, 0, sizeof(h));
-    memcpy(h.magic, QUICK_MAGIC, 8);
-    h.version = QUICK_VERSION;
-    h.header_size = sizeof(h);
-    h.image_size = (uint32_t)size;
+    save_file_header(&h, SAVE_KIND_QUICK, size, info, port_build_id());
     /* port_vblank counts this vblank before its safe point saves (from st_quick_vblank: counted) */
     h.vblank = port_vblank_count + (port_quick_vblank_end ? 0 : 1);
-    h.time = (int64_t)time(NULL);
-    h.build_id = port_build_id();
-    h.info = *info;
-    f = fopen(path, "wb");
-    ok = f != NULL && fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(image, 1, (size_t)size, f) == (size_t)size;
-    if (f != NULL && fclose(f) != 0) {
-        ok = 0;
-    }
+    save_thumb_capture(); /* (the last picture presented: this play frame's) */
+    ok = save_file_write(path, &h, image);
     active.kind = PORT_QUICK_NONE;
     if (!ok) {
         port_state_notify("Save: cannot write %s", path);
@@ -428,6 +392,8 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     exact_path(exact, sizeof(exact), path);
     port_state_request_quick_save(exact, h.time);
     port_automap_quick_saved(path); /* the fog beside it: qN.stamap (port/automap/automap.c) */
+    save_file_sidecar(thumb, sizeof thumb, path, "stthumb");
+    save_thumb_write(thumb); /* and its picture: qN.stthumb */
     port_log("[quick] saved: %s (area %d)\n", path, info->area);
     notify_named("Saved", name);
     if (active.ring) {
@@ -446,10 +412,44 @@ static int no_exact(const char *why) {
     return 0;
 }
 
-static int load_exact_now(void) {
-    char path[1024], exact[1100], name[1100];
+int port_quick_exact_check(const char *quick, char *why, int size) {
+    char exact[1100];
     QuickHeader h;
     StateHeader s;
+    const char *reason = NULL;
+
+    exact_path(exact, sizeof(exact), quick);
+    if (!read_quick(quick, &h, NULL, IMAGE_MAX)) {
+        reason = ""; /* (no quick save: its load says so) */
+    } else {
+        port_state_flush(); /* (a state still being written is complete first) */
+        if (!state_read_header(exact, &s)) {
+            FILE *f = fopen(exact, "rb");
+
+            reason = f == NULL ? "no state" : "state damaged";
+            if (f != NULL) {
+                fclose(f);
+            }
+        } else if (s.version != STATE_VERSION || s.header_size != sizeof(s) || s.build_id != port_build_id()) {
+            reason = "state from another build";
+        } else if (s.time != h.time || s.vblank != h.vblank) {
+            /* not this quick save's: an earlier F2's left beside it (or a later one's, its quick save not written) */
+            reason = s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"
+                                                                                : "state does not match";
+        }
+    }
+    if (why != NULL && size > 0) {
+        snprintf(why, (size_t)size, "%s", reason != NULL ? reason : "");
+    }
+    return reason == NULL;
+}
+
+int port_quick_image_only(void) {
+    return image_only;
+}
+
+static int load_exact_now(void) {
+    char path[1024], exact[1100], name[1100], why[64];
 
     if (active.no_exact) {
         return 0;
@@ -460,26 +460,8 @@ static int load_exact_now(void) {
     quick_path(path, sizeof(path), &active);
     exact_path(exact, sizeof(exact), path);
     describe(name, sizeof(name), &active);
-    if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
-        return no_exact(""); /* (no quick save: read_now says so) */
-    }
-    port_state_flush(); /* (a state still being written is complete first) */
-    if (!state_read_header(exact, &s)) {
-        FILE *f = fopen(exact, "rb");
-
-        if (f == NULL) {
-            return no_exact("no state");
-        }
-        fclose(f);
-        return no_exact("state damaged");
-    }
-    if (s.version != STATE_VERSION || s.header_size != sizeof(s) || s.build_id != port_build_id()) {
-        return no_exact("state from another build");
-    }
-    if (s.time != h.time || s.vblank != h.vblank) {
-        /* not this quick save's: an earlier F2's left beside it (or a later one's, its quick save not written) */
-        return no_exact(s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"
-                                                                                  : "state does not match");
+    if (!port_quick_exact_check(path, why, sizeof why)) {
+        return no_exact(why);
     }
     port_log("[quick] %s: this build's exact state is beside it: loading %s\n", path, exact);
     port_automap_quick_loaded(path); /* (the state's own fog, if it has one, comes after it) */
@@ -497,6 +479,7 @@ void port_quick_exact_loaded(void) {
 }
 
 void port_quick_exact_failed(const char *why) {
+    port_saves_exact_failed(why); /* (a load from the Load screen: it loads the image itself) */
     if (handed.kind != PORT_QUICK_LOAD) {
         return;
     }

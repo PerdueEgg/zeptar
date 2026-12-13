@@ -8,7 +8,15 @@
  * VS MODE does nothing but show a message: VS.EXE is not ported yet (game/st_programs.c). On it a START or CROSS is kept
  * from the title until it is released (so that moving off VS MODE with it held does not choose CONTINUE). The title
  * sees SELECT instead, which it only counts as activity: its timeout to the opening movie starts over, as for any button.
+ *
+ * NEW GAME and CONTINUE first open the port's slot picker (port/platform/saves.c, docs/SAVE_STATES.md "Save slots")
+ * when the save screens take over (normal play: not with --card, a replay or headless without --saves). The press is
+ * kept from the title while the picker is open, and its timeout held. Back: the title's menu again, as if nothing was
+ * pressed. A choice (NEW GAME: the slot, CONTINUE: the save) gives the title one START, and it goes on as it would
+ * have (its own sound, its fade, OPTXT.EXE or ST.EXE, whose card screen take-over then loads the save chosen). NEW
+ * GAME with nothing saved anywhere starts in slot 1 with no picker.
  */
+#include <port/saves.h>
 #include <port/savestate.h>
 #include <port/title.h>
 
@@ -17,6 +25,10 @@
 #define PAD_START 0x0008u
 #define PAD_CROSS 0x4000u
 #define PAD_CONFIRM (PAD_START | PAD_CROSS)
+#define PAD_UP 0x0010u
+#define PAD_DOWN 0x0040u
+#define MENU_NEW_GAME 0
+#define MENU_CONTINUE 1
 #define MENU_VERSUS 2
 
 extern int port_program_current; /* game/st_overlay.c */
@@ -44,11 +56,59 @@ static unsigned int versus_buttons(unsigned int held) {
     return kept != 0 ? (held & ~kept) | PAD_SELECT : held;
 }
 
+/* NEW GAME and CONTINUE: the slot picker first. -1: not now (the buttons go on to the title), else what the title
+ * is given */
+static int picker_open;  /* the picker is open: the title waits */
+static int give_start;   /* the picker chose: one START for the title, its own choice */
+
+static int picker_buttons(unsigned int held) {
+    unsigned int pressed = held & ~last_held & PAD_CONFIRM;
+    int cursor = prg_title_menu[2];
+
+    kept &= held;
+    if (picker_open) {
+        int r = port_saves_title_poll();
+
+        if (r == PORT_SAVES_WAIT) {
+            if (prg_title_menu[0] > 64) {
+                prg_title_menu[0] = 1200; /* (no timeout to the opening movie while the player chooses) */
+            }
+            kept |= held & PAD_CONFIRM;
+            return 0;
+        }
+        picker_open = 0;
+        kept |= held & PAD_CONFIRM; /* (a button still held from the picker: not a press for the title) */
+        prg_title_menu[0] = 1200;
+        if (r == PORT_SAVES_GO) {
+            give_start = 1;
+        }
+        return (int)(held & ~kept & ~(PAD_UP | PAD_DOWN));
+    }
+    if (give_start) {
+        give_start = 0;
+        return (int)((held & ~kept & ~(PAD_UP | PAD_DOWN)) | PAD_START);
+    }
+    if (pressed == 0 || prg_title_menu[3] != 0 || prg_title_menu[0] <= 64 ||
+        (cursor != MENU_NEW_GAME && cursor != MENU_CONTINUE)) {
+        return -1;
+    }
+    if (!port_saves_title_open(cursor == MENU_NEW_GAME ? PORT_TITLE_NEW_GAME : PORT_TITLE_CONTINUE)) {
+        return -1; /* (the title's own choice: retail's, or NEW GAME in slot 1) */
+    }
+    picker_open = 1;
+    kept |= pressed;
+    return 0;
+}
+
 unsigned int st_title_buttons(unsigned int held) {
     unsigned int given = held;
+    int picked;
 
     if (port_program_current != PROGRAM_TITLE) {
         kept = 0;
+        picker_open = give_start = 0;
+    } else if (prg_title_menu[1] != 0 && (picked = picker_buttons(held)) >= 0) {
+        given = (unsigned int)picked;
     } else if (prg_title_menu[1] != 0) {
         given = versus_buttons(held);
     } else if ((held & PAD_CROSS) != 0) {

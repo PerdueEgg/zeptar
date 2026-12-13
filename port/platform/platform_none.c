@@ -65,6 +65,15 @@ const char *menu_usage(void) {
     return "";
 }
 
+/* the load and save screens (port/platform/saves.h) are the menu's: none, so the game's card screens run */
+int menu_saves_open(int screen) {
+    (void)screen;
+    return 0;
+}
+
+void menu_saves_close(void) {
+}
+
 /* the PC controls without SDL3 (port/include/port/controls.h): no keyboard or mouse; mouse look only from an
  * --input script's `look` lines */
 #include <port/controls.h>

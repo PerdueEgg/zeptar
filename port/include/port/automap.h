@@ -377,8 +377,8 @@ void port_automap_vblank(void);
 const PortAutomapPlan *port_automap_plan(void);
 
 /* ---- The fog's files (port/automap/automap.c, docs/AUTOMAP.md "Where the fog is kept") ------------------------ */
-/* (port/platform/quicksave.c, host stack) a quick save was written to / is loaded from quick_path (.stquick): the
- * fog beside it, <name>.stamap */
+/* (port/platform/quicksave.c, port/platform/saves.c; host stack) a quick save or a manual save was written to / is
+ * loaded from quick_path (.stquick, .stsave): the fog beside it, <name>.stamap */
 void port_automap_quick_saved(const char *quick_path);
 void port_automap_quick_loaded(const char *quick_path);
 /* (port/platform/savestate.c) the "amap" section: the fog (empty with the automap off) */

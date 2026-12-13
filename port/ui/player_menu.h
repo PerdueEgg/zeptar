@@ -36,6 +36,11 @@ void close();
 bool open_setup(bool again, const char *page);
 // the setup shows (F1 does not close it; the game holds still)
 bool in_setup();
+// The Load or Save screen (save_screen.h) in the menu's window, opened by the game (port/platform/saves.c,
+// menu_saves_open): it closes when the game takes its choice (close). false: no menu
+bool open_saves(int screen); // PORT_SAVES_SCREEN_ (port/platform/saves.h)
+// a Load or Save screen shows (F1 and Start do not close it; the game holds still, waiting for its choice)
+bool in_saves();
 // "welcome", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
 bool has_setup_page(const char *page);
 const char *setup_page_ids();

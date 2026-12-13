@@ -1,0 +1,10 @@
+# The save screens' test (cmake/save_screens.cmake): a new game (in play from vblank ~200), the pause menu (Tab:
+# SELECT), up twice to LOAD DATA, and F: the Load screen opens (the port's, in place of the memory card's).
+400 key down Tab
+404 key up Tab
+494 key down Up
+498 key up Up
+510 key down Up
+514 key up Up
+544 key down F
+548 key up F

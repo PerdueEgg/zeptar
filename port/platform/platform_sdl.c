@@ -20,6 +20,7 @@
 #include "../gpu/gpu.h"
 #include "display.h"
 #include "keys.h"
+#include "saves.h"
 #include "../render/render.h"
 #include "../sdk/menu_load.h"
 #include "audio.h"
@@ -292,7 +293,15 @@ void platform_pump(void) {
             continue; /* (the Controls tab is rebinding: the press is the controls', not the menu's) */
         }
         if (menu_event(&e)) {
-            continue; /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open */
+            /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open. A release still
+             * reaches the controls: a key pressed before a menu opened and let go in it (Enter on the pause menu's
+             * LOAD DATA, let go on the Load screen) is up again for the game, not held (swallowed) until its next
+             * release, which ate its next press */
+            if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                    e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+                (void)port_controls_event(&e);
+            }
+            continue;
         }
         if (port_controls_event(&e)) {
             continue; /* (the controls' own: a rebinding press, the click that takes the mouse back) */
@@ -339,7 +348,7 @@ void platform_pump(void) {
 }
 
 unsigned int platform_pad_buttons(int port) {
-    unsigned int held = 0;
+    unsigned int held = 0, lead = 0;
     size_t i;
 
     if (!sdl_up || port < 0 || port > 1) {
@@ -347,10 +356,16 @@ unsigned int platform_pad_buttons(int port) {
     }
     if (port == 0) {
         held |= port_controls_pad_buttons(); /* the keyboard and the mouse (nothing headless without --kbm-events) */
+        for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
+            if (port_controls_lead_button(gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
+                lead |= gamepad_map[i].pad; /* (--kbm-events' padlead: a controller's state, ahead of its event) */
+            }
+        }
     }
     if (headless) {
-        return held;
+        return held | (lead != 0 ? menu_pad_filter(lead) : 0); /* (padlead as a controller's, below) */
     }
+    held |= lead;
     if (gamepads[port] != NULL) {
         SDL_Gamepad *g = gamepads[port];
         int lx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
@@ -636,6 +651,8 @@ static void display_loop(unsigned int shown) {
  * (a save state, a quick save, a teleport) needs the game. The game's vblank is not counted meanwhile, so its
  * ticks and its state never see the pause; the pacing starts again afterwards, and the sound device waits. */
 static void menu_pause_loop(void) {
+    unsigned int pictures = 0;
+
     audio_device_pause(1);
     while (menu_paused()) {
         Uint64 start = SDL_GetTicksNS();
@@ -644,6 +661,16 @@ static void menu_pause_loop(void) {
         picture_ns = start + clock_ahead;
         platform_present();
         render_finish();
+        if (headless) {
+            /* (--menu-pause-headless, a test: the synthetic events' clock goes on, and a pause that never ends is
+             * a failure, not a hang) */
+            port_controls_paused_picture();
+            if (++pictures > 20000) {
+                port_log("[platform] the menu's pause never ended (20000 pictures, vblank %u)\n", port_vblank_count);
+                port_exit(3, "the menu's pause never ended");
+            }
+            continue;
+        }
         if (!render_settings.vsync || render_settings.mode != RENDER_NATIVE) {
             /* (no vsync to wait on: about 120 pictures a second, or the frame cap's) */
             Uint64 period = render_settings.frame_cap > 0 ? 1000000000ull / (Uint64)render_settings.frame_cap
@@ -729,7 +756,8 @@ void platform_vblank(void) {
             }
             return;
         }
-        if (shown != last_shown) {
+        if (shown != last_shown || port_saves_screen() != 0) {
+            /* (a new frame; or the Load or Save screen over the game's still picture: its own pictures) */
             last_shown = shown;
             platform_present();
         }

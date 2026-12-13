@@ -30,6 +30,7 @@
 #include "keys.h"
 #include "data_dir.h"
 #include "save_slots.h"
+#include "saves.h"
 #include <port/savestate.h>
 #include "../render/render.h"
 #include <audio.h>
@@ -95,6 +96,7 @@ static void usage(void) {
     fputs(port_state_usage(), stderr);
     fputs(port_quick_usage(), stderr);
     fputs(port_save_slot_usage(), stderr);
+    fputs(port_saves_usage(), stderr);
     fputs(port_auto_key_usage(), stderr);
     fputs(port_stats_usage(), stderr);
     fputs(port_fx_usage(), stderr);
@@ -381,6 +383,8 @@ int main(int argc, char **argv) {
             /* port/platform/quicksave.c: --quick-save-at, --quick-load, --teleport */
         } else if (port_save_slot_parse_option(argc, argv, &i)) {
             /* port/platform/save_slots.c: --save-slot */
+        } else if (port_saves_parse_option(argc, argv, &i)) {
+            /* port/platform/saves.c: --saves, --saves-pick */
         } else if (port_auto_key_parse_option(argc, argv, &i)) {
             /* port/platform/gameplay.c: --auto-key-test */
         } else if (port_fx_parse_option(argc, argv, &i)) {
@@ -472,6 +476,7 @@ int main(int argc, char **argv) {
             port_options.card_paths[1] = NULL;
         }
     }
+    port_saves_cards_given(card_given[0] || card_given[1]); /* (a card given: the game's card screens, not the port's) */
     if (render_options_done() != 0) {
         return 1;
     }

@@ -300,6 +300,20 @@ and again for 5 when a controller is connected; once any menu has been opened it
 in the game's vblanks. Never shown headless or with `--kbm-events` (the tests' pictures stay as they were), except as
 `--ui-shot hint@VBLANK`.
 
+### The Load and Save screens
+
+The game's memory card screen is replaced by the port's Load and Save screens ([SAVE_STATES.md](SAVE_STATES.md),
+"Save screens"), drawn by the player menu in its look (`port/ui/save_screen.cpp`, `body.saves` in `menu.rcss`): the
+slots where the sections are, the saves as rows with their pictures (`save-thumb:` images, `rml_imgui.cpp`), the
+focused save's picture and facts in the help column, the LOAD or SAVE plate from the game's own plate row
+(`game_art.cpp`: `plate-load`, `plate-save`), and a dialog over the window for writing over, deleting and renaming.
+The game asks for the screen (`menu_saves_open`) and waits on it; the F1 menu does not open while it is shown.
+`--ui-shot saves-load@V` (or `saves-save`, any name starting `saves`) writes its picture once the game has opened it.
+`--menu-pause-headless` lets a menu hold the game headless as it does with a window (the pause loop), with
+`--kbm-events`' clock going on through the pause and a pause of 20000 pictures ending the run (exit 3): the test of
+backing out of the save screens. A release (key, mouse or controller button up) the menu takes also reaches the
+controls, so a key let go in a menu is not left held for the game.
+
 ## 3. Files
 
 | File | What |

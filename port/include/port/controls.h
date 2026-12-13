@@ -135,6 +135,9 @@ int port_controls_event(const void *sdl_event);
 void port_controls_set_window(void *sdl_window);
 /* each vblank, before the events are read: --kbm-events' synthetic events due now */
 void port_controls_vblank(void);
+/* a picture of the F1 menu's pause (no vblank counted): --kbm-events' clock goes on through it (their vblanks are
+ * the game's vblanks plus the paused pictures), so a test can work a menu that holds the game (--menu-pause-headless) */
+void port_controls_paused_picture(void);
 /* between vblanks (the display loop): the mouse's movement so far, for the rendered camera's lead */
 void port_controls_sample_mouse(void);
 /* the fast forward's key or button is held, and the game has the input */
@@ -143,6 +146,8 @@ int port_controls_fast_forward(void);
 unsigned int port_controls_pad_buttons(void);
 /* --kbm-events: the keyboard and mouse are read headless too */
 int port_controls_synthetic(void);
+/* --kbm-events' `padlead`: the controller button's state is held (as SDL's gamepad state, ahead of its event) */
+int port_controls_lead_button(int button);
 /* a save state was loaded: nothing held, no movement waiting */
 void port_controls_state_loaded(void);
 /* options: --kbm-events FILE, --kbm-log, --kbm-window WxH, --mouse-sensitivity S, --mouse-invert-y 0|1,

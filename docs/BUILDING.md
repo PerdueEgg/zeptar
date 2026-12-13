@@ -81,6 +81,8 @@ and the state comparison name.
 | `--build-id` | print this build's id (a state loads only in the build that made it) and exit |
 | `--quick-save-at VBLANK[:FILE]`, `--quick-load VBLANK\|[VBLANK:]FILE` | a save or load as F2 / F4 (the save slot's ring, or FILE), once in play |
 | `--save-slot N` | play in save slot N (`saves/slotNN`; remembered in the settings file as `current_slot`) |
+| `--saves` | the port's Load and Save screens in place of the memory card screen, headless too (tests; with a window they are the default) |
+| `--saves-pick VBLANK:WHAT[,...]` | a choice on the Load or Save screen at that vblank: `new`, `back`, `quick`, `newest`, `qN`, `sN` (tests) |
 | `--quick-image-only` | quick loads use the save image even when this build's exact state is beside it |
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1) of AREA once in play |
 | `--press VBLANK:KEY[,...]` | press a save, load or teleport key (F2 F4 F9 F10, `S-F9`) at that vblank (tests) |

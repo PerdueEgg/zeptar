@@ -12,6 +12,8 @@
 #include <port/host.h>
 #include <port/quicksave.h>
 
+#include "saves.h"
+
 #define MAX_PRESSES 32
 
 typedef struct {
@@ -23,6 +25,11 @@ static Press presses[MAX_PRESSES];
 static int press_count, press_next;
 
 void port_key(int key, int shift) {
+    if (port_saves_screen() != 0) {
+        port_log("[keys] F%d: not while the %s screen is open\n", key,
+            port_saves_screen() == PORT_SAVES_SCREEN_SAVE ? "Save" : "Load");
+        return; /* (as during the card screen: the game is inside it) */
+    }
     switch (key) {
     case PORT_KEY_F2:
         port_quick_request_save(); /* the quick save and the exact state beside it (port/platform/quicksave.c) */

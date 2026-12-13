@@ -53,10 +53,14 @@ A save slot is a playthrough: a folder `saves/slotNN/` in the data folder (`port
 
 ```
 saves/slot01/
-  slot.ini              name (automatic: "Slot 1"), created, last_played (local time)
-  quick/q0.stquick      the quick-save ring: q0..q2, each with qN.ststate (its exact state) and
-  quick/q0.ststate      qN.stamap (the automap's fog) beside it
+  slot.ini              name (automatic: "Slot 1", or the one typed on the Load screen), created, last_played
+  quick/q0.stquick      the quick-save ring: q0..q2, each with qN.ststate (its exact state),
+  quick/q0.ststate      qN.stamap (the automap's fog) and qN.stthumb (its picture) beside it
   quick/q0.stamap
+  quick/q0.stthumb
+  saves/s0001.stsave    the manual saves (save points, the save prompt): numbered from 1, with
+  saves/s0001.stamap    sNNNN.stamap and sNNNN.stthumb beside them; no exact state
+  saves/s0001.stthumb
   ...
 ```
 
@@ -67,14 +71,83 @@ saves/slot01/
 - **The current slot** is remembered in the settings file (`current_slot`, through `settings_write`,
   docs/M2_FEATURES.md), and the next session starts in it. The default, slot 1, is not written (a file without the
   key starts in slot 1; going back to slot 1 takes the line out); a value that is not a slot (1..9999) is ignored.
-  Until the screens that choose a slot exist, `--save-slot N` chooses it, and remembers it as such a screen will.
+  A load from another slot on the Load screen (below) makes that slot the current one; `--save-slot N` chooses
+  it on the command line, and remembers it the same way.
   Headless runs read no settings file unless `--render-settings` names one, so the tests start in slot 1.
 - A slot's folder and its `slot.ini` are made by its first save; F2 and F4 set `last_played`.
 - F6 / Shift+F6 (the quick-save slots 0..9, until 2026-12-12) are gone, with the `save_slot` key (an older file's
   line is left out the next time the file is written). The old `quicksaves/` and `states/` folders are not read
   for play (`states/` stays the command line's, below); nothing is imported from them.
 
-Tests: `save_slots` (`cmake/save_slots.cmake`), `quick_state_pair`.
+Tests: `save_slots` (`cmake/save_slots.cmake`), `quick_state_pair`, `save_screens`.
+
+### Save screens
+
+The game's memory card screen (`card_screen_run`: the save points, the save prompt, the pause menu's "Load data",
+the title's CONTINUE, the load after a game over) is taken over by the port's Load and Save screens
+(`port/ui/save_screen.cpp`, in the F1 menu's style). The decomp marks the place: `KF_PORT_TAKE_OVER(card_screen,
+arg)` at the top of `card_screen_run` expands to nothing in the retail build (the byte match stays), and to a call
+of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns what the card screen would have
+(1: a save or a load done, 0: backed out, with `viewer.card_screen_done` set as the card screen sets it).
+
+- **Load**: first the slot picker: every `saves/slotNN` folder as a row (scrolling, no limit), with the picture of
+  its newest quick save, its name, "World - Region" of its newest save, SP, play time and when it was last played;
+  the focus starts on the current slot. Enter shows that slot's saves (no sidebar: the rows take the window's
+  width): its quick saves (newest first), then its manual saves (newest first). Each row: its picture, QUICK or
+  SAVE N, the place ("Human World - Forgotten Region"), the date saved, SP, play time, HP and MP, kills, items; the
+  side panel shows the focused one larger. At a large Menu Size a long place wraps under the date and the figures
+  wrap a whole figure at a time: nothing is cut off or runs under the date. A quick save loads as
+  F4 does (its exact state when it pairs, else its data, "What F4 loads"); a manual save is the game's own save data,
+  loaded through `save_unpack_data` as the card's. A load from another slot makes it the current slot.
+- **Save**: the current slot's manual saves, "Save as new" at the top, laid out as the Load screen's (no sidebar,
+  the rows the window's width). Writing over one asks first. Q / E (L1 / R1, or a click on the SLOT prompt) choose
+  another slot to save in: every slot, then a new one (the first unused number, "SLOT N (NEW)"); the title shows the
+  slot saved in. A save in another slot makes it the current slot (F2 saves there from then on). The save is
+  written through `save_pack_data` as the card's (the same bytes: test `save_screens`), with
+  `viewer.save_point` set as `card_save_game` sets it; the file is the quick-save format (`port/platform/
+  save_file.c`, header version 2, `kind` = manual) with its fog and picture beside it.
+- **Delete**: a save (on a slot's saves), or a whole slot (in the slot picker), after a warning that it cannot be
+  brought back. There is no trash: the files are removed.
+- **Back** (Escape, Circle, the right mouse button) on a slot's saves returns to the slot picker; on the picker it
+  returns what the card screen's cancel returns: the pause menu's
+  "Load data" goes back to the pause menu, a save point to play, the save prompt to its choice, the game over to
+  its menu. While a screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen
+  it lets the game run, which takes the choice and closes it (`port_saves_waiting`).
+- **The title** (`game/st_title.c`): CONTINUE opens the same picker in TITLE.EXE, before ST.EXE starts; the press is
+  kept from the title and its timeout held while the picker is open. Back on the picker is the title's menu again
+  (retail's CONTINUE backed out would start a new game: `game_load_start_file`). A save chosen gives the title one
+  START: it goes on to ST.EXE as for CONTINUE, and ST.EXE's take-over of its first card screen loads that save at
+  once, with no screen (`port_saves_title_open`, `port_saves_title_poll`).
+  NEW GAME with nothing saved in any slot starts in slot 1 with no picker. Otherwise the picker opens in its new
+  game form ("NEW GAME: CHOOSE A SLOT"): "New slot" first and focused (the first slot number without a folder),
+  then the slots. A slot with saves asks first ("START A NEW GAME IN THIS SLOT?", its saves deleted for good); yes
+  clears it and makes it current. Back is the title's menu. The game then starts as retail's NEW GAME (the opening
+  text, then ST.EXE).
+- **F1**: Gameplay ends with "Saves": Open the Saves Folder (`<data>/saves` in the file manager); its help names the
+  slot played in.
+- **One press, one choice**: a key or controller button that chooses, backs out or deletes and is held when a
+  screen opens, or when a press shows its next page or a question, is ignored there until let go and pressed again;
+  a key's auto-repeat never chooses. (A real controller's state is ahead of its event: the title saw CROSS held and
+  opened the picker, then the same press's event chose New slot, the owner's report of 2026-12-13.) `--kbm-events`'
+  `padlead down|up BUTTON` gives that order in tests (the state at once, the event a vblank later).
+- **Rename**: a slot's name, typed in the slot picker (R, or the controller's Triangle); empty goes back to
+  "Slot N".
+- Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
+  Delete / Square deletes, R / Triangle renames; the mouse points and clicks, the wheel scrolls; the game's menu
+  sounds. F1, F2, F4 and the other keys of `keys.c` do nothing while a screen is open.
+- **Pictures** (`.stthumb`): the play picture when F2 is pressed or the Save screen opens, at most 256x144 (the
+  picture's shape: 4:3 is 192x144), RGBA, behind a 16-byte header (`STTHUMB`, then the width and height, u16 at 8
+  and 10). The native renderer's last picture shown, or the oracle's display; a picture almost all black (a fade)
+  is not kept. Older quick saves have none ("NO PICTURE").
+- **Where the card screen still runs**: with `--card` (the developers' memory cards), `--input` replays, `--timing`
+  and `--state-out` runs, and headless runs without `--saves` or `--saves-pick`, so the PCSX-Redux comparisons and
+  the card tests run the game's own screen as before. The card saves are not imported (owner's decision,
+  2026-12-12).
+
+| Option | Meaning |
+| --- | --- |
+| `--saves` | headless too: the port's screens in place of the card screen (tests) |
+| `--saves-pick VBLANK:WHAT[,...]` | (implies `--saves`, without drawing) a choice on the screen open at or after that vblank: `new` (save as new), `back`, `quick` (the newest quick save), `newest` (the newest manual save), `qN`, `sN` |
 
 ### Where they work
 
@@ -302,6 +375,22 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
 - `save_slots` (`cmake/save_slots.cmake`): `--save-slot` chooses a slot and the settings file
   remembers it (an older file's `save_slot` leaves it), F2 / F4 use that slot's folder, and F6 does
   nothing.
+- `save_screens` (`cmake/save_screens.cmake`): a save at area 1's save point through the Save screen equals, byte
+  for byte, the card's save at the same vblank (but for the bytes `save_pack_data` leaves as they were); it loads
+  from the pause menu's "Load data"; a quick save loads from the Load screen exactly, and from its data without its
+  state; the keyboard deletes a save and renames the slot.
+- `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's Circle and the right mouse button
+  back out of the pause menu's Load screen (to the pause menu, which opens it again), the save point's Save screen
+  (to play) and the slot picker's own back (to the picker, then out), with the menus holding the game as with a
+  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play). The Save screen's E to a new slot
+  and a save there (slot 2 current, F2 saves in it), then L1 back to slot 1 and a save there (slot 1 current).
+- `save_screens_held` (`cmake/save_screens_held.cmake`): controller presses held 8 vblanks, with `padlead`'s order,
+  at each hand-over (the title's NEW GAME and CONTINUE, a slot's saves, the new game's question, the pause menu's
+  LOAD DATA, the save point, the write-over question): each screen or question waits for the next press.
+- `save_screens_title` (`cmake/save_screens_title.cmake`): the title's NEW GAME with nothing saved (slot 1, no
+  picker), with a saved slot (New slot: slot 2; back to the title's menu, then the slot, the warning, yes: the slot
+  cleared, slot 1 current) and CONTINUE (back to the title's menu, CONTINUE again, the slot, its quick save loaded
+  exactly, F2 in play), each with the keyboard, the controller and the mouse.
 - `quick_image` (`cmake/quick_round_trip.cmake`): a quick save in area 3, loaded from its image in
   a new run, puts the player back in area 3 where it was; asked for in the title, it goes
   straight into the game; its image holds area 3 as the game records it on leaving the area.

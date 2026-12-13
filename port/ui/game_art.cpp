@@ -467,6 +467,15 @@ ArtImage plate_setup(const Vram &vram) {
     return image;
 }
 
+// LOAD and SAVE for the Load and Save screens (port/ui/save_screen.h): the words of the same row (LOAD from u 41, SAVE
+// from u 152, each 38 wide), four clear columns either side as OPTIONS has
+ArtImage plate_word(const Vram &vram, int u, int w) {
+    const int margin = 4;
+    ArtImage image = blank(w + margin * 2, 16);
+    blit(image, margin, 0, vram, u, 192, w, 16, clut_plates, Blend::add);
+    return image;
+}
+
 struct Named {
     const char *name;
     ArtImage (*cut)(const Vram &);
@@ -475,6 +484,8 @@ struct Named {
 const Named pieces[] = {
     {"plate-options", [](const Vram &v) { return piece(v, 80, 192, 70, 16, clut_plates, Blend::add); }},
     {"plate-setup", plate_setup},
+    {"plate-load", [](const Vram &v) { return plate_word(v, 41, 38); }},
+    {"plate-save", [](const Vram &v) { return plate_word(v, 152, 38); }},
     {"plate-menu", [](const Vram &v) { return piece(v, 184, 160, 72, 24, clut_plates, Blend::half); }},
     {"slider", [](const Vram &v) { return piece(v, 0, 160, 96, 14, clut_plates, Blend::half); }},
     {"knob", [](const Vram &v) { return piece(v, 96, 160, 5, 5, clut_plates, Blend::opaque); }},

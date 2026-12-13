@@ -13,6 +13,11 @@ void port_quick_forget(void);
 void port_quick_exact_failed(const char *why);
 /* the exact state of a quick load was loaded (the current slot's last_played is set) */
 void port_quick_exact_loaded(void);
+/* 1 when the exact state beside the quick save `quick` (.stquick) is the one this build took with it (F4 then loads
+ * it); else 0 and why not into why ("" no quick save there) */
+int port_quick_exact_check(const char *quick, char *why, int size);
+/* --quick-image-only was given: quick loads use the save image */
+int port_quick_image_only(void);
 
 /* port/platform/savestate.c, for the quick saves. A quick save's exact state, beside it: saved at the end of this
  * vblank with the quick save's stamp (QuickHeader.time) as its time, which ties the pair; loaded with "Loaded: name"
