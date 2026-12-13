@@ -42,3 +42,7 @@ The plan is done: M0, M1 and M2 are finished, and the game is playable on Window
 The game's own area, world, creature and item names are decoded from the disc's STAT.T at run time for host-side labels (`port/include/port/names.h`, `--dump-names FILE`): [docs/NAMES.md](docs/NAMES.md).
 
 See [docs/BUILDING.md](docs/BUILDING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## License
+
+Zeptar is MIT-licensed ([LICENSE](LICENSE)), as is the decompilation it builds from ([decomp/LICENSE](decomp/LICENSE)). Neither grants any rights to FromSoftware's game or Sony's libraries: supply your own disc. The third-party code in `third_party/` keeps its own licences.
