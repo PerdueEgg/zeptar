@@ -234,8 +234,8 @@ const Row gameplay_rows[] = {
     {nullptr, "Extended Stats", "", RowKind::heading},
     {"stats_overlay", "Stats Panels",
      "Panels beside the item screens with what the game works out but never shows: what an item would change if "
-     "you wore it, its hidden effects, its repair price. In 4:3 the Stats key (I) shows them. Off: the PS1's "
-     "screens alone.",
+     "you wore it, its hidden effects, its repair price. In 4:3 the Stats Panels key (F6, Key Bindings) shows "
+     "them. Off: the PS1's screens alone.",
      RowKind::toggle},
     {"stats_compare", "Compare", "The item against what you wear in its slot: max HP and MP, attacks, defences, "
      "weight, the attributes that change.", RowKind::toggle},
@@ -271,7 +271,7 @@ const Choice map_trails[] = {{"Off", "off"}, {"Recent", "recent"}, {"Full", "ful
 const Row map_rows[] = {
     {nullptr, "Automap", "", RowKind::heading},
     {"automap", "Automap",
-     "A map of the areas as you walk them: the full map on the Map key (M, Controls tab), and a minimap in a "
+     "A map of the areas as you walk them: the full map on the Map key (M, Key Bindings), and a minimap in a "
      "corner. Off: the PS1's game, no map.",
      RowKind::toggle},
     {"automap_pause", "Pause While Open", "The game holds still while the full map is open.", RowKind::toggle},
