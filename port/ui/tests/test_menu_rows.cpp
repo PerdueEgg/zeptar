@@ -1,0 +1,90 @@
+// The settings rows' gates (port/ui/menu_tables.cpp row_blocked, docs/F1_MENU.md): which rows a setting greys out.
+// The PS1 look is the picture only (docs/M2_HIGHFPS.md section 10): with it on, Interpolate and the rows that need
+// the high frame rate (Frame Cap, Extrapolate Camera, Smooth Texture Animation) stay usable; the picture features
+// (NEEDS_MODERN) are off. Interpolate off still greys the high-rate rows. The settings are a stub here.
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+
+#include "menu_rows.h"
+
+static std::map<std::string, std::string> settings;
+
+extern "C" int render_get_option(const char *key, char *out, int size) {
+    auto it = settings.find(key);
+    if (it == settings.end()) {
+        return -1;
+    }
+    std::snprintf(out, size_t(size), "%s", it->second.c_str());
+    return 0;
+}
+
+// the tabs' own drawings (not called here)
+namespace menu {
+void tools_tab() {}
+void controls_tab() {}
+} // namespace menu
+void stats_guide_tab() {}
+
+static int failures;
+
+static const menu::Row *row_of(const char *key) {
+    int tabs = 0;
+    const menu::Tab *t = menu::settings_tabs(&tabs);
+    for (int i = 0; i < tabs; i++) {
+        for (int k = 0; k < t[i].row_count; k++) {
+            if (t[i].rows[k].key != nullptr && std::strcmp(t[i].rows[k].key, key) == 0) {
+                return &t[i].rows[k];
+            }
+        }
+    }
+    return nullptr;
+}
+
+static void expect(const char *key, bool blocked, const char *when) {
+    const menu::Row *r = row_of(key);
+    if (r == nullptr) {
+        std::printf("FAIL: no row %s\n", key);
+        failures++;
+        return;
+    }
+    const char *why = menu::row_blocked(*r, false);
+    if ((why != nullptr) != blocked) {
+        std::printf("FAIL: %s %s %s (%s)\n", key, blocked ? "should be blocked" : "should be usable", when,
+            why != nullptr ? why : "usable");
+        failures++;
+    }
+}
+
+int main() {
+    static const char *high_rate[] = {"frame_cap", "extrapolate_camera", "smooth_texture_anim"};
+
+    settings = {{"renderer", "native"}, {"ps1_look", "1"}, {"interpolate", "1"}};
+    expect("interpolate", false, "in the PS1 look");
+    for (const char *k : high_rate) {
+        expect(k, false, "in the PS1 look with Interpolate on");
+    }
+    expect("msaa", true, "in the PS1 look (a picture feature)");
+
+    settings["interpolate"] = "0";
+    expect("interpolate", false, "in the PS1 look, off");
+    for (const char *k : high_rate) {
+        expect(k, true, "with Interpolate off");
+    }
+
+    settings = {{"renderer", "native"}, {"ps1_look", "0"}, {"interpolate", "1"}};
+    expect("interpolate", false, "without the PS1 look");
+    for (const char *k : high_rate) {
+        expect(k, false, "without the PS1 look");
+    }
+    expect("msaa", false, "without the PS1 look");
+
+    settings = {{"renderer", "oracle"}, {"ps1_look", "1"}, {"interpolate", "1"}};
+    expect("interpolate", true, "with the oracle renderer");
+
+    if (failures == 0) {
+        std::printf("menu rows: all gates as expected\n");
+    }
+    return failures != 0;
+}

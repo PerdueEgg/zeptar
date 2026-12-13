@@ -51,7 +51,7 @@ live; none needs a restart.
 | --- | --- | --- | --- | --- |
 | Display | Renderer | `renderer` | native, oracle | yes: the next picture; switching to the oracle shows one black picture (it had not drawn the frame on screen) |
 | | Graphics API | `gpu` | gl, vulkan | yes: the window opens again on the other API before the next picture ([VULKAN.md](VULKAN.md)) |
-| | PS1 Look | `ps1_look` | 0, 1 | yes (native) |
+| | PS1 Look | `ps1_look` | 0, 1 | yes (native; the picture only: the Frame Rate rows stay usable, [M2_HIGHFPS.md](M2_HIGHFPS.md) section 10) |
 | | Fullscreen | `fullscreen` | 0, 1 | yes (window) |
 | | Window Size | `window` | maximized, 960x720 .. 3840x2160 | yes: the window is maximized or resized (and shown as a window) |
 | | Aspect Ratio | `aspect` | auto, 4:3, 16:10, 16:9, 21:9, 32:9 | yes (native, modern) |
@@ -68,9 +68,9 @@ live; none needs a restart.
 | | Field of View | `fov` (new) | 40 .. 110 degrees, measured at 4:3; 56 is the PS1's | yes: while dragging (native, modern) |
 | | Status Timers (HUD) | `status_display` (new) | 0, 1 | yes (native, modern; display only; [AUTOMAP.md](AUTOMAP.md) "The minimap and the status icons") |
 | | Dim Behind Inscriptions (PS1 Quirks) | `message_dim` | 0, 1 | yes (native, modern; [M2_2D.md](M2_2D.md) section 4a) |
-| Frame Rate | Interpolate | `interpolate` | 0, 1 | yes (native, modern) |
+| Frame Rate | Interpolate | `interpolate` | 0, 1 | yes (native; also in the PS1 look) |
 | | Vertical Sync | `vsync` | 0, 1 | yes (window) |
-| | Frame Cap | `frame_cap` | none, 30 .. 360 | yes (native, interpolating) |
+| | Frame Cap | `frame_cap` | none, 20 .. 360 | yes (native, interpolating) |
 | | Extrapolate Camera | `extrapolate_camera` | 0, 1 | yes (native, interpolating) |
 | | Smooth Texture Animation | `smooth_texture_anim` (new) | 0, 1 | yes (native, interpolating; display only; [M2_HIGHFPS.md](M2_HIGHFPS.md) section 9) |
 | | FPS Counter | `show_fps` (new) | 0, 1 | yes: top right, also with the menu closed |

@@ -17,6 +17,7 @@
  * steps: a crossfade between the rotated palettes was tried and dims the lava's contrast at every mid-point, a
  * visible pulse three times worse than the step it replaces (docs/M2_HIGHFPS.md section 9).
  */
+#include <math.h>
 #include <string.h>
 
 #include "render.h"
@@ -110,6 +111,20 @@ int render_texanim_setup(const RFrame *cur, const RFrame *prev, float t, RTexAni
  * faint on a still page, plain once the page glides across it. The page's faces stretch their coordinates by
  * size / (size - 1) from its first row and column, so a tile ends on the next one's first texel (the rows wrap in the
  * shader; the columns end on the last, clamped) */
+void render_texanim_whole(RTexAnimPicture *p) {
+    int k;
+
+    p->whole = 1;
+    p->moving = 0;
+    for (k = 0; k < p->scroll_count; k++) {
+        p->scroll[k].rows = floorf(p->scroll[k].rows + 0.5f);
+        if (p->scroll[k].rows == 0.0f) {
+            p->scroll[k].rows = 0.0f; /* (not -0) */
+        }
+        p->moving += p->scroll[k].rows != 0.0f;
+    }
+}
+
 void render_texanim_verts(const RTexAnimPicture *p, RGpuVertex *v, int n) {
     int i, k;
 
@@ -137,8 +152,11 @@ void render_texanim_verts(const RTexAnimPicture *p, RGpuVertex *v, int n) {
 
             if (x0 >= p->scroll[k].x && x1 < p->scroll[k].x + p->scroll[k].w && y0 >= p->scroll[k].y &&
                     y1 < p->scroll[k].y + h && top >= 0 && top + h <= 256 && left >= 0 && left + w <= 256) {
-                o->u = (float)left + (o->u - (float)left) * (float)w / (float)(w - 1);
-                o->v = (float)top + (o->v - (float)top) * (float)h / (float)(h - 1) + p->scroll[k].rows;
+                if (!p->whole) {
+                    o->u = (float)left + (o->u - (float)left) * (float)w / (float)(w - 1);
+                    o->v = (float)top + (o->v - (float)top) * (float)h / (float)(h - 1);
+                }
+                o->v += p->scroll[k].rows;
                 o->pad = (r_u16)(top | (h << 8));
                 break;
             }

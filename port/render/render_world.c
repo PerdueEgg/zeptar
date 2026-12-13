@@ -107,9 +107,16 @@ static int ps_ot_key(const PsVertex *const *v, int n, int depth_bias, int *key) 
     return !(*key >= 4096 || *key < 4);
 }
 
-static void ps_world(const World *o, const RFrame *frame, RDrawList *out) {
+/* the blocks and the camera the replay draws: the record's, or (the PS1 look between the ticks) the picture's */
+typedef struct {
+    const RWorldBlock *blocks;
+    int n;
+    const short (*quarter)[3][3];
+} PsView;
+
+static void ps_world(const World *o, const PsView *pview, const RFrame *frame, RDrawList *out) {
     const RWorldView *w = o->w;
-    int n = w->n_blocks, i, total = 0, pass;
+    int n = pview->n, i, total = 0, pass;
     int *first = NULL;
     static int *firsts;
     static int firsts_cap;
@@ -129,7 +136,7 @@ static void ps_world(const World *o, const RFrame *frame, RDrawList *out) {
     first = firsts;
     for (i = 0; i < n; i++) {
         first[i] = total;
-        total += o->meshes[o->blocks[i].mesh].n_vertices;
+        total += o->meshes[pview->blocks[i].mesh].n_vertices;
     }
     if (total > ps_cap) {
         PsVertex *p = realloc(ps_verts, (size_t)total * sizeof *p);
@@ -152,11 +159,11 @@ static void ps_world(const World *o, const RFrame *frame, RDrawList *out) {
     f.ofs_x = frame != NULL ? frame->draw_ofs_x : 0;
     f.ofs_y = frame != NULL ? frame->draw_ofs_y : 0;
     for (i = 0; i < n; i++) {
-        const RWorldBlock *b = &o->blocks[i];
+        const RWorldBlock *b = &pview->blocks[i];
         const RWorldMesh *m = &o->meshes[b->mesh];
         int nv = m->n_vertices, k, near = w->depth_cue_near, far = w->depth_cue_far;
 
-        f.x.m = (const short(*)[3])w->quarter[b->turn & 3];
+        f.x.m = (const short(*)[3])pview->quarter[b->turn & 3];
         f.x.tr = b->trans;
         for (k = 0; k < nv; k++) {
             const RWorldVec *v = mesh_vertex(o, m, (unsigned)k * 8u);
@@ -186,7 +193,7 @@ static void ps_world(const World *o, const RFrame *frame, RDrawList *out) {
         int near_pass = pass >= 4, kind = pass & 3;
 
         for (i = n - 1; i >= 0; i--) {
-            const RWorldBlock *b = &o->blocks[i];
+            const RWorldBlock *b = &pview->blocks[i];
             const RWorldMesh *m = &o->meshes[b->mesh];
             const PsVertex *pv = &ps_verts[first[i]];
             int turn = b->turn & 3, k;
@@ -194,7 +201,7 @@ static void ps_world(const World *o, const RFrame *frame, RDrawList *out) {
             if (((b->draw_flags & 3) != 0) != near_pass) {
                 continue;
             }
-            f.x.m = (const short(*)[3])w->quarter[turn];
+            f.x.m = (const short(*)[3])pview->quarter[turn];
             f.x.tr = b->trans;
 #define PV(index) ((const PsVertex *)(const void *)((const unsigned char *)pv + (index)))
 #define MV(index) mesh_vertex(o, m, (index))
@@ -889,6 +896,152 @@ static void modern_world(const World *o, const World *po, const RCamera *cam, in
     }
 }
 
+/* ---- the PS1 look between the ticks ------------------------------------------------------------------ */
+
+/* A picture between two ticks in the PS1 look (M2h; docs/M2_HIGHFPS.md section 10) replays the drawers through the
+ * picture's camera as the PS1 would have held it: the view rotation and its quarter turns in the GTE's 4096ths, the
+ * eye in whole units, and each block's translation by world_transform_parts' own integer steps (the offset from the
+ * eye halved until it fits 16 bits, RTV0TR, doubled back). The projection, the culls, the OT keys, the lighting and
+ * the subdivision are then the tick pictures' own, so an in-between picture is one the PS1 could have drawn: whole
+ * pixels, the same wobble. The blocks are the latest tick's, and those the previous tick drew that the latest left
+ * out (turning, they are still at the screen's edge one tick behind; from the latest record's undrawn PVS blocks,
+ * with the previous tick's band). */
+
+static short ps_fix12(double v) {
+    double r = floor(v * 4096.0 + 0.5);
+
+    return (short)(r < -32768.0 ? -32768 : r > 32767.0 ? 32767 : r);
+}
+
+static int ps_round(double v) {
+    return (int)floor(v + 0.5);
+}
+
+/* world_transform_parts for one block (src/game/world/world_draw_near.c) */
+static void ps_block_trans(const short vm[3][3], const int tr[3], const int eye[3], const int cell[3], int out[3]) {
+    int d[3], shift = 0, i;
+
+    for (i = 0; i < 3; i++) {
+        d[i] = cell[i] - eye[i];
+    }
+    while (d[0] > 32767 || d[0] < -0x8000 || d[1] > 32767 || d[1] < -0x8000 || d[2] > 32767 || d[2] < -0x8000) {
+        d[0] >>= 1;
+        d[1] >>= 1;
+        d[2] >>= 1;
+        shift++;
+    }
+    for (i = 0; i < 3; i++) {
+        int64_t acc = ((int64_t)tr[i] << 12) + (int64_t)vm[i][0] * d[0] + (int64_t)vm[i][1] * d[1] +
+                      (int64_t)vm[i][2] * d[2];
+
+        out[i] = (int)((uint32_t)(int32_t)(acc >> 12) << shift);
+    }
+}
+
+/* a camera as the GTE holds it: the view in 4096ths, its quarter turns, the translation and the eye whole */
+typedef struct {
+    short vm[3][3];
+    short q[4][3][3];
+    int tr[3], eye[3];
+} PsCamera;
+
+static void ps_camera(const RCamera *c, PsCamera *g) {
+    int i, j, k;
+
+    for (i = 0; i < 3; i++) {
+        g->tr[i] = ps_round(c->t[i]);
+        g->eye[i] = ps_round(c->eye[i]);
+        for (j = 0; j < 3; j++) {
+            g->vm[i][j] = ps_fix12(c->r[i][j]);
+            for (k = 0; k < 4; k++) {
+                g->q[k][i][j] = ps_fix12(c->q[k][i][j]);
+            }
+        }
+    }
+}
+
+static RWorldBlock *ps_blocks;
+static short ps_quarter[4][3][3];
+static int ps_blocks_cap;
+static unsigned last_checked = ~0u;
+
+static void ps_view(const RDrawCtx *ctx, const World *o, const World *po, PsView *v) {
+    const RInterp *ip = ctx->ip;
+    const RWorldView *w = o->w;
+    int n = w->n_blocks, total, i, k;
+    PsCamera g;
+
+    v->blocks = o->blocks;
+    v->n = n;
+    v->quarter = (const short(*)[3][3])w->quarter;
+    if (ip == NULL || !ip->cur.valid) {
+        return;
+    }
+    if (ctx->cur != NULL && ctx->cur->index != last_checked) {
+        /* the check, once a record: world_transform_parts through the tick's own camera gives the record's
+         * translations (the arithmetic below is the PS1's) */
+        int differ = 0;
+
+        last_checked = ctx->cur->index;
+        ps_camera(&ip->cur, &g);
+        for (i = 0; i < n; i++) {
+            int t[3];
+
+            ps_block_trans((const short(*)[3])g.vm, g.tr, g.eye, o->blocks[i].cell, t);
+            differ += memcmp(t, o->blocks[i].trans, sizeof t) != 0;
+        }
+        differ += memcmp(g.q, w->quarter, sizeof g.q) != 0;
+        render_ps1_interp.checked++;
+        render_ps1_interp.differ += differ != 0;
+    }
+    if (!ip->on || !ip->view.valid || ip->view.exact) {
+        return; /* the tick itself: the record as it is */
+    }
+    total = n + (po != NULL ? po->w->n_blocks : 0);
+    if (total > ps_blocks_cap) {
+        RWorldBlock *p = realloc(ps_blocks, (size_t)total * sizeof *p);
+
+        if (p == NULL) {
+            return;
+        }
+        ps_blocks = p;
+        ps_blocks_cap = total;
+    }
+    memset(seen, 0, sizeof seen);
+    for (i = 0; i < n; i++) {
+        ps_blocks[i] = o->blocks[i];
+        seen[o->blocks[i].id >> 3] |= (unsigned char)(1u << (o->blocks[i].id & 7));
+    }
+    if (po != NULL) {
+        /* the previous tick's drawn blocks the latest left out, from the latest record's undrawn PVS blocks (their
+         * meshes are in it) */
+        for (k = 0; k < po->w->n_blocks; k++) {
+            const RWorldBlock *pb = &po->blocks[k];
+
+            if (block_seen(pb)) {
+                continue;
+            }
+            for (i = n; i < n + w->n_extra; i++) {
+                if (o->blocks[i].id == pb->id) {
+                    ps_blocks[v->n] = o->blocks[i];
+                    ps_blocks[v->n].draw_flags = pb->draw_flags;
+                    seen[pb->id >> 3] |= (unsigned char)(1u << (pb->id & 7));
+                    v->n++;
+                    break;
+                }
+            }
+        }
+    }
+    ps_camera(&ip->view, &g);
+    for (i = 0; i < v->n; i++) {
+        ps_block_trans((const short(*)[3])g.vm, g.tr, g.eye, ps_blocks[i].cell, ps_blocks[i].trans);
+    }
+    memcpy(ps_quarter, g.q, sizeof ps_quarter);
+    v->blocks = ps_blocks;
+    v->quarter = (const short(*)[3][3])ps_quarter;
+    render_ps1_interp.world++;
+}
+
 void render_world_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *prev, RDrawList *out) {
     World o, po;
     const RInterp *ip = ctx->ip;
@@ -899,7 +1052,10 @@ void render_world_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
         return;
     }
     if (ctx->settings->ps1_look) {
-        ps_world(&o, ctx->cur, out);
+        PsView v;
+
+        ps_view(ctx, &o, prev != NULL && world_open(prev, &po) ? &po : NULL, &v);
+        ps_world(&o, &v, ctx->cur, out);
         return;
     }
     /* M2h: the picture's camera (interpolated between the ticks; the blocks are static), else the tick's */

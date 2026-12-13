@@ -18,6 +18,8 @@
 #include <port/render_world.h>
 #include "render.h"
 
+RPs1Interp render_ps1_interp;
+
 /* ---- quaternions -------------------------------------------------------------------------------- */
 
 typedef struct {

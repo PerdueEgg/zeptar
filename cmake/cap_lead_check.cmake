@@ -6,7 +6,10 @@
 # and the next turned forward again (the owner's ghost pictures with a frame cap; never seen uncapped, where such
 # a picture lasts a fraction of a millisecond). A timing test: the fault came in about one picture in 450.
 #
-#   cmake -DEXE=zeptar -DDISC=... -DDIR=out -DEVENTS=tools/kbm/cap_lead_turn.txt -P cap_lead_check.cmake
+# The same holds in the PS1 look (-DEXTRA=--ps1-look: its in-between pictures replay the GTE through the picture's
+# camera, docs/M2_HIGHFPS.md section 10).
+#
+#   cmake -DEXE=zeptar -DDISC=... -DDIR=out -DEVENTS=tools/kbm/cap_lead_turn.txt [-DEXTRA=--ps1-look] -P cap_lead_check.cmake
 foreach(v EXE DISC DIR EVENTS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "cap_lead_check: ${v} is not set")
@@ -15,7 +18,7 @@ endforeach()
 file(MAKE_DIRECTORY ${DIR})
 execute_process(COMMAND ${EXE} --disc ${DISC} --headless --no-audio --render-settings none --skip-frontend
     --renderer native --realtime --vsync 0 --frame-cap 240 --interpolate 1 --mouse-lead 1 --window 640x360
-    --kbm-events ${EVENTS} --picture-log ${DIR}/cap_lead_pictures.log --max-vblanks 680
+    --kbm-events ${EVENTS} --picture-log ${DIR}/cap_lead_pictures.log --max-vblanks 680 ${EXTRA}
     OUTPUT_FILE ${DIR}/cap_lead.log ERROR_FILE ${DIR}/cap_lead.log RESULT_VARIABLE r)
 # (--max-vblanks ends the run with 2)
 if(NOT r EQUAL 0 AND NOT r EQUAL 2)

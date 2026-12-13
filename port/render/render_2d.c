@@ -26,6 +26,7 @@
  * The walk runs on the game's stack (inside DrawOTag) and does the same work whatever renderer is
  * selected: plain reads and copies into host memory.
  */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -576,7 +577,7 @@ static int quad_xy_word(const r_u32 *w, int n, int k) {
 
 /* a gauge drawn as the primitives out->prims[from..] (one quad): its corners' x between the previous tick's
  * packet's (t = 0) and the latest's (t = 1). The y, the texture and the colour stay the latest tick's */
-static void lerp_gauge(const R2DItem *it, const R2DItem *was, float t, RDrawList *out, int from) {
+static void lerp_gauge(const R2DItem *it, const R2DItem *was, float t, RDrawList *out, int from, int whole) {
     const r_u32 *w = (const r_u32 *)(const void *)(it + 1), *pw = (const r_u32 *)(const void *)(was + 1);
     RPrim *p;
     int k;
@@ -594,6 +595,9 @@ static void lerp_gauge(const R2DItem *it, const R2DItem *was, float t, RDrawList
         }
         x0 = sext11(pw[at]);
         p->v[k].x = x0 + t * (p->v[k].x - x0);
+        if (whole) {
+            p->v[k].x = floorf(p->v[k].x + 0.5f); /* (the PS1 look: whole pixels, as the GPU takes them) */
+        }
     }
 }
 
@@ -615,7 +619,7 @@ static void emit_2d(const RDrawCtx *ctx, const R2DItem *it, const RChunk *prev, 
     }
     was = prev_hud_item(prev, it->hud);
     if (was != NULL) {
-        lerp_gauge(it, was, ctx->t, out, from);
+        lerp_gauge(it, was, ctx->t, out, from, ctx->settings->ps1_look);
     }
 }
 

@@ -46,6 +46,11 @@ typedef struct {
     const unsigned char *base;
     RGteLight light;
     int kind;              /* R_KIND_* of the chunk's identity */
+    /* the GTE's rotation and translation and the vertices the face loops read: the record's, or (the PS1 look
+     * between the ticks) the part replayed through the picture's pose (ps_between) */
+    short rt[3][3];
+    int tr[3];
+    const PsVertex *screen;
 } Part;
 
 static int part_open(const RChunk *chunk, Part *o) {
@@ -58,6 +63,9 @@ static int part_open(const RChunk *chunk, Part *o) {
     o->m = m;
     o->kind = R_ID_KIND(chunk->id);
     o->base = (const unsigned char *)m;
+    memcpy(o->rt, m->rt, sizeof o->rt);
+    memcpy(o->tr, m->tr, sizeof o->tr);
+    o->screen = NULL;
     memcpy(o->light.llm, m->llm, sizeof o->light.llm);
     memcpy(o->light.lcm, m->lcm, sizeof o->light.lcm);
     for (i = 0; i < 3; i++) {
@@ -81,6 +89,9 @@ static const RWorldVec *part_vertex(const Part *o, unsigned offset) {
 static const PsVertex *part_screen(const Part *o, unsigned offset) {
     if (offset + 8u > (unsigned)o->m->n_vertices * 8u) {
         return &zero_screen;
+    }
+    if (o->screen != NULL) {
+        return (const PsVertex *)(const void *)((const unsigned char *)o->screen + offset);
     }
     return (const PsVertex *)(const void *)(o->base + o->m->screen + offset);
 }
@@ -164,8 +175,8 @@ static void ps_part(const Part *o, const RFrame *frame, RDrawList *out) {
     f.out = out;
     f.path = m->path;
     f.layer = m->layer;
-    f.x.m = (const short(*)[3])m->rt;
-    f.x.tr = m->tr;
+    f.x.m = (const short(*)[3])o->rt;
+    f.x.tr = o->tr;
     f.x.h = stgte_scaled_h((uint16_t)m->h); /* the field of view */
     f.x.ofx = m->ofx;
     f.x.ofy = m->ofy;
@@ -1718,6 +1729,108 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
     m_fx_need = 0.0;
 }
 
+/* ---- the PS1 look between the ticks ------------------------------------------------------------------ */
+
+/* A part in a PS1-look picture between the ticks (M2h; docs/M2_HIGHFPS.md section 10): its pose for the picture
+ * (part_interp: the world pose lerped and seen through the picture's camera; the hands lerped in camera space) as
+ * the GTE holds one, the rotation in 4096ths and the translation whole, and its vertices projected again by RTPS
+ * (ps_rtp: the UNR divide, whole pixels) with MODEL_PROJECT's depth-cue p. The drawers' replay then culls, keys,
+ * lights and subdivides them as on a tick picture. Camera-space parts (screen-space effects) stay the tick's, as in
+ * the modern picture. */
+
+static PsVertex *bt_verts;
+static int bt_cap;
+static unsigned bt_build = ~0u, bt_index = ~0u;
+static int bt_check;
+
+static short bt_fix12(double v) {
+    double r = floor(v * 4096.0 + 0.5);
+
+    return (short)(r < -32768.0 ? -32768 : r > 32767.0 ? 32767 : r);
+}
+
+/* MODEL_PROJECT (src/game/model/model_draw.c): RTPS, SXY, SZ3 and the depth-cue p */
+static void bt_project(const Part *o, const short rt[3][3], const int tr[3], PsVertex *dst) {
+    const RModelPart *m = o->m;
+    PsXform x;
+    int k, near = m->depth_cue_near, far = m->depth_cue_far;
+
+    x.m = rt;
+    x.tr = tr;
+    x.h = stgte_scaled_h((uint16_t)m->h);
+    x.ofx = m->ofx;
+    x.ofy = m->ofy;
+    for (k = 0; k < m->n_vertices; k++) {
+        const RWorldVec *v = part_vertex(o, (unsigned)k * 8u);
+        int sx, sy, p;
+        unsigned sz;
+
+        ps_rtp(&x, v->x, v->y, v->z, &sx, &sy, &sz);
+        dst[k].sx = (short)sx;
+        dst[k].sy = (short)sy;
+        dst[k].z = (short)sz;
+        p = near != far ? (int)((int32_t)((uint32_t)(dst[k].z - near) << 12) / (far - near)) : 0;
+        dst[k].p = (short)(p > 4065 ? 4065 : p < 0 ? 0 : p);
+    }
+}
+
+static void ps_between(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *prev, Part *o, unsigned build) {
+    const RInterp *ip = ctx->ip;
+    const RModelPart *m = o->m;
+    RPose cam, world;
+    int world_ok, i, j, same = 1;
+    short rt[3][3];
+    int tr[3];
+
+    if (ip == NULL || m->n_vertices == 0) {
+        return;
+    }
+    if (m->n_vertices > bt_cap) {
+        PsVertex *p = realloc(bt_verts, (size_t)m->n_vertices * sizeof *p);
+
+        if (p == NULL) {
+            return;
+        }
+        bt_verts = p;
+        bt_cap = m->n_vertices;
+    }
+    if (build != bt_build) {
+        /* a new picture: its parts are checked when it is the first of a record */
+        bt_build = build;
+        bt_check = ctx->cur != NULL && ctx->cur->index != bt_index;
+        if (bt_check) {
+            bt_index = ctx->cur->index;
+        }
+    }
+    if (bt_check) {
+        /* the check: the record's own pose projected again gives the vertices it holds */
+        bt_project(o, (const short(*)[3])m->rt, m->tr, bt_verts);
+        render_ps1_interp.parts_checked++;
+        render_ps1_interp.parts_differ +=
+            memcmp(bt_verts, o->base + m->screen, (size_t)m->n_vertices * sizeof *bt_verts) != 0;
+    }
+    if (!ip->on) {
+        return;
+    }
+    (void)part_interp(ctx, chunk, part_prev(chunk, prev), &cam, &world, &world_ok);
+    for (i = 0; i < 3; i++) {
+        tr[i] = (int)floor(cam.t[i] + 0.5);
+        same &= tr[i] == m->tr[i];
+        for (j = 0; j < 3; j++) {
+            rt[i][j] = bt_fix12(cam.m[i][j]);
+            same &= rt[i][j] == m->rt[i][j];
+        }
+    }
+    if (same) {
+        return; /* (it stands where the tick has it: the record's vertices) */
+    }
+    memcpy(o->rt, rt, sizeof rt);
+    memcpy(o->tr, tr, sizeof tr);
+    bt_project(o, (const short(*)[3])o->rt, o->tr, bt_verts);
+    o->screen = bt_verts;
+    render_ps1_interp.parts++;
+}
+
 void render_model_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *prev, RDrawList *out) {
     Part o;
 
@@ -1732,6 +1845,9 @@ void render_model_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
     /* camera-space parts (model_draw without a view matrix: effects only) hand the face loops camera
      * x/y as screen coordinates */
     if (ctx->settings->ps1_look) {
+        if (!o.m->camera) {
+            ps_between(ctx, chunk, prev, &o, out->build);
+        }
         ps_part(&o, ctx->cur, out);
     } else if (o.m->camera) {
         /* modern: the replay too (these are screen-space sprites: MODEL_TRANSFORM's x and y are the

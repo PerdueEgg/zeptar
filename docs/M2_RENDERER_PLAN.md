@@ -494,7 +494,7 @@ hand-off, the shape KF4 ended with.
 | high frame rate | interpolation over the game's ticks, at their real timestamps (below) | on, display rate |
 | texture filtering | nearest / bilinear / 3-point, all in the indexed-texture shader | **bilinear for 3D, nearest for 2D**, each with a setting (decided; to be confirmed on M2d captures) |
 | colour depth | 8-bit per channel targets, no 15-bit truncation, no dither | modern |
-| PS1 look (one switch) | 1x (320x240 integer), integer-snapped vertices (the "wobble"), affine texturing with retail's subdivision, OT order with no depth buffer, 15-bit colour with the 4x4 dither on Gouraud and texture-blended faces, nearest filtering, retail fog per face/corner, 20 fps (no interpolation), 4:3 | off |
+| PS1 look (one switch) | 1x (320x240 integer), integer-snapped vertices (the "wobble"), affine texturing with retail's subdivision, OT order with no depth buffer, 15-bit colour with the 4x4 dither on Gouraud and texture-blended faces, nearest filtering, retail fog per face/corner, 20 fps (no interpolation; since 12-13 the frame rate is the player's, M2_HIGHFPS.md section 10), 4:3 | off |
 
 ### 3.1 Draw distance
 

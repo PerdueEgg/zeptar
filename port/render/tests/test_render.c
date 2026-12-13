@@ -2580,6 +2580,20 @@ static void test_texanim(void) {
         (double)v[0].v, (double)v[0].u, v[0].pad);
     CHECK(v[1].v == 10.0f && v[1].pad == 0, "page: a face beside it stays");
     CHECK(v[2].v == 10.0f && v[2].pad == 0, "page: a 15-bit face over the page's halfwords x 768..831 stays");
+    /* the PS1 look: whole texels, no stretch (the PS1's seam); t = 0.6 is 1.6 rows: 2 */
+    render_texanim_setup(b, a, 0.6f, &p);
+    render_texanim_whole(&p);
+    CHECK(p.whole && p.scroll[0].rows == 2.0f && p.moving == 1, "PS1 look: the page moves whole texels (%g)",
+        (double)p.scroll[0].rows);
+    v[0].u = 63.0f;
+    v[0].v = 10.0f;
+    v[0].pad = 0;
+    render_texanim_verts(&p, v, 1);
+    CHECK(v[0].u == 63.0f && v[0].v == 12.0f && v[0].pad == (0 | (64 << 8)),
+        "PS1 look: the face moves 2 rows, unstretched, and wraps (%g %g %04x)", (double)v[0].u, (double)v[0].v, v[0].pad);
+    render_texanim_setup(b, a, 0.9f, &p); /* (0.4 rows: none) */
+    render_texanim_whole(&p);
+    CHECK(p.scroll[0].rows == 0.0f && p.moving == 0, "PS1 look: under half a texel stays (%g)", (double)p.scroll[0].rows);
     /* area 24's colour cycle (type 49) is left in its steps */
     texanim_slot(&a->texanim[0], 49, 2, 0, 1, 0, 512, 483, 16, 1, 512);
     texanim_slot(&b->texanim[0], 49, 2, 2, 1, 0, 512, 483, 16, 1, 512);

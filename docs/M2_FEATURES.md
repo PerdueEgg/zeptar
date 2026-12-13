@@ -357,7 +357,8 @@ real iGPU (Linux) is still the check the plan asks for (not possible here).
   display. `ST_RENDER_STATS=1` prints `[render] present: ... ms mean, ... ms max to the GPU's finish`:
   use it for M2h's frame times (it adds a `glFinish` per picture, only with the variable set).
 - **The PS1 look** is 20 fps by the plan: keep `t` = 1 there (no interpolation), as the features are
-  off there too.
+  off there too. (Changed 12-13: the PS1 look is the picture only and keeps the player's frame rate, its in-between
+  pictures replayed in the PS1's arithmetic: [M2_HIGHFPS.md](M2_HIGHFPS.md) section 10.)
 - **Effects and models at the edges** (section 4's known edge) get worse with interpolation while
   turning: a model the game culled at the last tick stays missing until the next. That is game state;
   leave it, but mention it in the playtest notes.

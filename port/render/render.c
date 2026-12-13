@@ -1925,7 +1925,7 @@ int render_init(const RenderBackend *b, int es) {
             render_settings.ps1_look ? "PS1 look (the features below off)" : "modern", render_settings.msaa,
             render_settings.supersample, aspect, render_settings.scale, filters[render_settings.filter_3d & 7],
             filters[render_settings.filter_2d & 3], filters[render_settings.filter_picture & 3],
-            render_settings.sharpness, render_settings.texture_aa, (double)render_settings.draw_distance, render_settings.interpolate && !render_settings.ps1_look,
+            render_settings.sharpness, render_settings.texture_aa, (double)render_settings.draw_distance, render_settings.interpolate,
             render_settings.vsync, render_settings.frame_cap, render_settings.extrapolate_camera,
             render_settings.settings_path != NULL ? "" : " (no settings file)");
         if (!render_settings.ps1_look) {
@@ -1974,13 +1974,16 @@ static int pic_texanim_on;
  * picture, moved between the ticks */
 static void texanim_picture(const RenderSettings *s, const RFrame *cur, const RFrame *prev, uint64_t now_ns) {
     pic_texanim_on = 0;
-    if (!s->smooth_texture_anim || s->ps1_look || !s->interpolate || cur == NULL ||
+    if (!s->smooth_texture_anim || !s->interpolate || cur == NULL ||
             (platform_headless() && s->display_hz <= 0 && !s->realtime)) {
         return;
     }
     pic_texanim_on = render_texanim_setup(cur, prev, prev != NULL ?
                          render_tick_factor(prev->tick_ns, cur->tick_ns, now_ns, R_TICK_GAP_NS) : 1.0f,
                          &pic_texanim) > 0;
+    if (pic_texanim_on && s->ps1_look) {
+        render_texanim_whole(&pic_texanim); /* (whole texels, the PS1's seam) */
+    }
 }
 
 /* the VRAM on the GPU: the live store (its changes uploaded by dirty tiles), or a closed record's copy
@@ -2119,9 +2122,11 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
     ctx.settings = s;
     ctx.wide = wide;
     ctx.ip = NULL;
-    /* M2h: a picture between the ticks (not in the PS1 look, the comparison or a saved screen: prev is NULL; not
-     * headless with one picture per frame shown, whose pictures are the ticks themselves, as before) */
-    if (!s->ps1_look && s->interpolate && cur != NULL && prev != NULL &&
+    /* M2h: a picture between the ticks (not in the comparison or a saved screen: prev is NULL; not headless with one
+     * picture per frame shown, whose pictures are the ticks themselves, as before). In the PS1 look too: the world
+     * and the models are then replayed through the picture's camera in the PS1's arithmetic (render_world.c,
+     * render_model.c: whole pixels, the same wobble as the tick pictures; docs/M2_HIGHFPS.md section 10) */
+    if (s->interpolate && cur != NULL && prev != NULL &&
             (!platform_headless() || s->display_hz > 0 || s->realtime)) {
         float tcam = ctx.t;
 
@@ -2461,7 +2466,7 @@ static void log_picture(uint64_t now_ns, double start_ms, double ms) {
                              "tag_slot tag_x tag_y tag_z tag_sx tag_sy qw qx qy qz tex_rows (docs/M2_HIGHFPS.md)\n");
     }
     if (!pic_ctx_valid && cur != NULL) {
-        /* not interpolated (interpolation off, the PS1 look): the latest tick as it is */
+        /* not interpolated (interpolation off): the latest tick as it is */
         static RenderSettings set;
 
         set = render_settings;
@@ -2891,7 +2896,13 @@ static void pictures_report(void) {
     if (render_settings.mode == RENDER_NATIVE && pictures_presented > 0) {
         port_log("[render] pictures: %lu presented, %lu interpolated, %lu snapped (interpolate %d%s)\n",
             pictures_presented, pictures_interpolated, pictures_snapped,
-            render_settings.interpolate && !render_settings.ps1_look, render_settings.ps1_look ? ", the PS1 look" : "");
+            render_settings.interpolate, render_settings.ps1_look ? ", the PS1 look" : "");
+        if (render_settings.ps1_look && render_settings.interpolate) {
+            port_log("[render] PS1 look between the ticks: %lu worlds and %lu parts replayed through the picture's "
+                     "camera; checked %lu records (%lu differ) and %lu parts (%lu differ)\n",
+                render_ps1_interp.world, render_ps1_interp.parts, render_ps1_interp.checked, render_ps1_interp.differ,
+                render_ps1_interp.parts_checked, render_ps1_interp.parts_differ);
+        }
         if (render_2d_message_dims() > 0) {
             port_log("[render] message dim: %lu pictures\n", render_2d_message_dims());
         }
