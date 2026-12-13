@@ -268,14 +268,12 @@ static void gamepad_removed(SDL_JoystickID id) {
     }
 }
 
-/* the save states' and quick saves' keys (port/platform/keys.c, docs/SAVE_STATES.md) */
+/* the save, load, slot and teleport keys (port/platform/keys.c, docs/SAVE_STATES.md) */
 static void state_key(SDL_Scancode key, int shift) {
     switch (key) {
     case SDL_SCANCODE_F2: port_key(PORT_KEY_F2, shift); break;
     case SDL_SCANCODE_F4: port_key(PORT_KEY_F4, shift); break;
-    case SDL_SCANCODE_F5: port_key(PORT_KEY_F5, shift); break;
     case SDL_SCANCODE_F6: port_key(PORT_KEY_F6, shift); break;
-    case SDL_SCANCODE_F7: port_key(PORT_KEY_F7, shift); break;
     case SDL_SCANCODE_F9: port_key(PORT_KEY_F9, shift); break;
     case SDL_SCANCODE_F10: port_key(PORT_KEY_F10, shift); break;
     default: break;
