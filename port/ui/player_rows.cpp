@@ -16,6 +16,7 @@ extern "C" {
 #include "../platform/save_slots.h"
 #include <port/controls.h>
 #include <port/presets.h>
+#include <port/problem_report.h>
 #include <port/update_notice.h>
 int render_get_option(const char *key, char *out, int size);
 int render_set_option(const char *key, const char *value);
@@ -34,6 +35,7 @@ enum class Source {
     bindings, // the keys and buttons of each action
     guide,    // the extended stats' guide
     updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
+    report,   // Make a Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
 };
 
@@ -43,14 +45,15 @@ struct SectionSpec {
 };
 
 // (the order the other ports keep: the picture, the sound, the controls, then play; the Guide, a reference page; then
-// Updates, then the Cheats, hidden until unlocked, last, as holyland's)
+// Updates and Report a Problem (Citadel's name; Holyland's Report an Issue), then the Cheats, hidden until unlocked,
+// last, as holyland's)
 const SectionSpec section_specs[] = {
     {"display", "Display", Source::tab},         {"graphics", "Graphics", Source::tab},
     {"framerate", "Frame Rate", Source::tab},    {"audio", "Sound", Source::tab},
     {"controls", "Controls", Source::controls},  {"bindings", "Key Bindings", Source::bindings},
     {"gameplay", "Gameplay", Source::gameplay},  {"map", "Map", Source::tab},
     {"guide", "Guide", Source::guide},          {"updates", "Updates", Source::updates},
-    {"cheats", "Cheats", Source::cheats},
+    {"report", "Report a Problem", Source::report}, {"cheats", "Cheats", Source::cheats},
 };
 
 // the Cheats section's heading for each shared tab's cheat rows
@@ -310,6 +313,21 @@ const OwnRow update_how = {
     },
 };
 
+// ---- Report a Problem (port/include/port/problem_report.h) ----
+const OwnRow make_report = {
+    "Make a Report",
+    "Saves a report file (.zip) and opens GitHub's issue form in your browser, with the file's folder: drag the file "
+    "into the form.\nIt holds the game's log, your PC's details and your settings, with your user and computer names "
+    "taken out. The game sends nothing itself.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_report_start(); },
+};
+const OwnRow include_quick = {
+    "Include My Quick Save",
+    "Adds the current slot's newest quick save and its map to the report, so the problem can be seen where you are. "
+    "It holds your character, and is posted with the issue. Off again at the next start.",
+    RowKind::toggle, [] { return port_report_include_quick(); }, [](int v) { port_report_set_include_quick(v); },
+};
+
 constexpr int binding_slots = PORT_CONTROLS_MAX_BINDS; // (two keys or mouse buttons, then two controller buttons)
 constexpr int key_slots = 2;
 
@@ -401,6 +419,12 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             own(update_now);
             own(update_skip);
             own(update_how);
+            break;
+        case Source::report:
+            words(RowKind::note, "Something wrong? A report gives us what we need to find it.");
+            own(make_report);
+            own(include_quick);
+            words(RowKind::note, "Reports are kept in the reports folder of Zeptar's data folder.");
             break;
         case Source::guide:
             for (const StatsGuideTopic &topic : stats_guide()) {
@@ -738,6 +762,9 @@ std::string PlayerRows::help_note(int section, int row) const {
         return std::string("You play in ") + name + " (" + folder + "). Load, and choose another slot, from CONTINUE "
                "on the title or LOAD DATA in the game's menu.";
     }
+    if (l.own == &make_report) {
+        return port_report_message();
+    }
     if (l.own == &update_now || l.own == &update_skip) {
         if (port_update_message()[0] != 0) {
             return port_update_message();
@@ -823,7 +850,8 @@ bool PlayerRows::listening(int section, int row, int slot) const {
 }
 
 const char *player_section_ids() {
-    return "display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates, cheats (once shown)";
+    return "display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates, report, cheats (once "
+           "shown)";
 }
 
 bool take_setup_request() {

@@ -655,10 +655,14 @@ if(ST_SDL3)
     target_link_libraries(st_update_core PUBLIC st_cjson)
     set_target_properties(st_update_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_update_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
-    # The F1 menu's Updates (port/include/port/update_notice.h)
-    target_sources(st_platform PRIVATE port/report/update_notice.cpp port/report/report_host.c)
-    set_source_files_properties(port/report/update_notice.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra"
+    # The F1 menu's Report a Problem (docs/PROBLEM_REPORTS.md, port/report/: Holyland's parts by way of Citadel's)
+    # and Updates (port/include/port/update_notice.h)
+    set(ST_REPORT_SOURCES port/report/problem_report.cpp port/report/report_bundle.cpp port/report/report_text.cpp
+        port/report/zip_archive.cpp port/report/pc_facts.cpp port/report/update_notice.cpp)
+    target_sources(st_platform PRIVATE ${ST_REPORT_SOURCES} port/report/report_host.c)
+    set_source_files_properties(${ST_REPORT_SOURCES} PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra"
         INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/launcher")
+    set_property(SOURCE port/report/problem_report.cpp APPEND PROPERTY COMPILE_DEFINITIONS ZEPTAR_BUILD=${ST_BUILD_ID})
     set_property(SOURCE port/report/update_notice.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         ZEPTAR_VERSION_TEXT=${ZEPTAR_VERSION})
     target_link_libraries(st_platform PUBLIC st_update_core)
@@ -784,9 +788,11 @@ if(ST_SDL3)
     set_target_properties(st_player_menu_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_player_menu_test PRIVATE -Wall -Wextra)
     add_test(NAME st_player_menu_test COMMAND st_player_menu_test)
-    # the update notice's logic on made-up update.json files (port/report/tests/test_report.cpp)
-    add_executable(st_report_test port/report/tests/test_report.cpp port/report/update_notice.cpp
-        port/platform/data_dir.c)
+    # the problem report's parts (port/report/tests/test_report.cpp): redaction, the issue link, a log's start and
+    # end, a zip read back, a bundle's redaction; the update notice's logic on made-up update.json files
+    add_executable(st_report_test port/report/tests/test_report.cpp port/report/report_text.cpp
+        port/report/zip_archive.cpp port/report/report_bundle.cpp port/report/pc_facts.cpp
+        port/report/update_notice.cpp port/platform/data_dir.c)
     target_include_directories(st_report_test PRIVATE port/include port/report launcher)
     target_link_libraries(st_report_test PRIVATE st_update_core SDL3::SDL3)
     set_target_properties(st_report_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -1174,12 +1180,12 @@ if(ST_SDL3)
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
-    # ZEPTAR name; then the Cheats section has them all, last (after Updates)
+    # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish
@@ -1968,6 +1974,14 @@ st_disc_test(quick_image
 st_disc_test(save_slots
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_slots
         -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_slots.cmake)
+# the F1 menu's Report a Problem (cmake/report_check.cmake, docs/PROBLEM_REPORTS.md): the zip's files, the quick save
+# on request, the log from memory, from the output's file and from the launcher's zeptar.log, the issue link, and no
+# user name or home folder anywhere in them
+if(ST_SDL3)
+    st_disc_test(report_zip
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_report
+            -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/report_check.cmake)
+endif()
 # the Load and Save screens (cmake/save_screens.cmake, docs/SAVE_STATES.md "Save screens"): the take-over of the card
 # screen, a manual save equal byte for byte to the card's at the same moment, its load, quick loads, delete, rename
 st_disc_test(save_screens

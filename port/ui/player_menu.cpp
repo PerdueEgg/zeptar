@@ -748,7 +748,12 @@ std::string sections_rml() {
     for (int s = 0; s < rows.section_count(); s++) {
         bool lit = s == model().section();
         bool ahead = menu.in_setup && s > menu.setup->pages_reached();
-        out += "<section" + attr("data-section", s) + (lit ? " class=\"lit\"" : ahead ? " class=\"ahead\"" : "") +
+        // (a title longer than the sidebar's 12 letters, Report a Problem, in a smaller size on one line)
+        const char *size = std::strlen(rows.section_title(s)) > 12 ? " long" : "";
+        out += "<section" + attr("data-section", s) +
+               (lit ? std::string(" class=\"lit") + size + "\""
+                    : ahead ? std::string(" class=\"ahead") + size + "\""
+                            : *size ? std::string(" class=\"long\"") : std::string()) +
                "><lens/>";
         escaped(out, rows.section_title(s));
         out += "</section>";

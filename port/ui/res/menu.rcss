@@ -177,6 +177,10 @@ section {
 section.lit {
 	color: #f0a060;
 }
+section.long {
+	font-size: 9dp; /* (Report a Problem: one line in the sidebar's width) */
+	white-space: nowrap;
+}
 
 /* (the lens under the entry's lower ten pixels, as the game draws it: 94..104 under text at 90) */
 lens {
