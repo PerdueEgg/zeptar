@@ -188,6 +188,10 @@ typedef struct {
     int on, snap, pos_ok, place_n;
 } TiPicture;
 
+/* the mouse lead ti_picture puts on the picture's camera (render.c's draw_prims: the mouse's turn not yet in the
+ * interpolated camera, in the game's units) */
+static double ti_lead_yaw;
+
 static TiPicture ti_picture(uint64_t now_ns) {
     const RFrame *cur = render_latest(), *prev = render_previous();
     RenderSettings set = ti_settings();
@@ -199,6 +203,9 @@ static TiPicture ti_picture(uint64_t now_ns) {
 
     memset(&p, 0, sizeof p);
     render_interp_setup(&ip, cur, prev, t, t);
+    if (ti_lead_yaw != 0.0 && (ip.on || (!ip.snap && ip.view.valid && ip.prev.valid))) {
+        render_interp_lead(&ip, ti_lead_yaw, 0.0);
+    }
     memset(&ctx, 0, sizeof ctx);
     ctx.cur = cur;
     ctx.prev = prev;
@@ -347,6 +354,42 @@ static void test_interp(void) {
     ti_record(0.0, 0, 1, 1000);
     p = ti_picture(25001000);
     CHECK(!p.on && !p.snap, "after a load (no previous record): the tick as it is");
+    /* the mouse lead at t = 1 (12-13: the next record is late, as when a frame cap's slot overran the vblank, or
+     * a hitch): the picture keeps the lead, turned from the latest tick's camera, the models at their latest poses
+     * through it. Dropped there, the picture fell back by the whole lead (here 40 units, 3.5 degrees) for one
+     * picture and turned forward again at the next: the ghost picture */
+    render_records_reset();
+    ti_record(0.0, 0, 1, 1000);
+    ti_record(0.05, 0, 1, 50001000);
+    {
+        const double unit = 2.0 * TI_PI / 4096.0;
+        double cur_yaw = ti_scene(0.05, 0).yaw;
+        TiPicture before, held, still, warp;
+
+        ti_lead_yaw = 40.0;
+        before = ti_picture(99001000); /* t = 0.98 */
+        ti_lead_yaw = 40.5;            /* (the mouse turned on a little) */
+        held = ti_picture(101001000);  /* t = 1: the next tick is late */
+        ti_lead_yaw = 0.0;
+        still = ti_picture(101001000);
+        CHECK(held.on && fabs(fabs(held.yaw - cur_yaw) - 40.5 * unit) < 1e-4,
+            "the lead at t = 1: the latest tick's camera turned by it (%.5f from %.5f)", held.yaw, cur_yaw);
+        CHECK(fabs(held.yaw - before.yaw) < 3.0 * unit,
+            "the lead at t = 1 does not fall back: %.5f after %.5f", held.yaw, before.yaw);
+        CHECK(held.pos_ok && fabs(held.pos[2] - ti_scene(0.05, 0).pos[2]) < 2.0,
+            "the lead at t = 1: the creature at its latest pose (z %.1f)", held.pos[2]);
+        CHECK(!still.on && fabs(still.yaw - cur_yaw) < 1e-4, "no lead at t = 1: the tick as it is (exact)");
+        render_records_reset();
+        ti_record(0.0, 0, 1, 1000);
+        ti_record(0.05, 1, 1, 50001000);
+        ti_lead_yaw = 40.0;
+        warp = ti_picture(75001000);
+        ti_lead_yaw = 0.0;
+        CHECK(warp.snap && !warp.on && fabs(warp.yaw - cur_yaw) < 1e-4, "a warp snaps: no lead");
+    }
+    render_records_reset();
+    ti_record(0.0, 0, 1, 1000);
+    p = ti_picture(25001000);
     /* a hitch (ticks 300 ms apart): no interpolation */
     ti_record(0.3, 0, 1, 300001000);
     p = ti_picture(310001000);

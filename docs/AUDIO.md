@@ -89,7 +89,11 @@ See port/audio/README.md: the contract, the options (`--no-audio`, `--dump-audio
 
 The SPU renders one vblank's worth of samples per simulated vblank: 263 lines of 3,413 clocks at
 53.693175 MHz, so 59.826 Hz and 737.24 samples (counted exactly). The WAV dump is therefore in step
-with the game's frames whatever the host does, headless included.
+with the game's frames whatever the host does, headless included. The device is fed per vblank too
+(`audio_device_vblank`), so the sound needs the vblanks at 59.826 a second: until 12-13 a frame cap under that
+(30..59) slowed the vblanks to the cap's rate, and the device got half the samples it played (scratchy, lagging
+sound, the game at half speed). The display loop now leaves a vblank without a picture instead
+([M2_HIGHFPS.md](M2_HIGHFPS.md) section 2; test `cap_30`).
 
 ## Volume
 

@@ -229,7 +229,13 @@ The trade-off:
 - **Turning it off.** `mouse_lead = 0` gives M2h's pure interpolation (everything one tick behind, in step). With
   `extrapolate_camera = 1` the mouse's part is still taken from the lead (no overshoot from the mouse), and the
   keyboard's turns are extrapolated.
-- **Where it applies.** The lead only acts on interpolated pictures. It never acts in the PS1 look, with
+- **At the tick itself.** A picture at t = 1 (the next record is late: a hitch, or before 12-13 a frame cap's
+  slot that overran the vblank) keeps the lead too (`render_interp_lead`): the latest tick's camera turned by it,
+  drawn through the turned view. Until 12-13 the lead was dropped there, and that one picture showed the game's
+  camera, turned back by the mouse's waiting movement (0.1 to 4 degrees), the next turning forward again: the
+  owner's ghost pictures with a frame cap (uncapped such a picture lasts a fraction of a millisecond), and likely
+  Fatalis's mouse jitter (WRAPUP.md). Test: `cap_lead`, and `st_render_test`'s lead at t = 1.
+- **Where it applies.** The lead only acts on interpolated pictures (and at t = 1, above). It never acts in the PS1 look, with
   interpolation off, in the comparison, or in headless runs without `--display-hz`.
 
 **Capture.**

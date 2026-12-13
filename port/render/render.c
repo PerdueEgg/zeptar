@@ -2027,10 +2027,13 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
             tcam = 1.0f + ctx.t; /* a tick ahead: where the latest tick's motion leads */
         }
         render_interp_setup(&pic_interp, cur, prev, ctx.t, tcam);
-        if (pic_interp.on) {
+        if (pic_interp.on || (!pic_interp.snap && pic_interp.view.valid && pic_interp.prev.valid)) {
             /* the PC controls' mouse lead (docs/CONTROLS.md, "Mouse look"): the mouse's turn shows at once. The
              * interpolated camera holds the mouse's turn of the two records lerped by tcam; it is swapped for the
-             * whole turn so far (taken by the game or not). The keyboard's and pad's turns stay interpolated. */
+             * whole turn so far (taken by the game or not). The keyboard's and pad's turns stay interpolated. Also
+             * at t = 1 (the next record is late: a frame cap's slot past the vblank, a hitch), where the camera is
+             * the latest tick's: dropping the lead there drew one picture turned back by the mouse's waiting
+             * movement (the ghost picture of 12-13, render_interp_lead) */
             double yaw, pitch;
 
             if (port_controls_lead(&yaw, &pitch)) {
@@ -2038,7 +2041,7 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
 
                 yaw -= prev->mouse_yaw + t * (double)(cur->mouse_yaw - prev->mouse_yaw);
                 pitch -= prev->mouse_pitch + t * (double)(cur->mouse_pitch - prev->mouse_pitch);
-                render_camera_turn(&pic_interp.view, yaw, pitch);
+                render_interp_lead(&pic_interp, yaw, pitch);
             }
         }
         ctx.ip = &pic_interp;
