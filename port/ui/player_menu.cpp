@@ -934,7 +934,7 @@ void write_saves_page() {
     if (menu.body_saves != body) {
         menu.document->SetClass("saves", true);
         menu.document->SetClass("save-mode", body == 2);
-        menu.document->SetClass("saves-wide", body != 2); // (Load, new game: no sidebar, the rows take its room)
+        menu.document->SetClass("saves-wide", true); // (no sidebar: the rows take its room)
         menu.document->SetClass("new-game", body == 3);   // (no LOAD / SAVE plate: the game has no NEW GAME one)
         menu.body_saves = body;
         if (Rml::Element *plate = menu.document->GetElementById("plate")) {

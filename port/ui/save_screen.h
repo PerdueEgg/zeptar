@@ -13,7 +13,8 @@
 //   first unused slot number), then the slots; an existing slot with saves asks first, warning that its saves are
 //   deleted for good. Back: the title's menu.
 //   Save (a save point, the save prompt): the current slot's manual saves, "Save as new" first; writing over one asks
-//   first.
+//   first. Q / E (L1 / R1) choose another slot to save in, through every slot to a new one (the first unused number);
+//   a save there makes it the current slot.
 //
 // Keys: Up / Down move, Enter / Cross chooses, Escape / Circle backs out (the game's own cancel), Q / E or L1 / R1 the
 // slot before / after (a slot's saves), Delete / Square deletes the save (or, in the picker, the slot) after a warning
@@ -104,6 +105,7 @@ private:
         bool has_quick = false;
         PortSaveEntry quick{}; // its newest quick save (has_quick): the picker's picture
         std::string last_played; // slot.ini's
+        bool fresh = false;      // (Save) the first unused slot number, offered as a new slot
     };
 
     const Slot *cur() const; // the focused slot (nullptr: none, or New slot)

@@ -47,6 +47,8 @@ int port_saves_list(int slot, int quick, int manual, PortSaveEntry *out, int max
 /* The screens' choices */
 /* (Load) load it: its slot becomes the current one; (Save) write over it (NULL: save as new) */
 void port_saves_choose(const PortSaveEntry *entry);
+/* (Save) save as new in this slot (another than the current one: it becomes the current one once written) */
+void port_saves_choose_new_in(int slot);
 /* (NEW GAME) start the new game in this slot; clear: its saves deleted first (the player was warned) */
 void port_saves_choose_slot(int slot, int clear);
 /* the screen was opened by the title (CONTINUE, NEW GAME), not by the game in card_screen_run */

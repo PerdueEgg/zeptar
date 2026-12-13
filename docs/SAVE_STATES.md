@@ -99,7 +99,10 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   wrap a whole figure at a time: nothing is cut off or runs under the date. A quick save loads as
   F4 does (its exact state when it pairs, else its data, "What F4 loads"); a manual save is the game's own save data,
   loaded through `save_unpack_data` as the card's. A load from another slot makes it the current slot.
-- **Save**: the current slot's manual saves, "Save as new" at the top. Writing over one asks first. The save is
+- **Save**: the current slot's manual saves, "Save as new" at the top, laid out as the Load screen's (no sidebar,
+  the rows the window's width). Writing over one asks first. Q / E (L1 / R1, or a click on the SLOT prompt) choose
+  another slot to save in: every slot, then a new one (the first unused number, "SLOT N (NEW)"); the title shows the
+  slot saved in. A save in another slot makes it the current slot (F2 saves there from then on). The save is
   written through `save_pack_data` as the card's (the same bytes: test `save_screens`), with
   `viewer.save_point` set as `card_save_game` sets it; the file is the quick-save format (`port/platform/
   save_file.c`, header version 2, `kind` = manual) with its fog and picture beside it.
@@ -374,7 +377,8 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
 - `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's Circle and the right mouse button
   back out of the pause menu's Load screen (to the pause menu, which opens it again), the save point's Save screen
   (to play) and the slot picker's own back (to the picker, then out), with the menus holding the game as with a
-  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play).
+  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play). The Save screen's E to a new slot
+  and a save there (slot 2 current, F2 saves in it), then L1 back to slot 1 and a save there (slot 1 current).
 - `save_screens_title` (`cmake/save_screens_title.cmake`): the title's NEW GAME with nothing saved (slot 1, no
   picker), with a saved slot (New slot: slot 2; back to the title's menu, then the slot, the warning, yes: the slot
   cleared, slot 1 current) and CONTINUE (back to the title's menu, CONTINUE again, the slot, its quick save loaded

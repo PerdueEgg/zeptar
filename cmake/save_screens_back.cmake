@@ -5,6 +5,7 @@
 #          again, CIRCLE closes the pause menu, and F2 saves in play
 #   save:  area 1's save point, back: in play (F2 saves), nothing saved as a manual save
 #   (the title's CONTINUE and NEW GAME: cmake/save_screens_title.cmake)
+#   and the Save screen's other slots: E to a new slot and a save there (it becomes current), L1 back to slot 1
 #   picker: the Load screen's slot picker, Enter: a slot's saves, back: the picker, back: out (each input)
 #   and a save (Save as new) and its load taken with the game held, the game going on after each
 # A pause that never ends exits with 3 ("the menu's pause never ended"), not a hang. ST_DATA_DIR: the test's own.
@@ -89,6 +90,30 @@ if(NOT r EQUAL 2)
     message(FATAL_ERROR "save_screens_back (choose_save): exit ${r} (${DIR}/choose_save.log)")
 endif()
 want("${log}" choose_save "/saves/slot01/saves/s0001.stsave (area 1)" "[saves] the screen is done: 1")
+# the Save screen's other slots: E (R1) to the new slot (slot 2), Save as new there: slot 2 is current, F2 saves in
+# it; then Q (L1) back to slot 1 and a save there: slot 1 is current again
+file(COPY ${DIR}/choose/saves DESTINATION ${DIR}/other)
+file(WRITE ${DIR}/other_new.txt "450 key down F\n454 key up F\n520 key down E\n524 key up E\n"
+    "560 key down Return\n564 key up Return\n")
+set(ENV{ST_DATA_DIR} ${DIR}/other)
+execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/other_new.txt
+        --press 800:F2 --max-vblanks 900 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
+file(WRITE ${DIR}/other_new.log "${log}")
+if(NOT r EQUAL 2)
+    message(FATAL_ERROR "save_screens_back (other_new): exit ${r} (${DIR}/other_new.log)")
+endif()
+want("${log}" other_new "Save screen: slot 2, on the saves, row 0 (save as new)" "[saves] (in slot 2)"
+    "/saves/slot02/saves/s0001.stsave (area 1)" "[saves] slot 2 is the current slot" "/saves/slot02/quick/q0.stquick")
+file(WRITE ${DIR}/other_back.txt "450 key down F\n454 key up F\n520 pad down Pad leftshoulder\n"
+    "524 pad up Pad leftshoulder\n560 pad down Pad a\n564 pad up Pad a\n")
+execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --save-slot 2
+        --kbm-events ${DIR}/other_back.txt --max-vblanks 900 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
+file(WRITE ${DIR}/other_back.log "${log}")
+if(NOT r EQUAL 2)
+    message(FATAL_ERROR "save_screens_back (other_back): exit ${r} (${DIR}/other_back.log)")
+endif()
+want("${log}" other_back "Save screen: slot 1, on the saves, row 0 (save as new)"
+    "/saves/slot01/saves/s0002.stsave (area 1)" "[saves] slot 1 is the current slot")
 # the slot picker, Enter: the slot's saves, back: the picker, back: out of the screen (each back input), the pause
 # menu again (CIRCLE closes it), F2 in play
 foreach(how key pad mouse)

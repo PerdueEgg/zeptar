@@ -55,6 +55,7 @@ static int screen;           /* PORT_SAVES_SCREEN_ (0: closed) */
 static int choice;           /* PORT_SAVES_ the screen chose (PORT_SAVES_WAIT: none yet) */
 static PortSaveEntry chosen; /* the save chosen to load or write over */
 static int chosen_new;       /* (a save) save as new */
+static int target_slot;      /* (save as new) the slot it goes to: the current one, or one chosen on the screen */
 static int state_handed;     /* an exact state was handed to the save states for this screen */
 static char message[160];
 static int title_screen;           /* the screen is the title's (CONTINUE, NEW GAME): no game waits in card_screen_run */
@@ -175,13 +176,13 @@ int port_saves_list(int slot, int quick, int manual, PortSaveEntry *out, int max
     return count;
 }
 
-/* the next manual save's number in the current slot: one past the highest there */
-static int next_manual_number(void) {
+/* the next manual save's number in a slot: one past the highest there */
+static int next_manual_number(int slot) {
     char folder[1000];
     PortDirList list;
     int top = 0;
 
-    port_save_slot_folder(folder, sizeof folder, "saves", 0);
+    port_save_slot_folder_of(slot, folder, sizeof folder, "saves", 0);
     if (port_dir_open(&list, folder)) {
         const char *name;
 
@@ -233,6 +234,7 @@ void port_saves_choose(const PortSaveEntry *entry) {
     }
     message[0] = 0;
     chosen_new = entry == NULL;
+    target_slot = port_save_slot();
     if (entry != NULL) {
         chosen = *entry;
     } else {
@@ -248,6 +250,14 @@ void port_saves_choose(const PortSaveEntry *entry) {
         port_log("[saves] load: %s\n", chosen.path);
     } else {
         port_log("[saves] save %s\n", chosen_new ? "as new" : chosen.path);
+    }
+}
+
+void port_saves_choose_new_in(int slot) {
+    port_saves_choose(NULL);
+    if (screen == PORT_SAVES_SCREEN_SAVE && slot >= 1 && slot <= PORT_SAVE_SLOT_MAX) {
+        target_slot = slot;
+        port_log("[saves] (in slot %d)\n", slot);
     }
 }
 
@@ -381,9 +391,11 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     char folder[1000], path[1100], side[1100];
     SaveFileHeader h;
 
+    int slot = chosen_new ? target_slot : chosen.slot;
+
     if (chosen_new) {
-        port_save_slot_folder(folder, sizeof folder, "saves", 1);
-        snprintf(path, sizeof path, "%s/s%04d.stsave", folder, next_manual_number());
+        port_save_slot_folder_of(slot, folder, sizeof folder, "saves", 1);
+        snprintf(path, sizeof path, "%s/s%04d.stsave", folder, next_manual_number(slot));
     } else {
         snprintf(path, sizeof path, "%s", chosen.path);
     }
@@ -399,6 +411,7 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     save_file_sidecar(side, sizeof side, path, "stthumb");
     save_thumb_write(side);
     save_thumb_forget();
+    make_current(slot);      /* (a save in another slot: that playthrough is the one played now) */
     port_save_slot_played(); /* (slot.ini: last_played) */
     port_log("[saves] saved: %s (area %d)\n", path, info->area);
     port_state_notify("Saved");
