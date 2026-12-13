@@ -69,6 +69,7 @@ static Uint64 cap_slot;
 static struct {
     unsigned long vblanks, pictures, late_vblanks, behind;
     Uint64 first_ns, last_ns, behind_ns, behind_max_ns;
+    Uint64 vblank_first_ns, vblank_last_ns; /* the first and the last vblank through it (the game's own pace) */
 } loop_stats;
 /* --frame-log (docs/M2_HIGHFPS.md): one line per picture of the display loop; the times it splits a vblank into */
 static FILE *frame_log;
@@ -582,6 +583,10 @@ static void display_loop(unsigned int shown) {
     int n = 0;
 
     loop_stats.vblanks++;
+    loop_stats.vblank_last_ns = SDL_GetTicksNS();
+    if (loop_stats.vblank_first_ns == 0) {
+        loop_stats.vblank_first_ns = loop_stats.vblank_last_ns;
+    }
     for (;;) {
         Uint64 now = SDL_GetTicksNS(), start = now, slot = now, end, presented, finished;
 
@@ -594,7 +599,11 @@ static void display_loop(unsigned int shown) {
             }
             start = slot > now ? slot : now;
         }
-        if (n > 0 && start >= due) {
+        if (start >= due && (n > 0 || slot > now)) {
+            /* the next picture is the next vblank's: after this one's pictures, or (a frame cap slower than the
+             * vblanks, 30..59) none in this vblank at all. Until 12-13 a vblank's first picture was always drawn,
+             * waiting for its slot: at a cap of 30 the game's vblanks ran at 30 a second, the game at half speed and
+             * its sound starved (scratchy, lagging) */
             break;
         }
         if (n == 0 && now > due) {
@@ -604,7 +613,7 @@ static void display_loop(unsigned int shown) {
             SDL_DelayPrecise(start - now);
             now = SDL_GetTicksNS();
             start = now;
-            if (n > 0 && start >= due) {
+            if (start >= due) {
                 /* the wait for the cap's slot overran the vblank (SDL_DelayPrecise wakes a little late): the picture
                  * is the next vblank's first (its slot is kept). Drawn here its time was past the next tick's, which
                  * the game had not run yet: t = 1, the latest tick held, a picture out of step with its neighbours */
@@ -801,10 +810,13 @@ void platform_shutdown(void) {
         gpu_report();
     }
     if (loop_stats.pictures > 1 && loop_stats.last_ns > loop_stats.first_ns) {
-        port_log("[platform] display loop: %lu pictures in %lu vblanks (%.1f a second), %lu vblanks "
-                 "behind, %lu started late (mean %.2f ms, max %.2f)\n",
+        port_log("[platform] display loop: %lu pictures in %lu vblanks (%.1f a second; the vblanks %.2f a second), "
+                 "%lu vblanks behind, %lu started late (mean %.2f ms, max %.2f)\n",
             loop_stats.pictures, loop_stats.vblanks,
             (double)(loop_stats.pictures - 1) * 1e9 / (double)(loop_stats.last_ns - loop_stats.first_ns),
+            loop_stats.vblank_last_ns > loop_stats.vblank_first_ns
+                ? (double)(loop_stats.vblanks - 1) * 1e9 / (double)(loop_stats.vblank_last_ns - loop_stats.vblank_first_ns)
+                : 0.0,
             loop_stats.late_vblanks, loop_stats.behind,
             loop_stats.behind ? (double)loop_stats.behind_ns / 1e6 / (double)loop_stats.behind : 0.0,
             (double)loop_stats.behind_max_ns / 1e6);

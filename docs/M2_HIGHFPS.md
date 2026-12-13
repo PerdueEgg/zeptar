@@ -57,7 +57,9 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
 6. **The display loop** (`display_loop`, with a window): while the host waits for the next simulated
    vblank it presents at each display refresh (vsync on), or each `frame_cap` period, or as fast as it
    draws; each picture's time is when it starts, and `render_finish` waits for the GPU (and the swap)
-   before the next. The first picture of a vblank is always drawn, and a later one whenever it can
+   before the next. The first picture of a vblank is drawn (unless a frame cap slower than the vblanks puts its slot
+   past the next vblank: then none in this one; until 12-13 it waited for that slot, so at a cap of 30 the vblanks,
+   the game and its sound ran at 30 a second, test `cap_30`), and a later one whenever it can
    **start** before the next vblank is due, even if it ends after it: the game's vblank then runs up to
    one picture late (with vsync less than a refresh; its records keep the due time and the pacing clock
    is absolute, so nothing drifts), and every refresh gets a picture. (Until 12-06 a picture that would

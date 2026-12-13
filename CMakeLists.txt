@@ -1670,6 +1670,13 @@ st_disc_test(cap_lead
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_cap_lead
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/cap_lead_turn.txt -P ${CMAKE_SOURCE_DIR}/cmake/cap_lead_check.cmake)
 set_tests_properties(cap_lead PROPERTIES RUN_SERIAL TRUE)
+# a frame cap slower than the vblanks (30): 30 pictures a second, the game's vblanks still about 59.8 a second (its
+# sound is made per vblank: until 12-13 each vblank waited for a picture's slot, the vblanks ran at the cap's rate,
+# the game at half speed and its sound starved, scratchy and lagging)
+st_disc_test(cap_30 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
+    --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --window 640x360 --max-vblanks 400)
+set_tests_properties(cap_30 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also
 # with the PS1 look; nothing with auto_key 0 or without the key
