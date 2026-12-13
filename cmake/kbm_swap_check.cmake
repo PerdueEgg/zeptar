@@ -2,8 +2,8 @@
 # reserve, a SMALL SHIELD (163) in the left hand and a BUCKLER (161) in its reserve (--auto-key-test equip steps),
 # then the events of tools/kbm/swap_events.txt. --kbm-log prints the hands and reserves each time they change:
 # each swap key must exchange its hand with the reserve through the game's own combination (CROSS, then the hand:
-# PAD_COMBO_SWAP_*, player_swap_hand_items), G pressed just after an attack must wait for the swing and the
-# combination window and then swap, and G in the main menu must do nothing.
+# PAD_COMBO_SWAP_*, player_swap_hand_items), R pressed just after an attack must wait for the swing and the
+# combination window and then swap, and R in the main menu must do nothing.
 #
 #   cmake -DEXE=zeptar -DDISC=... -DDIR=out -DEVENTS=tools/kbm/swap_events.txt -P kbm_swap_check.cmake
 foreach(v EXE DISC DIR EVENTS)
@@ -27,12 +27,12 @@ file(STRINGS ${log} pads REGEX "^\\[kbm\\] vblank [0-9]+ pad ")
 # each change of the hands after the equip steps, in order: (vblank range) the hands after it
 set(expect
     "290 299|right 0 reserve 3 left 163 reserve 161"   # the equip steps
-    "301 310|right 3 reserve 0 left 163 reserve 161"   # G (300): the right hand swapped
+    "301 310|right 3 reserve 0 left 163 reserve 161"   # R (300): the right hand swapped
     "361 370|right 0 reserve 3 left 163 reserve 161"   # the wheel up (360): swapped back
     "421 430|right 0 reserve 3 left 161 reserve 163"   # T (420): the left hand swapped
     "481 490|right 0 reserve 3 left 163 reserve 161"   # the wheel down (480): swapped back
-    "560 640|right 3 reserve 0 left 163 reserve 161"   # G (546) during the attack (540): after the swing
-    "901 910|right 0 reserve 3 left 163 reserve 161"   # G (900) back in play; nothing from G in the menu (760)
+    "560 640|right 3 reserve 0 left 163 reserve 161"   # R (546) during the attack (540): after the swing
+    "901 910|right 0 reserve 3 left 163 reserve 161"   # R (900) back in play; nothing from R in the menu (760)
 )
 list(LENGTH hands n)
 list(LENGTH expect want)
@@ -65,10 +65,10 @@ foreach(p IN LISTS pads)
             message(FATAL_ERROR "the swap did not wait for the attack: ${p} (${log})")
         endif()
     endif()
-    # in the menu (705 .. 805) G presses nothing
+    # in the menu (705 .. 805) R presses nothing
     if(p MATCHES "vblank (7[0-9][0-9]) pad ([0-9a-f]+) menu" AND NOT CMAKE_MATCH_2 STREQUAL "0000")
-        message(FATAL_ERROR "G pressed a button in the menu: ${p} (${log})")
+        message(FATAL_ERROR "R pressed a button in the menu: ${p} (${log})")
     endif()
 endforeach()
-message(STATUS "kbm swap: G / the wheel up and T / the wheel down swapped the hands with their reserves; "
-    "G waited for an attack; nothing in the menu")
+message(STATUS "kbm swap: R / the wheel up and T / the wheel down swapped the hands with their reserves; "
+    "R waited for an attack; nothing in the menu")

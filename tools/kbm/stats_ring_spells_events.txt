@@ -1,11 +1,11 @@
 # The extended stats' ring magic test (stats_ring_spells): two rings given, one worn (--stats-test); the menu, EQUIP,
-# S x11 down the slots to the right ring (the worn ring's magics), F its item list, D x2 past "none" to the other ring.
+# S x11 down the slots to the right ring (the worn ring's magics), E its item list, D x2 past "none" to the other ring.
 400 key down Tab
 404 key up Tab
 450 key down S
 454 key up S
-500 key down F
-504 key up F
+500 key down E
+504 key up E
 560 key down S
 564 key up S
 580 key down S
@@ -28,8 +28,8 @@
 744 key up S
 760 key down S
 764 key up S
-860 key down F
-864 key up F
+860 key down E
+864 key up E
 940 key down D
 944 key up D
 1020 key down D

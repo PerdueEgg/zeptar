@@ -1,11 +1,11 @@
 # The extended stats' spell test (stats_spell): a ring given and worn (--stats-test); the menu, EQUIP, S x12 down
-# the slots to the right hand's magic, F its list.
+# the slots to the right hand's magic, E its list.
 400 key down Tab
 404 key up Tab
 450 key down S
 454 key up S
-500 key down F
-504 key up F
+500 key down E
+504 key up E
 560 key down S
 564 key up S
 580 key down S
@@ -30,5 +30,5 @@
 764 key up S
 780 key down S
 784 key up S
-840 key down F
-844 key up F
+840 key down E
+844 key up E

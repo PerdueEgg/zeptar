@@ -1,5 +1,5 @@
 # A door keeps the map's shape (docs/AUTOMAP.md "Doors keep the map's shape"): from a quick save of one's own in front
-# of area 6's cell door (object 11, shut; ST_TEST_SHAPE_SAVE: no save ships), the door is examined (F at vblank 600).
+# of area 6's cell door (object 11, shut; ST_TEST_SHAPE_SAVE: no save ships), the door is examined (E at vblank 600).
 # Its part swap builds the plan again. The log must show:
 #   - both plans with the same shape (the "shape" fingerprint of the plan's floors, kinds, walls and wall spans): the
 #     plan is built with the doors the player knows open, whichever way they stand;
@@ -24,7 +24,7 @@ get_filename_component(save_name ${SAVE} NAME_WE)
 file(GLOB save_files ${save_dir}/${save_name}.*)
 file(COPY ${save_files} DESTINATION ${DIR}/save)
 get_filename_component(save_file ${SAVE} NAME)
-file(WRITE ${DIR}/open.txt "600 key down F\n606 key up F\n")
+file(WRITE ${DIR}/open.txt "600 key down E\n606 key up E\n")
 
 execute_process(COMMAND ${EXE} --disc ${DISC} --headless --no-audio --render-settings none --card none --skip-frontend
         --renderer oracle --quick-load ${DIR}/save/${save_file} --max-vblanks 1000 --automap --automap-markers-log

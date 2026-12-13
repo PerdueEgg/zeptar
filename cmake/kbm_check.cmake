@@ -46,7 +46,7 @@ set(expect
     "vblank 401 look yaw 2902 pitch 0 pos 266368 268340 258048 held 0000 mouse -170 0"
     # 50 counts up at 420: the pitch 85 units up
     "vblank 422 look yaw 2902 pitch -85 pos 266368 268224 258048 held 0000 mouse 0 -85"
-    # Q (440..470): LEFT held, the game's own turn (eased: 10, 20, 30, 40 a tick)
+    # Left (440..470): LEFT held, the game's own turn (eased: 10, 20, 30, 40 a tick)
     "vblank 443 look yaw 2912 pitch -85 pos 266368 268224 258048 held 0080 mouse 0 0"
     "vblank 470 look yaw 3242 pitch -85 pos 266368 268224 258048 held 0080 mouse 0 0"
     # the left mouse button (500..504): the right hand, TRIANGLE

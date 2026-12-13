@@ -7,7 +7,7 @@
 #   continue_HOW: CONTINUE, back: the title's menu; CONTINUE again, the slot, its newest save: loaded in ST.EXE,
 #                F2 saves in play
 # HOW: the keyboard (Return, Escape), the controller (Cross, Circle) and the mouse (clicks on the rows and the
-# warning's DELETE AND START, the right button for back). The title itself is driven with F (its interact key) and
+# warning's DELETE AND START, the right button for back). The title itself is driven with E (its interact key) and
 # Down. ST_DATA_DIR: the test's own.
 #
 #   cmake -DEXE=zeptar -DDIR=out -DDISC=... -P save_screens_title.cmake
@@ -74,9 +74,9 @@ function(back_lines out how at)
     endif()
 endfunction()
 
-# the title: PRESS START (F), then NEW GAME (F) or CONTINUE (Down, F)
-set(title_new "300 key down F\n304 key up F\n360 key down F\n364 key up F\n")
-set(title_continue "300 key down F\n304 key up F\n340 key down Down\n344 key up Down\n400 key down F\n404 key up F\n")
+# the title: PRESS START (E), then NEW GAME (E) or CONTINUE (Down, E)
+set(title_new "300 key down E\n304 key up E\n360 key down E\n364 key up E\n")
+set(title_continue "300 key down E\n304 key up E\n340 key down Down\n344 key up Down\n400 key down E\n404 key up E\n")
 
 # none: nothing saved anywhere
 file(WRITE ${DIR}/none.txt "${title_new}")
@@ -117,7 +117,7 @@ foreach(how key pad mouse)
         set(pick "640 key down Left\n644 key up Left\n")
         confirm_lines(c2 ${how} 680 0 0)
     endif()
-    file(WRITE ${DIR}/over_${how}.txt "${title_new}${b1}520 key down F\n524 key up F\n"
+    file(WRITE ${DIR}/over_${how}.txt "${title_new}${b1}520 key down E\n524 key up E\n"
         "570 key down Down\n574 key up Down\n${c1}${pick}${c2}")
     file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/over_${how})
     run(over_${how} --start title --until-program optxt --max-vblanks 1400)
@@ -131,11 +131,11 @@ foreach(how key pad mouse)
         message(FATAL_ERROR "save_screens_title (over_${how}): slot 1 is still there")
     endif()
 
-    # continue: back to the title's menu, CONTINUE again (F), the slot, its newest save, then F2 in play
+    # continue: back to the title's menu, CONTINUE again (E), the slot, its newest save, then F2 in play
     back_lines(b1 ${how} 460)
     confirm_lines(c1 ${how} 600 250 115)
     confirm_lines(c2 ${how} 660 250 133)
-    file(WRITE ${DIR}/continue_${how}.txt "${title_continue}${b1}520 key down F\n524 key up F\n${c1}${c2}")
+    file(WRITE ${DIR}/continue_${how}.txt "${title_continue}${b1}520 key down E\n524 key up E\n${c1}${c2}")
     file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/continue_${how})
     run(continue_${how} --start title --press 1500:F2 --max-vblanks 1600)
     if(NOT result EQUAL 2)

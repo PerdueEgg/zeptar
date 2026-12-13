@@ -1,4 +1,4 @@
 # The save screens' test (cmake/save_screens.cmake): area 1's arrival point 1 (--teleport 1:1) faces its save point;
-# F examines it (SAVE DATA): the Save screen opens (the port's, in place of the memory card's).
-450 key down F
-454 key up F
+# E examines it (SAVE DATA): the Save screen opens (the port's, in place of the memory card's).
+450 key down E
+454 key up E
