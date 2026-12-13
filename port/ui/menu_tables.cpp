@@ -40,7 +40,7 @@ const Choice filters_2d[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}};
 const Choice filters_picture[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}, {"Sharp bilinear", "sharp"}};
 const Choice distances[] = {{"1x (the PS1's fog and range)", "1"}, {"1.5x", "1.5"}, {"2x", "2"}, {"3x", "3"},
                             {"4x", "4"},  {"6x", "6"},  {"8x", "8"}, {"12x", "12"}, {"16x", "16"}};
-const Choice frame_caps[] = {{"None", "0"},  {"30", "30"},   {"60", "60"},   {"120", "120"},
+const Choice frame_caps[] = {{"None", "0"},  {"20", "20"},   {"30", "30"},   {"60", "60"},   {"120", "120"},
                              {"144", "144"}, {"165", "165"}, {"240", "240"}, {"360", "360"}};
 
 const Row display_rows[] = {

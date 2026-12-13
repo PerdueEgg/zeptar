@@ -67,7 +67,7 @@ live; none needs a restart.
 | | Dim Behind Inscriptions (PS1 Quirks) | `message_dim` | 0, 1 | yes (native, modern; [M2_2D.md](M2_2D.md) section 4a) |
 | Frame Rate | Interpolate | `interpolate` | 0, 1 | yes (native; also in the PS1 look) |
 | | Vertical Sync | `vsync` | 0, 1 | yes (window) |
-| | Frame Cap | `frame_cap` | none, 30 .. 360 | yes (native, interpolating) |
+| | Frame Cap | `frame_cap` | none, 20 .. 360 | yes (native, interpolating) |
 | | Extrapolate Camera | `extrapolate_camera` | 0, 1 | yes (native, interpolating) |
 | | Smooth Texture Animation | `smooth_texture_anim` (new) | 0, 1 | yes (native, interpolating; display only; [M2_HIGHFPS.md](M2_HIGHFPS.md) section 9) |
 | | FPS Counter | `show_fps` (new) | 0, 1 | yes: top right, also with the menu closed |
