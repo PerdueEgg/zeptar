@@ -1935,6 +1935,10 @@ st_disc_test(save_screens_back
 st_disc_test(save_screens_title
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_screens_title
         -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_screens_title.cmake)
+# a held controller press acts once: the screen or question it opens waits for the next (cmake/save_screens_held.cmake)
+st_disc_test(save_screens_held
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_screens_held
+        -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_screens_held.cmake)
 # a shop's warp back (player_warp_back): a new character has no Cunes, so the buy shop's keeper
 # sends it away after her XA line, the potion shops after theirs. The XA leaves the drive in
 # whole-sector mode (xa_stop_stream) and the area load back reads through the request ring:

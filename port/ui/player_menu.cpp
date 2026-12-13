@@ -43,6 +43,7 @@ void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
 int render_settings_found(void);
 int render_get_option(const char *key, char *out, int size);
+int port_controls_lead_button(int button);
 }
 
 namespace player_menu {
@@ -187,6 +188,10 @@ struct Menu {
     bool scroll_wanted = false; // the focus moved by a key: the focused row into view
     bool end_wanted = false;    // (show_end) the rows scrolled to their end
     Device device = Device::keyboard;
+    // (the save screens) keys and controller buttons held as a screen, its next page or a question showed: their
+    // presses are ignored until they are let go, so the press that opened it does not also choose in it
+    std::vector<SDL_Scancode> blocked_keys;
+    uint32_t blocked_pad = 0;
     int pad_held = -1; // a held direction (MenuInput), pressed again while held
     uint64_t pad_next_ms = 0;
     int stick_direction = -1;
@@ -230,6 +235,76 @@ void play_cue() {
         break;
     case MenuCue::none:
         break;
+    }
+}
+
+// The save screens (owner's report 12-13): a real controller's state is ahead of its event (SDL reads the device, then
+// queues the event), so the title saw CROSS held and opened the slot picker, and then the same press's event reached
+// the open picker as a new press and chose New slot. Every key and button that chooses, backs out or deletes and is
+// held when a screen opens, or when a press changes its page or asks a question, is ignored until it is let go and
+// pressed again; a key's auto-repeat never chooses. (Directions repeat as before.)
+const SDL_Scancode acting_keys[] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_SPACE, SDL_SCANCODE_F,
+                                    SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_DELETE, SDL_SCANCODE_R,
+                                    SDL_SCANCODE_Q, SDL_SCANCODE_E};
+const SDL_GamepadButton acting_buttons[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
+                                            SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+                                            SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER};
+
+void block_held() {
+    menu.blocked_keys.clear();
+    menu.blocked_pad = 0;
+    const bool *keys = SDL_GetKeyboardState(nullptr);
+    for (SDL_Scancode k : acting_keys) {
+        if (keys != nullptr && keys[k]) {
+            menu.blocked_keys.push_back(k);
+        }
+    }
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    for (SDL_GamepadButton b : acting_buttons) {
+        bool down = port_controls_lead_button(int(b)) != 0; // (--kbm-events' padlead)
+        for (int i = 0; ids != nullptr && i < count && !down; i++) {
+            SDL_Gamepad *pad = SDL_GetGamepadFromID(ids[i]);
+            down = pad != nullptr && SDL_GetGamepadButton(pad, b);
+        }
+        if (down) {
+            menu.blocked_pad |= 1u << unsigned(b);
+        }
+    }
+    SDL_free(ids);
+    if (!menu.blocked_keys.empty() || menu.blocked_pad != 0) {
+        port_log("[menu] held as the save screen changed: %d keys, buttons %#x (ignored until let go)\n",
+                 int(menu.blocked_keys.size()), unsigned(menu.blocked_pad));
+    }
+}
+
+// (the save screens) true when the event is a held key's or button's, to be ignored; a release lets it act again
+bool blocked_event(const SDL_Event &e) {
+    switch (e.type) {
+    case SDL_EVENT_KEY_DOWN: {
+        bool acting = std::find(std::begin(acting_keys), std::end(acting_keys), e.key.scancode) != std::end(acting_keys);
+        bool held = std::find(menu.blocked_keys.begin(), menu.blocked_keys.end(), e.key.scancode) !=
+                    menu.blocked_keys.end();
+        // (the typing of a slot's name repeats as typing does)
+        return held || (e.key.repeat && acting && !menu.saves->renaming());
+    }
+    case SDL_EVENT_KEY_UP:
+        menu.blocked_keys.erase(std::remove(menu.blocked_keys.begin(), menu.blocked_keys.end(), e.key.scancode),
+                                menu.blocked_keys.end());
+        return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (e.gbutton.button < 32 && (menu.blocked_pad >> e.gbutton.button & 1u)) {
+            port_log("[menu] a held button's press ignored (button %d)\n", int(e.gbutton.button));
+            return true;
+        }
+        return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        if (e.gbutton.button < 32) {
+            menu.blocked_pad &= ~(1u << e.gbutton.button);
+        }
+        return false;
+    default:
+        return false;
     }
 }
 
@@ -1192,6 +1267,7 @@ bool open_saves(int screen) {
     menu.in_setup = false;
     menu.saves->open(screen);
     menu.in_saves = true;
+    block_held(); // (the press that opened the screen does not also choose in it)
     menu.hover_row = -1;
     menu.scroll_wanted = true;
     port_log("[menu] the %s screen opens (vblank %u)\n",
@@ -1277,10 +1353,27 @@ const char *section_ids() {
     return player_section_ids();
 }
 
+bool event_now(const SDL_Event &e);
+
 bool event(const SDL_Event &e) {
     if (!menu.open) {
         return false;
     }
+    if (!menu.in_saves) {
+        return event_now(e);
+    }
+    if (blocked_event(e)) {
+        return true;
+    }
+    int before = menu.saves->stage();
+    bool taken = event_now(e);
+    if (menu.in_saves && menu.saves->stage() != before) {
+        block_held(); // (a new page or question: what is held now acts there only once pressed again)
+    }
+    return taken;
+}
+
+bool event_now(const SDL_Event &e) {
     if (menu.in_saves && menu.saves->key(e)) {
         menu.device = Device::keyboard;
         log_focus();

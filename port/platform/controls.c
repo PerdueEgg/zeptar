@@ -238,7 +238,17 @@ static unsigned int combo_since[COMBOS]; /* the swap's vblank of its press */
 typedef struct {
     unsigned int vblank;
     SDL_Event e;
+    int lead; /* `padlead`: a controller as SDL has one, the button's state ahead of its event (below) */
 } SynthEvent;
+
+/* `padlead down|up BUTTON`: a real controller's order. SDL updates a gamepad's state as it reads the device, before
+ * the button's event is taken from the queue, so what polls the state (the game's pad, platform_pad_buttons) can
+ * see a press a vblank before the menus get its event. Down: the state at once, the event at the next vblank; up:
+ * both at once. (The owner's 12-13 report: the title opened the slot picker on CROSS's state, then the picker took
+ * the same press's event as its own.) */
+static unsigned int lead_buttons;
+static SDL_Event lead_pending[8];
+static int lead_pending_count;
 
 static const char *synth_path;
 static SynthEvent *synth;
@@ -1613,7 +1623,7 @@ static int load_synthetic(const char *path) {
             s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
             s.e.button.button = (Uint8)(code - CODE_MOUSE);
             s.e.button.down = s.e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        } else if (strcmp(kind, "pad") == 0 && n == 4) {
+        } else if ((strcmp(kind, "pad") == 0 || strcmp(kind, "padlead") == 0) && n == 4) {
             int code = code_of(rest);
 
             if (code < CODE_PAD || code >= CODE_COUNT) {
@@ -1624,6 +1634,7 @@ static int load_synthetic(const char *path) {
             s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
             s.e.gbutton.button = (Uint8)(code - CODE_PAD);
             s.e.gbutton.down = s.e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+            s.lead = strcmp(kind, "padlead") == 0;
         } else if (strcmp(kind, "motion") == 0 && sscanf(line, " %*u %*s %f %f", &x, &y) == 2) {
             s.e.type = SDL_EVENT_MOUSE_MOTION;
             s.e.motion.xrel = x;
@@ -1662,11 +1673,33 @@ void port_controls_paused_picture(void) {
     synth_paused++;
 }
 
-void port_controls_vblank(void) {
-    (void)port_controls_listening(); /* (a rebinding's wait ends on its own) */
-    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count + synth_paused) {
-        SDL_Event e = synth[synth_next++].e;
+int port_controls_lead_button(int button) {
+    return button >= 0 && button < 32 && (lead_buttons >> button & 1u) != 0;
+}
 
+void port_controls_vblank(void) {
+    int k;
+
+    (void)port_controls_listening(); /* (a rebinding's wait ends on its own) */
+    for (k = 0; k < lead_pending_count; k++) {
+        lead_pending[k].common.timestamp = SDL_GetTicksNS();
+        SDL_PushEvent(&lead_pending[k]); /* (a padlead press's event, a vblank after its state) */
+    }
+    lead_pending_count = 0;
+    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count + synth_paused) {
+        SynthEvent *s = &synth[synth_next++];
+        SDL_Event e = s->e;
+
+        if (s->lead && e.gbutton.button < 32) {
+            if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                lead_buttons |= 1u << e.gbutton.button;
+                if (lead_pending_count < (int)(sizeof lead_pending / sizeof lead_pending[0])) {
+                    lead_pending[lead_pending_count++] = e;
+                }
+                continue;
+            }
+            lead_buttons &= ~(1u << e.gbutton.button);
+        }
         e.common.timestamp = SDL_GetTicksNS();
         if (!SDL_PushEvent(&e)) {
             port_log("[controls] SDL_PushEvent: %s\n", SDL_GetError());

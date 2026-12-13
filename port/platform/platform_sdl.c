@@ -348,7 +348,7 @@ void platform_pump(void) {
 }
 
 unsigned int platform_pad_buttons(int port) {
-    unsigned int held = 0;
+    unsigned int held = 0, lead = 0;
     size_t i;
 
     if (!sdl_up || port < 0 || port > 1) {
@@ -356,10 +356,16 @@ unsigned int platform_pad_buttons(int port) {
     }
     if (port == 0) {
         held |= port_controls_pad_buttons(); /* the keyboard and the mouse (nothing headless without --kbm-events) */
+        for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
+            if (port_controls_lead_button(gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
+                lead |= gamepad_map[i].pad; /* (--kbm-events' padlead: a controller's state, ahead of its event) */
+            }
+        }
     }
     if (headless) {
-        return held;
+        return held | (lead != 0 ? menu_pad_filter(lead) : 0); /* (padlead as a controller's, below) */
     }
+    held |= lead;
     if (gamepads[port] != NULL) {
         SDL_Gamepad *g = gamepads[port];
         int lx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);

@@ -77,6 +77,9 @@ public:
     bool dialog_open() const {
         return dialog_ != Dialog::none;
     }
+    bool renaming() const {
+        return dialog_ == Dialog::rename;
+    }
     int focused_row() const {
         return picker_ ? slot_ + (new_game_ ? 1 : 0) : row_;
     }
@@ -90,6 +93,11 @@ public:
     // the slot picker is shown (Load, before a slot's saves)
     bool picker() const {
         return picker_;
+    }
+    // which page and question shows: it changes when a press opens the slot's saves, a question, the picker again...
+    // (the player menu then ignores the buttons still held: player_menu.cpp, block_held)
+    int stage() const {
+        return (picker_ ? 1 : 0) | (chosen_ ? 2 : 0) | (int(dialog_) << 2);
     }
     // a line for the log after each input (tests: --kbm-events)
     std::string describe() const;

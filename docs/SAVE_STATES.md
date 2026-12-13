@@ -125,6 +125,11 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   text, then ST.EXE).
 - **F1**: Gameplay ends with "Saves": Open the Saves Folder (`<data>/saves` in the file manager); its help names the
   slot played in.
+- **One press, one choice**: a key or controller button that chooses, backs out or deletes and is held when a
+  screen opens, or when a press shows its next page or a question, is ignored there until let go and pressed again;
+  a key's auto-repeat never chooses. (A real controller's state is ahead of its event: the title saw CROSS held and
+  opened the picker, then the same press's event chose New slot, the owner's report of 2026-12-13.) `--kbm-events`'
+  `padlead down|up BUTTON` gives that order in tests (the state at once, the event a vblank later).
 - **Rename**: a slot's name, typed in the slot picker (R, or the controller's Triangle); empty goes back to
   "Slot N".
 - Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
@@ -379,6 +384,9 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
   (to play) and the slot picker's own back (to the picker, then out), with the menus holding the game as with a
   window (`--menu-pause-headless`); the game goes on each time (F2 saves in play). The Save screen's E to a new slot
   and a save there (slot 2 current, F2 saves in it), then L1 back to slot 1 and a save there (slot 1 current).
+- `save_screens_held` (`cmake/save_screens_held.cmake`): controller presses held 8 vblanks, with `padlead`'s order,
+  at each hand-over (the title's NEW GAME and CONTINUE, a slot's saves, the new game's question, the pause menu's
+  LOAD DATA, the save point, the write-over question): each screen or question waits for the next press.
 - `save_screens_title` (`cmake/save_screens_title.cmake`): the title's NEW GAME with nothing saved (slot 1, no
   picker), with a saved slot (New slot: slot 2; back to the title's menu, then the slot, the warning, yes: the slot
   cleared, slot 1 current) and CONTINUE (back to the title's menu, CONTINUE again, the slot, its quick save loaded
