@@ -13,7 +13,7 @@ Legs:
               movie and back; the ending (END.EXE) to the title
   maps        every arrival point of every area (the teleport's, docs/SAVE_STATES.md): walk, turn, attack
               with both hands, idle with the creatures active, then the game's own warp out to another
-              area; in some, a save state saved and loaded (F5, F7) on the way
+              area; in some, a save (F2) and its load (F4) on the way
   death       a creature's area left idle until the player dies, the game over screen
   states      the save state keys in play, after an area change, and a quick save and load
   schedules   with --runs (the recorded PCSX-Redux runs of tools/state-compare, port-only): the 14
@@ -40,7 +40,7 @@ PLACES = {0: 1, 1: 1, 2: 1, 3: 6, 4: 6, 5: 1, 6: 2, 8: 2, 9: 1, 10: 1, 11: 1, 12
           18: 2, 20: 2, 21: 1, 23: 1, 24: 2, 25: 2, 26: 1, 27: 1, 28: 1, 30: 1, 32: 1, 33: 1, 37: 1, 38: 2,
           40: 6, 41: 1, 44: 1, 45: 1, 46: 1, 47: 1}
 AREAS = sorted(PLACES)
-# legs that also save and load a state on the way (F5, then F7 a little later)
+# legs that also save and load on the way (F2, then F4 a little later: the exact state beside the quick save)
 STATE_LEGS = {(0, 1), (4, 2), (13, 1), (25, 1), (40, 1), (5, 1)}
 
 FINDING = re.compile(r'^==\d+==ERROR: AddressSanitizer|runtime error:|^==ERROR: AddressSanitizer \(port\)|'
@@ -94,9 +94,9 @@ def legs(opts):
             out_of = [rf'Teleported: area {nxt} |\[quick\] waiting: (the player is dead|in a shop)|\[overlay\] \S+ \(area (?!{area}\))']
             what = f'area {area} point {place}: walk, turn, attack, idle; warp out to area {nxt}'
             if (area, place) in STATE_LEGS:
-                args += ['--press', '1150:F5,1200:F7']
-                expect += [r'State saved: slot', r'State loaded: slot']
-                what += '; F5 and F7'
+                args += ['--press', '1150:F2,1200:F4']
+                expect += [r'Saved: slot', r'Loaded: slot']
+                what += '; F2 and F4'
             out.append(Leg(f'map_{area:02d}_{place}', args, expect, ok_codes=(0, 2),
                            schedule=press_lines(st_in, PLAY), what=what, after_first=out_of))
     # ---- death: a creature reaches a new character standing in area 20 (docs/SAVE_STATES.md) ----
@@ -107,9 +107,9 @@ def legs(opts):
                    what='killed standing in area 20; the game over screen'))
     # ---- states and quick saves ----
     out.append(Leg('states_keys', ['--start', 'st', '--teleport', '3:2', '--max-vblanks', '2400', '--frames', '700',
-                                   '--press', '200:F5,900:F5,1300:F7,1500:F2,1700:F4'],
-                   [r'State saved: slot', r'State loaded: slot', r'Quick saved: slot', r'Quick loaded|quick.*load'],
-                   ok_codes=(0, 2), what='F5 during an area change and after it, F7, F2, F4'))
+                                   '--press', '200:F2,900:F2,1300:F4,1500:F2,1700:F4'],
+                   [r'Saved: slot', r'Loaded: slot|Loaded quick save: slot|quick.*load'],
+                   ok_codes=(0, 2), what='F2 during an area change and after it, F4, F2, F4'))
     # ---- the recorded schedules ----
     if opts.runs:
         for name, frames in SCHEDULES:
