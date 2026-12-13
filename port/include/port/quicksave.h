@@ -9,10 +9,11 @@
  * the sounds, reload the equipment, load the area blocking), so the game goes on from it in play.
  * Any build can read one: StSaveData is retail's layout (a card file's bytes).
  *
- * A quick save to a slot also takes an exact save state beside it (quick<N>.ststate), at the end of
- * the same vblank; a quick load uses that when this build made it, so everything comes back as it
- * was (the creatures where they stood). After an update the state no longer loads and the image is
- * loaded instead.
+ * A quick save (F2) also takes an exact save state beside it (quick<N>.ststate), at the end of
+ * the same vblank, with the quick save's stamp; a quick load (F4) uses that when this build made it
+ * with this very quick save, so everything comes back as it was (the creatures where they stood).
+ * After an update, or with the state missing, damaged or left from an earlier save, the image is
+ * loaded instead, and the message says why.
  *
  * Requests are taken at the start of the area's frame hook (game/st_overlay.c), in play only: not
  * in a menu, not while an area loads, not during the front-end programs. A key's request that the

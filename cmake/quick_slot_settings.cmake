@@ -54,7 +54,7 @@ want("${out}" "old file" "[settings] save_slot = 1\n" "[settings] volume = 70\n"
 run(2 out --max-vblanks 120 --press 100:S-F6)
 want("${out}" "Shift+F6" "Slot 0")
 read_ini(text)
-want("${text}" "Shift+F6's file" "\nsave_slot = 0\n" "# the slot of the save states" "# an older build's file"
+want("${text}" "Shift+F6's file" "\nsave_slot = 0\n" "# the slot of the saves" "# an older build's file"
     "\nmsaa = 4\n" "\nvolume = 70\n" "\nforward = W, Up\n")
 string(FIND "${text}" "\nsave_slot = 0\n" slot_at)
 string(FIND "${text}" "\n[controls]\n" controls_at)
@@ -64,7 +64,7 @@ endif()
 
 # 3. read back: slot 0, and F2 quick saves there
 run(3 out --max-vblanks 1100 --print-settings 1 --press 1000:F2)
-want("${out}" "read back" "[settings] save_slot = 0\n" "Quick saved: slot 0")
+want("${out}" "read back" "[settings] save_slot = 0\n" "Saved: slot 0")
 if(NOT EXISTS ${DIR}/data/quicksaves/quick0.stquick)
     message(FATAL_ERROR "quick_slot_settings: no quick0.stquick in ${DIR}/data/quicksaves:\n${out}")
 endif()
@@ -74,7 +74,7 @@ run(4 out --max-vblanks 120 --press 100:F6)
 read_ini(text)
 want("${text}" "F6 to the default" "# an older build's file" "\nmsaa = 4\n" "\nvolume = 70\n" "\nforward = W, Up\n")
 string(FIND "${text}" "save_slot" at)
-string(FIND "${text}" "# the slot of the save states" at2)
+string(FIND "${text}" "# the slot of the saves" at2)
 if(NOT at LESS 0 OR NOT at2 LESS 0)
     message(FATAL_ERROR "quick_slot_settings: save_slot back at its default is still in the file:\n${text}")
 endif()

@@ -1881,7 +1881,7 @@ st_disc_test(state_keys_load COMMAND zeptar --disc ${ST_TEST_DISC} --headless --
 set_tests_properties(state_keys_save PROPERTIES FIXTURES_SETUP state_keys
     ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "wrote [^ ]*slot1")
 set_tests_properties(state_keys_load PROPERTIES FIXTURES_REQUIRED state_keys
-    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "State loaded: slot 1.*Quick saved: slot 1")
+    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "State loaded: slot 1.*Saved: slot 1")
 # quick saves: the save image loaded (not the exact state beside it) puts back the area and place
 st_disc_test(quick_image
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${state_dir} -DDISC=${ST_TEST_DISC}

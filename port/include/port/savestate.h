@@ -1,7 +1,7 @@
 /*
  * Save states (port/platform/savestate.c, docs/SAVE_STATES.md): the whole running game written to
- * a file and read back, for play (F5/F7) and for bug reports and tests (--save-state-at,
- * --load-state). Exact, but only in the build that wrote them.
+ * a file and read back, for play (F2/F4 take and load one beside each quick save: port/platform/quicksave.c) and
+ * for bug reports and tests (--save-state-at, --load-state). Exact, but only in the build that wrote them.
  *
  * A request is taken at the next safe point, the end of a simulated vertical blank
  * (port_vblank, port/sdk/etc.c), never in the middle of the game's code. The game runs on a
@@ -28,7 +28,7 @@ void port_state_request_load(int slot);
 /* the same with a file (the path is copied) */
 void port_state_request_save_file(const char *path);
 void port_state_request_load_file(const char *path);
-/* The slot F5 and F7 use (F6 and Shift+F6 change it), and F2/F4's (the same number). It is the settings file's
+/* The slot F2 and F4 use (F6 and Shift+F6 change it), and --load-state's and --save-state-at's SLOT. It is the settings file's
  * save_slot (port/render/render.c), so a session starts in the slot the last one chose; PORT_STATE_SLOT_DEFAULT
  * without the key. port_state_set_slot only sets it (out of range wraps: F6 past 9 is 0); port_state_choose_slot
  * is a player's choice (F6, the F1 menu): set, and written into the settings file (port/platform/keys.c). */
@@ -40,7 +40,7 @@ void port_state_choose_slot(int slot);
 int port_state_pending(void);
 /* slot's file (it may not exist) */
 void port_state_slot_file(int slot, char *out, int size);
-/* The last thing a request did ("State saved: slot 1", or why not), and the vblank it was set at. */
+/* The last thing a request did ("Saved: slot 1", or why not), and the vblank it was set at. */
 const char *port_state_message(void);
 /* sets the message (a line in the log too) and shows it on the screen for a few seconds */
 void port_state_notify(const char *format, ...) __attribute__((__format__(__printf__, 1, 2)));

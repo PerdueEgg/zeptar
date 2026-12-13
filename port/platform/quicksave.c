@@ -5,6 +5,13 @@
  *
  * Files: <data>/quicksaves/quick<N>.stquick (the PC header below, then the StSaveData image), and
  * beside it quick<N>.ststate, the exact save state taken at the end of the same vblank.
+ *
+ * F2 writes both; F4 loads the state when it is the one taken with this quick save by this build, else the quick
+ * save's image. The pair is tied by a stamp in both headers: the state's StateHeader.time is the quick save's
+ * QuickHeader.time (set from it, not from the clock: port_state_request_quick_save), and its vblank is the quick
+ * save's. A state is used only when its build, time and vblank are the quick save's: a state left from an earlier
+ * F2 (an older build's, or this build's when the newer state could not be written) never loads in place of the
+ * quick save beside it. Two F2s match only if made by the same build in the same second at the same vblank count.
  */
 #include "quicksave.h"
 
@@ -45,6 +52,7 @@ typedef struct {
     uint32_t vblank;       /* its exact state's StateHeader.vblank (the count after this vblank) */
     int64_t time;
     uint64_t build_id;     /* the build that wrote it (for information: any build loads it) */
+    /* (time and vblank are the pair's stamp: the exact state beside it has the same) */
     PortQuickInfo info;
 } QuickHeader;
 
@@ -60,9 +68,12 @@ typedef struct {
     int refused_logged;
     int checked;           /* port_quick_vblank has looked at it once */
     int booted;            /* the machine was reset into ST.EXE for it */
+    int no_exact;          /* (a load) the exact state is not used: the image is loaded */
+    char fallback[64];     /* (a load) why the exact state was not used, for the message ("" none to tell) */
 } Request;
 
 static Request active;     /* kind PORT_QUICK_NONE: none */
+static Request handed;     /* the load last handed to the save states (port_quick_exact_failed takes it back) */
 static PortQuickInfo asked;
 static int asked_known;
 
@@ -76,7 +87,7 @@ static int at_count, at_next;
 static int image_only;      /* --quick-image-only */
 static uint8_t image_buf[IMAGE_MAX];
 
-static const char *const kind_names[] = { "", "Quick save", "Quick load", "Teleport" };
+static const char *const kind_names[] = { "", "Save", "Load", "Teleport" };
 
 static double host_seconds(void) {
 #ifdef _WIN32
@@ -320,14 +331,15 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     }
     active.kind = PORT_QUICK_NONE;
     if (!ok) {
-        port_state_notify("Quick save: cannot write %s", path);
+        port_state_notify("Save: cannot write %s", path);
         return 0;
     }
-    /* and the exact state beside it, at the end of this vblank */
+    /* and the exact state beside it, at the end of this vblank, with this file's stamp */
     exact_path(exact, sizeof(exact), path);
-    port_state_request_save_file(exact);
+    port_state_request_quick_save(exact, h.time);
     port_automap_quick_saved(path); /* the fog beside it: quickN.stamap (port/automap/automap.c) */
-    port_state_notify("Quick saved: %s (area %d)", name, info->area);
+    port_log("[quick] saved: %s (area %d)\n", name, info->area);
+    port_state_notify("Saved: %s", name);
     return 1;
 }
 
@@ -345,26 +357,68 @@ static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t m
     return ok;
 }
 
+/* the image is loaded instead of the exact state, because of `why` ("" none to tell) */
+static int no_exact(const char *why) {
+    active.no_exact = 1;
+    snprintf(active.fallback, sizeof(active.fallback), "%s", why);
+    if (why[0] != 0) {
+        port_log("[quick] the exact state is not used: %s\n", why);
+    }
+    return 0;
+}
+
 static int load_exact_now(void) {
     char path[1024], exact[1100], name[1100];
     QuickHeader h;
     StateHeader s;
 
-    if (image_only) {
+    if (active.no_exact) {
         return 0;
+    }
+    if (image_only) {
+        return no_exact("");
     }
     quick_path(path, sizeof(path), &active, 0);
     exact_path(exact, sizeof(exact), path);
     describe(name, sizeof(name), &active);
-    if (!read_quick(path, &h, NULL, IMAGE_MAX) || !state_read_header(exact, &s) || s.version != STATE_VERSION ||
-        s.build_id != port_build_id() || s.vblank != h.vblank) {
-        return 0;
+    if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
+        return no_exact(""); /* (no quick save: read_now says so) */
+    }
+    port_state_flush(); /* (a state still being written is complete first) */
+    if (!state_read_header(exact, &s)) {
+        FILE *f = fopen(exact, "rb");
+
+        if (f == NULL) {
+            return no_exact("no state");
+        }
+        fclose(f);
+        return no_exact("state damaged");
+    }
+    if (s.version != STATE_VERSION || s.header_size != sizeof(s) || s.build_id != port_build_id()) {
+        return no_exact("state from another build");
+    }
+    if (s.time != h.time || s.vblank != h.vblank) {
+        /* not this quick save's: an earlier F2's left beside it (or a later one's, its quick save not written) */
+        return no_exact(s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"
+                                                                                  : "state does not match");
     }
     port_log("[quick] %s: this build's exact state is beside it: loading %s\n", name, exact);
     port_automap_quick_loaded(path); /* (the state's own fog, if it has one, comes after it) */
-    port_state_request_load_file(exact);
+    port_state_request_quick_load(exact, name);
+    handed = active;
     active.kind = PORT_QUICK_NONE;
     return 1;
+}
+
+void port_quick_exact_failed(const char *why) {
+    if (handed.kind != PORT_QUICK_LOAD) {
+        return;
+    }
+    active = handed;
+    handed.kind = PORT_QUICK_NONE;
+    active.checked = 0; /* port_quick_vblank takes it again, with the image */
+    active.since = host_seconds();
+    no_exact(why);
 }
 
 static const void *read_now(int size, PortQuickInfo *info) {
@@ -374,12 +428,12 @@ static const void *read_now(int size, PortQuickInfo *info) {
     quick_path(path, sizeof(path), &active, 0);
     describe(name, sizeof(name), &active);
     if (!read_quick(path, &h, image_buf, sizeof(image_buf))) {
-        port_state_notify("Quick load: there is no quick save in %s", name);
+        port_state_notify("Load: nothing saved in %s", name);
         active.kind = PORT_QUICK_NONE;
         return NULL;
     }
     if ((int)h.image_size != size) {
-        port_state_notify("Quick load: %s is not a save image of this game's size", name);
+        port_state_notify("Load: %s is not a save image of this game's size", name);
         active.kind = PORT_QUICK_NONE;
         return NULL;
     }
@@ -420,11 +474,16 @@ static void done_now(const PortQuickInfo *now) {
             now->position[2]);
     } else if (asked_known && (asked.area != now->area || asked.position[0] != now->position[0] ||
                                   asked.position[1] != now->position[1] || asked.position[2] != now->position[2])) {
-        port_state_notify("Quick loaded: %s, but at area %d %d %d %d, not area %d %d %d %d", name, now->area,
+        port_state_notify("Loaded quick save: %s, but at area %d %d %d %d, not area %d %d %d %d", name, now->area,
             now->position[0], now->position[1], now->position[2], asked.area, asked.position[0], asked.position[1],
             asked.position[2]);
     } else {
-        port_state_notify("Quick loaded: %s (area %d, HP %d/%d)", name, now->area, now->hp, now->max_hp);
+        port_log("[quick] loaded: %s (area %d, HP %d/%d)\n", name, now->area, now->hp, now->max_hp);
+        if (active.fallback[0] != 0) {
+            port_state_notify("Loaded quick save: %s (%s)", name, active.fallback);
+        } else {
+            port_state_notify("Loaded quick save: %s", name);
+        }
     }
     asked_known = 0;
     active.kind = PORT_QUICK_NONE;
@@ -514,6 +573,7 @@ void port_quick_done(const PortQuickInfo *now) {
 /* ---- Each vblank, and the command line ------------------------------------------------------- */
 void port_quick_forget(void) {
     active.kind = PORT_QUICK_NONE;
+    handed.kind = PORT_QUICK_NONE;
     asked_known = 0;
 }
 
@@ -533,9 +593,20 @@ void port_quick_vblank(void) {
     if (active.kind != PORT_QUICK_NONE && !active.checked) {
         active.checked = 1;
         switch (active.kind) {
-        case PORT_QUICK_LOAD:
+        case PORT_QUICK_LOAD: {
+            char path[1024], name[1100];
+            QuickHeader h;
+
             /* this build's exact state beside it: loaded here, wherever the game is */
             if (load_exact_now()) {
+                return;
+            }
+            quick_path(path, sizeof(path), &active, 0);
+            if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
+                describe(name, sizeof(name), &active);
+                /* nothing to load: the game is left as it is (not reset into a new one) */
+                port_state_notify("Load: nothing saved in %s", name);
+                active.kind = PORT_QUICK_NONE;
                 return;
             }
             /* the image outside play: from the machine's boot state straight into ST.EXE, then
@@ -549,6 +620,7 @@ void port_quick_vblank(void) {
                 active.checked = 0;
             }
             break;
+        }
         case PORT_QUICK_SAVE:
             if (port_program_current != 3) {
                 fail_now("only in the game (the front end has no save data yet)");
@@ -672,10 +744,11 @@ int port_quick_parse_option(int argc, char **argv, int *i) {
 }
 
 const char *port_quick_usage(void) {
-    return "quick saves (docs/SAVE_STATES.md; F2 save, F4 load, in the slot F6 picks):\n"
-           "  --quick-save-at VBLANK:SLOT|FILE  a quick save once in play at or after that vblank\n"
-           "  --quick-load [VBLANK:]SLOT|FILE   a quick load once in play (this build's exact state beside\n"
-           "                    it if there is one, else the save image)\n"
+    return "quick saves (docs/SAVE_STATES.md; F2 saves, F4 loads, in the slot F6 picks):\n"
+           "  --quick-save-at VBLANK:SLOT|FILE  a quick save (and the exact state beside it) once in play at or\n"
+           "                    after that vblank, as F2\n"
+           "  --quick-load [VBLANK:]SLOT|FILE   a quick load once in play, as F4 (the exact state beside it if\n"
+           "                    this build made it with this quick save, else the save image)\n"
            "  --quick-image-only  quick loads load the save image even when the exact state would do\n"
            "  --teleport [VBLANK:]AREA[:PLACE]  warp to arrival point PLACE (from 1) of AREA once in play\n"
            "                    (F9/Shift+F9 pick one, F10 goes)\n";

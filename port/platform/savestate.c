@@ -118,6 +118,11 @@ enum { REQUEST_NONE, REQUEST_SAVE, REQUEST_LOAD };
 static int request;
 static int request_slot; /* -1: request_path */
 static char request_path[1024];
+/* a quick save's state (F2, F4: port/platform/quicksave.c): saved with the quick save's stamp and no message of its
+ * own; loaded with "Loaded: <request_name>", and a file that cannot be loaded hands back to the quick save */
+static int request_quick;
+static int64_t request_stamp;
+static char request_name[1100];
 static int current_slot = PORT_STATE_SLOT_DEFAULT;
 
 typedef struct {
@@ -135,23 +140,39 @@ static const char *load_path;
 void port_state_request_save(int slot) {
     request = REQUEST_SAVE;
     request_slot = slot;
+    request_quick = 0;
 }
 
 void port_state_request_load(int slot) {
     request = REQUEST_LOAD;
     request_slot = slot;
+    request_quick = 0;
 }
 
 void port_state_request_save_file(const char *path) {
     snprintf(request_path, sizeof(request_path), "%s", path);
     request = REQUEST_SAVE;
     request_slot = -1;
+    request_quick = 0;
 }
 
 void port_state_request_load_file(const char *path) {
     snprintf(request_path, sizeof(request_path), "%s", path);
     request = REQUEST_LOAD;
     request_slot = -1;
+    request_quick = 0;
+}
+
+void port_state_request_quick_save(const char *path, int64_t stamp) {
+    port_state_request_save_file(path);
+    request_quick = 1;
+    request_stamp = stamp;
+}
+
+void port_state_request_quick_load(const char *path, const char *name) {
+    port_state_request_load_file(path);
+    request_quick = 1;
+    snprintf(request_name, sizeof(request_name), "%s", name);
 }
 
 int port_state_slot(void) {
@@ -474,6 +495,10 @@ static void finish_at_exit(void) {
     finish_write(1);
 }
 
+void port_state_flush(void) {
+    finish_write(1);
+}
+
 static void start_write(Write *w) {
     static int hooked;
     int started;
@@ -501,8 +526,9 @@ static void start_write(Write *w) {
 }
 
 /* ---- Saving and loading, on the host's stack ------------------------------------------------ */
-/* 1 when done (or given up), 0 when it has to wait for a later vblank */
-static int save(int slot, const char *file) {
+/* 1 when done (or given up), 0 when it has to wait for a later vblank. quick: a quick save's state (F2), with its
+ * stamp as the time and no message when it is saved (the quick save says "Saved") */
+static int save(int slot, const char *file, int quick, int64_t stamp) {
     char name[1100];
     const char *why = unavailable();
     StateBuffer b;
@@ -538,7 +564,7 @@ static int save(int slot, const char *file) {
     w->header.version = STATE_VERSION;
     w->header.header_size = sizeof(StateHeader);
     w->header.build_id = port_build_id();
-    w->header.time = (int64_t)time(NULL);
+    w->header.time = quick ? stamp : (int64_t)time(NULL);
     w->header.vblank = port_vblank_count;
     w->header.frames = port_frame_hook_calls;
     w->header.program = port_program_current;
@@ -546,12 +572,17 @@ static int save(int slot, const char *file) {
     w->body = b.data;
     w->size = b.size;
     start_write(w);
-    port_state_notify("State saved: %s", name);
+    if (quick) {
+        port_log("[state] the quick save's state: %s\n", name);
+    } else {
+        port_state_notify("State saved: %s", name);
+    }
     return 1;
 }
 
-/* 1 when loaded */
-static int load(int slot, const char *file) {
+/* 1 when loaded. quick_name: a quick save's state (F4), "Loaded: quick_name"; a file that cannot be loaded (missing,
+ * damaged, another build's) goes back to the quick save (port_quick_exact_failed) */
+static int load(int slot, const char *file, const char *quick_name) {
     char path[1024];
     char name[1100];
     const char *why = unavailable();
@@ -561,6 +592,10 @@ static int load(int slot, const char *file) {
 
     describe(name, sizeof(name), slot, file);
     if (why != NULL) {
+        if (quick_name != NULL) {
+            port_quick_exact_failed("states are off");
+            return 0;
+        }
         port_state_notify("Cannot load: %s", why);
         return 0;
     }
@@ -576,8 +611,18 @@ static int load(int slot, const char *file) {
         slot_path(path, sizeof(path), slot, 0);
     }
     why = state_read_file(path, &header, &body);
+    if (why != NULL && quick_name != NULL) {
+        port_log("[state] cannot load %s: %s\n", path, why);
+        port_quick_exact_failed(strcmp(why, "there is no such file") == 0 ? "no state" : "state damaged");
+        return 0;
+    }
     if (why != NULL) {
         port_state_notify("Cannot load %s: %s", name, why);
+        return 0;
+    }
+    if (header.build_id != port_build_id() && quick_name != NULL) {
+        free(body);
+        port_quick_exact_failed("state from another build");
         return 0;
     }
     if (header.build_id != port_build_id()) {
@@ -601,7 +646,11 @@ static int load(int slot, const char *file) {
         save_at_next++;
     }
     port_quick_forget();
-    port_state_notify("State loaded: %s", name);
+    if (quick_name != NULL) {
+        port_state_notify("Loaded: %s", quick_name);
+    } else {
+        port_state_notify("State loaded: %s", name);
+    }
     render_records_reset(); /* the native renderer's records are not in a state: the next picture snaps */
     port_controls_state_loaded(); /* (nothing held, no mouse movement waiting: docs/CONTROLS.md) */
     menu_load_reset(); /* the host's menu-load flag is not in a state: no load is in progress (port/sdk/menu_load.c) */
@@ -617,20 +666,20 @@ static void service(void) {
     finish_write(0);
     if (load_pending && load_at_vblank && load_vblank <= port_vblank_count) {
         load_pending = 0;
-        if (!load(load_slot, load_path)) {
+        if (!load(load_slot, load_path, NULL)) {
             port_exit(1, "--load-state failed");
         }
     }
     if (request == REQUEST_LOAD) {
         request = REQUEST_NONE;
-        load(request_slot, request_slot < 0 ? request_path : NULL);
+        load(request_slot, request_slot < 0 ? request_path : NULL, request_quick ? request_name : NULL);
     } else if (request == REQUEST_SAVE) {
-        if (save(request_slot, request_slot < 0 ? request_path : NULL)) {
+        if (save(request_slot, request_slot < 0 ? request_path : NULL, request_quick, request_stamp)) {
             request = REQUEST_NONE;
         }
     }
     while (save_at_next < save_at_count && save_at[save_at_next].vblank <= port_vblank_count) {
-        if (!save(save_at[save_at_next].slot, save_at[save_at_next].path)) {
+        if (!save(save_at[save_at_next].slot, save_at[save_at_next].path, 0, 0)) {
             break;
         }
         save_at_next++;
@@ -696,7 +745,7 @@ _Noreturn void port_state_run_game(void (*entry)(void)) {
     }
     if (load_pending && !load_at_vblank) {
         load_pending = 0;
-        if (!load(load_slot, load_path)) {
+        if (!load(load_slot, load_path, NULL)) {
             port_exit(1, "--load-state failed");
         }
     }
@@ -779,7 +828,7 @@ int port_state_parse_option(int argc, char **argv, int *i) {
 }
 
 const char *port_state_usage(void) {
-    return "save states (docs/SAVE_STATES.md; F5 save, F7 load, F6/Shift+F6 slot):\n"
+    return "save states, exact but only in this build (docs/SAVE_STATES.md; F2 takes one beside its quick save):\n"
            "  --load-state [VBLANK:]SLOT|FILE  load a state at the start (or at that vblank)\n"
            "  --save-state-at VBLANK:SLOT|FILE[,...]  save a state at the end of that vblank\n"
            "  --build-id        print this build's id (a state loads only in its build) and exit\n";
