@@ -5,3 +5,4 @@
 third_party/rmlui/** linguist-vendored linguist-generated
 third_party/freetype/** linguist-vendored linguist-generated
 third_party/cabin/** linguist-vendored linguist-generated
+third_party/kenney_input_prompts/** linguist-vendored linguist-generated

@@ -30,6 +30,7 @@
 
 #include <port/menu_sounds.h>
 #include <port/presets.h>
+#include <port/update_notice.h>
 
 // the build this is (CMakeLists.txt: git describe), for the sidebar's foot
 #ifndef ZEPTAR_BUILD
@@ -735,7 +736,10 @@ std::string key_rml(std::string_view name) {
     char style[160];
     std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; decorator: image(game-art:%s);", cap.width,
                   cap.height, cap.picture.c_str());
-    std::string out = std::string("<kc style=\"") + style + "\">" + (cap.small_label ? "<t>" : "");
+    // (a keyboard key: its face, not its base, on the key bar's centre line: menu.rcss kc.key)
+    bool key = cap.picture.rfind("keycap", 0) == 0;
+    std::string out = std::string(key ? "<kc class=\"key\" style=\"" : "<kc style=\"") + style + "\">" +
+                      (cap.small_label ? "<t>" : "");
     escaped(out, cap.label);
     return out + (cap.small_label ? "</t>" : "") + "</kc>";
 }
@@ -747,7 +751,12 @@ std::string sections_rml() {
     for (int s = 0; s < rows.section_count(); s++) {
         bool lit = s == model().section();
         bool ahead = menu.in_setup && s > menu.setup->pages_reached();
-        out += "<section" + attr("data-section", s) + (lit ? " class=\"lit\"" : ahead ? " class=\"ahead\"" : "") +
+        // (a title longer than the sidebar's 12 letters, Report a Problem, in a smaller size on one line)
+        const char *size = std::strlen(rows.section_title(s)) > 12 ? " long" : "";
+        out += "<section" + attr("data-section", s) +
+               (lit ? std::string(" class=\"lit") + size + "\""
+                    : ahead ? std::string(" class=\"ahead") + size + "\""
+                            : *size ? std::string(" class=\"long\"") : std::string()) +
                "><lens/>";
         escaped(out, rows.section_title(s));
         out += "</section>";
@@ -926,16 +935,16 @@ std::string setup_prompts_rml() {
     std::string out;
     const SetupFlow &setup = *menu.setup;
     if (setup.model().list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpup"}, "CHOOSE");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
         out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
     int s = setup.page(), r = setup.model().row();
     RowShape shape = r >= 0 ? setup.shape(s, r) : RowShape{};
-    out += prompt_rml({"Up", "Down"}, {"Pad dpup"}, "MOVE");
+    out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
     if (shape.kind == RowKind::choice || shape.kind == RowKind::number || shape.kind == RowKind::toggle) {
-        out += prompt_rml({"Left", "Right"}, {"Pad dpright"}, "CHANGE");
+        out += prompt_rml({"Left", "Right"}, {"Pad dpleftright"}, "CHANGE");
     } else {
         out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
     }
@@ -969,18 +978,18 @@ std::string prompts_rml() {
         return out;
     }
     if (menu.model->list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpup"}, "CHOOSE");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
         out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
     RowShape shape = r >= 0 ? rows.shape(s, r) : RowShape{};
-    out += prompt_rml({"Up", "Down"}, {"Pad dpup"}, "MOVE");
+    out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
     if (shape.kind == RowKind::binding) {
         out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         out += prompt_rml({"Delete"}, {"Pad x"}, "CLEAR");
     } else if (shape.kind == RowKind::choice || shape.kind == RowKind::number || shape.kind == RowKind::toggle) {
-        out += prompt_rml({"Left", "Right"}, {"Pad dpright"}, "CHANGE");
+        out += prompt_rml({"Left", "Right"}, {"Pad dpleftright"}, "CHANGE");
         if (shape.kind == RowKind::choice) {
             out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         }
@@ -1002,8 +1011,40 @@ void set_part(const char *id, std::string &last, std::string now) {
     last = std::move(now);
 }
 
+// The sidebar's foot: the build, and under it the newer release when one is known (port/include/port/update_notice.h)
+std::string version_rml() {
+    std::string out = "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD);
+    const char *newer = port_update_newer();
+    if (newer[0] != 0) {
+        out += "<br/><span class=\"update-out\">";
+        escaped(out, std::string(newer) + " IS OUT");
+        out += "</span>";
+    }
+    return out;
+}
+
 // The Load or Save screen's page (save_screen.h): its slots in the sections' place, its saves in the rows', the save's
 // picture and figures in the help, a dialog over the window when one asks
+// the prompts' pictures, logged when they change (the tests: each screen's prompts in the look in use): a Kenney
+// look's family, "game" (the game's own pictures), or "keys"
+void log_prompts(const char *where, const std::string &rml) {
+    static std::string last;
+    std::string kind = "keys";
+    size_t at = rml.find("game-art:pad-glyph:");
+    if (at != std::string::npos) {
+        size_t from = at + 19, to = rml.find(':', from);
+        kind = rml.substr(from, to - from);
+    } else if (rml.find("game-art:pad-") != std::string::npos || rml.find("game-art:dpad") != std::string::npos ||
+               rml.find("game-art:stick") != std::string::npos) {
+        kind = "game";
+    }
+    std::string now = std::string(where) + " prompts: " + kind;
+    if (now != last) {
+        last = now;
+        port_log("[menu] %s\n", now.c_str());
+    }
+}
+
 void write_saves_page() {
     int body = menu.saves->save() ? 2 : menu.saves->new_game() ? 3 : 1;
     if (menu.body_saves != body) {
@@ -1026,12 +1067,14 @@ void write_saves_page() {
     set_part("rows", menu.rows_rml, menu.saves->rows_rml());
     set_part("help", menu.help_rml, menu.saves->help_rml());
     set_part("dialog", menu.dialog_rml, menu.saves->dialog_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, menu.saves->status_rml());
     set_part("prompts", menu.prompts_rml, menu.saves->prompts_rml(menu.device == Device::pad));
+    log_prompts("saves", menu.prompts_rml);
 }
 
 void write_page() {
+    pad_look_now(); // (the controller's pictures in the setting's look, before any prompt is written)
     if (menu.in_saves) {
         write_saves_page();
         return;
@@ -1069,9 +1112,10 @@ void write_page() {
         menu.document->SetClass("no-help", no_help);
     }
     set_part("help", menu.help_rml, no_help ? std::string() : help_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, status_rml());
     set_part("prompts", menu.prompts_rml, prompts_rml());
+    log_prompts(menu.in_setup ? "setup" : "menu", menu.prompts_rml);
 }
 
 // The focused row (and its open list) into view after a key moved it; not after the pointer did
@@ -1325,6 +1369,48 @@ void note_device(bool pad) {
     menu.device = pad ? Device::pad : Device::keyboard;
 }
 
+bool prompts_on_pad() {
+    return menu.device == Device::pad;
+}
+
+// ---- The controller's pictures (pad_glyphs.h) -----------------------------------------------------------------------
+namespace {
+int last_pad_type = SDL_GAMEPAD_TYPE_UNKNOWN; // SDL's type of the controller pressed last (none known: unknown)
+PadLook look_logged = PadLook::game;
+bool look_was_logged = false;
+} // namespace
+
+void note_pad(unsigned int joystick_id) {
+    SDL_GamepadType type = SDL_GetGamepadTypeForID(SDL_JoystickID(joystick_id));
+    if (type != SDL_GAMEPAD_TYPE_UNKNOWN) {
+        last_pad_type = type; // (a made-up press, --kbm-events', is from no controller: the last one's stays)
+    }
+}
+
+PadLook pad_look_now() {
+    char value[32] = "auto";
+    render_get_option("pad_glyphs", value, sizeof value);
+    PadSetting setting = pad_setting_of(value).value_or(PadSetting::automatic);
+    int type = last_pad_type;
+    if (type == SDL_GAMEPAD_TYPE_UNKNOWN) { // (none pressed yet: the first one connected)
+        int count = 0;
+        SDL_JoystickID *ids = SDL_GetGamepads(&count);
+        if (ids != nullptr && count > 0) {
+            type = SDL_GetGamepadTypeForID(ids[0]);
+        }
+        SDL_free(ids);
+    }
+    PadLook look = pad_look(setting, type);
+    set_pad_look(look);
+    if (!look_was_logged || look != look_logged) {
+        look_was_logged = true;
+        look_logged = look;
+        port_log("[menu] button pictures: %s (pad_glyphs %s, controller type %d)\n", pad_look_name(look),
+                 pad_setting_value(setting), type);
+    }
+    return look;
+}
+
 void hint_done() {
     menu.hint_done = true;
     menu.hint_until = 0;
@@ -1504,11 +1590,13 @@ void draw_hint(float opacity) {
     if (hint == nullptr) {
         return;
     }
+    pad_look_now();
     set_part("hint", menu.hint_rml,
              menu.device == Device::pad
                  ? "<lens/>" + key_rml("Pad leftstick") + "<plus>+</plus>" + key_rml("Pad rightstick") +
                        "<what>OPTIONS</what>"
                  : "<lens/>" + key_rml("F1") + "<what>OPTIONS</what>");
+    log_prompts("hint", menu.hint_rml);
     hint->SetClass("pad", menu.device == Device::pad);
     char value[16];
     std::snprintf(value, sizeof value, "%.3f", double(opacity));

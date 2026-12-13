@@ -71,6 +71,15 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #define FILM_GRAIN_DEFAULT 0
 #define FILM_GRAIN_DEFAULT_NAME "0"
 #define SHIELD_SIZE_DEFAULT 100
+/* the CRT filter's custom values (with crt = custom) */
+#define CRT_SCANLINES_DEFAULT 60
+#define CRT_SCANLINES_DEFAULT_NAME "60"
+#define CRT_MASK_DEFAULT 30
+#define CRT_MASK_DEFAULT_NAME "30"
+#define CRT_CURVATURE_DEFAULT 25
+#define CRT_CURVATURE_DEFAULT_NAME "25"
+#define CRT_GLOW_DEFAULT 20
+#define CRT_GLOW_DEFAULT_NAME "20"
 #define SHIELD_SIZE_DEFAULT_NAME "100"
 /* the settings file's format (settings_version; docs/M2_FEATURES.md, "The settings file"): 1 (no key) the files
  * builds before 2026-12-06 wrote, whose template said renderer = oracle while the oracle was the default; 2 the
@@ -142,7 +151,32 @@ RenderSettings render_settings = {
     1,             /* smooth_texture_anim: on */
     1,             /* potions_first: on */
     1,             /* two_handed_note: on */
+    RENDER_CRT_OFF, /* crt: off */
+    CRT_SCANLINES_DEFAULT, /* crt_scanlines */
+    CRT_MASK_DEFAULT, /* crt_mask */
+    RCRT_MASK_APERTURE, /* crt_mask_kind */
+    CRT_CURVATURE_DEFAULT, /* crt_curvature */
+    CRT_GLOW_DEFAULT, /* crt_glow */
+    PAD_GLYPHS_AUTO, /* pad_glyphs: the controller's own look */
 };
+
+/* the CRT filter's names: crt's (RENDER_CRT_*) and crt_mask's kind (RCRT_MASK_*) */
+static const char *const crt_names[] = { "off", "subtle", "strong", "custom" };
+static const char *const crt_mask_names[] = { "aperture", "slot", "shadow" };
+
+static int name_index(const char *value, const char *const *names, int n, int *out) {
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (strcmp(value, names[i]) == 0) {
+            *out = i;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static const char *const pad_glyphs_names[] = { "auto", "game", "playstation", "xbox", "switch" };
 
 static const RenderBackend *backend;
 /* M2h: the per-picture log (--picture-log FILE) and the in-between pictures' dumps (--dump-pictures DIR, of
@@ -428,6 +462,23 @@ static int set_option(const char *key, const char *value) {
         return percent(value, &render_settings.vignette);
     } else if (strcmp(key, "film_grain") == 0) {
         return percent(value, &render_settings.film_grain);
+    } else if (strcmp(key, "crt") == 0) {
+        if (strcmp(value, "0") == 0) {
+            value = "off";
+        } else if (strcmp(value, "1") == 0 || strcmp(value, "on") == 0) {
+            value = "subtle";
+        }
+        return name_index(value, crt_names, 4, &render_settings.crt);
+    } else if (strcmp(key, "crt_scanlines") == 0) {
+        return percent(value, &render_settings.crt_scanlines);
+    } else if (strcmp(key, "crt_mask") == 0) {
+        return percent(value, &render_settings.crt_mask);
+    } else if (strcmp(key, "crt_mask_kind") == 0) {
+        return name_index(value, crt_mask_names, 3, &render_settings.crt_mask_kind);
+    } else if (strcmp(key, "crt_curvature") == 0) {
+        return percent(value, &render_settings.crt_curvature);
+    } else if (strcmp(key, "crt_glow") == 0) {
+        return percent(value, &render_settings.crt_glow);
     } else if (strcmp(key, "fov") == 0) {
         char *end;
         long n = strtol(value, &end, 10);
@@ -442,6 +493,16 @@ static int set_option(const char *key, const char *value) {
         return on_off(value, &render_settings.potions_first);
     } else if (strcmp(key, "two_handed_note") == 0) {
         return on_off(value, &render_settings.two_handed_note);
+    } else if (strcmp(key, "pad_glyphs") == 0) {
+        int n;
+
+        for (n = 0; n < (int)(sizeof pad_glyphs_names / sizeof pad_glyphs_names[0]); n++) {
+            if (strcmp(value, pad_glyphs_names[n]) == 0) {
+                render_settings.pad_glyphs = n;
+                return 0;
+            }
+        }
+        return -1;
     } else if (strcmp(key, "status_display") == 0) {
         return on_off(value, &render_settings.status_display);
     } else if (strcmp(key, "smooth_texture_anim") == 0) {
@@ -511,9 +572,12 @@ static const char *const option_names[] = {
     "filter_picture", "draw_distance", "debug", "interpolate", "vsync", "frame_cap", "extrapolate_camera",
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
+    "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
     "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "tick_rate", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
+    /* the controller's button pictures (port/ui/pad_glyphs.h) */
+    "pad_glyphs",
     /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
      * the default, settings_write) */
     "current_slot",
@@ -691,6 +755,18 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->vignette);
     } else if (strcmp(key, "film_grain") == 0) {
         snprintf(out, (size_t)size, "%d", s->film_grain);
+    } else if (strcmp(key, "crt") == 0) {
+        snprintf(out, (size_t)size, "%s", crt_names[s->crt & 3]);
+    } else if (strcmp(key, "crt_scanlines") == 0) {
+        snprintf(out, (size_t)size, "%d", s->crt_scanlines);
+    } else if (strcmp(key, "crt_mask") == 0) {
+        snprintf(out, (size_t)size, "%d", s->crt_mask);
+    } else if (strcmp(key, "crt_mask_kind") == 0) {
+        snprintf(out, (size_t)size, "%s", crt_mask_names[s->crt_mask_kind >= 0 && s->crt_mask_kind < 3 ? s->crt_mask_kind : 0]);
+    } else if (strcmp(key, "crt_curvature") == 0) {
+        snprintf(out, (size_t)size, "%d", s->crt_curvature);
+    } else if (strcmp(key, "crt_glow") == 0) {
+        snprintf(out, (size_t)size, "%d", s->crt_glow);
     } else if (strcmp(key, "fov") == 0) {
         snprintf(out, (size_t)size, "%d", s->fov);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
@@ -699,6 +775,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->potions_first);
     } else if (strcmp(key, "two_handed_note") == 0) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
+    } else if (strcmp(key, "pad_glyphs") == 0) {
+        snprintf(out, (size_t)size, "%s", pad_glyphs_names[s->pad_glyphs]);
     } else if (strcmp(key, "status_display") == 0) {
         snprintf(out, (size_t)size, "%d", s->status_display);
     } else if (strcmp(key, "current_slot") == 0) {
@@ -776,6 +854,8 @@ static const struct {
     { "--smooth-shading", "smooth_shading" }, { "--texture-deband", "texture_deband" }, { "--dither", "dither" },
     { "--fog-shape", "fog_shape" }, { "--darkness", "darkness" }, { "--ssao", "ssao" }, { "--vignette", "vignette" },
     { "--film-grain", "film_grain" }, { "--fov", "fov" }, { "--message-dim", "message_dim" },
+    { "--crt", "crt" }, { "--crt-scanlines", "crt_scanlines" }, { "--crt-mask", "crt_mask" },
+    { "--crt-mask-kind", "crt_mask_kind" }, { "--crt-curvature", "crt_curvature" }, { "--crt-glow", "crt_glow" },
     { "--automap-fog-reach", "automap_fog_reach" }, { "--automap-trail", "automap_trail" },
     { "--automap-trail-steps", "automap_trail_steps" },
     { "--automap-area-name", "automap_minimap_area_name" },
@@ -784,6 +864,7 @@ static const struct {
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
+    { "--pad-glyphs", "pad_glyphs" },
     { "--gpu", "gpu" },
     { "--volume", "volume" }, { "--music-volume", "music_volume" }, { "--sfx-volume", "sfx_volume" },
     { "--video-volume", "video_volume" }, { "--mute-footsteps", "mute_footsteps" },
@@ -968,6 +1049,10 @@ const char *render_usage(void) {
            "  --darkness N      native, modern: deeper shadows, 0..100 (default " DARKNESS_DEFAULT_NAME ")\n"
            "  --ssao N          native, modern: ambient occlusion on the world, 0 (off)..100 (default " SSAO_DEFAULT_NAME ")\n"
            "  --vignette N, --film-grain N  native, modern: 0 (off)..100 (default " VIGNETTE_DEFAULT_NAME ", " FILM_GRAIN_DEFAULT_NAME ")\n"
+           "  --crt off|subtle|strong|custom  native: the CRT filter over the game's picture (default off)\n"
+           "  --crt-scanlines N, --crt-mask N, --crt-curvature N, --crt-glow N  with --crt custom: 0..100\n"
+           "                    (default " CRT_SCANLINES_DEFAULT_NAME ", " CRT_MASK_DEFAULT_NAME ", " CRT_CURVATURE_DEFAULT_NAME ", " CRT_GLOW_DEFAULT_NAME ")\n"
+           "  --crt-mask-kind aperture|slot|shadow  with --crt custom: the phosphor mask (default aperture)\n"
            "  --fov N           native, modern: horizontal field of view in degrees, measured at 4:3, 40..110\n"
            "                    (default 56, the PS1's)\n"
            "  --msaa N          native: multisampling of the 3D, 0 (off), 2, 4 (default) or 8\n"
@@ -1069,6 +1154,15 @@ static const char settings_template[] =
     "# darker picture corners, and animated film grain: 0 (off) .. 100\n"
     "vignette = " VIGNETTE_DEFAULT_NAME "\n"
     "film_grain = " FILM_GRAIN_DEFAULT_NAME "\n"
+    "# the CRT filter over the game's picture (the HUD too; not the menus): off, subtle, strong, or custom (the\n"
+    "# crt_* values below: scanlines, mask strength, curvature, glow 0..100; mask kind aperture, slot, shadow).\n"
+    "# The PS1 look too\n"
+    "crt = off\n"
+    "crt_scanlines = " CRT_SCANLINES_DEFAULT_NAME "\n"
+    "crt_mask = " CRT_MASK_DEFAULT_NAME "\n"
+    "crt_mask_kind = aperture\n"
+    "crt_curvature = " CRT_CURVATURE_DEFAULT_NAME "\n"
+    "crt_glow = " CRT_GLOW_DEFAULT_NAME "\n"
     "# none, vram (the VRAM store over the picture), lighting (light alone), albedo (textures alone),\n"
     "# occlusion (the ambient occlusion alone)\n"
     "debug = none\n"
@@ -1133,6 +1227,10 @@ static const char settings_template[] =
     "menu_pause = 1\n"
     "show_fps = 0\n"
     "ui_scale = 100\n"
+    "# the controller's button pictures in the prompts (the F1 menu, the save screens, the setup, the hint, the\n"
+    "# automap): auto (the controller in use: a PlayStation's the game's own art, a Switch's the Switch's, any other\n"
+    "# the Xbox's), game (the game's own PlayStation art), playstation, xbox, switch (Kenney's pictures)\n"
+    "pad_glyphs = auto\n"
     "# the automap (docs/AUTOMAP.md): on (1) or off; the corner minimap, its corner (0 top right, 1 bottom right,\n"
     "# 2 top left, 3 bottom left), size (percent of the picture's height), zoom (blocks from its centre to its edge)\n"
     "# and opacity; the area's name above it, in the game's font (1); the full map's opacity; the game holds still\n"
@@ -1837,6 +1935,11 @@ int render_init(const RenderBackend *b, int es) {
                 render_settings.fog_radial ? "radial" : "planar", render_settings.darkness, render_settings.ssao,
                 render_settings.vignette, render_settings.film_grain);
         }
+        if (render_settings.crt != RENDER_CRT_OFF) {
+            port_log("[render] crt filter: %s (custom: scanlines %d, mask %d %s, curvature %d, glow %d)\n",
+                crt_names[render_settings.crt & 3], render_settings.crt_scanlines, render_settings.crt_mask,
+                crt_mask_names[render_settings.crt_mask_kind % 3], render_settings.crt_curvature, render_settings.crt_glow);
+        }
     }
     vram_store_touch_all();
     gpu_vram_serial = 0; /* (a new backend starts from the live store: a record's copy is uploaded again) */
@@ -2476,10 +2579,55 @@ int render_thumbnail(unsigned char *out, int max_w, int max_h, int *out_w, int *
     return 0;
 }
 
+/* the CRT filter's values for a picture of vh window rows, the game's screen sw x sh drawn `hor` times as wide as 4:3
+ * (render_backend.h's RCrt; docs/M2_FEATURES.md, "CRT filter"). Subtle: fine lines and an aperture grille, flat.
+ * Strong: deep lines, a slot mask, a curved tube with dark corners. Custom: the crt_* settings */
+static void crt_values(const RenderSettings *s, int vh, int sw, int sh, double hor, RCrt *c) {
+    memset(c, 0, sizeof *c);
+    if (s->crt == RENDER_CRT_OFF) {
+        return;
+    }
+    c->on = 1;
+    /* the beams follow the game's lines (240; an interlaced 480-line screen draws two a beam), its columns widened
+     * with a wide picture */
+    c->lines = (float)(sh > 300 ? sh / 2 : sh > 0 ? sh : 240);
+    c->cols = (float)((sw > 0 ? sw : 320) * (hor > 1.0 ? hor : 1.0));
+    c->mask_px = vh >= 1800 ? 2 : 1; /* (a 4K picture: the stripes two pixels wide, or they vanish at 100% scaling) */
+    switch (s->crt) {
+    case RENDER_CRT_SUBTLE:
+        c->scanlines = 0.45f;
+        c->mask = 0.20f;
+        c->mask_kind = RCRT_MASK_APERTURE;
+        c->glow = 0.12f;
+        c->vignette = 0.20f;
+        c->soft = 0.30f;
+        break;
+    case RENDER_CRT_STRONG:
+        c->scanlines = 0.85f;
+        c->mask = 0.45f;
+        c->mask_kind = RCRT_MASK_SLOT;
+        c->curvature = 0.5f;
+        c->glow = 0.25f;
+        c->vignette = 0.40f;
+        c->soft = 0.45f;
+        break;
+    default:
+        c->scanlines = (float)s->crt_scanlines / 100.0f;
+        c->mask = (float)s->crt_mask / 100.0f;
+        c->mask_kind = s->crt_mask_kind;
+        c->curvature = (float)s->crt_curvature / 100.0f;
+        c->glow = (float)s->crt_glow / 100.0f;
+        c->vignette = 0.15f + 0.4f * c->curvature;
+        c->soft = 0.40f;
+        break;
+    }
+}
+
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;
     const RFrame *cur = render_latest();
+    RCrt crt;
     double a, hor, t0 = 0.0;
 
     if (backend == NULL || target_w <= 0 || target_h <= 0) {
@@ -2523,8 +2671,10 @@ void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_n
     }
     osd = osd_overlay(&ow, &oh);
     ov_w = (vh * 4 + 1) / 3;
+    crt_values(&render_settings, vh, cur != NULL ? cur->screen_w : 320, cur != NULL ? cur->screen_h : 240,
+        render_settings.ps1_look ? 1.0 : hor, &crt);
     backend->present(fbo, target_w, target_h, (target_w - vw) / 2, (target_h - vh) / 2, vw, vh,
-        render_settings.ps1_look, osd, ow, oh, ov_w < vw ? (vw - ov_w) / 2 : 0, ov_w < vw ? ov_w : vw);
+        render_settings.ps1_look, osd, ow, oh, ov_w < vw ? (vw - ov_w) / 2 : 0, ov_w < vw ? ov_w : vw, &crt);
     pictures_presented++;
     pictures_texanim += pic_texanim_on && pic_texanim.moving > 0;
     if (pic_ctx_valid) {

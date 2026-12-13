@@ -65,6 +65,18 @@ const char *menu_usage(void) {
     return "";
 }
 
+/* the problem report (port/include/port/problem_report.h) is the F1 menu's: none */
+int port_report_parse_option(int argc, char **argv, int *i) {
+    (void)argc;
+    (void)argv;
+    (void)i;
+    return 0;
+}
+
+const char *port_report_usage(void) {
+    return "";
+}
+
 /* the load and save screens (port/platform/saves.h) are the menu's: none, so the game's card screens run */
 int menu_saves_open(int screen) {
     (void)screen;

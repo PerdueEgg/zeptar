@@ -44,7 +44,10 @@ body.closed #shade, body.closed #window {
 }
 
 body.closed #hint {
-	display: block;
+	display: flex; /* (its parts in a row, each on its top: no baseline to push the words down) */
+	flex-direction: row;
+	justify-content: flex-end;
+	align-items: flex-start;
 }
 
 #hint.pad {
@@ -63,16 +66,23 @@ body.closed #hint {
 	margin-right: 0;
 }
 
+/* (each part on the line's top, as the prompts: the pictures' 16dp boxes, the words on a 15dp line, so the words'
+   capitals and every picture share the box's middle) */
 #hint plus {
 	display: inline-block;
 	position: relative;
 	margin: 0 3dp;
+	font-size: 12dp;
+	line-height: 15dp;
+	vertical-align: top;
 }
 
 #hint what {
 	display: inline-block;
 	position: relative;
 	margin-left: 6dp;
+	line-height: 15dp;
+	vertical-align: top;
 	color: #f0a060;
 }
 
@@ -159,6 +169,11 @@ body.closed #hint {
 	color: #686868;
 }
 
+/* a newer release is known (port/include/port/update_notice.h): under the build, in the accent */
+#version .update-out {
+	color: #f88000;
+}
+
 section {
 	display: block;
 	position: relative;
@@ -171,6 +186,10 @@ section {
 /* (the pause menu's lit entry: its text orange over the orange lens) */
 section.lit {
 	color: #f0a060;
+}
+section.long {
+	font-size: 9dp; /* (Report a Problem: one line in the sidebar's width) */
+	white-space: nowrap;
 }
 
 /* (the lens under the entry's lower ten pixels, as the game draws it: 94..104 under text at 90) */
@@ -540,7 +559,10 @@ choice.taken {
 prompt {
 	display: inline-block;
 	margin: 0 6dp;
-	line-height: 14dp; /* (its word centred on the key face, above the key's base) */
+	/* every picture is a 16dp box with its ink centred (key_caps.h, pad_glyph_fonts.h, the game's pad pictures
+	   recentred: rml_imgui.cpp), on the line's top; at 15dp the words' capitals are centred on the same line, the
+	   box's middle (measured at 2560x1440: docs/F1_MENU.md "Controller pictures") */
+	line-height: 15dp;
 }
 
 prompt.wait {
@@ -574,6 +596,13 @@ kc t {
 slot kc {
 	display: block;
 	margin: 0 auto;
+}
+
+/* a keyboard key in a line of prompts: its face (the key less its 2dp base) centred on the line the pictures and the
+   words share, so the letters on it line up with the words beside it */
+prompt kc.key, #hint kc.key {
+	position: relative;
+	top: 1dp;
 }
 
 /* ---- The first-start setup (body.setup: port/ui/setup.h) ------------------------------------------------------------

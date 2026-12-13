@@ -9,6 +9,8 @@
 #include <string>
 #include <string_view>
 
+#include "pad_glyphs.h"
+
 namespace player_menu {
 
 struct KeyCap {
@@ -17,11 +19,17 @@ struct KeyCap {
     int width = 16;      // in dp (game pixels), its picture's width
     int height = 16;
     bool small_label = false; // more than one letter: written smaller, as a keyboard's legends are
+    // a controller button in a Kenney look (pad_glyphs.h): its font's class and code point (0: none); its picture is
+    // pad_glyph_picture's
+    const char *pad_class = nullptr;
+    unsigned pad_codepoint = 0;
 };
 
 // A binding's name as port_controls_binding gives it ("W", "Return", "Left Ctrl", "Mouse Left", "Wheel Up",
-// "Pad a", "Pad leftshoulder"); an empty name gives an empty picture
+// "Pad a", "Pad leftshoulder"); an empty name gives an empty picture. A controller's button in the look the prompts
+// use now (pad_glyphs.h current_pad_look), or in the look given
 KeyCap key_cap(std::string_view name);
+KeyCap key_cap(std::string_view name, PadLook look);
 
 // A key's width on a keyboard, in dp (16 a key): Return 36, Space 48, Backspace 32, ...; at least wide enough for
 // `letters` letters of the label

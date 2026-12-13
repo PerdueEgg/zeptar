@@ -872,7 +872,9 @@ std::string key_rml_of(std::string_view name) {
     char style[160];
     std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; decorator: image(game-art:%s);", cap.width,
                   cap.height, cap.picture.c_str());
-    return std::string("<kc style=\"") + style + "\">" + (cap.small_label ? "<t>" : "") + esc(cap.label) +
+    bool key = cap.picture.rfind("keycap", 0) == 0; // (menu.rcss kc.key)
+    return std::string(key ? "<kc class=\"key\" style=\"" : "<kc style=\"") + style + "\">" +
+           (cap.small_label ? "<t>" : "") + esc(cap.label) +
            (cap.small_label ? "</t>" : "") + "</kc>";
 }
 
@@ -897,12 +899,12 @@ std::string SaveScreen::prompts_rml(bool pad) const {
         return out;
     }
     if (dialog_ != Dialog::none) {
-        out += prompt({"Left", "Right"}, {"Pad dpright"}, pad, "CHOOSE", nullptr);
+        out += prompt({"Left", "Right"}, {"Pad dpleftright"}, pad, "CHOOSE", nullptr);
         out += prompt({"Return"}, {"Pad a"}, pad, "CONFIRM", "choose");
         out += prompt({"Escape"}, {"Pad b"}, pad, "CANCEL", "back");
         return out;
     }
-    out += prompt({"Up", "Down"}, {"Pad dpup"}, pad, "MOVE", nullptr);
+    out += prompt({"Up", "Down"}, {"Pad dpupdown"}, pad, "MOVE", nullptr);
     if (save_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "SAVE", "choose");
         out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "SLOT", "slot-next");
