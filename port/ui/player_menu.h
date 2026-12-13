@@ -13,6 +13,8 @@
 #ifndef PORT_UI_PLAYER_MENU_H
 #define PORT_UI_PLAYER_MENU_H
 
+#include "pad_glyphs.h"
+
 union SDL_Event;
 
 namespace player_menu {
@@ -58,6 +60,13 @@ void show_hint(int seconds);
 // the input used last, while the menu is closed (menu.cpp, from every key and controller press, and a controller
 // connected): the hint shows its keys, and the menu opens with its prompts
 void note_device(bool pad);
+// true while the prompts show the controller's buttons (the input used last was a controller's)
+bool prompts_on_pad();
+// a controller's press or connection (menu.cpp, from every one, open or closed): Auto's pictures follow its type
+void note_pad(unsigned int joystick_id);
+// the look of the controller's pictures now (pad_glyphs.h), from the setting pad_glyphs and the controller used
+// last; made the prompts' look (set_pad_look). Logged when it changes.
+PadLook pad_look_now();
 // the player opened a menu: no more hint this run
 void hint_done();
 // how much of the hint shows now, 0..1 (counted in the game's vblanks, so a picture of it repeats)

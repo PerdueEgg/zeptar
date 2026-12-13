@@ -309,13 +309,28 @@ const Row map_rows[] = {
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", DEV_ONLY},
 };
 
+// the controller's button pictures in the prompts (port/ui/pad_glyphs.h)
+const Choice pad_glyph_looks[] = {{"Auto (the controller in use)", "auto"},
+                                  {"PlayStation (the game's own art)", "game"},
+                                  {"PlayStation", "playstation"},
+                                  {"Xbox", "xbox"},
+                                  {"Switch", "switch"}};
+
+const Row controls_rows[] = {
+    {"pad_glyphs", "Button Pictures",
+     "How the prompts show a controller's buttons. Auto follows the controller in use: a PlayStation's in the "
+     "game's own art, a Switch's as a Switch's (B at the bottom), any other as an Xbox's. The buttons do the same "
+     "whichever you pick: the game's CROSS is always the bottom one.",
+     RowKind::choice, pad_glyph_looks, COUNT(pad_glyph_looks)},
+};
+
 const Tab tabs[] = {
     {"display", "Display", display_rows, COUNT(display_rows), nullptr},
     {"graphics", "Graphics", graphics_rows, COUNT(graphics_rows), nullptr},
     {"framerate", "Frame Rate", frame_rows, COUNT(frame_rows), nullptr},
     {"audio", "Audio", audio_rows, COUNT(audio_rows), nullptr},
     {"gameplay", "Gameplay", gameplay_rows, COUNT(gameplay_rows), nullptr},
-    {"controls", "Controls", nullptr, 0, controls_tab},
+    {"controls", "Controls", controls_rows, COUNT(controls_rows), controls_tab},
     {"map", "Map", map_rows, COUNT(map_rows), nullptr},
     {"guide", "Guide", nullptr, 0, stats_guide_tab},
     {"tools", "Tools", nullptr, 0, tools_tab},

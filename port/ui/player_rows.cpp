@@ -327,6 +327,9 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             words(RowKind::note, "F8 lets the mouse go; a click in the window takes it back.");
             words(RowKind::heading, "Controller");
+            if (const menu::Tab *tab = shared_tab(spec.id)) {
+                add_setting_rows(tab->rows, tab->row_count); // (Button Pictures)
+            }
             words(RowKind::note, "A controller works as the PS1's pad; the left stick is the d-pad.");
             words(RowKind::note, "The game's own option page sets what its buttons do.");
             words(RowKind::heading, "Fixed Keys");

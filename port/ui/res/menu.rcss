@@ -576,6 +576,40 @@ slot kc {
 	margin: 0 auto;
 }
 
+/* a controller button in a Kenney look (pad_glyphs.h): a picture of Kenney's Input Prompts fonts, one family a look,
+   a key high on the same line as the keys (the pictures fill about half a letter's height) */
+pad {
+	display: inline-block;
+	font-size: 32dp;
+	height: 16dp;
+	line-height: 16dp;
+	margin-right: 3dp;
+	vertical-align: top;
+	color: #e0e0e0;
+}
+
+pad.playstation {
+	font-family: pad-playstation;
+}
+
+pad.xbox {
+	font-family: pad-xbox;
+}
+
+pad.nintendo {
+	font-family: pad-nintendo;
+}
+
+slot pad {
+	display: block;
+	margin: 0 auto;
+	text-align: center;
+}
+
+#hint pad {
+	margin-right: 0;
+}
+
 /* ---- The first-start setup (body.setup: port/ui/setup.h) ------------------------------------------------------------
    The same window, as holyland's and citadel's: the pages down the sidebar in place of the sections (those not
    reached yet dim), the page's title, its words and its rows (the Welcome's presets are its cards), the focused row's

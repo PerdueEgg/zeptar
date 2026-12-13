@@ -620,7 +620,7 @@ if(ST_SDL3)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
+        port/ui/pad_glyphs.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     # the build, as the sidebar's foot shows it (git describe at configure time: the commit, -dirty with changes)
     execute_process(COMMAND git describe --always --dirty --abbrev=7 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         OUTPUT_VARIABLE ST_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -754,8 +754,10 @@ add_test(NAME st_names_test COMMAND st_names_test)
 # disc's art read from a made-up image stream, the drawn key pictures and how each binding is drawn
 if(ST_SDL3)
     add_executable(st_player_menu_test port/ui/tests/test_player_menu.cpp port/ui/menu_model.cpp port/ui/game_art.cpp
-        port/ui/key_caps.cpp port/platform/disc.c port/platform/menu_sound_finish.c)
-    target_include_directories(st_player_menu_test PRIVATE port/include port/ui)
+        port/ui/key_caps.cpp port/ui/pad_glyphs.cpp port/platform/disc.c port/platform/menu_sound_finish.c)
+    # (SDL3's headers for its controller types' numbers, pad_glyphs.cpp; nothing of SDL is linked)
+    target_include_directories(st_player_menu_test PRIVATE port/include port/ui
+        $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>)
     set_target_properties(st_player_menu_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_player_menu_test PRIVATE -Wall -Wextra)
     add_test(NAME st_player_menu_test COMMAND st_player_menu_test)
@@ -1107,6 +1109,41 @@ if(ST_SDL3)
     set_tests_properties(player_menu_shot_4x3 PROPERTIES PASS_REGULAR_EXPRESSION
         "960x720, [^\n]*ui_graphics_000500.png.*ui_bindings_000540.png.*ui_menu_000580.png"
         FAIL_REGULAR_EXPRESSION "no player menu|RmlUi:|has no image|no game art|did not load")
+    # the controller's pictures (port/ui/pad_glyphs.h, tools/kbm/pad_glyphs_menu.txt): with the Switch look forced, a
+    # controller press makes the hint, Key Bindings (its prompt bar and its controller slots) and the setup show
+    # Kenney's Switch pictures; a key press after it, keys again; the game's own look draws the game's art
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_render/pad_glyphs)
+    st_disc_test(pad_glyphs_menu COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --pad-glyphs switch
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_glyphs_menu.txt
+        --ui-shot hint@440,bindings:end@500,setup-controls@540,bindings@600
+        --ui-shot-dir ${CMAKE_BINARY_DIR}/test_render/pad_glyphs)
+    set_tests_properties(pad_glyphs_menu PROPERTIES PASS_REGULAR_EXPRESSION
+        "button pictures: switch .pad_glyphs switch.*hint prompts: nintendo.*ui_hint_000440.png.*menu prompts: nintendo.*ui_bindings_end_000500.png.*setup prompts: nintendo.*ui_setup-controls_000540.png.*menu prompts: keys.*ui_bindings_000600.png"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|did not load")
+    st_disc_test(pad_glyphs_game COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --pad-glyphs game
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_glyphs_menu.txt --ui-shot bindings@500
+        --ui-shot-dir ${CMAKE_BINARY_DIR}/test_render/pad_glyphs)
+    set_tests_properties(pad_glyphs_game PROPERTIES PASS_REGULAR_EXPRESSION
+        "button pictures: game .pad_glyphs game.*menu prompts: game.*ui_bindings_000500.png"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|did not load|prompts: (nintendo|xbox|playstation)")
+    # the Load screen's prompts (tools/kbm/pad_glyphs_saves.txt): the keys' as it opens by the keys, the Xbox look's
+    # after a controller press in it; the automap's keys in the PlayStation look after a controller press in play
+    st_disc_test(pad_glyphs_saves COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 700 --renderer native --window 1280x720 --render-settings none --pad-glyphs xbox --saves
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_glyphs_saves.txt --ui-shot saves-load@640
+        --ui-shot-dir ${CMAKE_BINARY_DIR}/test_render/pad_glyphs)
+    set_tests_properties(pad_glyphs_saves PROPERTIES PASS_REGULAR_EXPRESSION
+        "the Load screen opens.*saves prompts: keys.*saves prompts: xbox.*ui_saves-load_000640.png"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|did not load")
+    st_disc_test(pad_glyphs_automap COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 600 --renderer native --window 1280x720 --render-settings none --pad-glyphs playstation
+        --automap --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_glyphs_menu.txt --automap-shot full@500
+        --automap-shot-dir ${CMAKE_BINARY_DIR}/test_render/pad_glyphs)
+    set_tests_properties(pad_glyphs_automap PROPERTIES PASS_REGULAR_EXPRESSION
+        "\\[automap\\] prompts: playstation.*amap_full_000500.png"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|did not load|automap\\] prompts: keys")
     # Key Bindings (tools/kbm/player_menu_bindings.txt): a key slot takes a key, a controller slot ignores a key and
     # takes a button, Delete while waiting empties, F1 gives up (the menu stays open), Delete empties a slot, the
     # wait gives up after 5 s; nothing saved

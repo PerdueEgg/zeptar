@@ -869,6 +869,9 @@ std::string key_rml_of(std::string_view name) {
     if (cap.width <= 0) {
         return "";
     }
+    if (cap.pad_codepoint != 0) {
+        return pad_glyph_rml(PadGlyph{cap.pad_class, cap.pad_codepoint}); // (a Kenney look: pad_glyphs.h)
+    }
     char style[160];
     std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; decorator: image(game-art:%s);", cap.width,
                   cap.height, cap.picture.c_str());
@@ -897,12 +900,12 @@ std::string SaveScreen::prompts_rml(bool pad) const {
         return out;
     }
     if (dialog_ != Dialog::none) {
-        out += prompt({"Left", "Right"}, {"Pad dpright"}, pad, "CHOOSE", nullptr);
+        out += prompt({"Left", "Right"}, {"Pad dpleftright"}, pad, "CHOOSE", nullptr);
         out += prompt({"Return"}, {"Pad a"}, pad, "CONFIRM", "choose");
         out += prompt({"Escape"}, {"Pad b"}, pad, "CANCEL", "back");
         return out;
     }
-    out += prompt({"Up", "Down"}, {"Pad dpup"}, pad, "MOVE", nullptr);
+    out += prompt({"Up", "Down"}, {"Pad dpupdown"}, pad, "MOVE", nullptr);
     if (save_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "SAVE", "choose");
         out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "SLOT", "slot-next");

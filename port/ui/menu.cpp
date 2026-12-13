@@ -32,6 +32,7 @@
 #include "status_view.h"
 #include "menu_gpu.h"
 #include "menu_rows.h"
+#include "pad_glyph_fonts.h"
 #include "player_menu.h"
 #include "stats_view.h"
 
@@ -221,11 +222,13 @@ void load_font() {
         if (FILE *file = std::fopen(path, "rb")) {
             std::fclose(file);
             if (io.Fonts->AddFontFromFileTTF(path, 18.0f)) {
+                player_menu::load_pad_glyph_fonts(); // (the automap's controller pictures, after the menu's font)
                 return;
             }
         }
     }
     io.Fonts->AddFontDefault();
+    player_menu::load_pad_glyph_fonts();
 }
 
 // the display's scaling (150% is 1.5) times the menu's size setting; headless, the picture's height over 720
@@ -1241,6 +1244,10 @@ extern "C" int menu_event(const void *sdl_event) {
 
     if (!ready) {
         return 0;
+    }
+    // (the controller pressed or connected last: Auto's button pictures are its family's, pad_glyphs.h)
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_ADDED) {
+        player_menu::note_pad(e->type == SDL_EVENT_GAMEPAD_ADDED ? e->gdevice.which : e->gbutton.which);
     }
     // (ImGui keeps its own list of controllers)
     if (e->type == SDL_EVENT_GAMEPAD_ADDED || e->type == SDL_EVENT_GAMEPAD_REMOVED) {
