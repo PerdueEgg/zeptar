@@ -8,6 +8,9 @@
  * decomp passes are defined there). Retail expands it to nothing. The GNU `args...` spelling is
  * the decomp's (its retail preprocessors predate C99's __VA_ARGS__); a call with only the name
  * passes no arguments.
+ *
+ * KF_PORT_TAKE_OVER(name, args...) (the decomp's take-over points: card_screen, at the top of card_screen_run) does
+ * nothing yet: the game's own screens run, as in retail.
  */
 #ifndef KF_PORT_HOOK_H
 #define KF_PORT_HOOK_H
@@ -18,5 +21,6 @@
 #include <port/stats.h>
 
 #define KF_PORT_HOOK(name, args...) port_hook_##name(args)
+#define KF_PORT_TAKE_OVER(name, args...) do { } while (0)
 
 #endif
