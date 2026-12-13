@@ -84,15 +84,12 @@ const std::string disc_page_rml = std::string(R"(
 		<h2 id="drop-heading">Drop your disc here</h2>
 		<p id="drop-sub" class="dim">)") + drop_sub + R"(</p>
 	</div>
-	<p>Zeptar plays Shadow Tower for North America (SLUS-00863), from your own disc image.</p>
-	<p class="dim">It is read where it is: nothing is copied. If you move it, choose it again here
-	(Zeptar's launcher, Change disc).</p>
+	<p>Requires Shadow Tower SLUS-00863 disc image.</p>
 	<p id="disc-error" class="error"></p>
 	<div id="path-row" class="row hidden">
 		<input id="path" type="text" data-enter="use-path"/>
 		<span class="button" data-action="use-path">Use this</span>
 	</div>
-	<span id="type-link" class="link" data-action="type-path">Type the path instead</span>
 </div>
 )" + std::string(working_rml);
 
@@ -100,7 +97,7 @@ class DiscPage final : public SetupPage {
 public:
     DiscPage(DataStatus &status, std::string first_disc) : status_(status), first_disc_(std::move(first_disc)) {
         if (!status_.disc.empty() && !status_.disc_ok)
-            error_ = "The disc you chose last time cannot be played: " + status_.disc_error;
+            error_ = "The disc has been corrupted, moved or deleted. Please rechoose the disc's location.";
     }
 
     PageAnswer draw(Window &window) override {
@@ -124,8 +121,6 @@ public:
         const bool choosing = window.choosing_file();
         if (window.take_action("choose-disc") && !choosing)
             window.choose_file("Shadow Tower disc image", "cue;bin;iso;CUE;BIN;ISO");
-        if (window.take_action("type-path"))
-            typing_ = true;
         if (window.take_action("use-path") && !window.field("path").empty()) {
             check(window, window.field("path"));
             return PageAnswer::stay;
@@ -167,7 +162,6 @@ private:
         window.set_text("drop-sub", choosing ? "in the window that opened" : drop_sub);
         window.set_text("disc-error", error_);
         window.set_classes("path-row", typing_ ? "row" : "row hidden");
-        window.set_classes("type-link", typing_ ? "link hidden" : "link");
     }
 
     DataStatus &status_;

@@ -332,10 +332,6 @@ p {
 	color: #ffffff;
 }
 
-#type-link {
-	margin-top: 8dp;
-}
-
 #disc-line {
 	color: #909090;
 }

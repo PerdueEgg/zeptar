@@ -16,9 +16,9 @@ the player's machine, unlike KF4 holyland's launcher.
 1. It asks the game what it has: `zeptar --data-status` (below).
 2. **A disc that plays** and no `--launcher`: the game starts (`zeptar`, with the options after `--`), with no window of
    the launcher's. A release the last check found is offered first (below).
-3. **No disc yet, or one that no longer plays** (moved, deleted): the setup page asks for it (`res/setup.rml`,
+3. **No disc yet, or one that no longer plays** (moved, deleted, damaged): the setup page asks for it again, saying so (`res/setup.rml`,
    `setup_pages.cpp`). The disc is dropped on the window, chosen with the system's file chooser (`.cue`, `.bin`,
-   `.iso`) or typed. The game checks it (`zeptar --check-disc PATH`) while the page shows "Checking the disc"; a wrong
+   `.iso`), or typed where the desktop has no file chooser. The game checks it (`zeptar --check-disc PATH`) while the page shows "Checking the disc"; a wrong
    disc's reason shows on the page (for example the serial of the disc it is). A good one is remembered and the game
    starts on its SETUP.
 4. **`--launcher`** opens the home page (`res/home.rml`): Play, Change disc (the setup page again), Open data folder,
