@@ -1113,7 +1113,7 @@ higher, coloured as follows:
   open is kept.
 - `automap_door_shape` (`cmake/automap_door_shape.cmake`; needs a quick save facing area 6's shut cell door, object
   11, with its `.stamap`: `ST_TEST_SHAPE_SAVE`, or `ST_SHAPE_SAVE` in the environment; no save ships): the door is
-  opened (F). The two plans have the same shape, fewer doorway floors shut; object 11 shut then "Door / Open" with a
+  opened (E). The two plans have the same shape, fewer doorway floors shut; object 11 shut then "Door / Open" with a
   floor through its doorway; the two minimaps draw the same cells, fewer greyed once open (`[automap] view: ...`,
   logged with each minimap picture); the fog's floors seen do not drop.
 - `automap_trail` (`cmake/automap_trail.cmake`): the fog test's walk in area 3 with `automap_trail` off, recent
