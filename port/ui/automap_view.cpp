@@ -42,6 +42,8 @@ void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 }
 
 #include "automap_view.h"
+#include "pad_glyph_fonts.h"
+#include "player_menu.h"
 #include "stats_view.h"
 #include "status_view.h"
 #include "../automap/automap_label.h"
@@ -1312,6 +1314,16 @@ bool any_layer(const PortAutomapPlan *p, int kind) {
     return false;
 }
 
+// the keys' lines' look, logged when it changes (the tests): the controller's in a look (pad_glyphs.h), or the keys
+void log_prompts(bool on_pad, player_menu::PadLook look) {
+    static int last = -1;
+    int now = on_pad ? 1 + (int)look : 0;
+    if (now != last) {
+        last = now;
+        port_log("[automap] prompts: %s\n", on_pad ? player_menu::pad_look_name(look) : "keys");
+    }
+}
+
 // the legend in a column `width` wide from at.x: a line longer than that wraps (onto the lines after it)
 void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, float width) {
     ImFont *font = ImGui::GetFont();
@@ -1417,6 +1429,22 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         y += ts * 1.35f;
     }
     y += ts * 0.8f;
+    bool on_pad = player_menu::prompts_on_pad();
+    player_menu::PadLook look = player_menu::pad_look_now();
+    log_prompts(on_pad, look);
+    if (on_pad) {
+        // (a controller used last: its own buttons, in the look the prompts use: pad_glyphs.h)
+        const char *help[] = {"Wheel: zoom    Drag: move", "Right click: fit", "Point at a marker for details"};
+        for (const char *h : help) {
+            y += line(ImVec2(at.x, y), ts * 0.85f, palette.dim, h);
+            y += ts * 1.15f;
+        }
+        player_menu::draw_pad_prompt(dl, ImVec2(at.x, y), ts * 0.85f, palette.dim, look,
+                                     {"Pad leftshoulder", "Pad rightshoulder"}, "levels");
+        y += ts * 1.5f;
+        player_menu::draw_pad_prompt(dl, ImVec2(at.x, y), ts * 0.85f, palette.dim, look, {"Pad b"}, "close");
+        return;
+    }
     const char *help[] = {"Wheel: zoom    Drag: move", "Right click: fit", "PgUp / PgDn: levels    Home: yours",
                           "Point at a marker for details", "Click a way out: that area's map",
                           "Backspace: back    Tab: the Tower", "M / Esc: close"};
@@ -2110,8 +2138,14 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
     if (p == nullptr) {
         text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title), ts, palette.dim,
              player.has_map ? "No map of this area yet." : "No map here (the shops).");
-        text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title + ts * 1.5f), ts * 0.85f, palette.dim,
-             browsing >= 0 ? "Backspace: back    Home: your map    M / Esc: close" : "Tab: the Tower    M / Esc: close");
+        if (player_menu::prompts_on_pad()) {
+            player_menu::draw_pad_prompt(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title + ts * 1.5f),
+                                         ts * 0.85f, palette.dim, player_menu::pad_look_now(), {"Pad b"}, "close");
+        } else {
+            text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title + ts * 1.5f), ts * 0.85f, palette.dim,
+                 browsing >= 0 ? "Backspace: back    Home: your map    M / Esc: close"
+                               : "Tab: the Tower    M / Esc: close");
+        }
         return;
     }
 

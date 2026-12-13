@@ -4,11 +4,8 @@
 # launcher in shape, in the F1 menu's look. Built with the game (CMakeLists.txt: ST_LAUNCHER), on SDL3 and RmlUi
 # (cmake/rmlui.cmake), beside zeptar in the build folder, as a release ships them.
 
-# the release's version (packaging/version.sh); empty in a developer's build, which never updates itself
-set(ZEPTAR_VERSION "" CACHE STRING "The release's version (0.2.0); empty for a developer's build")
-if(NOT ZEPTAR_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)?$")
-    message(FATAL_ERROR "ZEPTAR_VERSION must be dotted numbers (0.2.0), not '${ZEPTAR_VERSION}'")
-endif()
+# the release's version: ZEPTAR_VERSION (the top CMakeLists.txt, as the game says it too); empty in a developer's
+# build, which never updates itself
 if(ZEPTAR_VERSION)
     set(ZEPTAR_RELEASE 1)
 else()
@@ -25,10 +22,8 @@ endif()
 
 set(ST_LAUNCHER_FLAGS -std=c++20 -Wall -Wextra -Wno-unused-parameter)
 
-# Third-party code the updates need: cJSON (MIT) for GitHub's answers, Monocypher (CC0 / BSD-2) for Ed25519
-add_library(st_cjson STATIC ${CMAKE_SOURCE_DIR}/third_party/cjson/cJSON.c)
-target_include_directories(st_cjson SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/cjson)
-target_compile_options(st_cjson PRIVATE -w -O2)
+# Third-party code the updates need: cJSON (MIT) for GitHub's answers (st_cjson, the top CMakeLists.txt, which the
+# game's update notice uses too), Monocypher (CC0 / BSD-2) for Ed25519
 add_library(st_monocypher STATIC ${CMAKE_SOURCE_DIR}/third_party/monocypher/monocypher.c
     ${CMAKE_SOURCE_DIR}/third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(st_monocypher SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/monocypher)
@@ -37,11 +32,11 @@ target_compile_options(st_monocypher PRIVATE -w -O2)
 # The launcher's parts without a window (no SDL): tested on their own (tests/launcher_test.cpp)
 add_library(st_launcher_core STATIC
     process.cpp game_process.cpp game_stopped.cpp report_lines.cpp setup_flow.cpp sha256.cpp release_update.cpp
-    update_check.cpp curl_download.cpp)
+    curl_download.cpp)
 target_include_directories(st_launcher_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(st_launcher_core PRIVATE ${ST_LAUNCHER_FLAGS})
 target_compile_definitions(st_launcher_core PRIVATE ZEPTAR_VERSION="${ZEPTAR_VERSION}")
-target_link_libraries(st_launcher_core PUBLIC st_cjson st_monocypher)
+target_link_libraries(st_launcher_core PUBLIC st_update_core st_cjson st_monocypher)
 set_target_properties(st_launcher_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 
 # The pages, their style sheet and Cabin, carried inside the launcher (launcher_files.h)

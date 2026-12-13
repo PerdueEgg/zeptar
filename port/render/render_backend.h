@@ -74,7 +74,8 @@ enum {
 };
 
 /* lighting (docs/M2_LIGHTING.md): the look pass. When `on`, the 3D layers are drawn into a 10-bit-a-channel
- * target (multisampled or not), ambient occlusion is applied to the scene before the hands, and the resolved 3D
+ * target (multisampled or not), ambient occlusion is applied to the scene's opaque faces (but the ground items')
+ * before the rest of the 3D is drawn, and the resolved 3D
  * goes through one full-screen pass (the darkness curve, the vignette, the grain, the dither) into the picture
  * before the 2D */
 typedef struct {
@@ -108,6 +109,23 @@ typedef struct {
     RLook look;               /* the 3D's look pass (render_draw_out_ms) */
 } RUniforms;
 
+/* the CRT filter (docs/M2_FEATURES.md, "CRT filter"; port/render/vk/shaders/crt.glsl): applied as target 0 is drawn
+ * into the window (present), so it covers the game's whole picture, the HUD included, and nothing drawn after it (the
+ * OSD's lines, the F1 menu, the save screens) */
+enum { RCRT_MASK_APERTURE = 0, RCRT_MASK_SLOT = 1, RCRT_MASK_SHADOW = 2 };
+typedef struct {
+    int on;
+    float cols, lines;        /* the game's grid: its columns (widened with a wide picture) and lines (240) */
+    float scanlines;          /* 0..1: the gaps between the beams */
+    float mask;               /* 0..1: the phosphor mask's strength */
+    float curvature;          /* 0..1: the tube's curve (0: flat) */
+    float glow;               /* 0..1: bright parts bleeding around */
+    float vignette;           /* 0..1: darker edges */
+    float soft;               /* the beam's softness along a line, in game columns */
+    int mask_kind;            /* RCRT_MASK_* */
+    int mask_px;              /* a mask stripe's width in window pixels (1; 2 on a 4K picture) */
+} RCrt;
+
 /* RenderBackend.vram_rect's flags (M2f) */
 enum { R_VRAM_RECT_24 = 1, R_VRAM_RECT_BILINEAR = 2, R_VRAM_RECT_SHARP = 4 /* M2g: sharp bilinear */ };
 
@@ -139,8 +157,8 @@ typedef struct RenderBackend {
     int (*ms_begin)(int samples, const float clear_rgb[3]);
     void (*ms_resolve)(void);
     /* lighting: as ms_begin, but into the look pass's 10-bit target (samples 0 or 1: not multisampled); 0: begun
-     * (-1: not available, the caller draws as before). look_scene: the scene is drawn (ambient occlusion, before
-     * the 2D under the hands and the hands). look_resolve: resolves it and draws it through the look pass into the
+     * (-1: not available, the caller draws as before). look_scene: the scene's opaque faces but the ground items'
+     * are drawn (ambient occlusion from their depth, before the rest of the 3D). look_resolve: resolves it and draws it through the look pass into the
      * bound target */
     int (*look_begin)(int samples, const float clear_rgb[3]);
     void (*look_scene)(const RUniforms *u);
@@ -153,9 +171,10 @@ typedef struct RenderBackend {
     /* draws target slot 0 into framebuffer `fbo` (0: the window) at (x, y, w, h) of a target
      * full_w x full_h (cleared black first), filtered (nearest when `nearest`; M2g: a box filter when the
      * target is an integer multiple of w x h, supersampling), then the overlay (RGBA8, top row first, its
-     * alpha blended) over the rectangle's middle ow_x .. ow_x + ow_w - 1 (its 4:3 part) when not NULL */
+     * alpha blended) over the rectangle's middle ow_x .. ow_x + ow_w - 1 (its 4:3 part) when not NULL. With crt on
+     * (not NULL, crt->on), target 0 goes through the CRT filter instead of the plain scale (the overlay still after) */
     void (*present)(unsigned int fbo, int full_w, int full_h, int x, int y, int w, int h, int nearest,
-        const unsigned char *overlay, int overlay_w, int overlay_h, int ov_x, int ov_w);
+        const unsigned char *overlay, int overlay_w, int overlay_h, int ov_x, int ov_w, const RCrt *crt);
     /* M2g: waits until the GPU has done everything asked (ST_RENDER_STATS' picture times) */
     void (*finish)(void);
 } RenderBackend;

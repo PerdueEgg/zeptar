@@ -60,6 +60,10 @@ const Pad pad_buttons[] = {
     {"dpdown", "dpad:down", "", 16},
     {"dpleft", "dpad:left", "", 16},
     {"dpright", "dpad:right", "", 16},
+    {"dpupdown", "dpad:up", "", 16},      // (the d-pad's two axes, as the prompts name them)
+    {"dpleftright", "dpad:right", "", 16},
+    {"lefttrigger", "pad-l2", "", 32},
+    {"righttrigger", "pad-r2", "", 32},
     {"back", "", "SELECT", 0},
     {"start", "", "START", 0},
     {"guide", "", "HOME", 0},
@@ -88,6 +92,10 @@ int key_width(std::string_view name, size_t letters) {
 }
 
 KeyCap key_cap(std::string_view name) {
+    return key_cap(name, current_pad_look());
+}
+
+KeyCap key_cap(std::string_view name, PadLook look) {
     KeyCap cap;
     if (name.empty()) {
         cap.width = 0;
@@ -109,6 +117,12 @@ KeyCap key_cap(std::string_view name) {
     // a controller's button
     if (name.size() > 4 && same(name.substr(0, 4), "Pad ")) {
         std::string_view button = name.substr(4);
+        if (std::optional<PadGlyph> glyph = pad_glyph(look, button)) {
+            cap.pad_class = glyph->css_class;
+            cap.pad_codepoint = glyph->codepoint;
+            cap.picture = pad_glyph_picture(*glyph); // (a key's 16 x 16 box, the picture centred in it)
+            return cap;
+        }
         for (const Pad &p : pad_buttons) {
             if (same(button, p.name)) {
                 cap.label = p.label;

@@ -43,7 +43,8 @@ the program is GL only (CI's Windows job is). Nothing more is linked: the Vulkan
 SDL (`SDL_Vulkan_GetVkGetInstanceProcAddr`).
 
 The shaders (`port/render/vk/shaders/`) are compiled to SPIR-V for Vulkan 1.1 at build time and built into the
-program as headers (`<build>/gen/vk_shaders/`).
+program as headers (`<build>/gen/vk_shaders/`). The CRT filter's code (`crt.glsl`) is the one exception to "the GL
+backend's shaders, moved": both backends build that one file ([M2_FEATURES.md](M2_FEATURES.md) section 12).
 
 Fedora: `vulkan-headers vulkan-loader-devel glslang vulkan-validation-layers`. Ubuntu: `libvulkan-dev glslang-tools
 vulkan-validationlayers` (and `mesa-vulkan-drivers` for lavapipe).

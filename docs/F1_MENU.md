@@ -56,6 +56,9 @@ live; none needs a restart.
 | | Window Size | `window` | maximized, 960x720 .. 3840x2160 | yes: the window is maximized or resized (and shown as a window) |
 | | Aspect Ratio | `aspect` | auto, 4:3, 16:10, 16:9, 21:9, 32:9 | yes (native, modern) |
 | | Internal Resolution | `scale` | the window's, 1x..9x 240 lines | yes (native, modern) |
+| | CRT Filter | `crt` | off, subtle, strong, custom ([M2_FEATURES.md](M2_FEATURES.md) section 12) | yes (native, the PS1 look too) |
+| | Scanlines, Phosphor Mask, Curvature, Glow | `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | 0..100 | yes (native, CRT Filter Custom) |
+| | Mask Type | `crt_mask_kind` | aperture, slot, shadow | yes (native, CRT Filter Custom) |
 | Graphics | MSAA | `msaa` | off, 2x, 4x, 8x | yes (native, modern) |
 | | Supersampling | `supersample` | off, 2x, 3x, 4x | yes (native, modern) |
 | | 3D Textures | `filter` | nearest, bilinear, 3point | yes (native, modern) |
@@ -89,7 +92,7 @@ live; none needs a restart.
 | | Spoilers | `stats_spoilers` (new) | 0, 1, 2 | yes |
 | | Panel Side | `stats_side` (new) | auto, left, right | yes |
 | | Panel Text Size | `stats_scale` (new) | 50..200 % | yes |
-| Controls | (held for the keyboard and mouse controls) | | | |
+| Controls | Button Pictures (new) | `pad_glyphs` | auto, game, playstation, xbox, switch | yes: the next picture (see "Controller pictures") |
 | Map | Automap, Pause While Open, Full Map Opacity, Fog Reach, Trail, Recent Trail Length, Minimap, Corner, Size, Range, Opacity, Area Name (new: the area's name above the minimap) | `automap`, `automap_*` | see [AUTOMAP.md](AUTOMAP.md) | yes |
 | Tools | Save / Load (F2 / F4) | | the save slot's number and its newest quick save's time | the keys' own functions (`port_quick_request_save` / `_load`) |
 | | Teleport: Area, Place, Teleport (F9 / F10) | | every area's arrival points | `port_teleport_select` + `port_teleport_go` |
@@ -126,14 +129,18 @@ at 1440 on a wide picture; a 4:3 picture fits by its width (1440x1080: 2.4), the
 below, the same layout and help column as on a wide one. Only a window under 600 x 360 pixels gets a smaller window. Changes apply and save at once (`menu_apply`, `port_controls_save`); nothing is
 said when a change is saved, only when it could not be (right of the section's name, in the warning colour).
 
-The sections: **Display, Graphics, Frame Rate, Sound, Controls, Key Bindings, Gameplay, Map, Guide**, and
-**Cheats** once unlocked (below). They are the
+The sections: **Display, Graphics, Frame Rate, Sound, Controls, Key Bindings, Gameplay, Map, Guide, Updates, Report a
+Problem**, and **Cheats** once unlocked (below). They are the
 same settings tables as the developers' menu (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY` (the
 renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab: Display ends with
 Run Setup Again (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mouse settings and notes on the controller and
 the fixed keys; Gameplay ends with This Menu's rows (Pause While Open, on by default; Menu Size); the Guide is the
-extended stats' guide (`stats_guide()`). The section ids for `--ui-open` / `--ui-shot` are `display, graphics,
-framerate, audio, controls, bindings, gameplay, map, guide`, and `cheats` while it is shown; the older `menu` opens
+extended stats' guide (`stats_guide()`); Updates is the version, a newer release and Update / Skip This Version
+([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "V0.2.0 IS
+OUT" under the build while one is known; Report a Problem is Make a Report and Include My Quick Save
+([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
+`--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates,
+report`, and `cheats` while it is shown; the older `menu` opens
 Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
 
 ### Cheats
@@ -169,6 +176,34 @@ Every key picture (the key bar, the hint, the binding slots) sits on its line's 
 and the words beside it are on a 14dp line, so they are centred on the key's face above its base. (With the default
 baseline alignment a key with a letter on it sat on its letter's baseline and an arrow key, which has no text, on its
 bottom edge, so Q, E, Enter and Esc sat a few pixels below the arrows.)
+
+### Controller pictures
+
+Once a controller was used last (any button pressed, or one connected at the start or later), every prompt shows
+its buttons as pictures: the F1 menu's key bar and Key Bindings' controller slots, the setup's key bar, the Load and
+Save screens' key bar, the hint, and the automap's key lines. A key press or the mouse turns them back to keys
+(`player_menu::note_device`). The look (`port/ui/pad_glyphs.h`; Controls > Button Pictures, `pad_glyphs`):
+
+| Setting | Draws |
+| --- | --- |
+| `auto` (default) | the look of the controller pressed last (SDL's `SDL_GetGamepadTypeForID`; none pressed yet: the first one connected): a PlayStation's (PS3/4/5) the game's own art, a Switch's (Pro, Joy-Cons) the Switch look, any other (Xbox, Steam Deck, generic, none known) the Xbox look |
+| `game` | the game's own BUTTON-config pictures from the disc (Cross, Circle, Square, Triangle, L1/R1/L2/R2; START and SELECT as keys; the sticks and d-pad drawn) |
+| `playstation`, `xbox`, `switch` | Kenney's Input Prompts (CC0, `third_party/kenney_input_prompts`), outlined, as Holyland's and Citadel's menus draw them; a PlayStation's SELECT and START as the PS1's words |
+
+The buttons keep their jobs whatever the look: SDL names them by place, so the game's CROSS is the bottom face button
+on every controller and shows as Cross, A, or a Switch's B (CIRCLE: Circle, B, or a Switch's A; SQUARE: Square, X, Y;
+TRIANGLE: Triangle, Y, X; L1: L1, LB, L). The Kenney glyphs become pictures like the game's (`<kc>` with the source
+`game-art:pad-glyph:xbox:E005`): `pad_glyph_art.cpp` renders the glyph through FreeType with its ink box centred both
+ways in a key's 16 dp box and its larger side 14 dp, so a shoulder pill (which the font sets on the baseline) and a
+face button share the centre and the face's size; the game's pad pictures are centred the same way after upscaling
+(`centre_rows` in `rml_imgui.cpp`). `prompt` has a 15 dp line, which puts the words' capitals on the box's middle; a
+keycap's face (not its base) sits there too (`kc.key`, 1 dp down), and the F1 hint is a row of the same boxes. The
+automap draws the glyphs through Dear ImGui (`pad_glyph_fonts.cpp`), each glyph's ink centred on the words' cap
+height, the game's look there as Kenney's PlayStation pictures. Measured at 2560x1440 (Menu Size 100, 130, 200; every
+look; F1 bar, Key Bindings, SETUP, a save screen): every picture's ink centre and the words' cap centre on the same row
+(spread 0 px); the hint and the automap within half a pixel. `st_player_menu_test` checks every Kenney picture's ink is
+centred within a texel and 14 dp across. Each screen's prompts' look is logged when it changes (`[menu] menu prompts:
+nintendo`, `[automap] prompts: xbox`).
 
 | Input | Does |
 | --- | --- |
@@ -324,6 +359,9 @@ controls, so a key let go in a menu is not left held for the game.
 | `port/ui/player_menu.h`, `.cpp` | The player menu: RmlUi's set-up, the page written as RML from the rows, keys, pad and mouse |
 | `port/ui/player_rows.h`, `.cpp` | Its sections and rows over the shared tables, the controls, the key bindings and the guide; its one-sentence help |
 | `port/ui/key_caps.h`, `.cpp` | How a key, mouse button or controller button is drawn: which picture, its label, its width |
+| `port/ui/pad_glyphs.h`, `.cpp` | The controller's looks: the setting, Auto's choice by controller type, each Kenney family's code points |
+| `port/ui/pad_glyph_fonts.h`, `.cpp` | Kenney's fonts in Dear ImGui's atlas, for the automap's key lines |
+| `port/ui/pad_glyph_art.h`, `.cpp` | a Kenney glyph as a picture for the menus: FreeType, ink centred in a key's 16 dp box |
 | `port/ui/menu_model.h`, `.cpp` | Moving about the rows (focus, lists, slots), without RmlUi or settings (from KF4 holyland) |
 | `port/ui/game_art.h`, `.cpp` | The disc's menu art: the image stream into a VRAM, the pieces cut from it; the drawn keys, mouse, stick, d-pad and glow |
 | `port/ui/menu_fonts.h`, `.cpp` | RmlUi's font engine: which family is the game's font and which Cabin (through RmlUi's FreeType engine) |
@@ -376,7 +414,9 @@ into the presented framebuffer only, after `render_present` / `present_gl_draw`:
 
 ctest: `st_player_menu_test` (`port/ui/tests/test_player_menu.cpp`: the rows' navigation on made-up rows, a binding's
 four slots, each input's sound, the made sound trimmed and faded, an image stream and the cut pieces on a made-up
-VRAM, each binding's picture and the drawn keys, arrows and glow), `player_menu_shot` (the hint, Display, Controls,
+VRAM, each binding's picture and the drawn keys, arrows and glow; each look's buttons for each setting and controller
+type), `pad_glyphs_menu` / `_game` / `_saves` / `_automap` (`tools/kbm/pad_glyphs_*.txt`: each screen's prompts in
+the forced look after a controller press, keys after a key press), `player_menu_shot` (the hint, Display, Controls,
 Key Bindings at its start and end, the Guide, Sound, `dev-display` and the setup's Welcome over play at 16:9; fails on any RmlUi warning or missing
 art), `player_menu_shot_4x3` (Graphics, Key Bindings and the old id `menu` at 960x720: the help still a column),
 `player_menu_mouse_rest` (the mouse at rest leaves the focus to the keys as the rows scroll under it),

@@ -1,5 +1,7 @@
 // The player menu's parts that need no window: the rows' navigation (port/ui/menu_model.h) and reading the disc's
 // art from an image stream (port/ui/game_art.h), on made-up rows and a made-up stream
+#include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -8,6 +10,10 @@
 
 #include "game_art.h"
 #include "key_caps.h"
+#include "pad_glyph_art.h"
+#include "pad_glyphs.h"
+
+#include <SDL3/SDL_gamepad.h>
 #include "menu_model.h"
 
 #include <port/menu_sounds.h>
@@ -235,6 +241,152 @@ void test_key_caps() {
     }
 }
 
+// The controller's pictures (pad_glyphs.h): the look for each setting and controller type, each look's buttons
+// where SDL names them (south is Cross, A, or a Switch's B), the game's own art kept for its look
+void test_pad_glyphs() {
+    // the setting's words
+    CHECK(pad_setting_of("auto") == PadSetting::automatic && pad_setting_of("game") == PadSetting::game);
+    CHECK(pad_setting_of("playstation") == PadSetting::playstation && pad_setting_of("xbox") == PadSetting::xbox);
+    CHECK(pad_setting_of("switch") == PadSetting::nintendo && !pad_setting_of("nintendo") && !pad_setting_of(""));
+    for (PadSetting s : {PadSetting::automatic, PadSetting::game, PadSetting::playstation, PadSetting::xbox,
+                         PadSetting::nintendo}) {
+        CHECK(pad_setting_of(pad_setting_value(s)) == s);
+    }
+    // Auto: a PlayStation's the game's own art, a Switch's the Switch look, every other (and none known) the Xbox look
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_PS3) == PadLook::game);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_PS4) == PadLook::game);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_PS5) == PadLook::game);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO) == PadLook::nintendo);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT) == PadLook::nintendo);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT) == PadLook::nintendo);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) == PadLook::nintendo);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_XBOX360) == PadLook::xbox);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_XBOXONE) == PadLook::xbox);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_STANDARD) == PadLook::xbox);
+    CHECK(pad_look(PadSetting::automatic, SDL_GAMEPAD_TYPE_UNKNOWN) == PadLook::xbox);
+    // a forced look whatever the controller
+    for (int type : {int(SDL_GAMEPAD_TYPE_UNKNOWN), int(SDL_GAMEPAD_TYPE_PS5), int(SDL_GAMEPAD_TYPE_XBOXONE),
+                     int(SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO)}) {
+        CHECK(pad_look(PadSetting::game, type) == PadLook::game);
+        CHECK(pad_look(PadSetting::playstation, type) == PadLook::playstation);
+        CHECK(pad_look(PadSetting::xbox, type) == PadLook::xbox);
+        CHECK(pad_look(PadSetting::nintendo, type) == PadLook::nintendo);
+    }
+    // the four face buttons, south east west north, as each family labels them there (SDL's
+    // SDL_GetGamepadButtonLabelForType: A B X Y; Cross Circle Square Triangle; a Switch's B A Y X), by Kenney's
+    // code points (the fonts' glyph names in pad_glyphs.cpp)
+    struct Face {
+        PadLook look;
+        const char *css_class;
+        unsigned south, east, west, north;
+    };
+    const Face faces[] = {
+        {PadLook::xbox, "xbox", 0xE005 /* A */, 0xE007 /* B */, 0xE01F /* X */, 0xE021 /* Y */},
+        {PadLook::playstation, "playstation", 0xE04C /* Cross */, 0xE042 /* Circle */, 0xE052 /* Square */,
+         0xE054 /* Triangle */},
+        {PadLook::nintendo, "nintendo", 0xE007 /* B */, 0xE005 /* A */, 0xE01B /* Y */, 0xE019 /* X */},
+    };
+    for (const Face &f : faces) {
+        KeyCap a = key_cap("Pad a", f.look), b = key_cap("Pad b", f.look), x = key_cap("Pad x", f.look),
+               y = key_cap("Pad y", f.look);
+        CHECK(a.pad_codepoint == f.south && b.pad_codepoint == f.east && x.pad_codepoint == f.west &&
+              y.pad_codepoint == f.north);
+        CHECK(a.pad_class != nullptr && std::string(a.pad_class) == f.css_class && a.width > 0);
+        // every button the prompts and bindings name has a picture in each Kenney look
+        for (const char *name : {"Pad back", "Pad start", "Pad leftstick", "Pad rightstick", "Pad leftshoulder",
+                                 "Pad rightshoulder", "Pad lefttrigger", "Pad righttrigger", "Pad dpup", "Pad dpdown",
+                                 "Pad dpleft", "Pad dpright", "Pad dpupdown", "Pad dpleftright"}) {
+            KeyCap cap = key_cap(name, f.look);
+            CHECK(cap.pad_codepoint >= 0xE000 && cap.pad_codepoint <= 0xEFFF);
+            // a key's 16 x 16 box whatever the glyph (its ink centred in it: pad_glyph_fonts.cpp), so every
+            // picture shares the key bar's centre line
+            CHECK(cap.width == 16 && cap.height == 16 && cap.label.empty());
+            std::optional<PadGlyph> back = pad_glyph_of_picture(cap.picture);
+            CHECK(back && back->codepoint == cap.pad_codepoint && std::string(back->css_class) == f.css_class);
+        }
+        // keys and the mouse are drawn as keys whatever the look
+        CHECK(key_cap("Return", f.look).picture == "keycap:36" && key_cap("Return", f.look).pad_codepoint == 0);
+        CHECK(key_cap("Mouse Left", f.look).picture == "mouse:left");
+        // (the guide button: no Kenney picture, a key written HOME as before)
+        CHECK(key_cap("Pad guide", f.look).pad_codepoint == 0 && key_cap("Pad guide", f.look).label == "HOME");
+    }
+    // the shoulders and the PS1's SELECT / START in each look
+    CHECK(key_cap("Pad leftshoulder", PadLook::playstation).pad_codepoint == 0xE07B);  // L1
+    CHECK(key_cap("Pad leftshoulder", PadLook::xbox).pad_codepoint == 0xE044);         // LB
+    CHECK(key_cap("Pad leftshoulder", PadLook::nintendo).pad_codepoint == 0xE00B);     // L
+    CHECK(key_cap("Pad start", PadLook::playstation).pad_codepoint == 0xE008);         // START
+    CHECK(key_cap("Pad back", PadLook::playstation).pad_codepoint == 0xE006);          // SELECT
+    CHECK(key_cap("Pad start", PadLook::nintendo).pad_codepoint == 0xE00F);            // +
+    // the game's own look: its BUTTON-config pictures, as before
+    CHECK(key_cap("Pad a", PadLook::game).picture == "pad-cross" && key_cap("Pad a", PadLook::game).pad_codepoint == 0);
+    CHECK(key_cap("Pad dpupdown", PadLook::game).picture == "dpad:up");
+    CHECK(key_cap("Pad lefttrigger", PadLook::game).picture == "pad-l2");
+    // the prompts' look: key_cap(name) follows it
+    set_pad_look(PadLook::nintendo);
+    CHECK(current_pad_look() == PadLook::nintendo && key_cap("Pad a").pad_codepoint == 0xE007);
+    set_pad_look(PadLook::xbox);
+    CHECK(key_cap("Pad a").pad_codepoint == 0xE005);
+    set_pad_look(PadLook::game);
+    CHECK(key_cap("Pad a").picture == "pad-cross");
+    // the picture's name: the family and the code point
+    CHECK(pad_glyph_picture(*pad_glyph(PadLook::xbox, "a")) == "pad-glyph:xbox:E005");
+    CHECK(pad_glyph_picture(*pad_glyph(PadLook::nintendo, "a")) == "pad-glyph:nintendo:E007");
+    CHECK(key_cap("Pad leftshoulder", PadLook::xbox).picture == "pad-glyph:xbox:E044");
+    CHECK(!pad_glyph_of_picture("pad-cross") && !pad_glyph_of_picture("pad-glyph:sega:E005") &&
+          !pad_glyph_of_picture("pad-glyph:xbox:"));
+    CHECK(!pad_glyph(PadLook::game, "a"));
+    // each Kenney look's font is carried (cmake/rmlui.cmake, third_party/kenney_input_prompts)
+    for (const PadFont &font : pad_fonts) {
+        CHECK(std::string(font.family) == std::string("pad-") + pad_glyph(font.look, "a")->css_class);
+    }
+}
+
+// The Kenney pictures as the menu draws them (pad_glyph_art.h): every button of every family a key's 16 x 16 box,
+// its ink centred both ways (so all share the key bar's centre line, whatever the font puts under or over the glyph:
+// an Xbox's LB pill sits on the baseline, a Switch's stick stands taller) and its larger side a face button's
+void test_pad_glyph_art() {
+    const int texels = 8, box = pad_glyph_box_dp * texels;
+    const float side_want = pad_glyph_ink_dp * texels;
+    int pictures = 0;
+    for (PadLook look : {PadLook::playstation, PadLook::xbox, PadLook::nintendo}) {
+        for (const char *name : {"a", "b", "x", "y", "back", "start", "leftstick", "rightstick", "leftshoulder",
+                                 "rightshoulder", "lefttrigger", "righttrigger", "dpup", "dpdown", "dpleft",
+                                 "dpright", "dpupdown", "dpleftright"}) {
+            std::string picture = pad_glyph_picture(*pad_glyph(look, name));
+            ArtImage image;
+            bool made = pad_glyph_image(picture, texels, &image);
+            CHECK(made && image.width == box && image.height == box);
+            if (!made) {
+                continue;
+            }
+            int top = box, bottom = -1, left = box, right = -1;
+            for (int y = 0; y < box; y++) {
+                for (int x = 0; x < box; x++) {
+                    if (image.rgba[(size_t(y) * box + size_t(x)) * 4 + 3] > 0) {
+                        top = std::min(top, y);
+                        bottom = std::max(bottom, y);
+                        left = std::min(left, x);
+                        right = std::max(right, x);
+                    }
+                }
+            }
+            float mid_y = (top + bottom) * 0.5f, mid_x = (left + right) * 0.5f;
+            float side = float(std::max(bottom - top, right - left) + 1);
+            bool centred = std::fabs(mid_y - (box - 1) * 0.5f) <= 1.0f && std::fabs(mid_x - (box - 1) * 0.5f) <= 1.0f;
+            bool sized = std::fabs(side - side_want) <= 3.0f;
+            if (!centred || !sized) {
+                std::fprintf(stderr, "%s: ink rows %d-%d, columns %d-%d (side %.0f, want %.0f)\n", picture.c_str(),
+                             top, bottom, left, right, side, side_want);
+            }
+            CHECK(centred && sized);
+            pictures++;
+        }
+    }
+    CHECK(pictures == 54);
+    ArtImage none;
+    CHECK(!pad_glyph_image("pad-cross", texels, &none) && !pad_glyph_image("pad-glyph:xbox:", texels, &none));
+}
+
 // The drawn pictures (game_art.h): a key's corners see-through, its arrow lit, the glow fading to the right
 void test_drawn_art() {
     Vram vram;
@@ -460,6 +612,8 @@ int main() {
     test_sections_and_bindings();
     test_four_slots();
     test_key_caps();
+    test_pad_glyphs();
+    test_pad_glyph_art();
     test_drawn_art();
     test_pointer();
     test_number_drag();
