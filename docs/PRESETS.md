@@ -152,7 +152,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `automap_cheat_hints` | Cheats > Hints | cheat | - | - | - | The guide's hand-written hints. |
 | `controls.*` | Controls, Key Bindings | c | - | - | - | The mouse's settings and every binding (the setup's Controls page asks the mouse's). |
 
-Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`, `save_slot`), and the setup's own
+Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`), the save slot (`current_slot`), and the setup's own
 (`setup_version`, `preset`, `cheats_shown`). There is no "skip intro" setting (only `--skip-frontend`, for tests).
 
 ### Borderline, for the owner to decide

@@ -29,6 +29,7 @@
 #include <port/replay.h>
 #include "keys.h"
 #include "data_dir.h"
+#include "save_slots.h"
 #include <port/savestate.h>
 #include "../render/render.h"
 #include <audio.h>
@@ -93,6 +94,7 @@ static void usage(void) {
     fputs(audio_usage(), stderr);
     fputs(port_state_usage(), stderr);
     fputs(port_quick_usage(), stderr);
+    fputs(port_save_slot_usage(), stderr);
     fputs(port_auto_key_usage(), stderr);
     fputs(port_stats_usage(), stderr);
     fputs(port_fx_usage(), stderr);
@@ -377,6 +379,8 @@ int main(int argc, char **argv) {
             /* port/platform/controls.c: --kbm-events, --kbm-log, --mouse-* */
         } else if (port_quick_parse_option(argc, argv, &i)) {
             /* port/platform/quicksave.c: --quick-save-at, --quick-load, --teleport */
+        } else if (port_save_slot_parse_option(argc, argv, &i)) {
+            /* port/platform/save_slots.c: --save-slot */
         } else if (port_auto_key_parse_option(argc, argv, &i)) {
             /* port/platform/gameplay.c: --auto-key-test */
         } else if (port_fx_parse_option(argc, argv, &i)) {
@@ -471,6 +475,7 @@ int main(int argc, char **argv) {
     if (render_options_done() != 0) {
         return 1;
     }
+    port_save_slot_options_done(); /* (--save-slot over the settings file's current_slot) */
     port_controls_init(); /* (the settings file's [controls] section: after the renderer's options name it) */
     render_settings_print();
     if (platform_init(port_options.headless ? PLATFORM_HEADLESS : 0) != 0) {

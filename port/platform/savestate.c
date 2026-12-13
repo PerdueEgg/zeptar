@@ -123,7 +123,6 @@ static char request_path[1024];
 static int request_quick;
 static int64_t request_stamp;
 static char request_name[1100];
-static int current_slot = PORT_STATE_SLOT_DEFAULT;
 
 typedef struct {
     unsigned int vblank;
@@ -173,14 +172,6 @@ void port_state_request_quick_load(const char *path, const char *name) {
     port_state_request_load_file(path);
     request_quick = 1;
     snprintf(request_name, sizeof(request_name), "%s", name);
-}
-
-int port_state_slot(void) {
-    return current_slot;
-}
-
-void port_state_set_slot(int slot) {
-    current_slot = (slot % PORT_STATE_SLOTS + PORT_STATE_SLOTS) % PORT_STATE_SLOTS;
 }
 
 static void slot_path(char *out, size_t size, int slot, int create) {
@@ -645,8 +636,13 @@ static int load(int slot, const char *file, const char *quick_name) {
     while (save_at_next < save_at_count && save_at[save_at_next].vblank <= port_vblank_count) {
         save_at_next++;
     }
-    port_quick_forget();
     if (quick_name != NULL) {
+        port_quick_exact_loaded(); /* (before port_quick_forget: the request it was handed is still known) */
+    }
+    port_quick_forget();
+    if (quick_name != NULL && quick_name[0] == 0) {
+        port_state_notify("Loaded"); /* (the current slot's quick save: nothing to name) */
+    } else if (quick_name != NULL) {
         port_state_notify("Loaded: %s", quick_name);
     } else {
         port_state_notify("State loaded: %s", name);

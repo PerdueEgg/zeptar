@@ -97,8 +97,8 @@ front end, dialogue and door scenes.
   through the pick-up view or a door, they move the player as soon as play resumes. A click in play does not confirm in the menu it opened. W held across a load or a
   door keeps walking, since it is UP either way.
 - **Unchanged.** Gamepads work as before (SDL's standard layout as the PS1 pad, the left stick as the d-pad), and
-  their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F6/F9/F10 (save,
-  load, slot, teleport), and F11 and Alt+Enter (full screen). Alt+Enter never presses
+  their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F9/F10 (save,
+  load, teleport), and F11 and Alt+Enter (full screen). Alt+Enter never presses
   START, and Alt+Tab never opens the menu.
 - **Fast forward** (`fast_forward`: the backtick `` ` ``, left of 1, or a controller's right stick pressed, R3). Held,
   the game runs at 5 times its speed (or as fast as the machine can, when that is less), showing a picture per refresh

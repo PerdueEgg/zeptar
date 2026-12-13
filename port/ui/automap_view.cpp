@@ -2281,12 +2281,11 @@ bool automap_view_event(const SDL_Event *e) {
     if (!port_automap_full_open()) {
         return false;
     }
-    // the save, load, slot and teleport keys: the map closes, then they act (the owner's call)
+    // the save, load and teleport keys: the map closes, then they act (the owner's call)
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
         switch (e->key.scancode) {
         case SDL_SCANCODE_F2:
         case SDL_SCANCODE_F4:
-        case SDL_SCANCODE_F6:
         case SDL_SCANCODE_F9:
         case SDL_SCANCODE_F10:
             port_automap_set_full_open(0);

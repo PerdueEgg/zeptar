@@ -571,6 +571,7 @@ add_library(st_platform STATIC
     port/platform/osd.c
     port/platform/keys.c
     port/platform/quicksave.c
+    port/platform/save_slots.c
     port/platform/gameplay.c
     port/platform/fx_test.c
     port/stats/stats_options.c
@@ -1894,18 +1895,18 @@ set_tests_properties(kbm_menu_mouse_fast PROPERTIES
     PASS_REGULAR_EXPRESSION "vblank 45[12] screen main cursor 7 scroll 0 target 7 .*vblank 52[12] screen main cursor 0 scroll 0 target 0 .*vblank 76[12] screen equip cursor 4 scroll 0 target 4 .*screen arrange_list cursor 0 scroll 0 target 10 .*vblank 115[12] screen arrange_list cursor 10 scroll 0 target 10 .*press 0100 wheel page.*screen arrange_list cursor 4 scroll 11 .*press 0400 wheel page.*screen arrange_list cursor 0 scroll 0 .*screen creature_book.*screen options .*jump .slider. to 0.*jumped at 222 88"
     FAIL_REGULAR_EXPRESSION "screen main cursor [1-6] scroll 0 target [07] |screen equip cursor [1-3] scroll 0 target [04] |screen arrange_list cursor [1-9] scroll 0 target 10 |vblank 12[5-9][0-9] screen arrange_list cursor [1-9] scroll 0 target 0 |press 00[1-8]0 step|press 00[1-8]0 slider")
 st_state_test(kbm_menu_mouse 450 900 "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/menu_mouse_events.txt")
-# the keys themselves (--press): F2 in play into slot 1 (the quick save and its state), then F4 in the boot movie's
-# first frames (the state) and F2 after it
+# the keys themselves (--press): F2 in play into save slot 1's ring (the quick save and its state), then F4 in the boot
+# movie's first frames (the state) and F2 after it
 st_disc_test(state_keys_save COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
     --skip-frontend --max-vblanks 1010 --press 1000:F2)
 st_disc_test(state_keys_load COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
     --max-vblanks 1100 --press 5:F4,1050:F2)
 set_tests_properties(state_keys_save PROPERTIES FIXTURES_SETUP state_keys
-    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "Saved: slot 1.*wrote [^ ]*quick1.ststate")
+    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "\\[state\\] Saved.*wrote [^ ]*slot01/quick/q[0-2].ststate")
 set_tests_properties(state_keys_load PROPERTIES FIXTURES_REQUIRED state_keys
-    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "Loaded: slot 1.*Saved: slot 1")
-# F2 writes both, F4 loads the state or falls back to the quick save (another build's, missing, damaged, earlier),
-# the slots (cmake/quick_state_pair.cmake)
+    ENVIRONMENT "ST_DATA_DIR=${state_dir}/keys" PASS_REGULAR_EXPRESSION "\\[state\\] Loaded.*\\[state\\] Saved")
+# F2 writes both into the save slot's ring of three, F4 loads the newest's state or falls back to its quick save
+# (another build's, missing, damaged, earlier), per member (cmake/quick_state_pair.cmake)
 st_disc_test(quick_state_pair
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DTOOL=$<TARGET_FILE:st_state_tool>
         -DDIR=${CMAKE_BINARY_DIR}/test_quick_pair -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/quick_state_pair.cmake)
@@ -1913,11 +1914,11 @@ st_disc_test(quick_state_pair
 st_disc_test(quick_image
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${state_dir} -DDISC=${ST_TEST_DISC}
         -P ${CMAKE_SOURCE_DIR}/cmake/quick_round_trip.cmake)
-# the slot remembered (docs/SAVE_STATES.md): F6 writes save_slot into the settings file, a new run starts in it and
-# quick saves there; at the default it stays out of the file; out of range clamps
-st_disc_test(quick_slot_settings
-    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_quick_slot
-        -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/quick_slot_settings.cmake)
+# the save slots (docs/SAVE_STATES.md): --save-slot chooses one, the settings file remembers it (current_slot; an older
+# file's save_slot leaves it), F2 / F4 use its folder; F6 does nothing
+st_disc_test(save_slots
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_slots
+        -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_slots.cmake)
 # a shop's warp back (player_warp_back): a new character has no Cunes, so the buy shop's keeper
 # sends it away after her XA line, the potion shops after theirs. The XA leaves the drive in
 # whole-sector mode (xa_stop_stream) and the area load back reads through the request ring:
