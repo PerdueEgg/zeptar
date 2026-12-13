@@ -64,7 +64,10 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
    end after the vblank was dropped; then a refresh went without a picture whenever the game's slice
    and the next picture did not fit between the vblank and the next refresh. 59.826 Hz drifts against a
    240 Hz display through that phase every 1.4 s, so a focused fullscreen window, whose swap waits for
-   the real refresh, showed 240 and 180 fps by turns: section 6.) The frame cap's slots run on an even
+   the real refresh, showed 240 and 180 fps by turns: section 6.) A picture whose wait for its cap slot overran the vblank (`SDL_DelayPrecise` wakes a
+   little late) is not drawn in that vblank but as the next one's first, its slot kept: drawn there, its time
+   was past the next tick's, which the game had not run yet (12-13: t = 1, and the mouse lead dropped, below).
+   The frame cap's slots run on an even
    clock (each from the last slot, not the last start). The PS1 look,
    interpolation off, fast forward and the oracle keep the old path (a picture per vblank; fast
    forward one per refresh). The records' stamps and the pictures' times are on a clock that fast forward
@@ -127,7 +130,9 @@ The native settings line adds `interpolate, vsync, frame cap, extrapolate camera
   is bit-identical to the tick's primitives, `t` = 0.5 moves. `test_hud_gauges` (`test_render.c`): a gauge's edge
   lerps, and t = 1, interpolation off and the other HUD records draw the latest tick's.
 - ctest `render_highfps` (240 Hz simulated, at least 100 interpolated pictures), `render_highfps_extrapolate`
-  (area 20, 144 Hz, extrapolation), `render_highfps_ps1` (the PS1 look: none interpolated).
+  (area 20, 144 Hz, extrapolation), `render_highfps_ps1` (the PS1 look: none interpolated), `cap_lead`
+  (`cmake/cap_lead_check.cmake`: headless at real time, frame cap 240, vsync off, a steady mouse turn with the
+  lead; no picture's yaw steps back).
 - Save-state round trips with interpolation on at a simulated 240 Hz: `state_area0_highfps`,
   `state_combat_highfps` (with extrapolation).
 

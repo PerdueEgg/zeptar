@@ -604,6 +604,12 @@ static void display_loop(unsigned int shown) {
             SDL_DelayPrecise(start - now);
             now = SDL_GetTicksNS();
             start = now;
+            if (n > 0 && start >= due) {
+                /* the wait for the cap's slot overran the vblank (SDL_DelayPrecise wakes a little late): the picture
+                 * is the next vblank's first (its slot is kept). Drawn here its time was past the next tick's, which
+                 * the game had not run yet: t = 1, the latest tick held, a picture out of step with its neighbours */
+                break;
+            }
         }
         picture_ns = start + clock_ahead;
         port_controls_sample_mouse(); /* (the mouse's movement so far: the camera's lead) */

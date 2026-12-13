@@ -1664,6 +1664,12 @@ set_tests_properties(state_audio_movie PROPERTIES FIXTURES_REQUIRED state_audio_
 st_disc_test(kbm_headless
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/kbm_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_check.cmake)
+# the frame cap and the mouse lead (docs/M2_HIGHFPS.md section 6): headless at real time, cap 240, a steady mouse
+# turn; no picture steps back (the ghost pictures of 12-13: the lead dropped at t = 1)
+st_disc_test(cap_lead
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_cap_lead
+        -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/cap_lead_turn.txt -P ${CMAKE_SOURCE_DIR}/cmake/cap_lead_check.cmake)
+set_tests_properties(cap_lead PROPERTIES RUN_SERIAL TRUE)
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also
 # with the PS1 look; nothing with auto_key 0 or without the key

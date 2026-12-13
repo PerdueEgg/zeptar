@@ -263,6 +263,14 @@ void render_camera_turn(RCamera *c, double yaw, double pitch) {
     c->exact = 0;
 }
 
+void render_interp_lead(RInterp *ip, double yaw, double pitch) {
+    if (ip->snap || !ip->view.valid || (yaw == 0.0 && pitch == 0.0)) {
+        return;
+    }
+    render_camera_turn(&ip->view, yaw, pitch);
+    ip->on = 1; /* (at t = 1 too: the models and the world through the turned view, at the latest tick's poses) */
+}
+
 void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, float t, float tcam) {
     double d2 = 0.0;
     int i;

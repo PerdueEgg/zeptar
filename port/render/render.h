@@ -352,6 +352,12 @@ void render_camera_lerp(const RCamera *a, const RCamera *b, double s, RCamera *o
  * turn, as view_rot.vy and .vx count them): the yaw about the world's vertical through the eye, the pitch about
  * the camera's own horizontal */
 void render_camera_turn(RCamera *c, double yaw, double pitch);
+/* the mouse lead on a picture's camera: ip->view turned by `yaw` and `pitch` (render_camera_turn), also at the
+ * tick itself (t = 1: a picture a whole tick after the latest record, which waits for the next): the picture then
+ * draws through the turned view (ip->on). Nothing on a snap, without a camera, or with no turn (the tick stays
+ * exact). Without it a picture at t = 1 showed the game's camera, behind the mouse by up to a tick of its
+ * movement, and the next picture turned forward again: a picture lagging back, seen with a frame cap */
+void render_interp_lead(RInterp *ip, double yaw, double pitch);
 /* a pose between two (s 0..1): translation lerped, rotation slerped with its column scales lerped
  * (elementwise when the matrix is not a rotation times a scale) */
 void render_pose_lerp(const RPose *a, const RPose *b, double s, RPose *out);
