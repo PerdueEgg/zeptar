@@ -37,6 +37,7 @@ const SetupRowRef controls_rows[] = {
     {"controls", "Mouse Sensitivity", keyboard, SetupOwn::none},
     {"controls", "Mouse Look", keyboard, SetupOwn::none},
     {"controls", "Invert Look Up and Down", keyboard, SetupOwn::none},
+    {"controls", "Button Pictures", pad, SetupOwn::none},
     own(SetupOwn::pad_note, pad),
     own(SetupOwn::next),
 };

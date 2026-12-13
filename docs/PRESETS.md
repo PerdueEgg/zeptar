@@ -139,6 +139,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `fix_magic_attack_display` | Gameplay > Magic Attack Figure | b | 0 | 0 | 1 | Display only, but a stat fix. |
 | `menu_pause` | Gameplay > Pause While Open | c | - | - | - | Personal. |
 | `ui_scale` | Gameplay > Menu Size | c | - | - | - | Personal. |
+| `pad_glyphs` | Controls > Button Pictures | c | - | - | - | Personal (the controller in hand). |
 | `automap` | Map > Automap | b | 0 | 0 | 1 | |
 | `automap_minimap` | Map > Minimap | b | 1 | 1 | 1 | Shown only with the automap on: on in every preset, so turning the automap on later brings the minimap. |
 | `automap_pause` | Map > Pause While Open | c | - | - | - | Personal. |

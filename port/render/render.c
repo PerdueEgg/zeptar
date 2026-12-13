@@ -157,6 +157,7 @@ RenderSettings render_settings = {
     RCRT_MASK_APERTURE, /* crt_mask_kind */
     CRT_CURVATURE_DEFAULT, /* crt_curvature */
     CRT_GLOW_DEFAULT, /* crt_glow */
+    PAD_GLYPHS_AUTO, /* pad_glyphs: the controller's own look */
 };
 
 /* the CRT filter's names: crt's (RENDER_CRT_*) and crt_mask's kind (RCRT_MASK_*) */
@@ -174,6 +175,8 @@ static int name_index(const char *value, const char *const *names, int n, int *o
     }
     return -1;
 }
+
+static const char *const pad_glyphs_names[] = { "auto", "game", "playstation", "xbox", "switch" };
 
 static const RenderBackend *backend;
 /* M2h: the per-picture log (--picture-log FILE) and the in-between pictures' dumps (--dump-pictures DIR, of
@@ -490,6 +493,16 @@ static int set_option(const char *key, const char *value) {
         return on_off(value, &render_settings.potions_first);
     } else if (strcmp(key, "two_handed_note") == 0) {
         return on_off(value, &render_settings.two_handed_note);
+    } else if (strcmp(key, "pad_glyphs") == 0) {
+        int n;
+
+        for (n = 0; n < (int)(sizeof pad_glyphs_names / sizeof pad_glyphs_names[0]); n++) {
+            if (strcmp(value, pad_glyphs_names[n]) == 0) {
+                render_settings.pad_glyphs = n;
+                return 0;
+            }
+        }
+        return -1;
     } else if (strcmp(key, "status_display") == 0) {
         return on_off(value, &render_settings.status_display);
     } else if (strcmp(key, "smooth_texture_anim") == 0) {
@@ -563,6 +576,8 @@ static const char *const option_names[] = {
     "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "tick_rate", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
+    /* the controller's button pictures (port/ui/pad_glyphs.h) */
+    "pad_glyphs",
     /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
      * the default, settings_write) */
     "current_slot",
@@ -760,6 +775,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->potions_first);
     } else if (strcmp(key, "two_handed_note") == 0) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
+    } else if (strcmp(key, "pad_glyphs") == 0) {
+        snprintf(out, (size_t)size, "%s", pad_glyphs_names[s->pad_glyphs]);
     } else if (strcmp(key, "status_display") == 0) {
         snprintf(out, (size_t)size, "%d", s->status_display);
     } else if (strcmp(key, "current_slot") == 0) {
@@ -847,6 +864,7 @@ static const struct {
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
+    { "--pad-glyphs", "pad_glyphs" },
     { "--gpu", "gpu" },
     { "--volume", "volume" }, { "--music-volume", "music_volume" }, { "--sfx-volume", "sfx_volume" },
     { "--video-volume", "video_volume" }, { "--mute-footsteps", "mute_footsteps" },
@@ -1209,6 +1227,10 @@ static const char settings_template[] =
     "menu_pause = 1\n"
     "show_fps = 0\n"
     "ui_scale = 100\n"
+    "# the controller's button pictures in the prompts (the F1 menu, the save screens, the setup, the hint, the\n"
+    "# automap): auto (the controller in use: a PlayStation's the game's own art, a Switch's the Switch's, any other\n"
+    "# the Xbox's), game (the game's own PlayStation art), playstation, xbox, switch (Kenney's pictures)\n"
+    "pad_glyphs = auto\n"
     "# the automap (docs/AUTOMAP.md): on (1) or off; the corner minimap, its corner (0 top right, 1 bottom right,\n"
     "# 2 top left, 3 bottom left), size (percent of the picture's height), zoom (blocks from its centre to its edge)\n"
     "# and opacity; the area's name above it, in the game's font (1); the full map's opacity; the game holds still\n"
