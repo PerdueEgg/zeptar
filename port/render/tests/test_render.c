@@ -698,6 +698,20 @@ static void test_order(void) {
     CHECK(n == 7 && memcmp(order, ps1, sizeof ps1) == 0, "PS1 order: %d %d %d %d %d %d %d", order[0], order[1],
         order[2], order[3], order[4], order[5], order[6]);
     CHECK(opaque_end[R_LAYER_SCENE] == 0, "the PS1 look writes no depth");
+    /* modern: the opaque faces outside the ambient occlusion (R_PRIM_NO_AO: ground items) after the other opaque
+     * ones (the occlusion is worked out between them), each kept in insertion order; the semi-transparent ones
+     * are not moved */
+    l.prims[0].flags |= R_PRIM_NO_AO;
+    l.prims[3].flags |= R_PRIM_NO_AO;
+    {
+        static const int no_ao_last[] = { 4, 0, 3, 5, 2, 6, 1 };
+
+        n = render_order(&l, 0, order, first, opaque_end);
+        CHECK(n == 7 && memcmp(order, no_ao_last, sizeof no_ao_last) == 0,
+            "modern order, the opaque R_PRIM_NO_AO faces last: %d %d %d %d %d %d %d", order[0], order[1], order[2],
+            order[3], order[4], order[5], order[6]);
+        CHECK(opaque_end[R_LAYER_SCENE] == 2, "modern order, R_PRIM_NO_AO: the depth-written part as before");
+    }
     l.path_mask = R_PATH_BIT(R_PATH_WORLD);
     CHECK(render_list_add(&l, R_PATH_TEST) == NULL, "--draw-only drops other paths");
     free(l.prims);
@@ -1937,7 +1951,7 @@ static void test_look(void) {
      * middle, on screen x 122..198, y 92..148: occlusion darkens the wall around the panel */
     RPrim p[2];
     int samples, worst, changed;
-    double ring, corner;
+    double ring, corner, ring_off;
 
     p[0] = view_rect(-2400, -1800, 2400, 1800, 2000, 128);
     p[1] = view_rect(-200, -150, 200, 150, 1600, 128);
@@ -1969,6 +1983,25 @@ static void test_look(void) {
             samples, ring, corner);
         CHECK(fabs(mean_at(150, 110, 170, 130) - mean_at(10, 10, 40, 40)) < corner * 0.15,
             "look, occlusion (msaa %d): the panel's middle stays about as bright", samples);
+        /* the panel a ground item instead (R_PRIM_NO_AO; also the item a pick-up holds): it casts no occlusion,
+         * the wall beside it as bright as with the occlusion off (the helmet's dark halo on the floor) */
+        p[1].flags |= R_PRIM_NO_AO;
+        feat_look.ssao = 0.0f;
+        CHECK(draw_modern(p, 2, 320, 1.0f, samples) == 0, "look: an item, no occlusion, drawn");
+        ring_off = mean_at(108, 96, 120, 144);
+        feat_look.ssao = 1.0f;
+        capture_loose = samples > 1;
+        CHECK(draw_modern(p, 2, 320, 1.0f, samples) == 0, "look: an item, occlusion drawn");
+        capture_loose = 0;
+        ring = mean_at(108, 96, 120, 144);
+        printf("look (msaa %d): occlusion, the panel an item: the wall %.0f beside it (%.0f without occlusion)\n",
+            samples, ring, ring_off);
+        CHECK(fabs(ring - ring_off) <= ring_off * 0.02 + 1.0,
+            "look, occlusion (msaa %d): an item casts none: the wall beside it %.0f, without occlusion %.0f", samples,
+            ring, ring_off);
+        CHECK(fabs(mean_at(150, 110, 170, 130) - mean_at(10, 10, 40, 40)) < corner * 0.15,
+            "look, occlusion (msaa %d): the item's middle stays about as bright", samples);
+        p[1].flags &= ~R_PRIM_NO_AO;
         feat_look.ssao = 0.0f;
     }
     /* darkness: mid-grey deeper, black kept */

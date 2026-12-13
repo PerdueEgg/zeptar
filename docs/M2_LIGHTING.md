@@ -51,7 +51,7 @@ colours are interpolated in float, and the 8-bit vertex colour (128 = 1.0) is fi
 | `texture_deband` | Filters sharp and nearest: each of the four taps around a sample is split into its 3x3 neighbourhood's mean (the slow shading the artist painted) and its difference from it (the detail). The detail keeps the crisp weights, the shading takes bilinear's, so a painted shadow ramps smoothly across each texel instead of standing in terraces, while every texel keeps its own contrast. 16 lookups; the plain filter where a transparent texel is near. Bicubic and bilinear already ramp | 1 |
 | `smooth_shading` | The world's FT faces lit per corner: each corner takes the average normal of the FT faces meeting at its position (same mesh) within 50 degrees of the face's own, lit with the same integer NCCS, drawn Gouraud. Floors and flat walls are unchanged (coplanar normals); boxes, steps and door frames keep their edges; round pillars and cave walls lose their facets | 1 |
 | `dither` | The 3D is drawn into a 10-bit-a-channel target (RGB10_A2, multisampled when MSAA is on: the same blending and clamping as 8 bits) and dithered once to the 8-bit picture (triangular, interleaved-gradient noise, one 8-bit step; pure black stays black). No bands in dark gradients | 1 |
-| `ssao` | Ambient occlusion on the scene (world, creatures, objects; not the hands or the 2D): 12 taps over a 1000-unit disc from the depth buffer, rebuilt into camera space with the GTE projection, a 4x4 depth-aware blur, multiplied into the scene before the hands. Corners, pillar and wall bases, contact shadows under creatures | 0 (recommended 50) |
+| `ssao` | Ambient occlusion on the scene's opaque faces (world, creatures, area objects, placements; not the ground items, the semi-transparent faces, the hands or the 2D): 12 taps over a 1000-unit disc from their depth, rebuilt into camera space with the GTE projection, a 4x4 depth-aware blur, multiplied into them before the rest is drawn. Corners, pillar and wall bases, contact shadows under creatures ("Ground items", below) | 0 (recommended 50) |
 | `darkness` | A toe curve in the look pass: `c * ((1 - s) + s * c * 1.25 / (c + 0.25))`. Deeper shadows; the slope at black stays `1 - s` (nothing crushed), mids and highlights move little | 0 (recommended 25) |
 | `fog_shape` | `planar`: the PS1's depth cue by camera z. `radial`: by the distance from the eye, a sphere of light around the player (darker towards the screen's edges and corners, also in widescreen) | planar |
 | `vignette` | Darker picture corners (up to 85% at 100) | 0 |
@@ -63,11 +63,25 @@ Debug views (`debug`): `lighting`, `albedo`, `occlusion` (with `ssao` > 0).
 
 `render_draw_out_ms` (render_pipeline.c): when any of `dither`, `darkness`, `ssao`, `vignette`, `film_grain` is
 on, on a record with the world that is not drawn over the last picture (`R_BASE_KEEP`), the 3D goes through
-`look_begin` (the 10-bit target, from the picture's base), the scene layer, `look_scene` (ambient occlusion),
-the 2D under the hands and the hands, then `look_resolve` (resolve, and one full-screen pass into the picture:
+`look_begin` (the 10-bit target, from the picture's base), the scene layer's opaque faces but the ground items',
+`look_scene` (ambient occlusion), the ground items, the scene's semi-transparent faces, the 2D under the hands and
+the hands, then `look_resolve` (resolve, and one full-screen pass into the picture:
 darkness, vignette, grain, dither). The 2D is drawn after, untouched. Menus over the saved screen do not apply it
 again (the saved picture already went through it). If the target or the shaders cannot be made, the pass turns
 itself off with one log line and the picture is drawn as before.
+
+### Ground items
+
+Ground items are outside the occlusion: their faces carry `R_PRIM_NO_AO` (render_model.c, `R_KIND_ITEM`),
+`render_order` puts them after the scene's other opaque faces, `RDrawOut.ao_end` marks where those end and
+`render_draw_out_ms` calls `look_scene` there. The occlusion once read every model's depth, and its 1000-unit
+disc (about 4 m) is far bigger than an item: a helmet on the floor cast a dark halo about as wide as itself all
+round; and since the pick-up moves the ground item itself up to the camera (`ground_item_pick_up`: the same model
+in world space), the halo slid over the floor through the pick-up and stayed as a faint ring around the held
+item. Only the items are left out: many pillars and statues are models (area objects, placements), not world
+faces, and their bases keep their occlusion. The scene's semi-transparent faces come after the occlusion too
+(they used to be darkened with the rest). Test: `test_look` in port/render/tests/test_render.c (a panel in
+front of a wall darkens it, not at all as an item) and `test_order`.
 
 ### Not done
 

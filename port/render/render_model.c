@@ -1590,6 +1590,10 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
     near_cut = o->kind == R_KIND_EFFECT && m->layer == R_LAYER_SCENE && !m->camera;
     memset(&f, 0, sizeof f);
     f.ghost = m_ghost;
+    /* no-ao: a ground item is outside the ambient occlusion (render_draw_out_ms): small beside its 1000-unit disc,
+     * it cast a dark halo about as wide as itself on the floor, which the pick-up (the same item, moved up to the
+     * camera) slid over the floor and left around the held item */
+    f.no_ao = o->kind == R_KIND_ITEM;
     f.out = out;
     f.path = m->path;
     f.layer = m->layer;
