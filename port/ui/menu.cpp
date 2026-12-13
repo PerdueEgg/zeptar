@@ -1339,7 +1339,7 @@ extern "C" int menu_saves_open(int screen) {
         return 0;
     }
     set_open(false);
-    if (!player_menu::open_saves(screen == 2)) {
+    if (!player_menu::open_saves(screen)) {
         return 0;
     }
     sync_input();

@@ -1032,6 +1032,15 @@ body.saves-wide #status {
 	left: 120dp;
 }
 
+/* the title's NEW GAME slot picker: no plate (the game has none for it), its title at the plate's place */
+body.new-game #plate {
+	display: none;
+}
+
+body.new-game #heading {
+	left: 0;
+}
+
 /* the picker's slot name in the row's tag place */
 tag.slot {
 	font-family: text;

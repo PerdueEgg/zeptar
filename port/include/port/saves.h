@@ -27,6 +27,7 @@ int port_take_over_card_screen(int *result, int arg);
 #define PORT_SAVES_SAVE 2       /* save here: save_pack_data, then port_saves_write */
 #define PORT_SAVES_LOAD 3       /* load this image: port_saves_read, then save_unpack_data */
 #define PORT_SAVES_LOAD_STATE 4 /* a quick save's exact state is being loaded (it replaces the machine): wait */
+#define PORT_SAVES_GO 5         /* (the title) the picker chose: the title's own choice goes ahead */
 
 /* the card screen is about to run, to save (save 1) or load: 1 when the port's screen opens in its place */
 int port_saves_open(int save);
@@ -39,6 +40,17 @@ int port_saves_write(const void *image, int size, const PortQuickInfo *info);
 const void *port_saves_read(int size, PortQuickInfo *info);
 /* the take-over is done: result is what card_screen_run returns */
 void port_saves_close(int result);
+
+/* ---- The title (game/st_title.c) ------------------------------------------------------------------------------- */
+#define PORT_TITLE_NEW_GAME 0
+#define PORT_TITLE_CONTINUE 1
+/* the title's NEW GAME or CONTINUE is chosen: 1 when the port's slot picker opens first (the title's choice held back
+ * until it closes); 0 when the title goes on as retail (not taken over, or NEW GAME with nothing saved anywhere: the
+ * game starts in slot 1) */
+int port_saves_title_open(int which);
+/* each vblank while it is open: PORT_SAVES_WAIT, PORT_SAVES_BACK (the title's menu again) or PORT_SAVES_GO (NEW GAME:
+ * the slot is set; CONTINUE: the save chosen, which ST.EXE's card screen take-over loads at once) */
+int port_saves_title_poll(void);
 
 #ifdef __cplusplus
 }

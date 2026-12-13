@@ -10,7 +10,10 @@
 #include "menu_rows.h"
 #include "stats_view.h"
 
+#include <SDL3/SDL.h>
+
 extern "C" {
+#include "../platform/save_slots.h"
 #include <port/controls.h>
 #include <port/presets.h>
 int render_get_option(const char *key, char *out, int size);
@@ -237,12 +240,35 @@ const OwnRow run_setup = {
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { setup_requested = true; },
 };
 
+// the save slots' folder (<data>/saves) in the file manager (headless: only named in the log)
+bool headless_rows = false;
+const OwnRow open_saves_folder = {
+    "Open the Saves Folder",
+    "Opens the folder of your save slots (one folder a slot: its quick saves, saves and pictures) in the file manager.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] {
+        char folder[1000];
+        port_save_slot_folder(folder, sizeof folder, nullptr, 1);
+        std::string root = folder;
+        size_t cut = root.find_last_of("/\\");
+        root = cut == std::string::npos ? root : root.substr(0, cut); // (slotNN's parent)
+        port_log("[menu] the saves folder: %s%s\n", root.c_str(), headless_rows ? " (headless: not opened)" : "");
+        if (!headless_rows) {
+            std::string url = "file:///" + root;
+            for (char &c : url) {
+                c = c == '\\' ? '/' : c;
+            }
+            SDL_OpenURL(url.c_str());
+        }
+    },
+};
+
 constexpr int binding_slots = PORT_CONTROLS_MAX_BINDS; // (two keys or mouse buttons, then two controller buttons)
 constexpr int key_slots = 2;
 
 } // namespace
 
 PlayerRows::PlayerRows(bool headless) : headless_(headless) {
+    headless_rows = headless;
     for (const SectionSpec &spec : section_specs) {
         Section section{spec.id, spec.title, {}};
         // (a cheat row only in the Cheats section)
@@ -290,6 +316,8 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             const menu::Row *rows = menu::menu_option_rows(&count);
             add_setting_rows(rows, count);
             words(RowKind::note, "Shift+F1 opens the developers' menu: save states, the teleport, frame times.");
+            words(RowKind::heading, "Saves");
+            own(open_saves_folder);
             break;
         }
         case Source::controls:
@@ -638,6 +666,13 @@ std::string PlayerRows::help_note(int section, int row) const {
         if (l.setting->needs & menu::NEEDS_RESTART) {
             return "Takes effect at the next start.";
         }
+    }
+    if (l.own == &open_saves_folder) {
+        char name[128], folder[1000];
+        port_save_slot_name(port_save_slot(), name, sizeof name);
+        port_save_slot_folder(folder, sizeof folder, nullptr, 0);
+        return std::string("You play in ") + name + " (" + folder + "). Load, and choose another slot, from CONTINUE "
+               "on the title or LOAD DATA in the game's menu.";
     }
     if (l.own == &run_setup) {
         std::string preset = value_of("preset");

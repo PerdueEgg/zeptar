@@ -108,9 +108,20 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
 - **Back** (Escape, Circle, the right mouse button) on a slot's saves returns to the slot picker; on the picker it
   returns what the card screen's cancel returns: the pause menu's
   "Load data" goes back to the pause menu, a save point to play, the save prompt to its choice, the game over to
-  its menu. The title's CONTINUE backed out starts a new game, as in retail (`game_load_start_file`). While a
-  screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen it lets the game
-  run, which takes the choice and closes it (`port_saves_waiting`).
+  its menu. While a screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen
+  it lets the game run, which takes the choice and closes it (`port_saves_waiting`).
+- **The title** (`game/st_title.c`): CONTINUE opens the same picker in TITLE.EXE, before ST.EXE starts; the press is
+  kept from the title and its timeout held while the picker is open. Back on the picker is the title's menu again
+  (retail's CONTINUE backed out would start a new game: `game_load_start_file`). A save chosen gives the title one
+  START: it goes on to ST.EXE as for CONTINUE, and ST.EXE's take-over of its first card screen loads that save at
+  once, with no screen (`port_saves_title_open`, `port_saves_title_poll`).
+  NEW GAME with nothing saved in any slot starts in slot 1 with no picker. Otherwise the picker opens in its new
+  game form ("NEW GAME: CHOOSE A SLOT"): "New slot" first and focused (the first slot number without a folder),
+  then the slots. A slot with saves asks first ("START A NEW GAME IN THIS SLOT?", its saves deleted for good); yes
+  clears it and makes it current. Back is the title's menu. The game then starts as retail's NEW GAME (the opening
+  text, then ST.EXE).
+- **F1**: Gameplay ends with "Saves": Open the Saves Folder (`<data>/saves` in the file manager); its help names the
+  slot played in.
 - **Rename**: a slot's name, typed in the slot picker (R, or the controller's Triangle); empty goes back to
   "Slot N".
 - Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
@@ -362,8 +373,12 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
   state; the keyboard deletes a save and renames the slot.
 - `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's Circle and the right mouse button
   back out of the pause menu's Load screen (to the pause menu, which opens it again), the save point's Save screen
-  (to play) and the title's CONTINUE (to a new game, as retail), with the menus holding the game as with a window
-  (`--menu-pause-headless`); the game goes on each time (F2 saves in play).
+  (to play) and the slot picker's own back (to the picker, then out), with the menus holding the game as with a
+  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play).
+- `save_screens_title` (`cmake/save_screens_title.cmake`): the title's NEW GAME with nothing saved (slot 1, no
+  picker), with a saved slot (New slot: slot 2; back to the title's menu, then the slot, the warning, yes: the slot
+  cleared, slot 1 current) and CONTINUE (back to the title's menu, CONTINUE again, the slot, its quick save loaded
+  exactly, F2 in play), each with the keyboard, the controller and the mouse.
 - `quick_image` (`cmake/quick_round_trip.cmake`): a quick save in area 3, loaded from its image in
   a new run, puts the player back in area 3 where it was; asked for in the title, it goes
   straight into the game; its image holds area 3 as the game records it on leaving the area.

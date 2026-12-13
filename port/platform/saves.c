@@ -12,6 +12,10 @@
  * output (the comparisons), not with --card or --card2 (the card tests and a developer's cards), and headless only
  * with --saves or --saves-pick (the tests of these screens). Otherwise the game's own card screen runs as before.
  *
+ * The title's CONTINUE and NEW GAME open the slot picker in TITLE.EXE (game/st_title.c, port_saves_title_open): back
+ * there is the title's menu; CONTINUE's save chosen is kept (pending) and loaded at once by ST.EXE's first take-over;
+ * NEW GAME's slot chosen is cleared if asked and made current before the game starts.
+ *
  * While a screen is open the game waits in game/st_saves.c's loop, a vblank at each poll; with a window the menu's
  * pause holds it (no time counted). The screen's choice is taken at the next poll: a save is written, an image
  * loaded, or a quick save's exact state handed to the save states (which replace the machine at the vblank's end).
@@ -53,6 +57,10 @@ static PortSaveEntry chosen; /* the save chosen to load or write over */
 static int chosen_new;       /* (a save) save as new */
 static int state_handed;     /* an exact state was handed to the save states for this screen */
 static char message[160];
+static int title_screen;           /* the screen is the title's (CONTINUE, NEW GAME): no game waits in card_screen_run */
+static int pending;                /* the title's CONTINUE chose pending_entry: ST.EXE's take-over loads it at once */
+static PortSaveEntry pending_entry;
+static int start_slot, start_clear; /* (NEW GAME) the slot chosen, and whether its saves go first */
 static uint8_t image_buf[SAVE_FILE_IMAGE_MAX];
 
 int port_saves_active(void) {
@@ -201,9 +209,26 @@ int port_saves_delete(const PortSaveEntry *e) {
     return ok ? 0 : -1;
 }
 
+int port_saves_any(void) {
+    static int slots[PORT_SAVE_SLOT_MAX];
+    PortSaveEntry one;
+    int n = port_save_slot_list(slots, PORT_SAVE_SLOT_MAX), i;
+
+    for (i = 0; i < n; i++) {
+        if (port_saves_list(slots[i], 1, 1, &one, 1) > 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int port_saves_from_title(void) {
+    return title_screen;
+}
+
 /* ---- The screens' choices ----------------------------------------------------------------------------------- */
 void port_saves_choose(const PortSaveEntry *entry) {
-    if (screen == 0) {
+    if (screen == 0 || screen == PORT_SAVES_SCREEN_NEW_GAME) {
         return;
     }
     message[0] = 0;
@@ -214,11 +239,26 @@ void port_saves_choose(const PortSaveEntry *entry) {
         memset(&chosen, 0, sizeof chosen);
     }
     choice = screen == PORT_SAVES_SCREEN_SAVE ? PORT_SAVES_SAVE : PORT_SAVES_LOAD;
-    if (screen == PORT_SAVES_SCREEN_LOAD) {
+    if (screen == PORT_SAVES_SCREEN_LOAD && title_screen) {
+        /* (the title's CONTINUE: ST.EXE starts, and its card screen's take-over loads this at once) */
+        pending = entry != NULL;
+        pending_entry = chosen;
+        port_log("[saves] load (the title's CONTINUE): %s\n", chosen.path);
+    } else if (screen == PORT_SAVES_SCREEN_LOAD) {
         port_log("[saves] load: %s\n", chosen.path);
     } else {
         port_log("[saves] save %s\n", chosen_new ? "as new" : chosen.path);
     }
+}
+
+void port_saves_choose_slot(int slot, int clear) {
+    if (screen != PORT_SAVES_SCREEN_NEW_GAME) {
+        return;
+    }
+    start_slot = slot;
+    start_clear = clear;
+    choice = PORT_SAVES_GO;
+    port_log("[saves] new game: slot %d%s\n", slot, clear ? " (its saves deleted first)" : "");
 }
 
 void port_saves_back(void) {
@@ -267,6 +307,19 @@ static int open_now(int save) {
         port_log("[saves] the game's card screen (%s)\n", save ? "save" : "load");
         return 0;
     }
+    if (pending && !save) {
+        /* the title's CONTINUE chose this save in its picker: loaded at once, no screen */
+        screen = PORT_SAVES_SCREEN_LOAD;
+        choice = PORT_SAVES_LOAD;
+        chosen = pending_entry;
+        chosen_new = 0;
+        state_handed = 0;
+        message[0] = 0;
+        pending = 0;
+        port_log("[saves] the title's choice is loaded (vblank %u): %s\n", port_vblank_count, chosen.path);
+        return 1;
+    }
+    pending = 0;
     screen = save ? PORT_SAVES_SCREEN_SAVE : PORT_SAVES_SCREEN_LOAD;
     choice = PORT_SAVES_WAIT;
     chosen_new = 0;
@@ -402,6 +455,64 @@ void port_saves_state_loaded(void) {
     }
 }
 
+/* ---- The title's NEW GAME and CONTINUE (game/st_title.c) ------------------------------------------------------ */
+static int title_open_now(int which) {
+    if (!port_saves_active()) {
+        return 0;
+    }
+    pending = 0;
+    if (which == PORT_TITLE_NEW_GAME && !port_saves_any()) {
+        make_current(PORT_SAVE_SLOT_DEFAULT); /* (a new player: slot 1, no question) */
+        port_log("[saves] new game: slot %d (nothing is saved yet)\n", port_save_slot());
+        return 0;
+    }
+    screen = which == PORT_TITLE_NEW_GAME ? PORT_SAVES_SCREEN_NEW_GAME : PORT_SAVES_SCREEN_LOAD;
+    title_screen = 1;
+    choice = PORT_SAVES_WAIT;
+    chosen_new = 0;
+    state_handed = 0;
+    message[0] = 0;
+    if (!menu_saves_open(screen)) {
+        screen = 0;
+        title_screen = 0;
+        if (which == PORT_TITLE_NEW_GAME) {
+            make_current(port_save_slot_first_empty()); /* (no picker can show: a slot of its own, nothing lost) */
+            port_log("[saves] new game: slot %d (the picker cannot show)\n", port_save_slot());
+        }
+        return 0;
+    }
+    port_log("[saves] the title's %s: the slot picker opens (vblank %u)\n",
+        which == PORT_TITLE_NEW_GAME ? "NEW GAME" : "CONTINUE", port_vblank_count);
+    return 1;
+}
+
+static int title_poll_now(void) {
+    int was = choice;
+
+    if (screen == 0 || !title_screen) {
+        return PORT_SAVES_BACK;
+    }
+    if (was == PORT_SAVES_WAIT) {
+        return PORT_SAVES_WAIT;
+    }
+    menu_saves_close();
+    if (screen == PORT_SAVES_SCREEN_NEW_GAME && was == PORT_SAVES_GO) {
+        if (start_clear) {
+            int r = port_save_slot_delete(start_slot);
+
+            port_log("[saves] slot %d cleared for the new game%s\n", start_slot, r == 0 ? "" : " (not all of it went)");
+        }
+        make_current(start_slot);
+        port_log("[saves] new game: slot %d is the current slot\n", port_save_slot());
+    }
+    port_log("[saves] the title's picker is done: %s (vblank %u)\n", was == PORT_SAVES_BACK ? "back" : "go",
+        port_vblank_count);
+    screen = 0;
+    title_screen = 0;
+    choice = PORT_SAVES_WAIT;
+    return was == PORT_SAVES_BACK ? PORT_SAVES_BACK : PORT_SAVES_GO;
+}
+
 typedef struct {
     int kind;
     int save;
@@ -413,7 +524,7 @@ typedef struct {
     int result;
 } HostCall;
 
-enum { CALL_OPEN, CALL_POLL, CALL_WRITE, CALL_READ, CALL_CLOSE };
+enum { CALL_OPEN, CALL_POLL, CALL_WRITE, CALL_READ, CALL_CLOSE, CALL_TITLE_OPEN, CALL_TITLE_POLL };
 
 static void host_call(void *arg) {
     HostCall *c = arg;
@@ -433,6 +544,12 @@ static void host_call(void *arg) {
         break;
     case CALL_CLOSE:
         close_now(c->save);
+        break;
+    case CALL_TITLE_OPEN:
+        c->result = title_open_now(c->save);
+        break;
+    case CALL_TITLE_POLL:
+        c->result = title_poll_now();
         break;
     }
 }
@@ -470,6 +587,18 @@ void port_saves_close(int result) {
     HostCall c = { CALL_CLOSE, result, NULL, 0, NULL, NULL, NULL, 0 };
 
     call(&c);
+}
+
+int port_saves_title_open(int which) {
+    HostCall c = { CALL_TITLE_OPEN, which, NULL, 0, NULL, NULL, NULL, 0 };
+
+    return call(&c)->result;
+}
+
+int port_saves_title_poll(void) {
+    HostCall c = { CALL_TITLE_POLL, 0, NULL, 0, NULL, NULL, NULL, 0 };
+
+    return call(&c)->result;
 }
 
 /* ---- The command line ------------------------------------------------------------------------------------------ */

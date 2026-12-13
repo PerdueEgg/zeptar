@@ -930,11 +930,12 @@ void set_part(const char *id, std::string &last, std::string now) {
 // The Load or Save screen's page (save_screen.h): its slots in the sections' place, its saves in the rows', the save's
 // picture and figures in the help, a dialog over the window when one asks
 void write_saves_page() {
-    int body = menu.saves->save() ? 2 : 1;
+    int body = menu.saves->save() ? 2 : menu.saves->new_game() ? 3 : 1;
     if (menu.body_saves != body) {
         menu.document->SetClass("saves", true);
         menu.document->SetClass("save-mode", body == 2);
-        menu.document->SetClass("saves-wide", body == 1); // (Load: no sidebar, the rows take its room)
+        menu.document->SetClass("saves-wide", body != 2); // (Load, new game: no sidebar, the rows take its room)
+        menu.document->SetClass("new-game", body == 3);   // (no LOAD / SAVE plate: the game has no NEW GAME one)
         menu.body_saves = body;
         if (Rml::Element *plate = menu.document->GetElementById("plate")) {
             plate->SetAttribute("src", body == 2 ? "game-art:plate-save" : "game-art:plate-load");
@@ -964,6 +965,7 @@ void write_page() {
         menu.document->SetClass("saves", false);
         menu.document->SetClass("save-mode", false);
         menu.document->SetClass("saves-wide", false);
+        menu.document->SetClass("new-game", false);
         menu.document->SetClass("dialog", false);
         menu.body_saves = 0;
         menu.body_setup = !menu.in_setup; // (the plate set again below)
@@ -1180,7 +1182,7 @@ bool in_setup() {
     return menu.in_setup;
 }
 
-bool open_saves(bool save) {
+bool open_saves(int screen) {
     if (!menu.started) {
         return false;
     }
@@ -1188,11 +1190,13 @@ bool open_saves(bool save) {
         close(); // (the menu open over the game: the screen takes its place)
     }
     menu.in_setup = false;
-    menu.saves->open(save);
+    menu.saves->open(screen);
     menu.in_saves = true;
     menu.hover_row = -1;
     menu.scroll_wanted = true;
-    port_log("[menu] the %s screen opens (vblank %u)\n", save ? "Save" : "Load", port_vblank_count);
+    port_log("[menu] the %s screen opens (vblank %u)\n",
+             screen == PORT_SAVES_SCREEN_SAVE ? "Save" : screen == PORT_SAVES_SCREEN_NEW_GAME ? "New game" : "Load",
+             port_vblank_count);
     return open(nullptr);
 }
 

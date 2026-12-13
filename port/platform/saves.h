@@ -26,6 +26,7 @@ typedef struct {
 
 #define PORT_SAVES_SCREEN_LOAD 1
 #define PORT_SAVES_SCREEN_SAVE 2
+#define PORT_SAVES_SCREEN_NEW_GAME 3 /* the title's NEW GAME: the slot picker with "New slot" first */
 
 /* the take-over runs in this run (not with --input, --timing, --state-out, --card or --card2; headless only with
  * --saves or --saves-pick) */
@@ -46,6 +47,12 @@ int port_saves_list(int slot, int quick, int manual, PortSaveEntry *out, int max
 /* The screens' choices */
 /* (Load) load it: its slot becomes the current one; (Save) write over it (NULL: save as new) */
 void port_saves_choose(const PortSaveEntry *entry);
+/* (NEW GAME) start the new game in this slot; clear: its saves deleted first (the player was warned) */
+void port_saves_choose_slot(int slot, int clear);
+/* the screen was opened by the title (CONTINUE, NEW GAME), not by the game in card_screen_run */
+int port_saves_from_title(void);
+/* some slot has a save (quick or manual) */
+int port_saves_any(void);
 /* back out (card_screen_run's 0) */
 void port_saves_back(void);
 /* the save's files gone for good; 0 when deleted */
@@ -63,7 +70,7 @@ int port_saves_parse_option(int argc, char **argv, int *i);
 const char *port_saves_usage(void);
 
 /* ---- The menu's side (port/ui/menu.cpp) ---- */
-/* opens the Load or Save screen (PORT_SAVES_SCREEN_): 1 when it shows */
+/* opens the Load, Save or new game screen (PORT_SAVES_SCREEN_): 1 when it shows */
 int menu_saves_open(int screen);
 void menu_saves_close(void);
 

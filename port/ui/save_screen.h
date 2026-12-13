@@ -8,7 +8,10 @@
 //   the current slot; Enter shows that slot's saves (its three quick saves newest first, then its manual saves
 //   newest first), the focused save's picture and figures on the right; back returns to the slots, and back on the
 //   slots backs out of the screen. Loading a quick save uses its exact state when this build took it, else its image
-//   (F4's rule). (The NEW GAME slot choice, stage 6, is the same picker with another end: choosing a slot.)
+//   (F4's rule). The title's CONTINUE opens it before ST.EXE starts (game/st_title.c): back there is the title's menu.
+//   New game (the title's NEW GAME, when anything is saved): the same picker with "New slot" first and focused (the
+//   first unused slot number), then the slots; an existing slot with saves asks first, warning that its saves are
+//   deleted for good. Back: the title's menu.
 //   Save (a save point, the save prompt): the current slot's manual saves, "Save as new" first; writing over one asks
 //   first.
 //
@@ -36,8 +39,9 @@ namespace player_menu {
 
 class SaveScreen {
 public:
-    // the screen as the game opens it: save (the Save screen) or load; the lists read from the files
-    void open(bool save);
+    // the screen as the game (or the title) opens it: PORT_SAVES_SCREEN_LOAD, _SAVE or _NEW_GAME; the lists read from
+    // the files
+    void open(int screen);
     bool save() const {
         return save_;
     }
@@ -73,7 +77,11 @@ public:
         return dialog_ != Dialog::none;
     }
     int focused_row() const {
-        return picker_ ? slot_ : row_;
+        return picker_ ? slot_ + (new_game_ ? 1 : 0) : row_;
+    }
+    // the title's NEW GAME slot picker
+    bool new_game() const {
+        return new_game_;
     }
     int focused_slot() const {
         return -1; // (no slot list beside the rows any more: the picker's rows are the slots)
@@ -86,7 +94,7 @@ public:
     std::string describe() const;
 
 private:
-    enum class Dialog { none, overwrite, delete_save, delete_slot, rename };
+    enum class Dialog { none, overwrite, delete_save, delete_slot, rename, new_game_over };
     struct Slot {
         int slot = 0;
         std::string name;
@@ -98,6 +106,7 @@ private:
         std::string last_played; // slot.ini's
     };
 
+    const Slot *cur() const; // the focused slot (nullptr: none, or New slot)
     void read_slots(int keep_slot);
     void read_saves();
     int row_count() const; // the rows that can be focused (Save: "Save as new" first)
@@ -105,7 +114,8 @@ private:
     void choose_row();
     void confirm_dialog(bool yes);
     void select_slot(int index);
-    void open_slot();     // (the picker) the focused slot's saves
+    void open_slot();     // (the picker) the focused slot's saves; (new game) start in it
+    void start_in(int slot, bool clear); // (new game) the choice
     void back_to_slots(); // (a slot's saves) the picker again
 
     bool save_ = false;
@@ -114,6 +124,8 @@ private:
     std::vector<PortSaveEntry> saves_;
     int slot_ = 0;   // the slot shown (an index into slots_)
     bool picker_ = false; // (Load) the slots are shown, not a slot's saves
+    bool new_game_ = false; // (picker_) the title's NEW GAME: slot_ -1 is "New slot"
+    int new_slot_ = 1;      // (new_game_) the first unused slot number
     int row_ = 0;    // the focused row (-1 none)
     Dialog dialog_ = Dialog::none;
     int dialog_choice_ = 1; // 0 yes, 1 no (no first: nothing is lost by a quick Enter)

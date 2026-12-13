@@ -4,7 +4,7 @@
 #   pause: the pause menu's LOAD DATA, back: the pause menu again (F opens the Load screen a second time), back
 #          again, CIRCLE closes the pause menu, and F2 saves in play
 #   save:  area 1's save point, back: in play (F2 saves), nothing saved as a manual save
-#   title: the title's CONTINUE, back: a new game starts (retail: game_load_start_file), in play
+#   (the title's CONTINUE and NEW GAME: cmake/save_screens_title.cmake)
 #   picker: the Load screen's slot picker, Enter: a slot's saves, back: the picker, back: out (each input)
 #   and a save (Save as new) and its load taken with the game held, the game going on after each
 # A pause that never ends exits with 3 ("the menu's pause never ended"), not a hang. ST_DATA_DIR: the test's own.
@@ -77,19 +77,6 @@ foreach(how key pad mouse)
         message(FATAL_ERROR "save_screens_back (save_${how}): a manual save was written")
     endif()
 
-    # title: CONTINUE (F, Down, F), back: a new game, in play
-    back_lines(b1 ${how} 700)
-    file(WRITE ${DIR}/title_${how}.txt "300 key down F\n304 key up F\n340 key down Down\n344 key up Down\n"
-        "400 key down F\n404 key up F\n${b1}")
-    set(ENV{ST_DATA_DIR} ${DIR}/title_${how})
-    execute_process(COMMAND ${EXE} ${common} --start title --kbm-events ${DIR}/title_${how}.txt --press 1300:F2
-            --max-vblanks 1400 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
-    file(WRITE ${DIR}/title_${how}.log "${log}")
-    if(NOT r EQUAL 2)
-        message(FATAL_ERROR "save_screens_back (title_${how}): exit ${r} (${DIR}/title_${how}.log)")
-    endif()
-    want("${log}" title_${how} "[saves] the Load screen opens" "[saves] the screen is done: 0"
-        "FDAT_002.BIN (area 0) loaded" "[quick] saved:")
 endforeach()
 # a choice with the game held as well: Enter on "Save as new" at the save point, then (after the picker's backs below)
 # the slot and its first save (that save) from the pause menu; the game goes on after each (F2 saves)
