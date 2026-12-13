@@ -42,13 +42,15 @@ enum class SetupOwn {
     card_keep, // the settings as they are, then the next page (only offered when there were some)
     skip,      // the first start: nothing changed, done
     cancel,    // run again: everything put back, done
-    device,    // Controls: what the player plays with (only which rows show)
+    device,    // Controls: what the player plays with: the control scheme (its default keys or buttons, which rows show)
     pad_note,  // Controls, with a controller: what the controller does
+    keys_note, // Controls, keyboard only: the keys that turn, look and examine
     next,      // the end of each page
     finish,    // the last page's
 };
 
-enum class SetupDevice { any, keyboard, pad };
+// the Controls page's choice (port/include/port/control_schemes.h): keyboard and mouse, keyboard only, controller
+enum class SetupDevice { any, keyboard, keys_only, pad };
 
 struct SetupRowRef {
     const char *section_id; // a player menu row: its section and label
@@ -63,6 +65,7 @@ public:
     }
 
     // opens on the Welcome. had_settings: offer Current Settings; pad: the Controls page starts on the controller
+    // (else on the scheme picked last)
     void open(SetupStart start, bool had_settings, bool pad);
     SetupResult press(MenuInput input);
     void point_at_row(int row) {
@@ -146,6 +149,8 @@ private:
     // what the setup can change, as it was when it opened (Cancel): settings keys, and the pages' rows
     std::vector<std::pair<std::string, std::string>> keys_was_;
     std::vector<std::pair<std::pair<int, int>, std::string>> rows_was_;
+    std::vector<std::string> binds_was_; // every action's slots, then the scheme and mouse look (Cancel)
+    int scheme_was_ = 0, mouse_look_was_ = 1;
 };
 
 } // namespace player_menu

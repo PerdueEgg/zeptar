@@ -9,6 +9,7 @@
 
 #include "imgui.h"
 
+#include <port/control_schemes.h>
 #include <port/controls.h>
 
 #include "menu_rows.h"
@@ -139,15 +140,27 @@ void bindings() {
     }
     ImGui::TextColored(colour_dim, "Click a binding, then press the key, mouse button or controller button within 5 s (Escape or F1 cancels, Delete empties it). Right-click clears.");
     ImGui::TextColored(colour_dim, "A controller button bound here (the Map's, say) is no longer the game's own.");
-    if (ImGui::Button("Reset to defaults")) {
+    ImGui::TextUnformatted("Defaults:");
+    for (int s = 0; s < PORT_SCHEME_COUNT; s++) {
+        ImGui::SameLine();
+        if (ImGui::Button(port_scheme_title(s))) {
+            port_controls_apply_scheme(s); // (its own slots: the keys, or the controller's)
+            save();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset everything")) {
         port_controls_reset_defaults();
         save();
     }
+    ImGui::TextColored(colour_dim, "Picked last: %s.", port_scheme_title(port_controls_scheme()));
     ImGui::Spacing();
-    ImGui::TextColored(colour_dim, "A controller works as the PS1's pad (the left stick is the d-pad).");
+    ImGui::TextColored(colour_dim, "A controller works as the PS1's pad (the left stick is the d-pad, the right stick looks).");
     ImGui::TextColored(colour_dim, "Fast forward runs the game at 5x speed while it is held.");
-    ImGui::TextColored(colour_dim, "In menus: W/S/A/D and the arrows are the d-pad, F or a click confirms, Escape or Tab goes back, Space is TRIANGLE.");
-    ImGui::TextColored(colour_dim, "On two-page screens (Space in the main menu, a creature's entry) A/D flip the pages.");
+    ImGui::TextColored(colour_dim, "In menus: the walk and step keys and the arrows are the d-pad, %s or a click confirms, %s or %s goes back, %s is TRIANGLE.",
+        port_controls_first_key(PORT_ACT_INTERACT), port_controls_first_key(PORT_ACT_MENU),
+        port_controls_first_key(PORT_ACT_CANCEL), port_controls_first_key(PORT_ACT_RIGHT_HAND));
+    ImGui::TextColored(colour_dim, "On two-page screens (TRIANGLE in the main menu, a creature's entry) the step keys flip the pages.");
 }
 
 } // namespace
