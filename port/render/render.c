@@ -30,6 +30,7 @@
 #include "render_png.h"
 #include "../platform/osd.h"
 #include "../platform/data_dir.h"
+#include "../platform/save_slots.h"
 #include "audio.h"
 #ifdef PORT_DRAW_CENSUS
 #include <port/draw_census.h>
@@ -460,21 +461,15 @@ static int set_option(const char *key, const char *value) {
         } else {
             return -1;
         }
-    } else if (strcmp(key, "save_slot") == 0) {
-        /* the save states' and quick saves' slot (port/platform/savestate.c): a number, clamped to 0..9 */
+    } else if (strcmp(key, "current_slot") == 0) {
+        /* the save slot F2 / F4 save and load in (port/platform/save_slots.c): 1..PORT_SAVE_SLOT_MAX */
         char *end;
         long n = strtol(value, &end, 10);
 
-        if (end == value || *end != 0) {
+        if (end == value || *end != 0 || n < 1 || n > PORT_SAVE_SLOT_MAX) {
             return -1;
         }
-        if (n < 0 || n > PORT_STATE_SLOTS - 1) {
-            long clamped = n < 0 ? 0 : PORT_STATE_SLOTS - 1;
-
-            port_log("[render] save_slot = %ld is not a slot (0..%d): %ld\n", n, PORT_STATE_SLOTS - 1, clamped);
-            n = clamped;
-        }
-        port_state_set_slot((int)n);
+        port_save_slot_set((int)n);
     } else if (strcmp(key, "setup_version") == 0) {
         char *end;
         long n = strtol(value, &end, 10);
@@ -519,9 +514,9 @@ static const char *const option_names[] = {
     "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "tick_rate", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
-    /* the save states' and quick saves' slot (port/platform/savestate.c keeps it; not in the template: written
-     * only while a player's slot differs from the default, settings_write) */
-    "save_slot",
+    /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
+     * the default, settings_write) */
+    "current_slot",
     /* the automap's (port/automap/automap.c keeps them) */
     "automap", "automap_minimap", "automap_minimap_corner", "automap_minimap_size", "automap_minimap_zoom",
     "automap_minimap_opacity", "automap_minimap_area_name", "automap_full_opacity", "automap_pause",
@@ -706,8 +701,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
     } else if (strcmp(key, "status_display") == 0) {
         snprintf(out, (size_t)size, "%d", s->status_display);
-    } else if (strcmp(key, "save_slot") == 0) {
-        snprintf(out, (size_t)size, "%d", port_state_slot());
+    } else if (strcmp(key, "current_slot") == 0) {
+        snprintf(out, (size_t)size, "%d", port_save_slot());
     } else if (strcmp(key, "smooth_texture_anim") == 0) {
         snprintf(out, (size_t)size, "%d", s->smooth_texture_anim);
     } else if (strcmp(key, "message_dim") == 0) {
@@ -1273,9 +1268,26 @@ static void lines_insert(Lines *l, int at, const char *s) {
 static const struct {
     const char *key, *comment;
 } untemplated_comments[] = {
-    { "save_slot", "# the slot of the saves (F2 / F4), 0..9; F6 / Shift+F6 and the F1\n"
-                   "# menu choose it, and the next session starts in it\n" },
+    { "current_slot", "# the save slot played (saves/slotNN in the data folder: F2 / F4's quick saves), 1 ..;\n"
+                      "# --save-slot N chooses it, and the next session starts in it\n" },
 };
+
+/* keys earlier builds wrote that mean nothing now: read without a word, and left out (with the comment right above
+ * them) when the file is written */
+static const char *const retired_keys[] = {
+    "save_slot", /* the F6 slot of the quick saves (0..9), until 2026-12-12: the save slots replaced it */
+};
+
+static int retired_key(const char *key) {
+    size_t u;
+
+    for (u = 0; u < sizeof retired_keys / sizeof retired_keys[0]; u++) {
+        if (strcmp(retired_keys[u], key) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 /* the comment lines right above key's line in the settings template, added to l */
 static void add_template_comment(Lines *l, const char *key) {
@@ -1455,10 +1467,20 @@ static int settings_write(int with_controls) {
                     r = parts[p]->v[j][0] == '\001' ? 'c' : s;
                     continue;
                 }
+                if ((p == 0 || r == 'r') && line_key(parts[p]->v[j], key) && retired_key(key)) {
+                    int c;
+
+                    /* (out, with its comment: the '#' lines right above it) */
+                    for (c = j - 1; c >= 0 && parts[p]->v[c][0] == '#'; c--) {
+                        lines_set(parts[p], c, "\002");
+                    }
+                    lines_set(parts[p], j, "\002");
+                    continue;
+                }
                 if ((p == 0 || r == 'r') && line_key(parts[p]->v[j], key) && (k = option_index(key)) >= 0) {
                     present[k] = 1;
-                    if (option_changed[k] && strcmp(key, "save_slot") == 0 &&
-                            port_state_slot() == PORT_STATE_SLOT_DEFAULT) {
+                    if (option_changed[k] && strcmp(key, "current_slot") == 0 &&
+                            port_save_slot() == PORT_SAVE_SLOT_DEFAULT) {
                         drop_untemplated(parts[p], j); /* (back at its default: out of the file, as before) */
                     } else if (option_changed[k]) {
                         changed_line(parts[p]->v[j], key, out, sizeof out);
@@ -1474,7 +1496,7 @@ static int settings_write(int with_controls) {
         for (i = 0; i < OPTION_COUNT; i++) {
             /* (the slot is not in the template: at its default it stays out, as a new file has it) */
             if (option_changed[i] && !present[i] &&
-                    !(strcmp(option_names[i], "save_slot") == 0 && port_state_slot() == PORT_STATE_SLOT_DEFAULT)) {
+                    !(strcmp(option_names[i], "current_slot") == 0 && port_save_slot() == PORT_SAVE_SLOT_DEFAULT)) {
                 add_template_comment(&general, option_names[i]);
                 snprintf(line, sizeof line, "%s = \n", option_names[i]);
                 changed_line(line, option_names[i], out, sizeof out);
@@ -1623,6 +1645,9 @@ static void read_settings(const char *path, int write_missing) {
         if (strcmp(key, "settings_version") == 0) {
             version = atoi(value);
             continue;
+        }
+        if (retired_key(key)) {
+            continue; /* (settings_write leaves it out) */
         }
         if (strcmp(key, "renderer") == 0) {
             snprintf(renderer, sizeof renderer, "%.*s", (int)sizeof renderer - 1, value); /* (applied below, once the version is known) */
