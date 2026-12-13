@@ -179,6 +179,9 @@ Every key of `set_option` (`render.c`) is a command-line option and a line of th
 | `filter_picture` | `--render-filter-picture` | nearest, bilinear, sharp | bilinear |
 | `draw_distance` | `--draw-distance` | 1 .. 16 | 1 (retail's fog and range) |
 | `smooth_shading`, `texture_deband`, `dither`, `ssao`, `darkness`, `fog_shape`, `vignette`, `film_grain` | `--smooth-shading` ... | see [M2_LIGHTING.md](M2_LIGHTING.md) | 1, 1, 1, 0, 0, planar, 0, 0 |
+| `crt` | `--crt` | off, subtle, strong, custom (section 12) | off |
+| `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | `--crt-scanlines` ... | 0 .. 100 (with `crt = custom`) | 60, 30, 25, 20 |
+| `crt_mask_kind` | `--crt-mask-kind` | aperture, slot, shadow (with `crt = custom`) | aperture |
 | `debug` | `--render-debug` | none, vram, lighting, albedo, occlusion ([M2_LIGHTING.md](M2_LIGHTING.md)) | none |
 | `message_dim` | `--message-dim` | 0, 1 | 1 (the screen stays dimmed behind an inscription's text; 0: retail's, [M2_2D.md](M2_2D.md) section 4a) |
 | `volume` | (the F1 menu) | 0..100 | 100 |
@@ -360,3 +363,51 @@ real iGPU (Linux) is still the check the plan asks for (not possible here).
   leave it, but mention it in the playtest notes.
 - Tests to copy: `state_area0_wide` / `state_title_wide` (round trips with the features on) and
   `render_native_dump_wide` (a log line to match).
+
+## 12. CRT filter
+
+The finished picture drawn into the window as a tube shows it (`crt`, F1 Display > CRT Filter; off by default and in
+every preset, [PRESETS.md](PRESETS.md)). It works in the modern look and with the PS1 look.
+
+**Where.** One pass at present (`render_present` hands the backend an `RCrt`, render_backend.h): target 0 (the 3D and
+the game's own 2D, so the HUD, the game's pause menus and the movies) goes through it instead of the plain scale. What
+is drawn after present is not filtered: the OSD's lines, the F1 menu, the save screens, the automap, the status
+timers and the stats panels (port UI, kept crisp). With `crt = off` the present is the one from before, byte for byte.
+Screenshots of the game (`render_thumbnail`, `--dump-pictures`) read target 0, so they have no filter either.
+
+**The shader.** `port/render/vk/shaders/crt.glsl`, written for the port (MIT), after the ideas of Timothy Lottes'
+public-domain CRT shader that holyland, citadel and verdite1 carry (their Hyllian CRT is MIT too, but it is two passes;
+nothing GPL is used). Vulkan includes it from `crt.frag`; the GL backend builds the same file in (CMake writes
+`<build>/gen/crt_glsl.h`), so the backends cannot drift. Per window pixel:
+
+- the tube's curve (a barrel, each axis bent by the other's distance from the middle; Lottes' warp at curvature 0.5),
+  rounded corners with a pixel's soft edge, black outside;
+- the beams: the two nearest **game lines** (the game's 240, or 120 beams of two lines for a 480-line screen; never
+  the window's rows, so the lines look the same at any window size or internal resolution), each a Gaussian across
+  its line, wider where brighter (per channel), over the line's colour sampled with three taps along it (the beam's
+  softness, a fraction of a game column) and, when the picture has several rows a line (a high internal resolution),
+  at the line's upper and lower quarter, so no row is skipped. Fewer than ~3 window pixels a line cannot draw a beam
+  and its gap without moire, so the lines fade out below that (720p and smaller);
+- glow: the picture blurred over a line and a half around (8 taps), added;
+- the phosphor mask in window pixels: aperture grille (stripes), slot mask (staggered slots) or shadow mask (rows
+  offset by half a triad), the mean given back; stripes two pixels wide from 1800 rows up (4K), or they vanish;
+- dark corners; gamma 2 for the light sums.
+
+**Presets.**
+
+| `crt` | Scanlines | Mask | Curvature | Glow | Vignette |
+| --- | --- | --- | --- | --- | --- |
+| subtle | 0.45 | 0.20 aperture grille | flat | 0.12 | 0.20 |
+| strong | 0.85 | 0.45 slot mask | 0.5 | 0.25 | 0.40 |
+| custom | `crt_scanlines` | `crt_mask`, `crt_mask_kind` | `crt_curvature` | `crt_glow` | 0.15 + 0.4 x curvature |
+
+**Cost** (headless, windows-clang, RTX 5080, GL, area 0 at vblanks 1300..1700, median picture cost from
+`--picture-log`): 2560x1440 1.91 ms off, 2.25 subtle, 2.15 strong; 3840x2160 3.12 ms off, 3.50 subtle, 3.53 strong.
+About 0.3-0.4 ms at 4K on this card: 6 to 12 bilinear taps for the beams and 8 for the glow a pixel, one pass, no
+extra target.
+
+**Tests.** `st_render_test`'s `test_crt` (both backends, and in `gl-vs-vulkan` its pictures against each other):
+target 0 presented into a 1280x960 window picture; off is byte-identical to the plain present; subtle changes the
+picture, keeps its brightness within 25%, and draws one gap per game line (40 over 160 rows; 20 with 120 lines); the
+mask alone draws red, green and blue stripes; strong is black past the tube's corner. `menu_settings` round-trips
+`crt`, `crt_scanlines` and `crt_mask_kind`; `setup_presets` checks `crt = off` in every preset.

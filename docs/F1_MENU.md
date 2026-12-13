@@ -56,6 +56,9 @@ live; none needs a restart.
 | | Window Size | `window` | maximized, 960x720 .. 3840x2160 | yes: the window is maximized or resized (and shown as a window) |
 | | Aspect Ratio | `aspect` | auto, 4:3, 16:10, 16:9, 21:9, 32:9 | yes (native, modern) |
 | | Internal Resolution | `scale` | the window's, 1x..9x 240 lines | yes (native, modern) |
+| | CRT Filter | `crt` | off, subtle, strong, custom ([M2_FEATURES.md](M2_FEATURES.md) section 12) | yes (native, the PS1 look too) |
+| | Scanlines, Phosphor Mask, Curvature, Glow | `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | 0..100 | yes (native, CRT Filter Custom) |
+| | Mask Type | `crt_mask_kind` | aperture, slot, shadow | yes (native, CRT Filter Custom) |
 | Graphics | MSAA | `msaa` | off, 2x, 4x, 8x | yes (native, modern) |
 | | Supersampling | `supersample` | off, 2x, 3x, 4x | yes (native, modern) |
 | | 3D Textures | `filter` | nearest, bilinear, 3point | yes (native, modern) |
