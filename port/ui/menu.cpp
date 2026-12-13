@@ -43,13 +43,10 @@
 extern "C" {
 // (port/include/port/host.h and savestate.h are C only: _Noreturn) the save states' side the menu uses
 #define PORT_STATE_SLOTS 10
-void port_state_request_save(int slot);
-void port_state_request_load(int slot);
 int port_state_slot(void);
 void port_state_choose_slot(int slot);
 const char *port_state_message(void);
 int port_state_pending(void);
-void port_state_slot_file(int slot, char *out, int size);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
 #include <port/overlays.h>
@@ -591,11 +588,11 @@ void heading(const char *text) {
 }
 
 void states_section() {
-    char path[1024], when_state[64], when_quick[64];
+    char path[1024], when_quick[64];
     int slot = port_state_slot();
     bool pressed;
 
-    heading("Save States and Quick Saves");
+    heading("Saves");
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Slot");
     ImGui::SameLine(ImGui::GetFontSize() * 13.0f);
@@ -604,33 +601,18 @@ void states_section() {
         port_state_choose_slot(slot); // (kept in the settings file: save_slot)
     }
     if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) {
-        help_text = "The slot F5 / F7 and F2 / F4 use (F6 and Shift+F6 change it).";
+        help_text = "The slot F2 / F4 use (F6 and Shift+F6 change it).";
     }
-    port_state_slot_file(slot, path, sizeof path);
-    file_time(path, when_state, sizeof when_state);
     port_quick_slot_file(slot, path, sizeof path);
     file_time(path, when_quick, sizeof when_quick);
 
-    tool_button("Save State (F5)", "Everything, exact. Loads only in this build.", &pressed);
-    if (pressed) {
-        port_state_request_save(slot);
-    }
-    ImGui::SameLine();
-    tool_button("Load State (F7)", "Loads the slot's state and closes the menu.", &pressed);
-    if (pressed) {
-        port_state_request_load(slot);
-        set_open(false);
-    }
-    ImGui::SameLine();
-    ImGui::TextColored(colour_dim, "%s", when_state);
-
-    tool_button("Quick Save (F2)", "The game's own save data and where you stand: survives updates. Taken in play.",
-                &pressed);
+    // (one save, as F2: the quick save and the exact state beside it; one load, as F4: docs/SAVE_STATES.md)
+    tool_button("Save (F2)", "Saves where you stand. Taken in play.", &pressed);
     if (pressed) {
         port_quick_request_save(slot);
     }
     ImGui::SameLine();
-    tool_button("Quick Load (F4)", "Loads the slot's quick save and closes the menu.", &pressed);
+    tool_button("Load (F4)", "Loads the slot and closes the menu.", &pressed);
     if (pressed) {
         port_quick_request_load(slot);
         set_open(false);
