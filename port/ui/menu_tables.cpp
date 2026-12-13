@@ -40,6 +40,10 @@ const Choice filters_2d[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}};
 const Choice filters_picture[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}, {"Sharp bilinear", "sharp"}};
 const Choice distances[] = {{"1x (the PS1's fog and range)", "1"}, {"1.5x", "1.5"}, {"2x", "2"}, {"3x", "3"},
                             {"4x", "4"},  {"6x", "6"},  {"8x", "8"}, {"12x", "12"}, {"16x", "16"}};
+const Choice crts[] = {{"Off", "off"}, {"Subtle (fine lines, flat)", "subtle"},
+                       {"Strong (deep lines, curved tube)", "strong"}, {"Custom (the rows below)", "custom"}};
+const Choice crt_masks[] = {{"Aperture grille (stripes)", "aperture"}, {"Slot mask", "slot"},
+                            {"Shadow mask (dots)", "shadow"}};
 const Choice frame_caps[] = {{"None", "0"},  {"30", "30"},   {"60", "60"},   {"120", "120"},
                              {"144", "144"}, {"165", "165"}, {"240", "240"}, {"360", "360"}};
 
@@ -68,6 +72,22 @@ const Row display_rows[] = {
     {"scale", "Internal Resolution",
      "The 3D's resolution: the window's, or N times the PS1's 240 lines (sharp, large pixels at low N).",
      RowKind::choice, scales, COUNT(scales), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
+    // the CRT filter (docs/M2_FEATURES.md, "CRT filter"): the game's picture and its HUD, not this menu
+    {nullptr, "CRT Filter", "", RowKind::heading},
+    {"crt", "CRT Filter",
+     "The picture as an old TV shows it: lines between the game's 240 rows, a phosphor mask, a soft glow; Strong "
+     "also curves the tube. The HUD is filtered too; the menus stay sharp. Works with the PS1 Look.",
+     RowKind::choice, crts, COUNT(crts), 0, 0, 1, "%d", NEEDS_NATIVE},
+    {"crt_scanlines", "Scanlines", "How dark the gaps between the game's lines are. 0 is none.", RowKind::slider,
+     nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
+    {"crt_mask", "Phosphor Mask", "How strongly the red, green and blue phosphors show. 0 is none.", RowKind::slider,
+     nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
+    {"crt_mask_kind", "Mask Type", "Stripes (a Trinitron's), staggered slots (most TVs), or dots (monitors).",
+     RowKind::choice, crt_masks, COUNT(crt_masks), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM},
+    {"crt_curvature", "Curvature", "How curved the tube is, with darker corners. 0 is flat.", RowKind::slider,
+     nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
+    {"crt_glow", "Glow", "Bright parts bleed a little light around them. 0 is none.", RowKind::slider, nullptr, 0, 0,
+     100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
 };
 
 const Row graphics_rows[] = {
@@ -350,6 +370,9 @@ const char *row_blocked(const Row &row, bool headless) {
     }
     if ((row.needs & NEEDS_HIGH_RATE) && (is("interpolate", "0") || is("ps1_look", "1"))) {
         return "Needs Interpolate on.";
+    }
+    if ((row.needs & NEEDS_CRT_CUSTOM) && !is("crt", "custom")) {
+        return "Set CRT Filter to Custom to change it.";
     }
     return nullptr;
 }

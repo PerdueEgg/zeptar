@@ -496,6 +496,19 @@ add_library(st_render OBJECT
 if(ST_SDL3)
     target_sources(st_render PRIVATE port/render/render_gl.c)
     target_link_libraries(st_render PUBLIC SDL3::SDL3)
+    # the CRT filter's code (port/render/vk/shaders/crt.glsl, Vulkan's too) as a C string for the GL backend:
+    # gen/crt_glsl.h, written again when the file changes (CMake runs again)
+    set(ST_CRT_GLSL ${CMAKE_SOURCE_DIR}/port/render/vk/shaders/crt.glsl)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ST_CRT_GLSL})
+    file(READ ${ST_CRT_GLSL} crt_src)
+    string(REPLACE "\r" "" crt_src "${crt_src}")
+    string(REPLACE "\\" "\\\\" crt_src "${crt_src}")
+    string(REPLACE "\"" "\\\"" crt_src "${crt_src}")
+    string(REPLACE "\n" "\\n\"\n    \"" crt_src "${crt_src}")
+    file(WRITE ${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new
+        "/* written by CMakeLists.txt from port/render/vk/shaders/crt.glsl */\nstatic const char crt_glsl[] =\n    \"${crt_src}\";\n")
+    configure_file(${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new ${CMAKE_BINARY_DIR}/gen/crt_glsl.h COPYONLY)
+    set_source_files_properties(port/render/render_gl.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/gen)
 endif()
 target_include_directories(st_render PUBLIC port/include)
 target_compile_options(st_render PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -525,7 +538,7 @@ if(ST_VULKAN)
     # each: source, symbol, glslang's extra options
     foreach(spec "scene.vert|scene_vert|" "scene.frag|scene_frag|" "quad.vert|quad_vert|" "image.frag|image_frag|"
             "vram.frag|vram_frag|" "ao.frag|ao_frag|" "ao_apply.frag|ao_apply_frag|" "look.frag|look_frag|"
-            "depth_copy.frag|depth_copy_frag|" "depth_copy.frag|depth_copy_ms_frag|-DMS")
+            "depth_copy.frag|depth_copy_frag|" "depth_copy.frag|depth_copy_ms_frag|-DMS" "crt.frag|crt_frag|")
         string(REPLACE "|" ";" parts "${spec}")
         list(GET parts 0 source)
         list(GET parts 1 symbol)
@@ -539,6 +552,7 @@ if(ST_VULKAN)
             COMMAND ${ST_GLSLANG} --quiet -V --target-env vulkan1.1 ${extra} --vn ${symbol} -o ${ST_VK_SHADER_OUT}/${symbol}.h
                 ${ST_VK_SHADER_DIR}/${source}
             DEPENDS ${ST_VK_SHADER_DIR}/${source} ${ST_VK_SHADER_DIR}/scene.glsl ${ST_VK_SHADER_DIR}/quad.glsl
+                ${ST_VK_SHADER_DIR}/crt.glsl
             COMMENT "SPIR-V ${symbol}" VERBATIM)
         list(APPEND ST_VK_SHADER_HEADERS ${ST_VK_SHADER_OUT}/${symbol}.h)
     endforeach()
@@ -1193,7 +1207,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .40 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .41 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent

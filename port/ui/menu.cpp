@@ -98,7 +98,8 @@ Uint64 last_draw_ns;
 const char *open_tab_at_start;
 // --ui-shot's two (a menu's page, the hint), --automap-shot's three
 // (and --ui-shot saves...@V: the Load or Save screen once the game has opened it)
-enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES };
+// (and --ui-shot game@V: the window's picture with no menu opened, the CRT filter's screenshots)
+enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES, SHOT_GAME };
 struct Shot {
     char tab[32];
     unsigned int vblank;
@@ -968,7 +969,7 @@ void shot_write_named(unsigned int fbo, int w, int h, const char *name);
 void shot_write(unsigned int fbo, int w, int h) {
     char name[64];
     std::snprintf(name, sizeof name, "%s_%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ||
-                  shots[shot_next].kind == SHOT_SAVES ? "ui" : "amap",
+                  shots[shot_next].kind == SHOT_SAVES || shots[shot_next].kind == SHOT_GAME ? "ui" : "amap",
                   shots[shot_next].tab, shots[shot_next].end ? "_end" : "", shots[shot_next].vblank);
     shot_write_named(fbo, w, h, name);
 }
@@ -1072,13 +1073,14 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
                 *end = 0;
             }
             bool hint = std::strcmp(item, "hint") == 0; // (the player menu's hint, over the game)
+            bool game = std::strcmp(item, "game") == 0; // (the game's picture alone)
             bool saves = is_saves_shot(item);
-            if (!hint && !saves && !known_tab(item)) {
+            if (!hint && !game && !saves && !known_tab(item)) {
                 unknown_tab("--ui-shot", item);
             }
             std::snprintf(shots[shot_count].tab, sizeof shots[shot_count].tab, "%s", item);
             shots[shot_count].vblank = (unsigned int)std::strtoul(at + 1, nullptr, 10);
-            shots[shot_count].kind = hint ? SHOT_HINT : saves ? SHOT_SAVES : SHOT_MENU;
+            shots[shot_count].kind = hint ? SHOT_HINT : game ? SHOT_GAME : saves ? SHOT_SAVES : SHOT_MENU;
             shot_count++;
         }
     } else if (std::strcmp(arg, "--automap-shot") == 0) {
@@ -1145,7 +1147,8 @@ extern "C" const char *menu_usage(void) {
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
            "                    over the game, as DIR/ui_TAB_VBLANK.png a few pictures later (headless too;\n"
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
-           "                    hint@VBLANK: the player menu's hint of its keys, DIR/ui_hint_VBLANK.png)\n"
+           "                    hint@VBLANK: the player menu's hint of its keys, DIR/ui_hint_VBLANK.png;\n"
+           "                    game@VBLANK: the game's picture alone, DIR/ui_game_VBLANK.png)\n"
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
            "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
            "                    screens' test); --kbm-events' clock goes on through the pause\n"
@@ -1400,6 +1403,8 @@ extern "C" void menu_vblank(void) {
         }
     } else if (shots[shot_next].kind == SHOT_HINT) {
         player_menu::show_hint(HINT_S); // (the picture once it has faded in: menu_draw)
+    } else if (shots[shot_next].kind == SHOT_GAME) {
+        // (nothing opened: the picture as the game shows it)
     } else {
         help_shown = help_text = nullptr;
         open_named(shots[shot_next].tab);

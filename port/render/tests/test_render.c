@@ -1060,6 +1060,8 @@ static float feat_soft;
 static RLook feat_look;
 /* the pictures read back now differ between GL and Vulkan by design (compare_captures) */
 static int capture_loose;
+/* the target draw_modern draws into and reads back: 1 (the comparison's), or 0 (the picture: test_crt presents it) */
+static int feat_slot = 1;
 
 /* the primitives as one record, built in modern (not the PS1 look), drawn into target 1 at w x h with the
  * 3D `wide` times as wide as 4:3 and `samples` MSAA, read back into feat_px */
@@ -1088,7 +1090,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     ctx.wide = wide;
     list.path_mask = R_PATH_ALL;
     render_build(&ctx, &list, &out);
-    if (be->begin(1, w, h, black) != 0) {
+    if (be->begin(feat_slot, w, h, black) != 0) {
         return -1;
     }
     memset(&u, 0, sizeof u);
@@ -1105,7 +1107,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     u.wide = wide;
     u.look = feat_look;
     render_draw_out_ms(be, &out, &u, samples, black);
-    if (be->read_rgba(1, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != w || rh != h) {
+    if (be->read_rgba(feat_slot, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != w || rh != h) {
         return -1;
     }
     return 0;
@@ -1983,6 +1985,211 @@ static void test_look(void) {
     memset(&feat_look, 0, sizeof feat_look);
 }
 
+/* ---- the CRT filter (render_backend.h's RCrt): target 0 presented into a window picture and read back ---------- */
+
+#define CRT_W 1280
+#define CRT_H 960 /* (4 window rows a game line: the scanlines fully drawn) */
+static unsigned char crt_base[CRT_W * CRT_H * 4], crt_px[CRT_W * CRT_H * 4], crt_flip[CRT_W * CRT_H * 4];
+#ifdef ST_HAVE_VULKAN
+static void capture_keep(const unsigned char *px, int w, int h);
+#else
+static void capture_keep(const unsigned char *px, int w, int h) {
+    (void)px;
+    (void)w;
+    (void)h;
+}
+#endif
+
+#ifdef _WIN32
+#define TGLCALL __stdcall
+#else
+#define TGLCALL
+#endif
+/* GL: target 0 presented into a framebuffer of its own (a texture), read back top row first */
+static int gl_present_read(const RCrt *crt, unsigned char *out) {
+    typedef void(TGLCALL * GenF)(int, unsigned int *);
+    typedef void(TGLCALL * BindF)(unsigned int, unsigned int);
+    typedef void(TGLCALL * TexImageF)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void *);
+    typedef void(TGLCALL * FbTexF)(unsigned int, unsigned int, unsigned int, unsigned int, int);
+    typedef void(TGLCALL * ReadF)(int, int, int, int, unsigned int, unsigned int, void *);
+    typedef void(TGLCALL * DelF)(int, const unsigned int *);
+    typedef void(TGLCALL * PixF)(unsigned int, int);
+    GenF gen_fb = (GenF)SDL_GL_GetProcAddress("glGenFramebuffers"), gen_tex = (GenF)SDL_GL_GetProcAddress("glGenTextures");
+    BindF bind_fb = (BindF)SDL_GL_GetProcAddress("glBindFramebuffer"), bind_tex = (BindF)SDL_GL_GetProcAddress("glBindTexture");
+    TexImageF tex_image = (TexImageF)SDL_GL_GetProcAddress("glTexImage2D");
+    FbTexF fb_tex = (FbTexF)SDL_GL_GetProcAddress("glFramebufferTexture2D");
+    ReadF read = (ReadF)SDL_GL_GetProcAddress("glReadPixels");
+    DelF del_fb = (DelF)SDL_GL_GetProcAddress("glDeleteFramebuffers"), del_tex = (DelF)SDL_GL_GetProcAddress("glDeleteTextures");
+    PixF pixel_store = (PixF)SDL_GL_GetProcAddress("glPixelStorei");
+    unsigned int fb = 0, tex = 0;
+    int y;
+
+    if (!gen_fb || !gen_tex || !bind_fb || !bind_tex || !tex_image || !fb_tex || !read || !del_fb || !del_tex ||
+            !pixel_store) {
+        return -1;
+    }
+    gen_tex(1, &tex);
+    bind_tex(0x0DE1 /* GL_TEXTURE_2D */, tex);
+    tex_image(0x0DE1, 0, 0x8058 /* GL_RGBA8 */, CRT_W, CRT_H, 0, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, NULL);
+    gen_fb(1, &fb);
+    bind_fb(0x8D40 /* GL_FRAMEBUFFER */, fb);
+    fb_tex(0x8D40, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, 0x0DE1, tex, 0);
+    be->present(fb, CRT_W, CRT_H, 0, 0, CRT_W, CRT_H, 0, NULL, 0, 0, 0, 0, crt);
+    bind_fb(0x8D40, fb);
+    pixel_store(0x0D05 /* GL_PACK_ALIGNMENT */, 1);
+    read(0, 0, CRT_W, CRT_H, 0x1908, 0x1401, crt_flip); /* (bottom row first) */
+    for (y = 0; y < CRT_H; y++) {
+        memcpy(out + (size_t)y * CRT_W * 4, crt_flip + (size_t)(CRT_H - 1 - y) * CRT_W * 4, CRT_W * 4);
+    }
+    bind_fb(0x8D40, 0);
+    del_fb(1, &fb);
+    del_tex(1, &tex);
+    return 0;
+}
+
+/* target 0 presented over the whole window picture (CRT_W x CRT_H) with `crt` (NULL: as before the filter), read
+ * back into out (crt_base or crt_px); 0: read */
+static int present_read(const RCrt *crt, unsigned char *out) {
+    int r = -1;
+
+    if (strcmp(be->name, "gl") == 0) {
+        r = gl_present_read(crt, out);
+    }
+#ifdef ST_HAVE_VULKAN
+    else {
+        int w = 0, h = 0;
+
+        if (render_vk_frame_begin(CRT_W, CRT_H, 0) == 0) {
+            be->present(0, CRT_W, CRT_H, 0, 0, CRT_W, CRT_H, 0, NULL, 0, 0, 0, 0, crt);
+            r = render_vk_read_window(out, CRT_W * CRT_H * 4, &w, &h) == 0 && w == CRT_W && h == CRT_H ? 0 : -1;
+        }
+        render_vk_frame_end();
+    }
+#endif
+    if (r == 0) {
+        capture_keep(out, CRT_W, CRT_H);
+    }
+    return r;
+}
+
+/* the mean of r + g + b over a rectangle of crt_px */
+static double crt_mean(int x0, int y0, int x1, int y1) {
+    double sum = 0.0;
+    int x, y;
+
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            const unsigned char *c = &crt_px[((size_t)y * CRT_W + (size_t)x) * 4];
+
+            sum += c[0] + c[1] + c[2];
+        }
+    }
+    return sum / (double)((x1 - x0) * (y1 - y0));
+}
+
+/* rows of a column of crt_px from y0 that are darker than both their neighbours (the gaps between beams) */
+static int crt_dips(int x, int y0, int n) {
+    int y, dips = 0;
+
+    for (y = y0 + 1; y < y0 + n - 1; y++) {
+        const unsigned char *a = &crt_px[((size_t)(y - 1) * CRT_W + (size_t)x) * 4];
+        const unsigned char *b = &crt_px[((size_t)y * CRT_W + (size_t)x) * 4];
+        const unsigned char *c = &crt_px[((size_t)(y + 1) * CRT_W + (size_t)x) * 4];
+
+        dips += b[1] < a[1] && b[1] <= c[1];
+    }
+    return dips;
+}
+
+static void test_crt(void) {
+    /* the picture: a dark wall with a bright panel over its middle (screen x 122..198, y 92..148: window x 488..792,
+     * y 368..592), drawn into target 0 at the PS1's 320 x 240 */
+    RPrim p[2];
+    RCrt crt;
+    int differ = 0, i, dips;
+    double flat, lit;
+
+    p[0] = view_rect(-2400, -1800, 2400, 1800, 2000, 60);
+    p[1] = view_rect(-200, -150, 200, 150, 1600, 220);
+    memset(&feat_look, 0, sizeof feat_look);
+    feat_slot = 0;
+    CHECK(draw_modern(p, 2, 320, 1.0f, 0) == 0, "crt: the picture drawn");
+    feat_slot = 1;
+
+    /* off: byte for byte the picture presented before the filter */
+    CHECK(present_read(NULL, crt_base) == 0, "crt: presented without the filter");
+    memset(&crt, 0, sizeof crt);
+    crt.cols = 320;
+    crt.lines = 240;
+    crt.scanlines = 1.0f; /* (values set, but off) */
+    CHECK(present_read(&crt, crt_px) == 0, "crt: presented with the filter off");
+    CHECK(memcmp(crt_base, crt_px, sizeof crt_px) == 0, "crt, off: the picture byte-identical to the plain present");
+
+    /* subtle (render.c's crt_values): differs; the lines follow the game's 240, not the window's 960: one gap every 4
+     * rows down the panel; the brightness about kept */
+    crt.on = 1;
+    crt.scanlines = 0.45f;
+    crt.mask = 0.20f;
+    crt.mask_kind = RCRT_MASK_APERTURE;
+    crt.glow = 0.12f;
+    crt.vignette = 0.20f;
+    crt.soft = 0.30f;
+    crt.mask_px = 1;
+    CHECK(present_read(&crt, crt_px) == 0, "crt: subtle presented");
+    for (i = 0; i < CRT_W * CRT_H * 4; i++) {
+        differ += crt_px[i] != crt_base[i];
+    }
+    CHECK(differ > CRT_W * CRT_H, "crt, subtle: the picture changed (%d bytes)", differ);
+    dips = crt_dips(640, 400, 160);
+    CHECK(dips >= 38 && dips <= 41, "crt, subtle: a gap every game line (%d over 40 lines)", dips);
+    lit = crt_mean(600, 440, 680, 520);
+    memcpy(crt_px, crt_base, sizeof crt_px);
+    flat = crt_mean(600, 440, 680, 520);
+    printf("crt: the panel's middle %.0f with the subtle filter, %.0f without\n", lit, flat);
+    CHECK(lit > 0.75 * flat && lit < 1.25 * flat, "crt, subtle: the brightness about kept (%.0f of %.0f)", lit, flat);
+
+    /* the lines from the grid: 120 lines draw a gap every 8 rows */
+    crt.lines = 120;
+    CHECK(present_read(&crt, crt_px) == 0, "crt: 120 lines presented");
+    dips = crt_dips(640, 400, 160);
+    CHECK(dips >= 19 && dips <= 21, "crt, 120 lines: a gap every 8 rows (%d over 20 lines)", dips);
+    crt.lines = 240;
+
+    /* the mask alone: stripes across a flat part, red, green, blue in turn */
+    crt.scanlines = 0.0f;
+    crt.glow = 0.0f;
+    crt.vignette = 0.0f;
+    crt.mask = 1.0f;
+    CHECK(present_read(&crt, crt_px) == 0, "crt: the mask presented");
+    {
+        const unsigned char *a = &crt_px[((size_t)480 * CRT_W + 600) * 4];
+
+        CHECK(a[0] > a[1] + 40 && a[4 + 1] > a[4 + 0] + 40 && a[8 + 2] > a[8 + 1] + 40,
+            "crt, mask: red, green, blue stripes (%d,%d,%d %d,%d,%d %d,%d,%d)", a[0], a[1], a[2], a[4], a[5], a[6], a[8],
+            a[9], a[10]);
+    }
+
+    /* strong: a curved tube, black past its corners, the middle lit */
+    crt.scanlines = 0.85f;
+    crt.mask = 0.45f;
+    crt.mask_kind = RCRT_MASK_SLOT;
+    crt.curvature = 0.5f;
+    crt.glow = 0.25f;
+    crt.vignette = 0.40f;
+    crt.soft = 0.45f;
+    CHECK(present_read(&crt, crt_px) == 0, "crt: strong presented");
+    CHECK(crt_mean(0, 0, 4, 4) == 0.0, "crt, strong: the corner past the tube black (%.1f)", crt_mean(0, 0, 4, 4));
+    CHECK(crt_mean(600, 440, 680, 520) > 0.6 * flat, "crt, strong: the middle lit (%.0f)", crt_mean(600, 440, 680, 520));
+    crt.mask_kind = RCRT_MASK_SHADOW;
+    CHECK(present_read(&crt, crt_px) == 0, "crt: the shadow mask presented");
+    if (getenv("ST_RENDER_TEST_PNG") != NULL) {
+        char path[512];
+
+        snprintf(path, sizeof path, "%s/crt_%s.png", out_dir, be->name);
+        render_write_png(path, crt_px, CRT_W, CRT_H);
+    }
+}
+
 /* ---- the suite, on a backend ---------------------------------------------------------------------------------- */
 
 static void gpu_suite(void) {
@@ -2005,6 +2212,7 @@ static void gpu_suite(void) {
     test_decal_depth();
     test_ground_embed();
     test_look();
+    test_crt();
 }
 
 static SDL_Window *gl_window;
@@ -2085,7 +2293,7 @@ static int vk_open(void) {
     if (sdl_video() != 0) {
         return 77;
     }
-    if (render_vk_open(NULL, 64, 64) != 0) {
+    if (render_vk_open(NULL, CRT_W, CRT_H) != 0) { /* (the window picture: test_crt presents into it) */
         fprintf(stderr, "no Vulkan 1.1 device: Vulkan tests skipped\n");
         return 77;
     }
@@ -2119,21 +2327,29 @@ static int ncaptured[2], capturing;
 static const RenderBackend *capture_real;
 static RenderBackend capture_backend;
 
-static int capture_read(int slot, unsigned char *out, int max_bytes, int *w, int *h) {
-    int r = capture_real->read_rgba(slot, out, max_bytes, w, h);
+/* a picture read back, kept for compare_captures while the suite runs under capture_suite */
+static void capture_keep(const unsigned char *px, int w, int h) {
     int k = ncaptured[capturing];
 
-    if (r == 0 && k < CAPTURES) {
-        size_t bytes = (size_t)*w * (size_t)*h * 4;
+    if (be == &capture_backend && k < CAPTURES) {
+        size_t bytes = (size_t)w * (size_t)h * 4;
 
         captured[capturing][k].px = malloc(bytes);
         if (captured[capturing][k].px != NULL) {
-            memcpy(captured[capturing][k].px, out, bytes);
-            captured[capturing][k].w = *w;
-            captured[capturing][k].h = *h;
+            memcpy(captured[capturing][k].px, px, bytes);
+            captured[capturing][k].w = w;
+            captured[capturing][k].h = h;
             captured[capturing][k].loose = capture_loose;
             ncaptured[capturing]++;
         }
+    }
+}
+
+static int capture_read(int slot, unsigned char *out, int max_bytes, int *w, int *h) {
+    int r = capture_real->read_rgba(slot, out, max_bytes, w, h);
+
+    if (r == 0) {
+        capture_keep(out, *w, *h);
     }
     return r;
 }
