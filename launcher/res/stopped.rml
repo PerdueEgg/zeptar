@@ -1,0 +1,31 @@
+<rml>
+<head>
+	<title>The game stopped</title>
+	<link type="text/rcss" href="launcher.rcss"/>
+</head>
+<!-- The game stopped by a crash or an error (launcher/stopped_page.cpp fills it) -->
+<body>
+	<div id="frame"><div></div></div>
+	<div id="side">
+		<div id="name"><lens/>ZEPTAR</div>
+		<div id="subtitle">SHADOW TOWER</div>
+		<div id="sections">
+			<section class="lit"><lens/>STOPPED</section>
+		</div>
+		<div id="version"></div>
+	</div>
+	<div id="main">
+		<h1 id="title"></h1>
+		<p id="body"></p>
+		<p id="folder" class="dim"></p>
+		<div id="log" class="log"></div>
+		<div class="buttons">
+			<span id="open-folder" class="button" data-action="open-folder">Open the log's folder</span>
+			<span id="copy-log" class="button" data-action="copy-log">Copy the log</span>
+			<span class="button main" data-action="close">Close</span>
+		</div>
+	</div>
+	<div id="rule"></div>
+	<div id="foot"><div id="dots"></div></div>
+</body>
+</rml>

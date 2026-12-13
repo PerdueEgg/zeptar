@@ -14,6 +14,7 @@
 #include <port/asan.h>
 #include <port/controls.h>
 #include <port/disc.h>
+#include <port/disc_check.h>
 #include <port/gameplay.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
@@ -84,7 +85,11 @@ static void usage(void) {
         "  --vram-frames F   write the whole VRAM at script frames F1,F2,...\n"
         "  --vram-frames-out DIR  into DIR/at_NNNNNN.bin (frontend_compare.py)\n"
 #endif
-        "The disc may also be given as the ST_DISC environment variable.\n");
+        "The disc may also be given as the ST_DISC environment variable. Without either, the disc last\n"
+        "accepted by --check-disc is played (disc.txt in the data folder).\n"
+        "For the launcher (docs/LAUNCHER.md), each printing \"@key value\" lines and exiting:\n"
+        "  --data-status     the data folder and the remembered disc, and whether it is still the game's\n"
+        "  --check-disc PATH is PATH the game's disc (Shadow Tower, SLUS-00863); if so, remember it\n");
     fputs(audio_usage(), stderr);
     fputs(port_state_usage(), stderr);
     fputs(port_quick_usage(), stderr);
@@ -184,6 +189,80 @@ int port_card_file_write(int slot, unsigned int offset, const unsigned char *dat
 
 void port_state_check_options(void);
 
+/* ---- The launcher's commands (docs/LAUNCHER.md, "The game's commands") ----------------------------------------
+ * Each prints facts as "@key value" lines on stdout, among the game's other output, and exits: 0 when done. A value
+ * keeps to one line (a newline travels as "\\n", a backslash as "\\\\"). */
+static void report_line(const char *key, const char *value) {
+    printf("@%s ", key);
+    for (; value != NULL && *value != '\0'; value++) {
+        if (*value == '\\') {
+            fputs("\\\\", stdout);
+        } else if (*value == '\n') {
+            fputs("\\n", stdout);
+        } else if (*value != '\r') {
+            putchar(*value);
+        }
+    }
+    putchar('\n');
+    fflush(stdout);
+}
+
+/* `path` made absolute, so the remembered disc means the same from any working folder */
+static void absolute_path(const char *path, char *out, size_t size) {
+#ifdef _WIN32
+    if (_fullpath(out, path, size) == NULL) {
+        snprintf(out, size, "%s", path);
+    }
+#else
+    char full[PATH_MAX];
+    const char *from = realpath(path, full) != NULL ? full : path;
+    size_t length = strlen(from);
+
+    if (length >= size) {
+        length = size - 1; /* (cut short: the check then finds no such file) */
+    }
+    memcpy(out, from, length);
+    out[length] = '\0';
+#endif
+}
+
+/* --data-status: the data folder, the remembered disc and whether it still is the game's */
+static int command_data_status(void) {
+    char folder[1100], disc[1100], why[512];
+
+    port_data_folder(folder, sizeof folder, NULL, 1);
+    report_line("user-folder", folder);
+    if (port_disc_remembered(disc, sizeof disc) == 0) {
+        report_line("disc", disc);
+        if (port_disc_check(disc, why, sizeof why) == 0) {
+            report_line("disc-ok", "");
+        } else {
+            report_line("disc-error", why);
+        }
+    }
+    report_line("done", "");
+    return 0;
+}
+
+/* --check-disc PATH: is it the game's disc; if so it is remembered for the next start */
+static int command_check_disc(const char *path) {
+    char full[1100], why[512];
+
+    absolute_path(path, full, sizeof full);
+    report_line("progress", "0.5 Checking the disc");
+    if (port_disc_check(full, why, sizeof why) != 0) {
+        report_line("error", why);
+        return 1;
+    }
+    if (port_disc_remember(full) != 0) {
+        report_line("error", "The disc is the right one, but Zeptar's data folder cannot be written.");
+        return 1;
+    }
+    report_line("disc", full);
+    report_line("done", "");
+    return 0;
+}
+
 static void port_programs_run_entry(void) {
     port_programs_run();
 }
@@ -192,6 +271,23 @@ int main(int argc, char **argv) {
     const char *dump_names = NULL;
     int card_given[2] = {0, 0}; /* --card, --card2 was given (a file, or none) */
 
+    if (getenv("ZEPTAR_LAUNCHER") != NULL) {
+        /* run by the launcher, which keeps the output in zeptar.log: each line as it is printed, in order with
+         * stderr's, and none lost when the game dies (the Windows CRT has no line buffering) */
+#ifdef _WIN32
+        setvbuf(stdout, NULL, _IONBF, 0);
+#else
+        setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
+    }
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--data-status") == 0) {
+            return command_data_status();
+        }
+        if (strcmp(argv[i], "--check-disc") == 0 && i + 1 < argc) {
+            return command_check_disc(argv[i + 1]);
+        }
+    }
     audio_scan_args(argc, argv); /* --headless (port/platform) also means no audio device */
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -302,6 +398,13 @@ int main(int argc, char **argv) {
     }
     if (port_options.disc == NULL) {
         port_options.disc = getenv("ST_DISC");
+    }
+    if (port_options.disc == NULL) {
+        static char remembered[1100]; /* (the disc --check-disc last accepted: the launcher's) */
+
+        if (port_disc_remembered(remembered, sizeof remembered) == 0) {
+            port_options.disc = remembered;
+        }
     }
     if (port_options.disc == NULL) {
         usage();

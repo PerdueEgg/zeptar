@@ -1,0 +1,34 @@
+<rml>
+<head>
+	<title>Zeptar</title>
+	<link type="text/rcss" href="launcher.rcss"/>
+</head>
+<!-- The launcher's home (zeptar-launcher --launcher; launcher/session.cpp) -->
+<body>
+	<div id="frame"><div></div></div>
+	<div id="side">
+		<div id="name"><lens/>ZEPTAR</div>
+		<div id="subtitle">SHADOW TOWER</div>
+		<div id="sections">
+			<section class="lit"><lens/>LAUNCHER</section>
+		</div>
+		<div id="version"></div>
+	</div>
+	<div id="main">
+		<div id="heading"><span class="big">LAUNCHER</span></div>
+		<h2>The disc</h2>
+		<p id="disc"></p>
+		<div class="buttons">
+			<span class="button main" data-action="play">Play</span>
+			<span class="button" data-action="change-disc">Change disc</span>
+			<span class="button" data-action="open-folder">Open data folder</span>
+		</div>
+		<div class="buttons">
+			<span id="update" class="button hidden" data-action="update"></span>
+		</div>
+		<p class="dim">Settings, saves and the game's log are in the data folder. The game's own options are in F1.</p>
+	</div>
+	<div id="rule"></div>
+	<div id="foot"><div id="dots"></div></div>
+</body>
+</rml>
