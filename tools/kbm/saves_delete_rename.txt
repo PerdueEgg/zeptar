@@ -1,6 +1,6 @@
-# The save screens' test (cmake/save_screens.cmake): the Load screen from the pause menu (as saves_load_open.txt),
-# then Delete on its first save, Left to DELETE, Enter: the save is deleted; R, "test", Enter: the slot renamed;
-# Escape: the screen closed, back in the game.
+# The save screens' test (cmake/save_screens.cmake): the Load screen from the pause menu (as saves_load_open.txt): the
+# slot picker, Enter: the slot's saves; Delete on its first save, Left to DELETE, Enter: the save is deleted; Escape:
+# back to the slots; R, "test", Enter: the slot renamed; Escape: the screen closed, back in the game.
 400 key down Tab
 404 key up Tab
 494 key down Up
@@ -9,12 +9,16 @@
 514 key up Up
 544 key down F
 548 key up F
+600 key down Return
+604 key up Return
 620 key down Delete
 624 key up Delete
 640 key down Left
 644 key up Left
 660 key down Return
 664 key up Return
+680 key down Escape
+684 key up Escape
 700 key down R
 704 key up R
 720 key down T

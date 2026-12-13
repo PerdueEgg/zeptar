@@ -11,8 +11,8 @@
 #   3. a new game loads that save from the pause menu's LOAD DATA (--saves-pick 600:s1): area 1 loads
 #   4. a quick save (F2), loaded from the Load screen: its exact state when it pairs; without its .ststate, the quick
 #      save's data (as F4 does)
-#   5. the keyboard on the Load screen: Delete, DELETE, Enter deletes the first save (the quick save, files and all);
-#      R, "test", Enter renames the slot; Escape closes the screen
+#   5. the keyboard: the slot picker, Enter: the slot's saves; Delete, DELETE, Enter deletes the first save (the quick
+#      save, files and all); Escape: the slots; R, "test", Enter renames the slot; Escape closes the screen
 # ST_DATA_DIR is a folder of the test's own.
 #
 #   cmake -DEXE=zeptar -DDIR=out -DDISC=... -DKBM=tools/kbm -P save_screens.cmake
@@ -161,7 +161,8 @@ want_not("${log_quick_data}" quick_data "[saves] loading the exact state")
 
 # 5. delete and rename from the keyboard
 run(keys ${DIR}/data --saves --kbm-events ${KBM}/saves_delete_rename.txt --max-vblanks 900)
-want("${log_keys}" keys "[saves] the Load screen opens" "[saves] the screen is done: 0")
+want("${log_keys}" keys "[saves] the Load screen opens" "[saves] Load screen: slot 1" "[saves] back to the slots"
+    "[saves] the screen is done: 0")
 foreach(f q0.stquick q0.stamap q0.stthumb)
     if(EXISTS ${slot}/quick/${f})
         message(FATAL_ERROR "save_screens (keys): ${slot}/quick/${f} is still there")

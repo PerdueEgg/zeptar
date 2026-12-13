@@ -148,7 +148,8 @@ void port_save_slot_played(void) {
     slot_ini_write(current, NULL, 1);
 }
 
-void port_save_slot_name(int slot, char *out, size_t size) {
+/* a key of the slot's slot.ini ("" without it) */
+static void slot_ini_value(int slot, const char *key, char *out, size_t size) {
     char folder[1000], path[1100], text[2048] = "";
     FILE *f;
     size_t n;
@@ -160,7 +161,15 @@ void port_save_slot_name(int slot, char *out, size_t size) {
         text[n] = 0;
         fclose(f);
     }
-    ini_value(text, "name", out, size);
+    ini_value(text, key, out, size);
+}
+
+void port_save_slot_last_played(int slot, char *out, size_t size) {
+    slot_ini_value(slot, "last_played", out, size);
+}
+
+void port_save_slot_name(int slot, char *out, size_t size) {
+    slot_ini_value(slot, "name", out, size);
     if (out[0] == 0) {
         snprintf(out, size, "Slot %d", slot);
     }

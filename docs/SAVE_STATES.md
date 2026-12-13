@@ -90,23 +90,29 @@ arg)` at the top of `card_screen_run` expands to nothing in the retail build (th
 of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns what the card screen would have
 (1: a save or a load done, 0: backed out, with `viewer.card_screen_done` set as the card screen sets it).
 
-- **Load**: the slots on the left (every `saves/slotNN` folder, scrolling), on the right the chosen slot's quick
-  saves (newest first), then its manual saves (newest first). Each row: its picture, the area and world, SP, play
-  time, HP and MP, kills, items, the date saved; the side panel shows the focused one larger. A quick save loads as
+- **Load**: first the slot picker: every `saves/slotNN` folder as a row (scrolling, no limit), with the picture of
+  its newest quick save, its name, "World - Region" of its newest save, SP, play time and when it was last played;
+  the focus starts on the current slot. Enter shows that slot's saves (no sidebar: the rows take the window's
+  width): its quick saves (newest first), then its manual saves (newest first). Each row: its picture, QUICK or
+  SAVE N, the place ("Human World - Forgotten Region"), the date saved, SP, play time, HP and MP, kills, items; the
+  side panel shows the focused one larger. At a large Menu Size a long place wraps under the date and the figures
+  wrap a whole figure at a time: nothing is cut off or runs under the date. A quick save loads as
   F4 does (its exact state when it pairs, else its data, "What F4 loads"); a manual save is the game's own save data,
   loaded through `save_unpack_data` as the card's. A load from another slot makes it the current slot.
 - **Save**: the current slot's manual saves, "Save as new" at the top. Writing over one asks first. The save is
   written through `save_pack_data` as the card's (the same bytes: test `save_screens`), with
   `viewer.save_point` set as `card_save_game` sets it; the file is the quick-save format (`port/platform/
   save_file.c`, header version 2, `kind` = manual) with its fog and picture beside it.
-- **Delete**: a save, or (on the slot list) a whole slot, after a warning that it cannot be brought back. There is
-  no trash: the files are removed.
-- **Back** (Escape, Circle, the right mouse button) returns what the card screen's cancel returns: the pause menu's
+- **Delete**: a save (on a slot's saves), or a whole slot (in the slot picker), after a warning that it cannot be
+  brought back. There is no trash: the files are removed.
+- **Back** (Escape, Circle, the right mouse button) on a slot's saves returns to the slot picker; on the picker it
+  returns what the card screen's cancel returns: the pause menu's
   "Load data" goes back to the pause menu, a save point to play, the save prompt to its choice, the game over to
   its menu. The title's CONTINUE backed out starts a new game, as in retail (`game_load_start_file`). While a
   screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen it lets the game
   run, which takes the choice and closes it (`port_saves_waiting`).
-- **Rename**: a slot's name, typed (R, or the controller's Triangle); empty goes back to "Slot N".
+- **Rename**: a slot's name, typed in the slot picker (R, or the controller's Triangle); empty goes back to
+  "Slot N".
 - Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
   Delete / Square deletes, R / Triangle renames; the mouse points and clicks, the wheel scrolls; the game's menu
   sounds. F1, F2, F4 and the other keys of `keys.c` do nothing while a screen is open.

@@ -876,7 +876,7 @@ fact {
 
 fn {
 	display: inline-block;
-	width: 50dp;
+	width: 6.5em; /* (in the text's size: Menu Size 200% keeps "Play time" clear of its value) */
 	color: #808080;
 }
 
@@ -990,21 +990,56 @@ body.saves #window {
 	background-color: rgba(0, 0, 0, 248);
 }
 
-/* a long area's name stops short of the date (4:3), and the facts fit the row */
+/* a save's row: the date floats right of the place (a long place wraps under it, never beneath the date), the
+ * figures wrap a whole figure at a time (a large Menu Size): nothing is cut off or overlaps */
 row.save {
 	position: relative;
+	padding-bottom: 1dp;
 }
 
-row.save st1 {
-	margin-right: 6.4em;
+row.save st1, row.save st2 {
+	white-space: normal;
+	overflow: visible;
+	margin-right: 3dp;
 }
 
 row.save when {
-	font-family: text;
-	top: 6dp;
-	right: 4dp;
+	position: static;
+	float: right;
+	margin-left: 0.8em;
+	white-space: nowrap;
 }
 
-row.save st2 {
-	font-size: 0.9em;
+row.save st2 f {
+	display: inline-block;
+	white-space: nowrap;
+}
+
+/* the Load screen (its slot picker and a slot's saves): no sidebar, the rows from the window's left */
+body.saves-wide #side {
+	display: none;
+}
+
+body.saves-wide #top {
+	left: 20dp;
+}
+
+body.saves-wide #rows {
+	left: 16dp;
+}
+
+body.saves-wide #status {
+	left: 120dp;
+}
+
+/* the picker's slot name in the row's tag place */
+tag.slot {
+	font-family: text;
+	font-size: 1em;
+	color: #f0c090;
+	margin-right: 8dp;
+}
+
+row.slot.current tag.slot {
+	color: #ffd8a8;
 }

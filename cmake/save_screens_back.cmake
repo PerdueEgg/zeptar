@@ -5,6 +5,7 @@
 #          again, CIRCLE closes the pause menu, and F2 saves in play
 #   save:  area 1's save point, back: in play (F2 saves), nothing saved as a manual save
 #   title: the title's CONTINUE, back: a new game starts (retail: game_load_start_file), in play
+#   picker: the Load screen's slot picker, Enter: a slot's saves, back: the picker, back: out (each input)
 #   and a save (Save as new) and its load taken with the game held, the game going on after each
 # A pause that never ends exits with 3 ("the menu's pause never ended"), not a hang. ST_DATA_DIR: the test's own.
 #
@@ -90,8 +91,8 @@ foreach(how key pad mouse)
     want("${log}" title_${how} "[saves] the Load screen opens" "[saves] the screen is done: 0"
         "FDAT_002.BIN (area 0) loaded" "[quick] saved:")
 endforeach()
-# a choice with the game held as well: Enter on "Save as new" at the save point, then Enter on the Load screen's
-# first save (that save) from the pause menu; the game goes on after each (F2 saves)
+# a choice with the game held as well: Enter on "Save as new" at the save point, then (after the picker's backs below)
+# the slot and its first save (that save) from the pause menu; the game goes on after each (F2 saves)
 file(WRITE ${DIR}/choose_save.txt "450 key down F\n454 key up F\n540 key down Return\n544 key up Return\n")
 set(ENV{ST_DATA_DIR} ${DIR}/choose)
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/choose_save.txt
@@ -101,8 +102,28 @@ if(NOT r EQUAL 2)
     message(FATAL_ERROR "save_screens_back (choose_save): exit ${r} (${DIR}/choose_save.log)")
 endif()
 want("${log}" choose_save "/saves/slot01/saves/s0001.stsave (area 1)" "[saves] the screen is done: 1")
+# the slot picker, Enter: the slot's saves, back: the picker, back: out of the screen (each back input), the pause
+# menu again (CIRCLE closes it), F2 in play
+foreach(how key pad mouse)
+    back_lines(b1 ${how} 660)
+    back_lines(b2 ${how} 720)
+    file(WRITE ${DIR}/picker_${how}.txt "400 key down Tab\n404 key up Tab\n494 key down Up\n498 key up Up\n"
+        "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n600 key down Return\n604 key up Return\n"
+        "${b1}${b2}800 key down Escape\n804 key up Escape\n")
+    set(ENV{ST_DATA_DIR} ${DIR}/choose)
+    execute_process(COMMAND ${EXE} ${common} --skip-frontend --kbm-events ${DIR}/picker_${how}.txt --press 1000:F2
+            --max-vblanks 1100 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    file(WRITE ${DIR}/picker_${how}.log "${log}")
+    if(NOT r EQUAL 2)
+        message(FATAL_ERROR "save_screens_back (picker_${how}): exit ${r} (${DIR}/picker_${how}.log)")
+    endif()
+    want("${log}" picker_${how} "[saves] Load screen: slot 1" "[saves] back to the slots"
+        "[saves] the screen is done: 0" "[quick] saved:")
+endforeach()
+file(REMOVE_RECURSE ${DIR}/choose/saves/slot01/quick) # (the F2s above: the Load screen's first save the manual one)
 file(WRITE ${DIR}/choose_load.txt "400 key down Tab\n404 key up Tab\n494 key down Up\n498 key up Up\n"
-    "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n640 key down Return\n644 key up Return\n")
+    "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n600 key down Return\n604 key up Return\n"
+    "640 key down Return\n644 key up Return\n")
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --kbm-events ${DIR}/choose_load.txt --press 1000:F2
         --max-vblanks 1100 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
 file(WRITE ${DIR}/choose_load.log "${log}")

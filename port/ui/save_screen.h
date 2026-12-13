@@ -2,19 +2,22 @@
 // of the memory card's, drawn in the player menu's window (port/ui/player_menu.h) with its look, while the game waits
 // inside card_screen_run (game/st_saves.c).
 //
-//   Load (the title's CONTINUE, the pause menu's LOAD DATA, the game over's load): the save slots down the left
-//   (every slot with a folder, and the current one; scrolling, no limit), the chosen slot's saves in the middle (its
-//   three quick saves newest first, then its manual saves newest first), the focused save's picture and figures on
-//   the right. Loading a quick save uses its exact state when this build took it, else its image (F4's rule).
+//   Load (the title's CONTINUE, the pause menu's LOAD DATA, the game over's load): first the slot picker, the save
+//   slots as rows (every slot with a folder, and the current one; scrolling, no limit), each with its newest quick
+//   save's picture, its name, the place of its newest save, SP, play time and when it was last played, the focus on
+//   the current slot; Enter shows that slot's saves (its three quick saves newest first, then its manual saves
+//   newest first), the focused save's picture and figures on the right; back returns to the slots, and back on the
+//   slots backs out of the screen. Loading a quick save uses its exact state when this build took it, else its image
+//   (F4's rule). (The NEW GAME slot choice, stage 6, is the same picker with another end: choosing a slot.)
 //   Save (a save point, the save prompt): the current slot's manual saves, "Save as new" first; writing over one asks
 //   first.
 //
-// Keys: Up / Down move, Left / Right between the slots and the saves (Load), Enter / Cross chooses, Escape / Circle
-// backs out (the game's own cancel), Q / E or L1 / R1 the slot before / after (Load), Delete / Square deletes the save
-// (or, on the slots, the slot) after a warning that it is for good, R / Triangle renames the slot (typed on the
-// keyboard: Enter keeps, Escape cancels; an empty name is the automatic "Slot N"). The mouse: over a row focuses it, a
-// click chooses it (a slot: shows it), a right click backs out, the wheel scrolls; the prompts along the bottom can be
-// clicked. The game's menu sounds follow (the model's cues).
+// Keys: Up / Down move, Enter / Cross chooses, Escape / Circle backs out (the game's own cancel), Q / E or L1 / R1 the
+// slot before / after (a slot's saves), Delete / Square deletes the save (or, in the picker, the slot) after a warning
+// that it is for good, R / Triangle renames the slot (the picker; typed on the keyboard: Enter keeps, Escape cancels;
+// an empty name is the automatic "Slot N"). The mouse: over a row focuses it, a click chooses it (a slot: its saves),
+// a right click backs out, the wheel scrolls; the prompts along the bottom can be clicked. The game's menu sounds
+// follow (the model's cues).
 #ifndef PORT_UI_SAVE_SCREEN_H
 #define PORT_UI_SAVE_SCREEN_H
 
@@ -70,10 +73,14 @@ public:
         return dialog_ != Dialog::none;
     }
     int focused_row() const {
-        return column_ == 1 ? row_ : -1;
+        return picker_ ? slot_ : row_;
     }
     int focused_slot() const {
-        return slot_;
+        return -1; // (no slot list beside the rows any more: the picker's rows are the slots)
+    }
+    // the slot picker is shown (Load, before a slot's saves)
+    bool picker() const {
+        return picker_;
     }
     // a line for the log after each input (tests: --kbm-events)
     std::string describe() const;
@@ -86,6 +93,9 @@ private:
         bool exists = false;
         int saves = 0;
         PortSaveEntry newest{}; // (saves > 0)
+        bool has_quick = false;
+        PortSaveEntry quick{}; // its newest quick save (has_quick): the picker's picture
+        std::string last_played; // slot.ini's
     };
 
     void read_slots(int keep_slot);
@@ -95,13 +105,15 @@ private:
     void choose_row();
     void confirm_dialog(bool yes);
     void select_slot(int index);
+    void open_slot();     // (the picker) the focused slot's saves
+    void back_to_slots(); // (a slot's saves) the picker again
 
     bool save_ = false;
     bool chosen_ = false;
     std::vector<Slot> slots_;
     std::vector<PortSaveEntry> saves_;
     int slot_ = 0;   // the slot shown (an index into slots_)
-    int column_ = 1; // (Load) 0 the slots, 1 the saves
+    bool picker_ = false; // (Load) the slots are shown, not a slot's saves
     int row_ = 0;    // the focused row (-1 none)
     Dialog dialog_ = Dialog::none;
     int dialog_choice_ = 1; // 0 yes, 1 no (no first: nothing is lost by a quick Enter)

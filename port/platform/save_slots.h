@@ -17,6 +17,8 @@ void port_save_slot_folder(char *out, size_t size, const char *sub, int create);
 void port_save_slot_folder_of(int slot, char *out, size_t size, const char *sub, int create);
 /* slot.ini's name ("Slot N" without one) */
 void port_save_slot_name(int slot, char *out, size_t size);
+/* slot.ini's last_played ("YYYY-MM-DD HH:MM:SS", local time; "" without one) */
+void port_save_slot_last_played(int slot, char *out, size_t size);
 /* slot.ini's name set (one line, at most 40 characters; "" back to the automatic "Slot N"); 0 when written */
 int port_save_slot_rename(int slot, const char *name);
 /* the slots that have a folder, in order: how many (at most max) */

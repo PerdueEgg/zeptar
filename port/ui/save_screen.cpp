@@ -86,12 +86,42 @@ std::string when(int64_t t) {
     return text;
 }
 
-std::string area_line(int area) {
-    std::string out = automap_area_name(area);
-    if (const char *world = automap_area_world(area)) {
-        out += std::string("  (") + world + ")";
+// the game's capitals as words ("FORGOTTEN REGION" "Forgotten Region", "SHOP (HEALING POTION)" "Shop (Healing
+// Potion)"): each word's first letter kept, the rest small
+std::string words(const char *name) {
+    std::string out = name != nullptr ? name : "";
+    bool start = true;
+    for (char &c : out) {
+        bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        if (letter && !start && c >= 'A' && c <= 'Z') {
+            c = char(c - 'A' + 'a');
+        }
+        start = !letter && c != '\'';
     }
     return out;
+}
+
+// where a save was made: "Human World - Forgotten Region" (the world first; a place of no world, a shop, alone)
+std::string area_line(int area) {
+    std::string out;
+    if (const char *world = automap_area_world(area)) {
+        out = words(world) + " - ";
+    }
+    return out + words(automap_area_name(area));
+}
+
+// slot.ini's last_played ("2026-12-12 21:23:51") as the rows' dates show them ("Today 21:23"); "" without one
+std::string played_when(const std::string &stamp) {
+    struct tm t {};
+    if (std::sscanf(stamp.c_str(), "%d-%d-%d %d:%d:%d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min,
+                    &t.tm_sec) != 6) {
+        return "";
+    }
+    t.tm_year -= 1900;
+    t.tm_mon -= 1;
+    t.tm_isdst = -1;
+    time_t at = std::mktime(&t);
+    return at == time_t(-1) ? std::string() : when(int64_t(at));
 }
 
 std::string kind_name(const PortSaveEntry &e) {
@@ -162,7 +192,14 @@ void SaveScreen::read_slots(int keep_slot) {
             if (i == 0 || list[size_t(i)].time > s.newest.time) {
                 s.newest = list[size_t(i)];
             }
+            if (list[size_t(i)].kind == SAVE_KIND_QUICK && (!s.has_quick || list[size_t(i)].time > s.quick.time)) {
+                s.quick = list[size_t(i)];
+                s.has_quick = true;
+            }
         }
+        char played[64];
+        port_save_slot_last_played(number, played, sizeof played);
+        s.last_played = played;
         slots_.push_back(s);
     }
     slot_ = 0;
@@ -202,10 +239,29 @@ void SaveScreen::open(bool save) {
     read_slots(port_save_slot());
     row_ = 0;
     read_saves();
-    // (Load) on the saves when the current slot has some, else on the slots; (Save) on Save as new
-    column_ = save_ || !saves_.empty() ? 1 : 0;
-    port_log("[saves] screen: %s, slot %d, %d slots, %d saves\n", save_ ? "Save" : "Load",
+    // (Load) the slot picker first, on the current slot; (Save) the current slot's saves, on Save as new
+    picker_ = !save_;
+    port_log("[saves] screen: %s, slot %d, %d slots, %d saves\n", save_ ? "Save" : "Load (the slots)",
              slots_.empty() ? 0 : slots_[size_t(slot_)].slot, int(slots_.size()), int(saves_.size()));
+}
+
+void SaveScreen::open_slot() {
+    if (slots_.empty() || slots_[size_t(slot_)].saves == 0) {
+        cue_ = MenuCue::refused;
+        status_ = "Nothing is saved in this slot yet";
+        return;
+    }
+    picker_ = false;
+    row_ = 0;
+    read_saves();
+    cue_ = MenuCue::confirm;
+    port_log("[saves] Load screen: slot %d, %d saves\n", slots_[size_t(slot_)].slot, int(saves_.size()));
+}
+
+void SaveScreen::back_to_slots() {
+    picker_ = true;
+    cue_ = MenuCue::back;
+    port_log("[saves] back to the slots\n");
 }
 
 void SaveScreen::select_slot(int index) {
@@ -267,6 +323,9 @@ void SaveScreen::confirm_dialog(bool yes) {
             int keep = slots_[size_t(slot_)].slot;
             read_slots(keep);
             read_saves();
+            if (saves_.empty()) {
+                picker_ = true; // (its last save gone: back to the slots)
+            }
         }
     } else if (was == Dialog::delete_slot && !slots_.empty()) {
         int gone = slots_[size_t(slot_)].slot;
@@ -281,7 +340,7 @@ void SaveScreen::confirm_dialog(bool yes) {
 }
 
 void SaveScreen::rename_start() {
-    if (slots_.empty() || chosen_) {
+    if (slots_.empty() || chosen_ || !picker_) {
         return;
     }
     dialog_ = Dialog::rename;
@@ -335,10 +394,11 @@ void SaveScreen::press(MenuInput input) {
     case MenuInput::up:
     case MenuInput::down: {
         int step = input == MenuInput::up ? -1 : 1;
-        if (!save_ && column_ == 0) {
+        if (picker_) {
             int to = slot_ + step;
             if (to >= 0 && to < int(slots_.size())) {
-                select_slot(to);
+                slot_ = to;
+                cue_ = MenuCue::move;
             }
         } else {
             int to = row_ + step;
@@ -349,45 +409,30 @@ void SaveScreen::press(MenuInput input) {
         }
         break;
     }
-    case MenuInput::left:
-        if (!save_ && column_ == 1) {
-            column_ = 0;
-            cue_ = MenuCue::move;
-        }
-        break;
-    case MenuInput::right:
-        if (!save_ && column_ == 0 && row_count() > 0) {
-            column_ = 1;
-            row_ = std::max(row_, 0);
-            cue_ = MenuCue::move;
-        }
-        break;
     case MenuInput::previous_section:
     case MenuInput::next_section:
-        if (!save_) {
-            select_slot(slot_ + (input == MenuInput::next_section ? 1 : -1));
+        if (!save_ && !picker_) {
+            select_slot(slot_ + (input == MenuInput::next_section ? 1 : -1)); // (the next slot's saves)
         }
         break;
     case MenuInput::confirm:
-        if (!save_ && column_ == 0) {
-            if (row_count() > 0) {
-                column_ = 1;
-                row_ = 0;
-                cue_ = MenuCue::confirm;
-            } else {
-                cue_ = MenuCue::refused;
-            }
+        if (picker_) {
+            open_slot();
         } else {
             choose_row();
         }
         break;
     case MenuInput::back:
+        if (!save_ && !picker_) {
+            back_to_slots(); // (the Load screen: back to the slots; the slots: out, as the card screen's cancel)
+            break;
+        }
         chosen_ = true;
         cue_ = MenuCue::back;
         port_saves_back();
         break;
     case MenuInput::clear:
-        if (!save_ && column_ == 0) {
+        if (picker_) {
             if (!slots_.empty() && slots_[size_t(slot_)].exists) {
                 dialog_ = Dialog::delete_slot;
                 dialog_choice_ = 1;
@@ -403,6 +448,8 @@ void SaveScreen::press(MenuInput input) {
             cue_ = MenuCue::refused;
         }
         break;
+    default:
+        break;
     }
 }
 
@@ -411,7 +458,7 @@ bool SaveScreen::key(const SDL_Event &e) {
         return false;
     }
     if (dialog_ != Dialog::rename) {
-        if (e.key.scancode == SDL_SCANCODE_R && dialog_ == Dialog::none) {
+        if (e.key.scancode == SDL_SCANCODE_R && dialog_ == Dialog::none && picker_) {
             rename_start();
             return true;
         }
@@ -447,32 +494,38 @@ bool SaveScreen::key(const SDL_Event &e) {
 }
 
 void SaveScreen::point_at_row(int row) {
-    if (chosen_ || dialog_ != Dialog::none || row < 0 || row >= row_count()) {
+    if (chosen_ || dialog_ != Dialog::none) {
         return;
     }
-    if (column_ != 1 || row != row_) {
-        column_ = 1;
+    if (picker_) {
+        if (row >= 0 && row < int(slots_.size())) {
+            slot_ = row; // (the picker's rows are the slots)
+        }
+    } else if (row >= 0 && row < row_count()) {
         row_ = row;
     }
 }
 
 void SaveScreen::click_slot(int index) {
-    if (chosen_ || dialog_ != Dialog::none) {
-        return;
+    if (picker_) {
+        click_row(index);
     }
-    if (index == slot_) {
-        column_ = 0;
-        return;
-    }
-    select_slot(index);
-    column_ = 0;
 }
 
 void SaveScreen::click_row(int row) {
-    if (chosen_ || dialog_ != Dialog::none || row < 0 || row >= row_count()) {
+    if (chosen_ || dialog_ != Dialog::none) {
         return;
     }
-    column_ = 1;
+    if (picker_) {
+        if (row >= 0 && row < int(slots_.size())) {
+            slot_ = row;
+            open_slot();
+        }
+        return;
+    }
+    if (row < 0 || row >= row_count()) {
+        return;
+    }
     row_ = row;
     choose_row();
 }
@@ -509,11 +562,11 @@ MenuCue SaveScreen::take_cue() {
 
 std::string SaveScreen::describe() const {
     char text[1400];
-    const PortSaveEntry *e = column_ == 1 ? entry_at(row_) : nullptr;
+    const PortSaveEntry *e = picker_ ? nullptr : entry_at(row_);
     const char *dialogs[] = {"", ", asking to write over", ", asking to delete the save", ", asking to delete the slot",
                              ", renaming"};
     std::snprintf(text, sizeof text, "%s screen: slot %d, %s, row %d (%s)%s%s", save_ ? "Save" : "Load",
-                  slots_.empty() ? 0 : slots_[size_t(slot_)].slot, column_ == 0 && !save_ ? "on the slots" : "on the saves",
+                  slots_.empty() ? 0 : slots_[size_t(slot_)].slot, picker_ ? "on the slots" : "on the saves",
                   row_, e != nullptr ? e->path : save_ && row_ == 0 ? "save as new" : "none", dialogs[int(dialog_)],
                   dialog_ == Dialog::rename ? (" \"" + typed_ + "\"").c_str() : "");
     return text;
@@ -521,6 +574,9 @@ std::string SaveScreen::describe() const {
 
 // ---- The page ----------------------------------------------------------------------------------------------------
 std::string SaveScreen::heading_rml() const {
+    if (picker_) {
+        return "SAVE SLOTS";
+    }
     if (slots_.empty()) {
         return "";
     }
@@ -541,26 +597,38 @@ std::string SaveScreen::side_rml() const {
         }
         return out;
     }
-    for (size_t i = 0; i < slots_.size(); i++) {
-        const Slot &s = slots_[i];
-        bool lit = int(i) == slot_;
-        out += "<slotrow id=\"slot-" + std::to_string(i) + "\"" + attr("data-slot-index", int(i)) + " class=\"";
-        out += lit ? (column_ == 0 ? "lit focused " : "lit ") : "";
-        out += s.slot == port_save_slot() ? "current" : "";
-        out += "\"><lens/><sname>" + esc(s.name) + "</sname><sub>";
-        if (s.saves > 0) {
-            out += esc(automap_area_name(s.newest.facts.area)) + "<br/><f>SP " + std::to_string(s.newest.facts.sp_total) +
-                   "</f>" + play_time(s.newest.facts.play_seconds);
-        } else {
-            out += "(empty)";
-        }
-        out += "</sub></slotrow>";
-    }
-    return out;
+    return out; // (Load: no sidebar; the slots are the picker's rows)
 }
 
 std::string SaveScreen::rows_rml() const {
     std::string out;
+    if (picker_) {
+        // the slot picker: each slot with its newest quick save's picture, its name and last played, the place of
+        // its newest save and its figures
+        for (size_t i = 0; i < slots_.size(); i++) {
+            const Slot &sl = slots_[i];
+            bool focused = int(i) == slot_;
+            out += "<row id=\"row-" + std::to_string(i) + "\"" + attr("data-row", int(i)) + " class=\"save slot" +
+                   (focused ? " focused" : "") + (sl.slot == port_save_slot() ? " current" : "") + "\">";
+            out += focused ? "<glow/>" : "";
+            if (sl.has_quick) {
+                out += thumb_rml(sl.quick, 48.0f, 27.0f, "small");
+            } else {
+                out += "<thumbbox class=\"small none\"><nothumb>NO PICTURE</nothumb></thumbbox>";
+            }
+            std::string played = played_when(sl.last_played);
+            out += "<st1>" + (played.empty() ? std::string() : "<when>Played " + esc(played) + "</when>") +
+                   "<tag class=\"slot\">" + esc(sl.name) + "</tag>" +
+                   (sl.saves > 0 ? esc(area_line(sl.newest.facts.area)) : std::string("Nothing saved yet")) + "</st1>";
+            if (sl.saves > 0) {
+                out += "<st2><f>SP " + std::to_string(sl.newest.facts.sp_total) + "</f><f>" +
+                       play_time(sl.newest.facts.play_seconds) + "</f><f>" + std::to_string(sl.saves) +
+                       (sl.saves == 1 ? " save" : " saves") + "</f></st2>";
+            }
+            out += "</row>";
+        }
+        return out;
+    }
     if (save_) {
         bool focused = row_ == 0;
         out += "<row id=\"row-0\"" + attr("data-row", 0) + " class=\"save new" + (focused ? " focused" : "") + "\">";
@@ -585,13 +653,16 @@ std::string SaveScreen::rows_rml() const {
             out += std::string("<heading") + (quick_heading ? "" : " class=\"first\"") + ">SAVES</heading>";
             manual_heading = true;
         }
-        bool focused = column_ == 1 && r == row_;
+        bool focused = r == row_;
         out += "<row id=\"row-" + std::to_string(r) + "\"" + attr("data-row", r) + " class=\"save" +
                (focused ? " focused" : "") + "\">";
         out += focused ? "<glow/>" : "";
         out += thumb_rml(e, 48.0f, 27.0f, "small");
-        out += "<st1><tag class=\"" + std::string(e.kind == SAVE_KIND_QUICK ? "quick" : "manual") + "\">" +
-               kind_name(e) + "</tag>" + esc(area_line(e.facts.area)) + "</st1><when>" + esc(when(e.time)) + "</when>";
+        // (the date floats right of the place, which wraps under it rather than run beneath it when both do not
+        // fit, at a large Menu Size; the figures wrap a whole figure at a time: nothing is cut off or overlaps)
+        out += "<st1><when>" + esc(when(e.time)) + "</when><tag class=\"" +
+               std::string(e.kind == SAVE_KIND_QUICK ? "quick" : "manual") + "\">" + kind_name(e) + "</tag>" +
+               esc(area_line(e.facts.area)) + "</st1>";
         char hp[48], mp[48];
         std::snprintf(hp, sizeof hp, "HP %d/%d", e.facts.hp, e.max_hp);
         std::snprintf(mp, sizeof mp, "MP %d/%d", e.facts.mp, e.max_mp);
@@ -609,17 +680,17 @@ std::string SaveScreen::help_rml() const {
     }
     const Slot &s = slots_[size_t(slot_)];
     const PortSaveEntry *e = entry_at(row_);
-    if (!save_ && column_ == 0) {
+    if (picker_) {
         out += "<h>" + esc(s.name) + "</h>";
         if (s.saves > 0) {
-            out += thumb_rml(s.newest, 140.0f, 79.0f, "big");
+            out += thumb_rml(s.has_quick ? s.quick : s.newest, 140.0f, 79.0f, "big");
             out += "<p>" + std::to_string(s.saves) + (s.saves == 1 ? " save" : " saves") + ". The newest: " +
                    esc(area_line(s.newest.facts.area)) + ", " + esc(when(s.newest.time)) + ".</p>";
         } else {
             out += "<p>Nothing is saved in this slot yet.</p>";
         }
         out += std::string("<p class=\"keys\">") + (s.slot == port_save_slot() ? "The slot you play in. " : "") +
-               "Choose a save on the right to go on from it; that slot becomes the one you play in.</p>";
+               "Enter shows its saves; loading one makes this slot the one you play in.</p>";
         return out;
     }
     if (save_ && row_ == 0) {
@@ -630,11 +701,8 @@ std::string SaveScreen::help_rml() const {
     if (e == nullptr) {
         return out;
     }
-    out += "<h>" + esc(automap_area_name(e->facts.area)) + "</h>";
+    out += "<h>" + esc(area_line(e->facts.area)) + "</h>";
     out += thumb_rml(*e, 140.0f, 79.0f, "big");
-    if (const char *world = automap_area_world(e->facts.area)) {
-        out += "<p class=\"world\">" + esc(world) + "</p>";
-    }
     out += "<facts>";
     auto fact = [&out](const char *name, const std::string &value) {
         out += "<fact><fn>" + std::string(name) + "</fn><fv>" + esc(value) + "</fv></fact>";
@@ -671,13 +739,13 @@ std::string SaveScreen::dialog_rml() const {
     if (dialog_ == Dialog::overwrite) {
         out += "WRITE OVER THIS SAVE?</dh>";
         if (e != nullptr) {
-            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(automap_area_name(e->facts.area)) + ", " +
+            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(area_line(e->facts.area)) + ", " +
                    esc(when(e->time)) + "</dp>";
         }
     } else if (dialog_ == Dialog::delete_save) {
         out += "DELETE THIS SAVE?</dh>";
         if (e != nullptr) {
-            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(automap_area_name(e->facts.area)) + ", " +
+            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(area_line(e->facts.area)) + ", " +
                    esc(when(e->time)) + "</dp>";
         }
         out += "<dp class=\"warn\">It is deleted for good: it cannot be brought back.</dp>";
@@ -745,16 +813,17 @@ std::string SaveScreen::prompts_rml(bool pad) const {
     out += prompt({"Up", "Down"}, {"Pad dpup"}, pad, "MOVE", nullptr);
     if (save_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "SAVE", "choose");
-    } else if (column_ == 0) {
-        out += prompt({"Right"}, {"Pad dpright"}, pad, "SAVES", "choose");
-        out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "SLOT", nullptr);
+        out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
+    } else if (picker_) {
+        out += prompt({"Return"}, {"Pad a"}, pad, "SAVES", "choose");
+        out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE SLOT", "delete");
+        out += prompt({"R"}, {"Pad y"}, pad, "RENAME", "rename");
     } else {
         out += prompt({"Return"}, {"Pad a"}, pad, "LOAD", "choose");
         out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "SLOT", nullptr);
+        out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
     }
-    out += prompt({"Delete"}, {"Pad x"}, pad, column_ == 0 && !save_ ? "DELETE SLOT" : "DELETE", "delete");
-    out += prompt({"R"}, {"Pad y"}, pad, "RENAME", "rename");
-    out += prompt({"Escape"}, {"Pad b"}, pad, "BACK", "back");
+    out += prompt({"Escape"}, {"Pad b"}, pad, picker_ || save_ ? "BACK" : "SLOTS", "back");
     return out;
 }
 

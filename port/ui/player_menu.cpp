@@ -934,6 +934,7 @@ void write_saves_page() {
     if (menu.body_saves != body) {
         menu.document->SetClass("saves", true);
         menu.document->SetClass("save-mode", body == 2);
+        menu.document->SetClass("saves-wide", body == 1); // (Load: no sidebar, the rows take its room)
         menu.body_saves = body;
         if (Rml::Element *plate = menu.document->GetElementById("plate")) {
             plate->SetAttribute("src", body == 2 ? "game-art:plate-save" : "game-art:plate-load");
@@ -962,6 +963,7 @@ void write_page() {
     if (menu.body_saves != 0) {
         menu.document->SetClass("saves", false);
         menu.document->SetClass("save-mode", false);
+        menu.document->SetClass("saves-wide", false);
         menu.document->SetClass("dialog", false);
         menu.body_saves = 0;
         menu.body_setup = !menu.in_setup; // (the plate set again below)
