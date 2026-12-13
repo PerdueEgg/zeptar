@@ -5,8 +5,7 @@ repo=$1
 sdl=$2
 dest=$3
 mkdir -p "$dest"
-# (the port's own licence once the repository has one: docs/WRAPUP.md, "LICENSE")
-if [ -f "$repo/LICENSE" ]; then cp "$repo/LICENSE" "$dest/Zeptar.txt"; fi
+cp "$repo/LICENSE" "$dest/Zeptar.txt"
 cp "$repo/decomp/LICENSE" "$dest/shadow-tower-decomp.txt"
 cp "$sdl" "$dest/SDL3.txt"
 cp "$repo/third_party/rmlui/LICENSE.txt" "$dest/RmlUi.txt"
