@@ -29,6 +29,7 @@
 #include <SDL3/SDL.h>
 
 #include "render_backend.h"
+#include "crt_glsl.h" /* crt_glsl: port/render/vk/shaders/crt.glsl as a C string (CMake writes it) */
 
 typedef unsigned int GLenum, GLuint, GLbitfield;
 typedef int GLint, GLsizei;
@@ -680,6 +681,27 @@ static const char *look_fs =
     "    o_color = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
     "}\n";
 
+/* the CRT filter at present (render_backend.h's RCrt): crt.glsl (crt_glsl) between this head and tail. GL's render
+ * targets run bottom-up and so does gl_FragCoord; crt.glsl wants both from the top */
+static const char *crt_fs_head =
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_image;\n"
+    "uniform vec4 u_crt_a, u_crt_b; /* crt.glsl's CRT_A, CRT_B */\n"
+    "uniform vec4 u_crt_grid;       /* columns, lines; the rectangle's x, y in the framebuffer (from the bottom) */\n"
+    "uniform vec2 u_crt_out;        /* the rectangle's size */\n"
+    "out vec4 o_color;\n"
+    "#define CRT_A u_crt_a\n"
+    "#define CRT_B u_crt_b\n"
+    "#define CRT_GRID u_crt_grid.xy\n"
+    "#define CRT_OUT u_crt_out\n"
+    "vec3 crt_tex(vec2 uv) { return texture(u_image, vec2(uv.x, 1.0 - uv.y)).rgb; }\n"
+    "vec2 crt_tex_size() { return vec2(textureSize(u_image, 0)); }\n";
+static const char *crt_fs_tail =
+    "void main() {\n"
+    "    vec2 p = gl_FragCoord.xy - u_crt_grid.zw;\n"
+    "    o_color = vec4(crt_shade(vec2(p.x, u_crt_out.y - p.y)), 1.0);\n"
+    "}\n";
+
 /* ---- state ------------------------------------------------------------------------------------- */
 
 typedef struct {
@@ -716,6 +738,10 @@ static struct {
     int broken;
 } lk;
 static GLuint ao_prog, ao_apply_prog, look_prog;
+static GLuint crt_prog; /* 0: the CRT filter did not build (the picture is presented plainly) */
+static struct {
+    GLint rect, image, a, b, grid, out;
+} uc;
 static struct {
     GLint rect, depth, cam, geo, ao;
 } ua;
@@ -853,6 +879,23 @@ static int gl_init(int es) {
     uv_src = glGetUniformLocation(vram_prog, "u_src");
     uv_mode = glGetUniformLocation(vram_prog, "u_mode");
     uv_scale = glGetUniformLocation(vram_prog, "u_scale");
+    /* the CRT filter: without it the picture is presented plainly */
+    {
+        static char crt_fs[sizeof crt_glsl + 2048];
+
+        snprintf(crt_fs, sizeof crt_fs, "%s%s%s", crt_fs_head, crt_glsl, crt_fs_tail);
+        crt_prog = link(header, quad_vs, crt_fs);
+        if (crt_prog == 0) {
+            fprintf(stderr, "[render] GL: the CRT filter did not build: off\n");
+        } else {
+            uc.rect = glGetUniformLocation(crt_prog, "u_rect");
+            uc.image = glGetUniformLocation(crt_prog, "u_image");
+            uc.a = glGetUniformLocation(crt_prog, "u_crt_a");
+            uc.b = glGetUniformLocation(crt_prog, "u_crt_b");
+            uc.grid = glGetUniformLocation(crt_prog, "u_crt_grid");
+            uc.out = glGetUniformLocation(crt_prog, "u_crt_out");
+        }
+    }
     max_samples = 0;
     glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
 
@@ -1444,8 +1487,25 @@ static void gl_vram_rect(int x, int y, int w, int h, int flags) {
     glBindVertexArray(0);
 }
 
+/* the CRT filter: target 0 through crt_prog over the viewport set (the rectangle at (x, gl_y), w x h) */
+static void present_crt(const Target *t, const RCrt *crt, int x, int gl_y, int w, int h) {
+    glBindTexture(GL_TEXTURE_2D, t->color);
+    tex_params(GL_LINEAR);
+    glUseProgram(crt_prog);
+    glUniform4f(uc.rect, -1.0f, 1.0f, 1.0f, -1.0f);
+    glUniform1i(uc.image, 0);
+    glUniform4f(uc.a, crt->scanlines, crt->mask, crt->curvature, crt->glow);
+    glUniform4f(uc.b, (float)crt->mask_kind, crt->vignette, crt->soft, (float)(crt->mask_px > 0 ? crt->mask_px : 1));
+    glUniform4f(uc.grid, crt->cols, crt->lines, (float)x, (float)gl_y);
+    glUniform2f(uc.out, (float)w, (float)h);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(empty_vao);
+    glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
+    glBindVertexArray(0);
+}
+
 static void gl_present(unsigned int fbo, int full_w, int full_h, int x, int y, int w, int h, int nearest,
-    const unsigned char *overlay, int ow, int oh, int ov_x, int ov_w) {
+    const unsigned char *overlay, int ow, int oh, int ov_x, int ov_w, const RCrt *crt) {
     const Target *t = &targets[0];
     int box = 1;
 
@@ -1468,7 +1528,9 @@ static void gl_present(unsigned int fbo, int full_w, int full_h, int x, int y, i
     glViewport(x, full_h - y - h, w, h);
     glBindTexture(GL_TEXTURE_2D, t->color);
     tex_params(nearest ? GL_NEAREST : GL_LINEAR);
-    if (box > 1) {
+    if (crt != NULL && crt->on && crt_prog != 0 && crt->lines > 0.0f && crt->cols > 0.0f) {
+        present_crt(t, crt, x, full_h - y - h, w, h);
+    } else if (box > 1) {
         glUseProgram(quad_prog);
         glUniform1i(uq_box, box);
         glUniform2i(uq_origin, x, full_h - y - h);

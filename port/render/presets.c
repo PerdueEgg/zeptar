@@ -37,6 +37,7 @@ static const struct {
     { "fog_shape", { "planar", "planar", "planar" } },
     { "vignette", { "0", "0", "0" } },
     { "film_grain", { "0", "0", "0" } },
+    { "crt", { "off", "off", "off" } }, /* (the CRT filter: a style; its custom values are the player's) */
     { "shield_size", { "100", "100", "100" } },
     { "shield_ghost", { "0", "0", "0" } },
     { "extrapolate_camera", { "0", "0", "0" } },

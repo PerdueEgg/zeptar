@@ -101,6 +101,12 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `fog_shape` | Graphics > Darkness Shape | a\* | planar | planar | planar | Borderline: radial is a different look, not a better one. |
 | `vignette` | Graphics > Vignette | a\* | 0 | 0 | 0 | Borderline: a style. |
 | `film_grain` | Graphics > Film Grain | a\* | 0 | 0 | 0 | Borderline: a style. |
+| `crt` | Display > CRT Filter | a\* | off | off | off | Borderline: a style. Classic too: the PS1 look is the PS1's own picture, and a CRT filter is a taste on top of it (it works with the PS1 look). |
+| `crt_scanlines` | Display > Scanlines | c | - | - | - | Personal: CRT Filter's Custom values. |
+| `crt_mask` | Display > Phosphor Mask | c | - | - | - | Personal: as Scanlines. |
+| `crt_mask_kind` | Display > Mask Type | c | - | - | - | Personal: as Scanlines. |
+| `crt_curvature` | Display > Curvature | c | - | - | - | Personal: as Scanlines. |
+| `crt_glow` | Display > Glow | c | - | - | - | Personal: as Scanlines. |
 | `status_display` | Graphics > Status Timers | b | 0 | 0 | 1 | Borderline: display only, but it tells you more (seconds left) than the PS1 did. |
 | `message_dim` | Graphics > Dim Behind Inscriptions | a | 0 | 1 | 1 | Fixes a PS1 flash; reads the same. |
 | `interpolate` | Frame Rate > Interpolate | a | 0 | 1 | 1 | The high frame rate. The game still ticks at its own rate. |
@@ -161,6 +167,8 @@ Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`),
 - Draw distance and fog: retail (1x) in every preset, Remake included.
 - Field of view: the PS1's 56 everywhere.
 - Ambient occlusion, deeper shadows, radial darkness, vignette, film grain: off everywhere (styles, not upgrades).
+- CRT filter: off everywhere, Classic included (a style; Classic is the PS1's picture as the console drew it, and
+  the filter is one switch away in Display). Its Custom values are never touched.
 - Shield size and transparent shield: the PS1's everywhere.
 - Status timers: Remake only (they tell more than the PS1 did).
 - Smooth texture animation: picture only, so on in Classic + Visuals.

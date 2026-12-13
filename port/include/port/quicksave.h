@@ -105,6 +105,10 @@ int st_teleport_place(int area, int place, PortTeleportPlace *out);
 /* 1 when ST.EXE runs and its archives are open (st_teleport_place can read) */
 int st_teleport_ready(void);
 
+/* game/st_quicksave.c, for the problem report's "Where in the game" (port/report/problem_report.cpp): where the player
+ * is now, as a quick save says it; 0 when not in the game or while an area loads */
+int st_quick_where(PortQuickInfo *info);
+
 #ifdef __cplusplus
 }
 #endif

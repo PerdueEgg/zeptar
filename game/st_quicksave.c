@@ -293,3 +293,13 @@ int st_quick_frame(void) {
         return 0;
     }
 }
+
+/* The problem report's "Where in the game" (port/report/problem_report.cpp): where the player is now, as a quick
+ * save would say it; 0 when not in the game (the title, a movie) or while an area loads */
+int st_quick_where(PortQuickInfo *info) {
+    if (port_program_current != 3 || area_state.loading != 0) {
+        return 0;
+    }
+    info_now(info);
+    return 1;
+}

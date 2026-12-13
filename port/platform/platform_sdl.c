@@ -16,6 +16,8 @@
 #include <port/host.h>
 #include <port/menu.h>
 #include <port/platform.h>
+#include <port/problem_report.h>
+#include <port/update_notice.h>
 
 #include "../gpu/gpu.h"
 #include "display.h"
@@ -738,6 +740,8 @@ void platform_vblank(void) {
     vblank_entry = SDL_GetTicksNS();
     platform_pump();
     menu_vblank(); /* the F1 menu's --ui-open / --ui-shot / --ui-set due */
+    port_report_vblank(); /* a --report-at due (port/include/port/problem_report.h) */
+    port_update_vblank(); /* Update's quit, the update notice's line (port/include/port/update_notice.h) */
     events_ns = SDL_GetTicksNS() - vblank_entry;
     if (menu_paused()) {
         menu_pause_loop();

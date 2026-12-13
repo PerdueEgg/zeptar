@@ -30,6 +30,7 @@
 
 #include <port/menu_sounds.h>
 #include <port/presets.h>
+#include <port/update_notice.h>
 
 // the build this is (CMakeLists.txt: git describe), for the sidebar's foot
 #ifndef ZEPTAR_BUILD
@@ -750,7 +751,12 @@ std::string sections_rml() {
     for (int s = 0; s < rows.section_count(); s++) {
         bool lit = s == model().section();
         bool ahead = menu.in_setup && s > menu.setup->pages_reached();
-        out += "<section" + attr("data-section", s) + (lit ? " class=\"lit\"" : ahead ? " class=\"ahead\"" : "") +
+        // (a title longer than the sidebar's 12 letters, Report a Problem, in a smaller size on one line)
+        const char *size = std::strlen(rows.section_title(s)) > 12 ? " long" : "";
+        out += "<section" + attr("data-section", s) +
+               (lit ? std::string(" class=\"lit") + size + "\""
+                    : ahead ? std::string(" class=\"ahead") + size + "\""
+                            : *size ? std::string(" class=\"long\"") : std::string()) +
                "><lens/>";
         escaped(out, rows.section_title(s));
         out += "</section>";
@@ -1005,6 +1011,18 @@ void set_part(const char *id, std::string &last, std::string now) {
     last = std::move(now);
 }
 
+// The sidebar's foot: the build, and under it the newer release when one is known (port/include/port/update_notice.h)
+std::string version_rml() {
+    std::string out = "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD);
+    const char *newer = port_update_newer();
+    if (newer[0] != 0) {
+        out += "<br/><span class=\"update-out\">";
+        escaped(out, std::string(newer) + " IS OUT");
+        out += "</span>";
+    }
+    return out;
+}
+
 // The Load or Save screen's page (save_screen.h): its slots in the sections' place, its saves in the rows', the save's
 // picture and figures in the help, a dialog over the window when one asks
 // the prompts' pictures, logged when they change (the tests: each screen's prompts in the look in use): a Kenney
@@ -1049,7 +1067,7 @@ void write_saves_page() {
     set_part("rows", menu.rows_rml, menu.saves->rows_rml());
     set_part("help", menu.help_rml, menu.saves->help_rml());
     set_part("dialog", menu.dialog_rml, menu.saves->dialog_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, menu.saves->status_rml());
     set_part("prompts", menu.prompts_rml, menu.saves->prompts_rml(menu.device == Device::pad));
     log_prompts("saves", menu.prompts_rml);
@@ -1094,7 +1112,7 @@ void write_page() {
         menu.document->SetClass("no-help", no_help);
     }
     set_part("help", menu.help_rml, no_help ? std::string() : help_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, status_rml());
     set_part("prompts", menu.prompts_rml, prompts_rml());
     log_prompts(menu.in_setup ? "setup" : "menu", menu.prompts_rml);

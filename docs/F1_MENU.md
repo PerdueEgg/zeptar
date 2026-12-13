@@ -56,6 +56,9 @@ live; none needs a restart.
 | | Window Size | `window` | maximized, 960x720 .. 3840x2160 | yes: the window is maximized or resized (and shown as a window) |
 | | Aspect Ratio | `aspect` | auto, 4:3, 16:10, 16:9, 21:9, 32:9 | yes (native, modern) |
 | | Internal Resolution | `scale` | the window's, 1x..9x 240 lines | yes (native, modern) |
+| | CRT Filter | `crt` | off, subtle, strong, custom ([M2_FEATURES.md](M2_FEATURES.md) section 12) | yes (native, the PS1 look too) |
+| | Scanlines, Phosphor Mask, Curvature, Glow | `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | 0..100 | yes (native, CRT Filter Custom) |
+| | Mask Type | `crt_mask_kind` | aperture, slot, shadow | yes (native, CRT Filter Custom) |
 | Graphics | MSAA | `msaa` | off, 2x, 4x, 8x | yes (native, modern) |
 | | Supersampling | `supersample` | off, 2x, 3x, 4x | yes (native, modern) |
 | | 3D Textures | `filter` | nearest, bilinear, 3point | yes (native, modern) |
@@ -126,14 +129,18 @@ at 1440 on a wide picture; a 4:3 picture fits by its width (1440x1080: 2.4), the
 below, the same layout and help column as on a wide one. Only a window under 600 x 360 pixels gets a smaller window. Changes apply and save at once (`menu_apply`, `port_controls_save`); nothing is
 said when a change is saved, only when it could not be (right of the section's name, in the warning colour).
 
-The sections: **Display, Graphics, Frame Rate, Sound, Controls, Key Bindings, Gameplay, Map, Guide**, and
-**Cheats** once unlocked (below). They are the
+The sections: **Display, Graphics, Frame Rate, Sound, Controls, Key Bindings, Gameplay, Map, Guide, Updates, Report a
+Problem**, and **Cheats** once unlocked (below). They are the
 same settings tables as the developers' menu (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY` (the
 renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab: Display ends with
 Run Setup Again (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mouse settings and notes on the controller and
 the fixed keys; Gameplay ends with This Menu's rows (Pause While Open, on by default; Menu Size); the Guide is the
-extended stats' guide (`stats_guide()`). The section ids for `--ui-open` / `--ui-shot` are `display, graphics,
-framerate, audio, controls, bindings, gameplay, map, guide`, and `cheats` while it is shown; the older `menu` opens
+extended stats' guide (`stats_guide()`); Updates is the version, a newer release and Update / Skip This Version
+([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "V0.2.0 IS
+OUT" under the build while one is known; Report a Problem is Make a Report and Include My Quick Save
+([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
+`--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates,
+report`, and `cheats` while it is shown; the older `menu` opens
 Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
 
 ### Cheats

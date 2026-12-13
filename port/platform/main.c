@@ -37,6 +37,8 @@
 
 int port_quick_parse_option(int argc, char **argv, int *i); /* port/platform/quicksave.c */
 const char *port_quick_usage(void);
+int port_report_parse_option(int argc, char **argv, int *i); /* port/report/problem_report.cpp */
+const char *port_report_usage(void);
 
 #ifdef PORT_STATE_COMPARE
 #include <port/draw_census.h>
@@ -104,6 +106,7 @@ static void usage(void) {
     fputs(port_controls_usage(), stderr);
     fputs(render_usage(), stderr);
     fputs(menu_usage(), stderr);
+    fputs(port_report_usage(), stderr);
     fputs(port_automap_usage(), stderr);
 }
 
@@ -397,6 +400,8 @@ int main(int argc, char **argv) {
             /* port/audio: --no-audio, --dump-audio, --spu-trace */
         } else if (menu_parse_option(argc, argv, &i)) {
             /* port/ui/menu.cpp: --ui-open, --ui-shot, --ui-set */
+        } else if (port_report_parse_option(argc, argv, &i)) {
+            /* port/report/problem_report.cpp: --report-at */
         } else if (port_automap_parse_option(argc, argv, &i)) {
             /* port/automap/automap.c: --automap-dump */
         } else {

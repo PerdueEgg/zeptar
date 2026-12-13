@@ -496,6 +496,19 @@ add_library(st_render OBJECT
 if(ST_SDL3)
     target_sources(st_render PRIVATE port/render/render_gl.c)
     target_link_libraries(st_render PUBLIC SDL3::SDL3)
+    # the CRT filter's code (port/render/vk/shaders/crt.glsl, Vulkan's too) as a C string for the GL backend:
+    # gen/crt_glsl.h, written again when the file changes (CMake runs again)
+    set(ST_CRT_GLSL ${CMAKE_SOURCE_DIR}/port/render/vk/shaders/crt.glsl)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ST_CRT_GLSL})
+    file(READ ${ST_CRT_GLSL} crt_src)
+    string(REPLACE "\r" "" crt_src "${crt_src}")
+    string(REPLACE "\\" "\\\\" crt_src "${crt_src}")
+    string(REPLACE "\"" "\\\"" crt_src "${crt_src}")
+    string(REPLACE "\n" "\\n\"\n    \"" crt_src "${crt_src}")
+    file(WRITE ${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new
+        "/* written by CMakeLists.txt from port/render/vk/shaders/crt.glsl */\nstatic const char crt_glsl[] =\n    \"${crt_src}\";\n")
+    configure_file(${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new ${CMAKE_BINARY_DIR}/gen/crt_glsl.h COPYONLY)
+    set_source_files_properties(port/render/render_gl.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/gen)
 endif()
 target_include_directories(st_render PUBLIC port/include)
 target_compile_options(st_render PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -525,7 +538,7 @@ if(ST_VULKAN)
     # each: source, symbol, glslang's extra options
     foreach(spec "scene.vert|scene_vert|" "scene.frag|scene_frag|" "quad.vert|quad_vert|" "image.frag|image_frag|"
             "vram.frag|vram_frag|" "ao.frag|ao_frag|" "ao_apply.frag|ao_apply_frag|" "look.frag|look_frag|"
-            "depth_copy.frag|depth_copy_frag|" "depth_copy.frag|depth_copy_ms_frag|-DMS")
+            "depth_copy.frag|depth_copy_frag|" "depth_copy.frag|depth_copy_ms_frag|-DMS" "crt.frag|crt_frag|")
         string(REPLACE "|" ";" parts "${spec}")
         list(GET parts 0 source)
         list(GET parts 1 symbol)
@@ -539,6 +552,7 @@ if(ST_VULKAN)
             COMMAND ${ST_GLSLANG} --quiet -V --target-env vulkan1.1 ${extra} --vn ${symbol} -o ${ST_VK_SHADER_OUT}/${symbol}.h
                 ${ST_VK_SHADER_DIR}/${source}
             DEPENDS ${ST_VK_SHADER_DIR}/${source} ${ST_VK_SHADER_DIR}/scene.glsl ${ST_VK_SHADER_DIR}/quad.glsl
+                ${ST_VK_SHADER_DIR}/crt.glsl
             COMMENT "SPIR-V ${symbol}" VERBATIM)
         list(APPEND ST_VK_SHADER_HEADERS ${ST_VK_SHADER_OUT}/${symbol}.h)
     endforeach()
@@ -589,6 +603,12 @@ add_library(st_platform STATIC
     port/render/presets.c
     $<TARGET_OBJECTS:st_render>
     ${CMAKE_BINARY_DIR}/gen/image_table.c)
+# the release's version (packaging/version.sh): the launcher's updates (launcher/CMakeLists.txt) and the game's update
+# notice (port/include/port/update_notice.h); empty in a developer's build, which is never told about releases
+set(ZEPTAR_VERSION "" CACHE STRING "The release's version (0.2.0); empty for a developer's build")
+if(NOT ZEPTAR_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)?$")
+    message(FATAL_ERROR "ZEPTAR_VERSION must be dotted numbers (0.2.0), not '${ZEPTAR_VERSION}'")
+endif()
 if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
         port/platform/controls.c)
@@ -637,6 +657,29 @@ if(ST_SDL3)
     set_property(SOURCE port/ui/menu_fonts.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/third_party/rmlui/Source/Core")
     target_link_libraries(st_platform PUBLIC st_rmlui)
+    # cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice
+    add_library(st_cjson STATIC third_party/cjson/cJSON.c)
+    target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
+    target_compile_options(st_cjson PRIVATE -w -O2)
+    # the release check's kept answer (update.json) and the request for an update (update-request.json): the
+    # launcher's (launcher/update_check.h, update_request.h), read and written by the game too
+    add_library(st_update_core STATIC launcher/update_check.cpp launcher/update_request.cpp)
+    # (the launcher's folder only where it is wanted: its process.h would stand in for the system's)
+    target_include_directories(st_update_core PRIVATE launcher)
+    target_link_libraries(st_update_core PUBLIC st_cjson)
+    set_target_properties(st_update_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_update_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    # The F1 menu's Report a Problem (docs/PROBLEM_REPORTS.md, port/report/: Holyland's parts by way of Citadel's)
+    # and Updates (port/include/port/update_notice.h)
+    set(ST_REPORT_SOURCES port/report/problem_report.cpp port/report/report_bundle.cpp port/report/report_text.cpp
+        port/report/zip_archive.cpp port/report/pc_facts.cpp port/report/update_notice.cpp)
+    target_sources(st_platform PRIVATE ${ST_REPORT_SOURCES} port/report/report_host.c)
+    set_source_files_properties(${ST_REPORT_SOURCES} PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra"
+        INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/launcher")
+    set_property(SOURCE port/report/problem_report.cpp APPEND PROPERTY COMPILE_DEFINITIONS ZEPTAR_BUILD=${ST_BUILD_ID})
+    set_property(SOURCE port/report/update_notice.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        ZEPTAR_VERSION_TEXT=${ZEPTAR_VERSION})
+    target_link_libraries(st_platform PUBLIC st_update_core)
     target_link_libraries(st_platform PRIVATE st_freetype) # (the Kenney pictures drawn from their fonts: pad_glyph_art.cpp)
     if(ST_VULKAN)
         # gpu = vulkan (docs/VULKAN.md): the window on Vulkan, and the menu through Dear ImGui's Vulkan backend
@@ -764,6 +807,16 @@ if(ST_SDL3)
     set_target_properties(st_player_menu_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_player_menu_test PRIVATE -Wall -Wextra)
     add_test(NAME st_player_menu_test COMMAND st_player_menu_test)
+    # the problem report's parts (port/report/tests/test_report.cpp): redaction, the issue link, a log's start and
+    # end, a zip read back, a bundle's redaction; the update notice's logic on made-up update.json files
+    add_executable(st_report_test port/report/tests/test_report.cpp port/report/report_text.cpp
+        port/report/zip_archive.cpp port/report/report_bundle.cpp port/report/pc_facts.cpp
+        port/report/update_notice.cpp port/platform/data_dir.c)
+    target_include_directories(st_report_test PRIVATE port/include port/report launcher)
+    target_link_libraries(st_report_test PRIVATE st_update_core SDL3::SDL3)
+    set_target_properties(st_report_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_report_test PRIVATE -Wall -Wextra)
+    add_test(NAME st_report_test COMMAND st_report_test ${CMAKE_BINARY_DIR}/test_report_unit)
 endif()
 
 add_executable(st_stats_test port/stats/tests/test_stats_model.c port/stats/stats_model.c)
@@ -1181,12 +1234,12 @@ if(ST_SDL3)
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
-    # ZEPTAR name; then the Cheats section has them all, last
+    # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish
@@ -1194,7 +1247,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .40 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .41 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -1975,6 +2028,14 @@ st_disc_test(quick_image
 st_disc_test(save_slots
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_slots
         -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_slots.cmake)
+# the F1 menu's Report a Problem (cmake/report_check.cmake, docs/PROBLEM_REPORTS.md): the zip's files, the quick save
+# on request, the log from memory, from the output's file and from the launcher's zeptar.log, the issue link, and no
+# user name or home folder anywhere in them
+if(ST_SDL3)
+    st_disc_test(report_zip
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_report
+            -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/report_check.cmake)
+endif()
 # the Load and Save screens (cmake/save_screens.cmake, docs/SAVE_STATES.md "Save screens"): the take-over of the card
 # screen, a manual save equal byte for byte to the card's at the same moment, its load, quick loads, delete, rename
 st_disc_test(save_screens
