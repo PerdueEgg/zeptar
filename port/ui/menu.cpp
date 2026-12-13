@@ -43,6 +43,7 @@
 extern "C" {
 // (port/include/port/host.h and savestate.h are C only: _Noreturn) the save states' side the menu uses
 int port_save_slot(void); // (port/platform/save_slots.h)
+int port_saves_wants_menu(void); // (port/platform/saves.h)
 const char *port_state_message(void);
 int port_state_pending(void);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -94,7 +95,8 @@ Uint64 last_draw_ns;
 // ---- --ui-open, --ui-shot, --ui-set -------------------------------------------------------------------------------
 const char *open_tab_at_start;
 // --ui-shot's two (a menu's page, the hint), --automap-shot's three
-enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER };
+// (and --ui-shot saves...@V: the Load or Save screen once the game has opened it)
+enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES };
 struct Shot {
     char tab[32];
     unsigned int vblank;
@@ -182,6 +184,11 @@ const char *setup_page_named(const char *id) {
         return "welcome";
     }
     return std::strncmp(id, "setup-", 6) == 0 && player_menu::has_setup_page(id + 6) ? id + 6 : nullptr;
+}
+
+// "saves", "saves-anything": a picture of the Load or Save screen the game opens (--ui-shot saves-load@V)
+bool is_saves_shot(const char *id) {
+    return std::strcmp(id, "saves") == 0 || std::strncmp(id, "saves-", 6) == 0;
 }
 
 bool known_tab(const char *id) {
@@ -356,8 +363,8 @@ void hint_at_start_of_play() {
 
 // the developers' menu (Shift+F1)
 void set_open(bool want) {
-    if (want == is_open || !ready) {
-        return;
+    if (want == is_open || !ready || (want && player_menu::in_saves())) {
+        return; // (not over the Load or Save screen: the game is inside it)
     }
     if (want) {
         player_menu::close();
@@ -395,8 +402,8 @@ bool set_player_open(bool want, const char *section = nullptr) {
 // F1, or L3 + R3: the player menu opens or closes (the developers' menu, if it is open, closes; it opens in the
 // player menu's place when the player menu did not start). The first-start setup closes only from its own pages
 void toggle_menus() {
-    if (player_menu::in_setup()) {
-        return;
+    if (player_menu::in_setup() || player_menu::in_saves()) {
+        return; // (the Load and Save screens close from their own Back: the game waits inside them)
     }
     if (is_open) {
         set_open(false);
@@ -958,7 +965,8 @@ void shot_write_named(unsigned int fbo, int w, int h, const char *name);
 
 void shot_write(unsigned int fbo, int w, int h) {
     char name[64];
-    std::snprintf(name, sizeof name, "%s_%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ? "ui" : "amap",
+    std::snprintf(name, sizeof name, "%s_%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ||
+                  shots[shot_next].kind == SHOT_SAVES ? "ui" : "amap",
                   shots[shot_next].tab, shots[shot_next].end ? "_end" : "", shots[shot_next].vblank);
     shot_write_named(fbo, w, h, name);
 }
@@ -1058,12 +1066,13 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
                 *end = 0;
             }
             bool hint = std::strcmp(item, "hint") == 0; // (the player menu's hint, over the game)
-            if (!hint && !known_tab(item)) {
+            bool saves = is_saves_shot(item);
+            if (!hint && !saves && !known_tab(item)) {
                 unknown_tab("--ui-shot", item);
             }
             std::snprintf(shots[shot_count].tab, sizeof shots[shot_count].tab, "%s", item);
             shots[shot_count].vblank = (unsigned int)std::strtoul(at + 1, nullptr, 10);
-            shots[shot_count].kind = hint ? SHOT_HINT : SHOT_MENU;
+            shots[shot_count].kind = hint ? SHOT_HINT : saves ? SHOT_SAVES : SHOT_MENU;
             shot_count++;
         }
     } else if (std::strcmp(arg, "--automap-shot") == 0) {
@@ -1152,7 +1161,7 @@ extern "C" int menu_init(void *sdl_window, int menu_gpu, int is_headless) {
     }
     headless = is_headless != 0;
     if (headless && open_tab_at_start == nullptr && shot_count == 0 && !stats_view_has_shots() &&
-        !render_setup_forced()) {
+        !render_setup_forced() && !port_saves_wants_menu()) {
         return -1; // (headless: only for --ui-open and --ui-shot; tests and comparisons never start it)
     }
     static const MenuGpu *const gpus[] = {
@@ -1317,12 +1326,32 @@ extern "C" unsigned int menu_pad_filter(unsigned int held) {
     return held & ~held_at_close;
 }
 
+extern "C" int menu_saves_open(int screen) {
+    if (!ready || !player_menu::started()) {
+        return 0;
+    }
+    set_open(false);
+    if (!player_menu::open_saves(screen == 2)) {
+        return 0;
+    }
+    sync_input();
+    return 1;
+}
+
+extern "C" void menu_saves_close(void) {
+    if (ready && player_menu::in_saves()) {
+        player_menu::close();
+        sync_input();
+    }
+}
+
 extern "C" int menu_holds_input(void) {
     return is_open || player_menu::is_open() || port_automap_full_open() ? 1 : 0;
 }
 
 extern "C" int menu_paused(void) {
-    bool held = ((is_open || player_menu::is_open()) && (int_of("menu_pause") != 0 || player_menu::in_setup())) ||
+    bool held = ((is_open || player_menu::is_open()) &&
+                 (int_of("menu_pause") != 0 || player_menu::in_setup() || player_menu::in_saves())) ||
                 (port_automap_full_open() && port_automap.pause);
     return held && !headless && shot_count == 0 && !port_state_pending() && port_quick_wanted() == PORT_QUICK_NONE;
 }
@@ -1352,6 +1381,10 @@ extern "C" void menu_vblank(void) {
     } else if (shots[shot_next].kind == SHOT_MAP_MINI) {
         if (!automap_view_visible()) {
             return;
+        }
+    } else if (shots[shot_next].kind == SHOT_SAVES) {
+        if (!player_menu::in_saves()) {
+            return; // (until the game opens the screen)
         }
     } else if (shots[shot_next].kind == SHOT_HINT) {
         player_menu::show_hint(HINT_S); // (the picture once it has faded in: menu_draw)
@@ -1436,12 +1469,13 @@ extern "C" void menu_draw(unsigned int fbo, int w, int h) {
     if (shot_opened && !hint_settling && ++shot_draws >= SHOT_SETTLE) {
         shot_write(fbo, w, h);
         shot_opened = false;
+        bool saves_shot = shots[shot_next].kind == SHOT_SAVES;
         if (shots[shot_next].kind == SHOT_MAP_FULL || shots[shot_next].kind == SHOT_MAP_TOWER) {
             port_automap_set_full_open(0);
         }
         shot_next++;
-        if (shot_next >= shot_count || shots[shot_next].vblank > port_vblank_count + 1) {
-            close_menus();
+        if (!saves_shot && (shot_next >= shot_count || shots[shot_next].vblank > port_vblank_count + 1)) {
+            close_menus(); // (the Load and Save screens stay: the game waits for their choice)
         }
     }
 }

@@ -1600,6 +1600,7 @@ static int load_synthetic(const char *path) {
             }
             s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             s.e.key.scancode = (SDL_Scancode)code;
+            s.e.key.key = SDL_GetKeyFromScancode((SDL_Scancode)code, SDL_KMOD_NONE, false); /* (typing: a name) */
             s.e.key.down = s.e.type == SDL_EVENT_KEY_DOWN;
         } else if (strcmp(kind, "button") == 0 && n == 4) {
             int code = code_of(rest);

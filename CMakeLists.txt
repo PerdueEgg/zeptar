@@ -393,6 +393,7 @@ add_library(st_sdk STATIC
     game/st_overlay.c
     game/st_programs.c
     game/st_quicksave.c
+    game/st_saves.c
     game/st_teleport.c
     game/st_fdat.c
     game/st_automap.c
@@ -573,6 +574,7 @@ add_library(st_platform STATIC
     port/platform/quicksave.c
     port/platform/save_slots.c
     port/platform/save_file.c
+    port/platform/saves.c
     port/platform/gameplay.c
     port/platform/fx_test.c
     port/stats/stats_options.c
@@ -618,7 +620,7 @@ if(ST_SDL3)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/setup.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
+        port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     # the build, as the sidebar's foot shows it (git describe at configure time: the commit, -dirty with changes)
     execute_process(COMMAND git describe --always --dirty --abbrev=7 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         OUTPUT_VARIABLE ST_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -1920,6 +1922,11 @@ st_disc_test(quick_image
 st_disc_test(save_slots
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_slots
         -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_slots.cmake)
+# the Load and Save screens (cmake/save_screens.cmake, docs/SAVE_STATES.md "Save screens"): the take-over of the card
+# screen, a manual save equal byte for byte to the card's at the same moment, its load, quick loads, delete, rename
+st_disc_test(save_screens
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_screens
+        -DDISC=${ST_TEST_DISC} -DKBM=${CMAKE_SOURCE_DIR}/tools/kbm -P ${CMAKE_SOURCE_DIR}/cmake/save_screens.cmake)
 # a shop's warp back (player_warp_back): a new character has no Cunes, so the buy shop's keeper
 # sends it away after her XA line, the potion shops after theirs. The XA leaves the drive in
 # whole-sector mode (xa_stop_stream) and the area load back reads through the request ring:

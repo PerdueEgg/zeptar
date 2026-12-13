@@ -24,6 +24,7 @@
 #include "menu_rows.h"
 #include "player_rows.h"
 #include "rml_imgui.h"
+#include "save_screen.h"
 #include "setup.h"
 #include "ui_files.h"
 
@@ -162,6 +163,11 @@ struct Menu {
     std::unique_ptr<SetupFlow> setup;
     bool in_setup = false;
     bool body_setup = false; // the body's class "setup", as last set
+    // the Load and Save screens (save_screen.h), in this window while the game waits in card_screen_run
+    std::unique_ptr<SaveScreen> saves;
+    bool in_saves = false;
+    int body_saves = 0; // the body's classes "saves" (1) and "saves save" (2), as last set
+    std::string dialog_rml;
     // the clicks on the name (logo_clicks_for_cheats): how many in a row, the last's time, its light
     int logo_count = 0;
     uint64_t logo_last_ms = 0, logo_flash_from_ms = 0, logo_flash_for_ms = 0;
@@ -209,7 +215,7 @@ void log_focus();
 
 // The game's own sound for the inputs since the last one played (the model's cue)
 void play_cue() {
-    switch (menu.in_setup ? menu.setup->take_cue() : menu.model->take_cue()) {
+    switch (menu.in_saves ? menu.saves->take_cue() : menu.in_setup ? menu.setup->take_cue() : menu.model->take_cue()) {
     case MenuCue::move:
         port_menu_sound(PORT_MENU_SOUND_MOVE);
         break;
@@ -229,6 +235,12 @@ void play_cue() {
 
 void press(MenuInput input) {
     menu.hover_row = -1;
+    if (menu.in_saves) {
+        menu.saves->press(input);
+        menu.scroll_wanted = true;
+        log_focus();
+        return;
+    }
     if (menu.in_setup) {
         if (menu.setup->press(input) == SetupResult::done) {
             end_setup();
@@ -243,6 +255,10 @@ void press(MenuInput input) {
 
 // where the focus is, after a press or a click (tests: --kbm-events)
 void log_focus() {
+    if (menu.in_saves) {
+        port_log("[menu] %s\n", menu.saves->describe().c_str());
+        return;
+    }
     const MenuModel &m = model();
     int row = m.row();
     port_log("[menu] %s: %s, row %d (%s)%s%s\n", menu.in_setup ? "setup" : "player menu",
@@ -353,10 +369,41 @@ bool on_name(Rml::Element *element) {
     return false;
 }
 
+// the prompt's action (data-action) the element is or is in, or ""
+std::string action_of(Rml::Element *element) {
+    for (; element != nullptr; element = element->GetParentNode()) {
+        if (Rml::Variant *value = element->GetAttribute("data-action")) {
+            return value->Get<Rml::String>();
+        }
+    }
+    return "";
+}
+
+// (the Load and Save screens) a press on a prompt, a dialog's choice, a slot or a save
+void saves_pointer(Rml::Element *target) {
+    int value = 0;
+    if (std::string action = action_of(target); !action.empty()) {
+        menu.saves->click_action(action);
+    } else if (find_attribute(target, "data-choice", value)) {
+        menu.saves->click_choice(value);
+    } else if (find_attribute(target, "data-slot-index", value)) {
+        menu.saves->click_slot(value);
+    } else if (find_attribute(target, "data-row", value)) {
+        menu.saves->click_row(value);
+    }
+    log_focus();
+}
+
 void PointerEvents::ProcessEvent(Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
     int value = 0, row = 0;
     menu.device = Device::keyboard; // (the mouse's prompts are the keyboard's)
+    if (menu.in_saves) {
+        if (event.GetId() == Rml::EventId::Mousedown && event.GetParameter<int>("button", 0) == 0) {
+            saves_pointer(target);
+        }
+        return;
+    }
     MenuModel &m = model();
     if (m.dragging()) {
         return; // (a held bar keeps the focus and takes the pointer until the release)
@@ -415,6 +462,13 @@ void mouse_moved(int x, int y) {
         return;
     }
     menu.device = Device::keyboard; // (the mouse's prompts are the keyboard's)
+    if (menu.in_saves) {
+        int over = 0;
+        if (find_attribute(menu.context->GetHoverElement(), "data-row", over)) {
+            menu.saves->point_at_row(over);
+        }
+        return;
+    }
     if (model().dragging()) {
         return; // (a held bar keeps the focus)
     }
@@ -556,6 +610,10 @@ bool is_input(Uint32 type) {
 
 // a right click on a binding's slot empties it; anywhere else it is Back
 void right_click() {
+    if (menu.in_saves) {
+        press(MenuInput::back);
+        return;
+    }
     Rml::Element *over = menu.context->GetHoverElement();
     int slot = 0, row = 0;
     if (!menu.in_setup && find_attribute(over, "data-slot", slot) && find_attribute(over, "data-row", row)) {
@@ -869,7 +927,46 @@ void set_part(const char *id, std::string &last, std::string now) {
     last = std::move(now);
 }
 
+// The Load or Save screen's page (save_screen.h): its slots in the sections' place, its saves in the rows', the save's
+// picture and figures in the help, a dialog over the window when one asks
+void write_saves_page() {
+    int body = menu.saves->save() ? 2 : 1;
+    if (menu.body_saves != body) {
+        menu.document->SetClass("saves", true);
+        menu.document->SetClass("save-mode", body == 2);
+        menu.body_saves = body;
+        if (Rml::Element *plate = menu.document->GetElementById("plate")) {
+            plate->SetAttribute("src", body == 2 ? "game-art:plate-save" : "game-art:plate-load");
+        }
+    }
+    if (menu.no_help) {
+        menu.no_help = false;
+        menu.document->SetClass("no-help", false);
+    }
+    menu.document->SetClass("dialog", menu.saves->dialog_open());
+    set_part("sections", menu.sections_rml, menu.saves->side_rml());
+    set_part("heading", menu.heading_rml, menu.saves->heading_rml());
+    set_part("rows", menu.rows_rml, menu.saves->rows_rml());
+    set_part("help", menu.help_rml, menu.saves->help_rml());
+    set_part("dialog", menu.dialog_rml, menu.saves->dialog_rml());
+    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("status", menu.status_rml, menu.saves->status_rml());
+    set_part("prompts", menu.prompts_rml, menu.saves->prompts_rml(menu.device == Device::pad));
+}
+
 void write_page() {
+    if (menu.in_saves) {
+        write_saves_page();
+        return;
+    }
+    if (menu.body_saves != 0) {
+        menu.document->SetClass("saves", false);
+        menu.document->SetClass("save-mode", false);
+        menu.document->SetClass("dialog", false);
+        menu.body_saves = 0;
+        menu.body_setup = !menu.in_setup; // (the plate set again below)
+        set_part("dialog", menu.dialog_rml, "");
+    }
     menu.rows->tick();
     model().rows_changed();
     if (menu.body_setup != menu.in_setup) {
@@ -905,6 +1002,20 @@ void scroll_to_focus() {
         // (each picture until a key moves the focus: the page's height settles over a picture or two)
         menu.scroll_wanted = false;
         rows->SetScrollTop(rows->GetScrollHeight());
+        return;
+    }
+    if (menu.in_saves) {
+        if (!menu.scroll_wanted) {
+            return;
+        }
+        menu.scroll_wanted = false;
+        Rml::ScrollIntoViewOptions nearest(Rml::ScrollAlignment::Nearest, Rml::ScrollAlignment::Nearest);
+        if (Rml::Element *slot = menu.document->GetElementById("slot-" + std::to_string(menu.saves->focused_slot()))) {
+            slot->ScrollIntoView(nearest);
+        }
+        if (Rml::Element *element = menu.document->GetElementById("row-" + std::to_string(menu.saves->focused_row()))) {
+            element->ScrollIntoView(nearest);
+        }
         return;
     }
     int row = model().row();
@@ -977,6 +1088,7 @@ bool start(bool headless) {
     menu.model = std::make_unique<MenuModel>(*menu.rows);
     menu.model->open_at(0);
     menu.setup = std::make_unique<SetupFlow>(*menu.rows);
+    menu.saves = std::make_unique<SaveScreen>();
     menu.started = true;
     std::atexit(stop);
     return true;
@@ -992,6 +1104,7 @@ void stop() {
     menu.context = nullptr;
     menu.document = nullptr;
     menu.setup.reset();
+    menu.saves.reset();
     menu.model.reset();
     menu.rows.reset();
 }
@@ -1065,6 +1178,26 @@ bool in_setup() {
     return menu.in_setup;
 }
 
+bool open_saves(bool save) {
+    if (!menu.started) {
+        return false;
+    }
+    if (menu.open && !menu.in_saves) {
+        close(); // (the menu open over the game: the screen takes its place)
+    }
+    menu.in_setup = false;
+    menu.saves->open(save);
+    menu.in_saves = true;
+    menu.hover_row = -1;
+    menu.scroll_wanted = true;
+    port_log("[menu] the %s screen opens (vblank %u)\n", save ? "Save" : "Load", port_vblank_count);
+    return open(nullptr);
+}
+
+bool in_saves() {
+    return menu.in_saves;
+}
+
 bool has_setup_page(const char *page) {
     return SetupFlow::page_of(page) >= 0;
 }
@@ -1080,6 +1213,10 @@ void close() {
     if (menu.in_setup) {
         menu.in_setup = false; // (closed from outside, by a test's picture: not gone through, shown again next time)
         port_log("[menu] setup closed unfinished\n");
+    }
+    if (menu.in_saves) {
+        menu.in_saves = false; // (the game took the screen's choice: port/platform/saves.c)
+        port_log("[menu] the save screen closes (vblank %u)\n", port_vblank_count);
     }
     menu.open = false;
     menu.end_wanted = false;
@@ -1138,6 +1275,19 @@ bool event(const SDL_Event &e) {
     if (!menu.open) {
         return false;
     }
+    if (menu.in_saves && menu.saves->key(e)) {
+        menu.device = Device::keyboard;
+        log_focus();
+        play_cue();
+        return true; // (R, and the typing of a slot's name)
+    }
+    if (menu.in_saves && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) {
+        menu.device = Device::pad;
+        menu.saves->rename_start(); // (Triangle: the slot's name, typed on the keyboard)
+        log_focus();
+        play_cue();
+        return true;
+    }
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN: {
         int input = key_input(e.key.scancode, e.key.mod);
@@ -1149,6 +1299,9 @@ bool event(const SDL_Event &e) {
     }
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
         menu.device = Device::pad;
+        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START && menu.in_saves) {
+            break; // (the screen closes only by a choice or Back: the game waits inside it)
+        }
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
             if (menu.in_setup) {
                 press(MenuInput::next_section); // (the setup's next page: it closes from its own pages only)
@@ -1282,7 +1435,7 @@ void draw(int w, int h, float size) {
         }
         return;
     }
-    if (!menu.in_setup && take_setup_request()) {
+    if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
         open_setup(true, nullptr); // (Display's Run Setup Again)
     }
     pad_repeat();

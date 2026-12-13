@@ -479,6 +479,8 @@ static long psx_open_card(char *name, unsigned long mode) {
         if (create_file(c, file, blocks) != 0) {
             return -1;
         }
+        /* (the vblank of a save's write: the save screens' test saves the same moment, cmake/save_screens.cmake) */
+        port_log("[card] %s created (vblank %u)\n", file, port_vblank_count);
     }
     head = find_file(c, file);
     if (head < 0) {

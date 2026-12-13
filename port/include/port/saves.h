@@ -1,0 +1,47 @@
+/*
+ * The port's load and save screens in place of the memory card's (docs/SAVE_STATES.md, "Save slots"): the decomp's
+ * KF_PORT_TAKE_OVER(card_screen, arg) at the top of card_screen_run (src/game/save/card_screen.c) calls
+ * port_take_over_card_screen (game/st_saves.c), which shows the port's Load or Save screen (port/ui/save_screen.cpp)
+ * and saves to or loads from the save slots' files (port/platform/saves.c) in normal play. With an input replay, a
+ * timing replay, the state output, --card or --card2, or headless without --saves, it does not take over: the game's
+ * own card screen runs, so the comparisons and the card tests see retail's.
+ *
+ * Safe to include from game code: no host headers, no `long`.
+ */
+#ifndef PORT_SAVES_H
+#define PORT_SAVES_H
+
+#include <port/quicksave.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* KF_PORT_TAKE_OVER(card_screen, arg) (port/override/kf/lib/port_hook.h): 1 when the port's screen ran in place of
+ * the card screen, with what card_screen_run returns in *result (1 loaded or saved, 0 backed out) */
+int port_take_over_card_screen(int *result, int arg);
+
+/* ---- The host's side, which the game's calls (on the host's stack) ------------------------------------------- */
+#define PORT_SAVES_WAIT 0       /* the screen is open: a vblank passes */
+#define PORT_SAVES_BACK 1       /* backed out: card_screen_run's 0 */
+#define PORT_SAVES_SAVE 2       /* save here: save_pack_data, then port_saves_write */
+#define PORT_SAVES_LOAD 3       /* load this image: port_saves_read, then save_unpack_data */
+#define PORT_SAVES_LOAD_STATE 4 /* a quick save's exact state is being loaded (it replaces the machine): wait */
+
+/* the card screen is about to run, to save (save 1) or load: 1 when the port's screen opens in its place */
+int port_saves_open(int save);
+/* each vblank while it is open: PORT_SAVES_ */
+int port_saves_poll(void);
+/* (PORT_SAVES_SAVE) the image save_pack_data filled, written as the save chosen; 1 when written (else the screen
+ * stays open with a message) */
+int port_saves_write(const void *image, int size, const PortQuickInfo *info);
+/* (PORT_SAVES_LOAD) the chosen save's image (`size` bytes, the host's buffer), or NULL (the screen stays open) */
+const void *port_saves_read(int size, PortQuickInfo *info);
+/* the take-over is done: result is what card_screen_run returns */
+void port_saves_close(int result);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

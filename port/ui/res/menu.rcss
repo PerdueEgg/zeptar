@@ -634,3 +634,377 @@ row.next {
 row.next label {
 	color: #f0a060;
 }
+
+/* ---- The Load and Save screens (body.saves: port/ui/save_screen.h) -----------------------------------------------
+   The same window: the save slots down a wider sidebar in the sections' place (Load; the Save screen shows the slot
+   it saves in), LOAD or SAVE (the game's own plates: game-art:plate-load, plate-save) and the slot's name as the
+   title, its saves as rows (a picture, then two lines), the focused save's picture and figures in the help column,
+   the keys along the bottom; a question (write over, delete, a slot's name) in a box over the window. */
+body.saves #side {
+	width: 128dp;
+}
+
+body.saves #sections {
+	bottom: 14dp;
+	overflow-y: auto;
+}
+
+body.saves #top {
+	left: 154dp;
+}
+
+body.saves #rows {
+	left: 150dp;
+}
+
+body.saves #plate {
+	width: 46dp;
+}
+
+body.saves #heading {
+	left: 54dp;
+	right: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+body.saves #status {
+	left: 200dp;
+}
+
+/* a slot: its name over its lens, the newest save's place and figures under it */
+slotrow {
+	display: block;
+	position: relative;
+	min-height: 26dp;
+	margin-bottom: 2dp;
+	padding: 1dp 2dp 2dp 6dp;
+	font-family: text;
+	font-size: 7dp;
+	line-height: 9dp;
+	color: #b0b0b8;
+	cursor: pointer;
+	border-left-width: 2dp;
+	border-left-color: rgba(0, 0, 0, 0);
+}
+
+slotrow.fixed {
+	cursor: default;
+}
+
+slotrow lens {
+	bottom: 0;
+	decorator: none;
+}
+
+slotrow.lit {
+	color: #f0a060;
+	border-left-color: rgba(124, 64, 0, 200);
+}
+
+slotrow.lit.focused {
+	border-left-color: #f88000;
+	background-color: rgba(124, 64, 0, 60);
+}
+
+slotrow.lit lens {
+	decorator: image(game-art:row-lit);
+}
+
+sname {
+	display: block;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+slotrow.current sname {
+	color: #f8c8a0;
+}
+
+slotrow sub {
+	display: block;
+	font-size: 6dp;
+	line-height: 8dp;
+	color: #808088;
+}
+
+slotrow.lit sub {
+	color: #b09070;
+}
+
+sidenote {
+	display: block;
+	margin-top: 8dp;
+	padding-left: 6dp;
+	font-family: text;
+	font-size: 6dp;
+	line-height: 8dp;
+	color: #808088;
+}
+
+/* a save: its picture on the left, then a line with its kind, place and date, and a line of figures */
+row.save {
+	min-height: 31dp;
+	margin-bottom: 1dp;
+}
+
+row.save glow {
+	left: 52dp;
+}
+
+thumbbox {
+	display: block;
+	position: absolute;
+	left: 2dp;
+	top: 2dp;
+	width: 48dp;
+	height: 27dp;
+	background-color: rgba(0, 0, 0, 160);
+	border-width: 1dp;
+	border-color: rgba(80, 88, 96, 200);
+}
+
+row.focused thumbbox {
+	border-color: #f88000;
+}
+
+thumbbox img {
+	display: block;
+}
+
+nothumb {
+	display: block;
+	padding-top: 9dp;
+	text-align: center;
+	font-family: st;
+	font-size: 6dp;
+	line-height: 8dp;
+	color: #484848;
+}
+
+plus {
+	display: block;
+	text-align: center;
+	font-family: st;
+	font-size: 20dp;
+	line-height: 26dp;
+	color: #f88000;
+}
+
+st1, st2 {
+	display: block;
+	font-family: text;
+	position: relative;
+	margin-left: 56dp;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+st1 {
+	padding-top: 3dp;
+	color: #c48460;
+}
+
+row.focused st1 {
+	color: #f8c8a0;
+}
+
+st2 {
+	color: #8c8c8c;
+}
+
+row.focused st2 {
+	color: #d8d8d8;
+}
+
+tag {
+	display: inline-block;
+	font-family: st;
+	font-size: 8dp;
+	margin-right: 6dp;
+	color: #f88000;
+}
+
+tag.quick {
+	color: #70a8e0;
+}
+
+when {
+	display: inline-block;
+	position: absolute;
+	right: 2dp;
+	top: 3dp;
+	color: #808080;
+}
+
+row.focused when {
+	color: #c0c0c0;
+}
+
+row.new st1 {
+	padding-top: 5dp;
+}
+
+/* the help column: the focused save's picture, its world, its figures */
+thumbbox.big {
+	position: relative;
+	left: 0;
+	top: 0;
+	width: 140dp;
+	height: 79dp;
+	margin-bottom: 4dp;
+}
+
+thumbbox.big nothumb {
+	padding-top: 34dp;
+	font-size: 8dp;
+}
+
+#help p.world {
+	color: #c48460;
+	margin-bottom: 3dp;
+}
+
+facts {
+	display: block;
+	margin-top: 2dp;
+}
+
+fact {
+	display: block;
+}
+
+fn {
+	display: inline-block;
+	width: 50dp;
+	color: #808080;
+}
+
+fv {
+	display: inline-block;
+	color: #e0e0e0;
+}
+
+#help n.good {
+	color: #90b080;
+}
+
+#help p.keys {
+	margin-top: 6dp;
+	color: #808080;
+}
+
+/* the prompts can be clicked (data-action) */
+prompt {
+	cursor: pointer;
+}
+
+/* the question box, over the window's middle */
+#dialog {
+	display: none;
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 240dp;
+	margin-left: -120dp;
+	margin-top: -44dp;
+	padding: 8dp 12dp 10dp 12dp;
+	background-color: rgba(8, 10, 14, 245);
+	border-width: 1dp;
+	border-color: #f88000;
+	font-family: text;
+	font-size: 7dp;
+	line-height: 10dp;
+	color: #c0c0c0;
+}
+
+body.dialog #dialog {
+	display: block;
+}
+
+body.dialog #rows, body.dialog #sections, body.dialog #help {
+	opacity: 0.45;
+}
+
+dh {
+	display: block;
+	font-family: st;
+	font-size: 12dp;
+	line-height: 14dp;
+	color: #f88000;
+	margin-bottom: 4dp;
+}
+
+dp {
+	display: block;
+	margin-bottom: 3dp;
+}
+
+dp.warn {
+	color: #e07060;
+}
+
+choices {
+	display: block;
+	margin-top: 6dp;
+	text-align: center;
+}
+
+choices choice {
+	display: inline-block;
+	width: 80dp;
+	margin: 0 6dp;
+	text-align: center;
+	font-family: st;
+	font-size: 10dp;
+	color: #909090;
+}
+
+choices choice.lit {
+	color: #f0a060;
+}
+
+typed {
+	display: block;
+	margin: 4dp 0 6dp 0;
+	padding: 3dp 4dp;
+	background-color: rgba(0, 0, 0, 200);
+	border-width: 1dp;
+	border-color: rgba(124, 64, 0, 200);
+	font-size: 9dp;
+	line-height: 12dp;
+	color: #f0f0f0;
+	white-space: nowrap;
+}
+
+caret {
+	color: #f88000;
+}
+
+/* the facts on a save's row, spaced apart; the game's own pause menu behind the screen hidden */
+row.save st2 f, slotrow sub f {
+	margin-right: 0.9em;
+}
+
+body.saves #window {
+	background-color: rgba(0, 0, 0, 248);
+}
+
+/* a long area's name stops short of the date (4:3), and the facts fit the row */
+row.save {
+	position: relative;
+}
+
+row.save st1 {
+	margin-right: 6.4em;
+}
+
+row.save when {
+	font-family: text;
+	top: 6dp;
+	right: 4dp;
+}
+
+row.save st2 {
+	font-size: 0.9em;
+}

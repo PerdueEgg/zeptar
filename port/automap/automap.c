@@ -1279,12 +1279,14 @@ static void automap_path(char *out, size_t size, const char *sub, const char *na
     snprintf(out, size, "%s/%s", folder, name);
 }
 
-/* <file without .stquick>.stamap */
+/* <file without .stquick or .stsave>.stamap (a quick save's, a manual save's: port/platform/save_file.c) */
 static void quick_sidecar(char *out, size_t size, const char *quick_path) {
     size_t n = strlen(quick_path);
 
     if (n > 8 && strcmp(quick_path + n - 8, ".stquick") == 0) {
         snprintf(out, size, "%.*s.stamap", (int)(n - 8), quick_path);
+    } else if (n > 7 && strcmp(quick_path + n - 7, ".stsave") == 0) {
+        snprintf(out, size, "%.*s.stamap", (int)(n - 7), quick_path);
     } else {
         snprintf(out, size, "%s.stamap", quick_path);
     }

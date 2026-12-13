@@ -20,6 +20,7 @@
 #include "../gpu/gpu.h"
 #include "display.h"
 #include "keys.h"
+#include "saves.h"
 #include "../render/render.h"
 #include "../sdk/menu_load.h"
 #include "audio.h"
@@ -729,7 +730,8 @@ void platform_vblank(void) {
             }
             return;
         }
-        if (shown != last_shown) {
+        if (shown != last_shown || port_saves_screen() != 0) {
+            /* (a new frame; or the Load or Save screen over the game's still picture: its own pictures) */
             last_shown = shown;
             platform_present();
         }

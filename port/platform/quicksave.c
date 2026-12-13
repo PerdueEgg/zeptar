@@ -35,6 +35,7 @@
 #include "data_dir.h"
 #include "save_file.h"
 #include "save_slots.h"
+#include "saves.h"
 #include "state_file.h"
 #include "../sdk/menu_load.h"
 
@@ -478,6 +479,7 @@ void port_quick_exact_loaded(void) {
 }
 
 void port_quick_exact_failed(const char *why) {
+    port_saves_exact_failed(why); /* (a load from the Load screen: it loads the image itself) */
     if (handed.kind != PORT_QUICK_LOAD) {
         return;
     }

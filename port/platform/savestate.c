@@ -65,6 +65,7 @@
 #include "keys.h"
 #include "../sdk/intro_skip.h"
 #include "quicksave.h"
+#include "saves.h"
 #include "state_file.h"
 
 extern unsigned int port_frame_hook_calls; /* game/st_overlay.c */
@@ -640,6 +641,7 @@ static int load(int slot, const char *file, const char *quick_name) {
         port_quick_exact_loaded(); /* (before port_quick_forget: the request it was handed is still known) */
     }
     port_quick_forget();
+    port_saves_state_loaded(); /* (a load chosen on the Load screen is done; any other closes the screen) */
     if (quick_name != NULL && quick_name[0] == 0) {
         port_state_notify("Loaded"); /* (the current slot's quick save: nothing to name) */
     } else if (quick_name != NULL) {

@@ -1,0 +1,504 @@
+/*
+ * The save slots' saves and the load and save screens, the host's side (port/include/port/saves.h,
+ * docs/SAVE_STATES.md "Save slots"). The game's side is game/st_saves.c, the screens port/ui/save_screen.cpp.
+ *
+ * Files, in <data>/saves/slotNN/ (port/platform/save_slots.c):
+ *   quick/q0..q2.stquick  the quick-save ring (F2, port/platform/quicksave.c), with .ststate, .stamap, .stthumb
+ *   saves/sNNNN.stsave    the manual saves (a save point, the save prompt), numbered up from s0001, no limit: the
+ *                         quick-save format (save_file.h) marked manual, with the fog (.stamap) and the picture
+ *                         (.stthumb) beside it, no exact state (it loads as the card did, in any build)
+ *
+ * The take-over (port_saves_open) runs only in normal play: not with an input replay, a timing replay or the state
+ * output (the comparisons), not with --card or --card2 (the card tests and a developer's cards), and headless only
+ * with --saves or --saves-pick (the tests of these screens). Otherwise the game's own card screen runs as before.
+ *
+ * While a screen is open the game waits in game/st_saves.c's loop, a vblank at each poll; with a window the menu's
+ * pause holds it (no time counted). The screen's choice is taken at the next poll: a save is written, an image
+ * loaded, or a quick save's exact state handed to the save states (which replace the machine at the vblank's end).
+ */
+#include "saves.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <port/automap.h>
+#include <port/host.h>
+#include <port/saves.h>
+#include <port/savestate.h>
+
+#include "data_dir.h"
+#include "quicksave.h"
+#include "save_slots.h"
+#include "../render/render.h"
+
+uint64_t port_build_id(void); /* port/platform/savestate.c */
+
+#define MAX_PICKS 16
+#define RING 3
+
+typedef struct {
+    unsigned int vblank;
+    char what[32]; /* new, back, quick, qN, sN, newest */
+} Pick;
+
+static Pick picks[MAX_PICKS];
+static int pick_count, pick_next;
+static int saves_option; /* --saves */
+static int cards_given;
+
+static int screen;           /* PORT_SAVES_SCREEN_ (0: closed) */
+static int choice;           /* PORT_SAVES_ the screen chose (PORT_SAVES_WAIT: none yet) */
+static PortSaveEntry chosen; /* the save chosen to load or write over */
+static int chosen_new;       /* (a save) save as new */
+static int state_handed;     /* an exact state was handed to the save states for this screen */
+static char message[160];
+static uint8_t image_buf[SAVE_FILE_IMAGE_MAX];
+
+int port_saves_active(void) {
+    if (port_options.input != NULL || port_options.timing != NULL || port_options.state_out != NULL || cards_given) {
+        return 0;
+    }
+    return !port_options.headless || saves_option || pick_count > 0;
+}
+
+void port_saves_cards_given(int given) {
+    cards_given = given;
+}
+
+int port_saves_screen(void) {
+    return screen;
+}
+
+int port_saves_wants_menu(void) {
+    return saves_option && port_saves_active();
+}
+
+const char *port_saves_message(void) {
+    return message;
+}
+
+/* ---- The list ------------------------------------------------------------------------------------------------- */
+static int entry_read(PortSaveEntry *e, int slot, int kind, int number, const char *path) {
+    SaveFileHeader h;
+    char thumb[1100];
+    FILE *f;
+
+    if (!save_file_read(path, &h, image_buf, sizeof image_buf)) {
+        return 0;
+    }
+    memset(e, 0, sizeof *e);
+    e->slot = slot;
+    e->kind = kind;
+    e->number = number;
+    snprintf(e->path, sizeof e->path, "%s", path);
+    save_file_sidecar(thumb, sizeof thumb, path, "stthumb");
+    if ((f = fopen(thumb, "rb")) != NULL) {
+        fclose(f);
+        snprintf(e->thumb, sizeof e->thumb, "%s", thumb);
+    }
+    e->time = h.time;
+    save_file_facts(image_buf, h.image_size, &e->facts);
+    e->max_hp = h.info.max_hp;
+    e->max_mp = h.info.max_mp;
+    if (kind == SAVE_KIND_QUICK) {
+        e->exact = !port_quick_image_only() && port_quick_exact_check(path, NULL, 0);
+    }
+    return 1;
+}
+
+static int newer_first(const void *a, const void *b) {
+    const PortSaveEntry *x = a, *y = b;
+
+    if (x->time != y->time) {
+        return x->time > y->time ? -1 : 1;
+    }
+    return x->number > y->number ? -1 : x->number < y->number;
+}
+
+/* sNNNN.stsave: N (0: not a manual save's name) */
+static int manual_number(const char *name) {
+    char *end;
+    long n;
+
+    if (name[0] != 's' || name[1] < '0' || name[1] > '9') {
+        return 0;
+    }
+    n = strtol(name + 1, &end, 10);
+    return strcmp(end, ".stsave") == 0 && n > 0 && n < 1000000 ? (int)n : 0;
+}
+
+int port_saves_list(int slot, int quick, int manual, PortSaveEntry *out, int max) {
+    char folder[1000], path[1100];
+    int count = 0, first_manual, i;
+
+    if (quick) {
+        port_save_slot_folder_of(slot, folder, sizeof folder, "quick", 0);
+        for (i = 0; i < RING && count < max; i++) {
+            snprintf(path, sizeof path, "%s/q%d.stquick", folder, i);
+            count += entry_read(&out[count], slot, SAVE_KIND_QUICK, i, path);
+        }
+        qsort(out, (size_t)count, sizeof out[0], newer_first);
+    }
+    first_manual = count;
+    if (manual) {
+        PortDirList list;
+
+        port_save_slot_folder_of(slot, folder, sizeof folder, "saves", 0);
+        if (port_dir_open(&list, folder)) {
+            const char *name;
+
+            while ((name = port_dir_next(&list)) != NULL && count < max) {
+                int n = manual_number(name);
+
+                if (n > 0) {
+                    snprintf(path, sizeof path, "%s/%s", folder, name);
+                    count += entry_read(&out[count], slot, SAVE_KIND_MANUAL, n, path);
+                }
+            }
+            port_dir_close(&list);
+        }
+        qsort(out + first_manual, (size_t)(count - first_manual), sizeof out[0], newer_first);
+    }
+    return count;
+}
+
+/* the next manual save's number in the current slot: one past the highest there */
+static int next_manual_number(void) {
+    char folder[1000];
+    PortDirList list;
+    int top = 0;
+
+    port_save_slot_folder(folder, sizeof folder, "saves", 0);
+    if (port_dir_open(&list, folder)) {
+        const char *name;
+
+        while ((name = port_dir_next(&list)) != NULL) {
+            int n = manual_number(name);
+
+            top = n > top ? n : top;
+        }
+        port_dir_close(&list);
+    }
+    return top + 1;
+}
+
+int port_saves_delete(const PortSaveEntry *e) {
+    static const char *const sidecars[] = { "ststate", "stamap", "stthumb" };
+    char path[1100];
+    size_t i;
+    int ok = remove(e->path) == 0;
+
+    for (i = 0; i < sizeof sidecars / sizeof sidecars[0]; i++) {
+        save_file_sidecar(path, sizeof path, e->path, sidecars[i]);
+        remove(path);
+    }
+    port_log("[saves] deleted%s: %s\n", ok ? "" : " (it was not there)", e->path);
+    return ok ? 0 : -1;
+}
+
+/* ---- The screens' choices ----------------------------------------------------------------------------------- */
+void port_saves_choose(const PortSaveEntry *entry) {
+    if (screen == 0) {
+        return;
+    }
+    message[0] = 0;
+    chosen_new = entry == NULL;
+    if (entry != NULL) {
+        chosen = *entry;
+    } else {
+        memset(&chosen, 0, sizeof chosen);
+    }
+    choice = screen == PORT_SAVES_SCREEN_SAVE ? PORT_SAVES_SAVE : PORT_SAVES_LOAD;
+    if (screen == PORT_SAVES_SCREEN_LOAD) {
+        port_log("[saves] load: %s\n", chosen.path);
+    } else {
+        port_log("[saves] save %s\n", chosen_new ? "as new" : chosen.path);
+    }
+}
+
+void port_saves_back(void) {
+    if (screen != 0) {
+        choice = PORT_SAVES_BACK;
+        port_log("[saves] back\n");
+    }
+}
+
+/* --saves-pick's due now, as a choice on the open screen */
+static void take_pick(void) {
+    PortSaveEntry list[64];
+    const char *what;
+    int n, i;
+
+    if (pick_next >= pick_count || picks[pick_next].vblank > port_vblank_count || choice != PORT_SAVES_WAIT) {
+        return;
+    }
+    what = picks[pick_next++].what;
+    port_log("[saves] --saves-pick %s at vblank %u\n", what, port_vblank_count);
+    if (strcmp(what, "back") == 0) {
+        port_saves_back();
+        return;
+    }
+    if (strcmp(what, "new") == 0) {
+        port_saves_choose(NULL);
+        return;
+    }
+    n = port_saves_list(port_save_slot(), 1, 1, list, 64);
+    for (i = 0; i < n; i++) {
+        char name[16];
+
+        snprintf(name, sizeof name, list[i].kind == SAVE_KIND_QUICK ? "q%d" : "s%d", list[i].number);
+        if (strcmp(what, name) == 0 || (strcmp(what, "quick") == 0 && list[i].kind == SAVE_KIND_QUICK) ||
+            (strcmp(what, "newest") == 0 && list[i].kind == SAVE_KIND_MANUAL)) {
+            port_saves_choose(&list[i]);
+            return;
+        }
+    }
+    port_log("[saves] --saves-pick %s: no such save in slot %d\n", what, port_save_slot());
+}
+
+/* ---- The game's calls (game/st_saves.c), on the host's stack -------------------------------------------------- */
+static int open_now(int save) {
+    if (!port_saves_active()) {
+        port_log("[saves] the game's card screen (%s)\n", save ? "save" : "load");
+        return 0;
+    }
+    screen = save ? PORT_SAVES_SCREEN_SAVE : PORT_SAVES_SCREEN_LOAD;
+    choice = PORT_SAVES_WAIT;
+    chosen_new = 0;
+    state_handed = 0;
+    message[0] = 0;
+    if (save) {
+        save_thumb_capture(); /* (the last picture presented: the play frame the save point was examined in) */
+    }
+    if (!menu_saves_open(screen) && pick_count == 0) {
+        port_log("[saves] the screen cannot show: the game's card screen\n");
+        screen = 0;
+        return 0;
+    }
+    port_log("[saves] the %s screen opens (vblank %u, slot %d)\n", save ? "Save" : "Load", port_vblank_count,
+        port_save_slot());
+    return 1;
+}
+
+/* the chosen save's slot made the current one (a load from another slot: that playthrough goes on) */
+static void make_current(int slot) {
+    char text[16];
+
+    if (slot == port_save_slot()) {
+        return;
+    }
+    snprintf(text, sizeof text, "%d", slot);
+    if (render_set_option("current_slot", text) == 0) {
+        render_settings_save();
+    }
+    port_log("[saves] slot %d is the current slot\n", port_save_slot());
+}
+
+static int poll_now(void) {
+    take_pick();
+    if (choice == PORT_SAVES_LOAD && chosen.kind == SAVE_KIND_QUICK && !state_handed && chosen.exact &&
+        port_quick_exact_check(chosen.path, NULL, 0)) {
+        char exact[1100];
+
+        /* this build's exact state of that quick save: the save states load it (F4's rule) */
+        menu_saves_close();
+        make_current(chosen.slot);
+        save_file_sidecar(exact, sizeof exact, chosen.path, "ststate");
+        port_automap_quick_loaded(chosen.path); /* (the state's own fog, if it has one, comes after it) */
+        port_state_request_quick_load(exact, "");
+        state_handed = 1;
+        port_log("[saves] loading the exact state %s\n", exact);
+        return PORT_SAVES_LOAD_STATE;
+    }
+    if (state_handed && choice == PORT_SAVES_LOAD) {
+        return port_state_pending() ? PORT_SAVES_LOAD_STATE : PORT_SAVES_LOAD; /* (not taken: the image) */
+    }
+    if (choice != PORT_SAVES_WAIT) {
+        menu_saves_close();
+    }
+    return choice;
+}
+
+static int write_now(const void *image, int size, const PortQuickInfo *info) {
+    char folder[1000], path[1100], side[1100];
+    SaveFileHeader h;
+
+    if (chosen_new) {
+        port_save_slot_folder(folder, sizeof folder, "saves", 1);
+        snprintf(path, sizeof path, "%s/s%04d.stsave", folder, next_manual_number());
+    } else {
+        snprintf(path, sizeof path, "%s", chosen.path);
+    }
+    save_file_header(&h, SAVE_KIND_MANUAL, size, info, port_build_id());
+    if (!save_file_write(path, &h, image)) {
+        snprintf(message, sizeof message, "Cannot write %s", path);
+        port_state_notify("Save: cannot write %s", path);
+        choice = PORT_SAVES_WAIT;
+        menu_saves_open(screen); /* (the screen again, with the message) */
+        return 0;
+    }
+    port_automap_quick_saved(path); /* the fog beside it: sNNNN.stamap (port/automap/automap.c) */
+    save_file_sidecar(side, sizeof side, path, "stthumb");
+    save_thumb_write(side);
+    save_thumb_forget();
+    port_save_slot_played(); /* (slot.ini: last_played) */
+    port_log("[saves] saved: %s (area %d)\n", path, info->area);
+    port_state_notify("Saved");
+    return 1;
+}
+
+static const void *read_now(int size, PortQuickInfo *info) {
+    SaveFileHeader h;
+
+    if (!save_file_read(chosen.path, &h, image_buf, sizeof image_buf) || (int)h.image_size != size) {
+        snprintf(message, sizeof message, "That save cannot be read");
+        port_state_notify("Load: %s cannot be read", chosen.path);
+        choice = PORT_SAVES_WAIT;
+        state_handed = 0;
+        menu_saves_open(screen);
+        return NULL;
+    }
+    make_current(chosen.slot);
+    *info = h.info;
+    port_automap_quick_loaded(chosen.path); /* the fog beside it, if there is one */
+    port_save_slot_played();
+    port_log("[saves] loaded: %s (area %d, written by build %016llx)\n", chosen.path, h.info.area,
+        (unsigned long long)h.build_id);
+    port_state_notify("Loaded");
+    return image_buf;
+}
+
+static void close_now(int result) {
+    port_log("[saves] the screen is done: %d (vblank %u)\n", result, port_vblank_count);
+    menu_saves_close();
+    save_thumb_forget();
+    screen = 0;
+    choice = PORT_SAVES_WAIT;
+    state_handed = 0;
+}
+
+void port_saves_exact_failed(const char *why) {
+    if (state_handed) {
+        port_log("[saves] the exact state was not loaded (%s): the quick save's image\n", why);
+    }
+}
+
+void port_saves_state_loaded(void) {
+    if (screen != 0) {
+        port_log("[saves] a save state was loaded: the screen is done\n");
+        if (state_handed) {
+            port_save_slot_played();
+        }
+        menu_saves_close();
+        save_thumb_forget();
+        screen = 0;
+        choice = PORT_SAVES_WAIT;
+        state_handed = 0;
+    }
+}
+
+typedef struct {
+    int kind;
+    int save;
+    const void *image;
+    int size;
+    const PortQuickInfo *info;
+    PortQuickInfo *out;
+    const void *pointer;
+    int result;
+} HostCall;
+
+enum { CALL_OPEN, CALL_POLL, CALL_WRITE, CALL_READ, CALL_CLOSE };
+
+static void host_call(void *arg) {
+    HostCall *c = arg;
+
+    switch (c->kind) {
+    case CALL_OPEN:
+        c->result = open_now(c->save);
+        break;
+    case CALL_POLL:
+        c->result = poll_now();
+        break;
+    case CALL_WRITE:
+        c->result = write_now(c->image, c->size, c->info);
+        break;
+    case CALL_READ:
+        c->pointer = read_now(c->size, c->out);
+        break;
+    case CALL_CLOSE:
+        close_now(c->save);
+        break;
+    }
+}
+
+static HostCall *call(HostCall *c) {
+    port_fiber_call_host(host_call, c);
+    return c;
+}
+
+int port_saves_open(int save) {
+    HostCall c = { CALL_OPEN, save, NULL, 0, NULL, NULL, NULL, 0 };
+
+    return call(&c)->result;
+}
+
+int port_saves_poll(void) {
+    HostCall c = { CALL_POLL, 0, NULL, 0, NULL, NULL, NULL, 0 };
+
+    return call(&c)->result;
+}
+
+int port_saves_write(const void *image, int size, const PortQuickInfo *info) {
+    HostCall c = { CALL_WRITE, 0, image, size, info, NULL, NULL, 0 };
+
+    return call(&c)->result;
+}
+
+const void *port_saves_read(int size, PortQuickInfo *info) {
+    HostCall c = { CALL_READ, 0, NULL, size, NULL, info, NULL, 0 };
+
+    return call(&c)->pointer;
+}
+
+void port_saves_close(int result) {
+    HostCall c = { CALL_CLOSE, result, NULL, 0, NULL, NULL, NULL, 0 };
+
+    call(&c);
+}
+
+/* ---- The command line ------------------------------------------------------------------------------------------ */
+int port_saves_parse_option(int argc, char **argv, int *i) {
+    char text[1024], *item;
+
+    if (strcmp(argv[*i], "--saves") == 0) {
+        saves_option = 1;
+        return 1;
+    }
+    if (strcmp(argv[*i], "--saves-pick") != 0 || *i + 1 >= argc) {
+        return 0;
+    }
+    snprintf(text, sizeof text, "%s", argv[++*i]);
+    for (item = strtok(text, ","); item != NULL; item = strtok(NULL, ",")) {
+        char *end;
+        unsigned long vblank = strtoul(item, &end, 10);
+
+        if (end == item || *end != ':' || pick_count == MAX_PICKS || strlen(end + 1) >= sizeof picks[0].what) {
+            fprintf(stderr, "--saves-pick wants VBLANK:WHAT[,...] (at most %d), not %s\n", MAX_PICKS, item);
+            exit(1);
+        }
+        picks[pick_count].vblank = (unsigned int)vblank;
+        snprintf(picks[pick_count].what, sizeof picks[0].what, "%s", end + 1);
+        pick_count++;
+    }
+    return 1;
+}
+
+const char *port_saves_usage(void) {
+    return "the load and save screens (docs/SAVE_STATES.md, \"Save slots\"; with a window always, unless --card):\n"
+           "  --saves           headless too (the screens drawn: --ui-shot saves@VBLANK, --kbm-events)\n"
+           "  --saves-pick VBLANK:WHAT[,...]  (implies --saves, without drawing) the choice on the screen open at or\n"
+           "                    after that vblank, in turn: new (save as new), back, quick (the slot's newest quick\n"
+           "                    save), newest (its newest manual save), qN (ring member N), sN (manual save N)\n";
+}
