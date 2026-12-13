@@ -79,10 +79,10 @@ and the state comparison name.
 | `--load-state [VBLANK:]SLOT\|FILE` | load a save state at the start, or at that vblank ([SAVE_STATES.md](SAVE_STATES.md)) |
 | `--save-state-at VBLANK:SLOT\|FILE[,...]` | save a state at the end of that vblank (headless bug reports, tests) |
 | `--build-id` | print this build's id (a state loads only in the build that made it) and exit |
-| `--quick-save-at VBLANK:SLOT\|FILE`, `--quick-load [VBLANK:]SLOT\|FILE` | a quick save or quick load once in play |
+| `--quick-save-at VBLANK:SLOT\|FILE`, `--quick-load [VBLANK:]SLOT\|FILE` | a save or load as F2 / F4, once in play |
 | `--quick-image-only` | quick loads use the save image even when this build's exact state is beside it |
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1) of AREA once in play |
-| `--press VBLANK:KEY[,...]` | press a save state key (F2 F4 F5 F6 F7 F9 F10, `S-F6`) at that vblank (tests) |
+| `--press VBLANK:KEY[,...]` | press a save, load, slot or teleport key (F2 F4 F6 F9 F10, `S-F6`) at that vblank (tests) |
 | `--ui-open TAB`, `--ui-shot TAB@VBLANK[,...]`, `--ui-shot-dir DIR`, `--ui-set VBLANK:KEY=VALUE[,...]` | the F1 menu open, its pictures headless, a setting changed as it does ([F1_MENU.md](F1_MENU.md)) |
 | `--automap`, `--automap-cheats`, `--automap-shot full@VBLANK\|mini@VBLANK[,...]`, `--automap-shot-dir DIR`, `--automap-level N` | the automap on, its cheats, its pictures headless ([AUTOMAP.md](AUTOMAP.md)) |
 | `--automap-dump DIR[@VBLANK]` | every area's automap floor plan from the disc as pictures, then exit ([AUTOMAP.md](AUTOMAP.md)) |
@@ -110,9 +110,9 @@ what happened:
 
 | Key | Does |
 | --- | --- |
-| F5 / F7 | save / load a state in the current slot (`states/slotN.ststate`) |
+| F2 | save in the current slot: a quick save (`quicksaves/quickN.stquick`, survives updates) and the exact state beside it (`quickN.ststate`) |
+| F4 | load the current slot: the exact state if this build made it with that save, else the quick save |
 | F6 / Shift+F6 | next / previous slot (0..9) |
-| F2 / F4 | quick save / quick load in the current slot (`quicksaves/quickN.stquick`): survives updates |
 | F9 / Shift+F9 | pick the next / previous teleport target (shown on screen) |
 | F10 | teleport there |
 

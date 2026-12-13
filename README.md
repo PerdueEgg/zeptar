@@ -37,7 +37,7 @@ The plan is done: M0, M1 and M2 are finished, and the game is playable on Window
 - An automap and corner minimap built from each area's own collision model ([docs/AUTOMAP.md](docs/AUTOMAP.md)).
 - Extended stats beside the item screens, and status-effect timers ([docs/STATS.md](docs/STATS.md)).
 - Unlocking with keys you carry, swap keys, no blackout between areas, and a steady tick rate (15 by default; retail runs at up to 20 and slows down when busy) ([docs/GAMEPLAY.md](docs/GAMEPLAY.md)).
-- Save states (F5/F7, exact, for the build that made them), quick saves that survive updates (F2/F4) and a teleport to any area's arrival points (F9/F10, `--teleport`) ([docs/SAVE_STATES.md](docs/SAVE_STATES.md)).
+- Save anywhere (F2) and load (F4): exact in the build that saved, and the save still loads after an update; a teleport to any area's arrival points (F9/F10, `--teleport`) ([docs/SAVE_STATES.md](docs/SAVE_STATES.md)).
 
 The game's own area, world, creature and item names are decoded from the disc's STAT.T at run time for host-side labels (`port/include/port/names.h`, `--dump-names FILE`): [docs/NAMES.md](docs/NAMES.md).
 
