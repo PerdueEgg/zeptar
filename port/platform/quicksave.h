@@ -11,10 +11,12 @@ void port_quick_forget(void);
 /* the exact state of a quick save (F4) could not be loaded after all (damaged, another build's): `why`, briefly; the
  * quick load goes on with the save image */
 void port_quick_exact_failed(const char *why);
+/* the exact state of a quick load was loaded (the current slot's last_played is set) */
+void port_quick_exact_loaded(void);
 
 /* port/platform/savestate.c, for the quick saves. A quick save's exact state, beside it: saved at the end of this
  * vblank with the quick save's stamp (QuickHeader.time) as its time, which ties the pair; loaded with "Loaded: name"
- * on the screen, or handed back to port_quick_exact_failed when the file cannot be loaded. */
+ * on the screen ("Loaded" when name is ""), or handed back to port_quick_exact_failed when the file cannot be loaded. */
 void port_state_request_quick_save(const char *path, int64_t stamp);
 void port_state_request_quick_load(const char *path, const char *name);
 /* waits for a state being written in the background (its file is then complete) */

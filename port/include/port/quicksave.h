@@ -9,7 +9,10 @@
  * the sounds, reload the equipment, load the area blocking), so the game goes on from it in play.
  * Any build can read one: StSaveData is retail's layout (a card file's bytes).
  *
- * A quick save (F2) also takes an exact save state beside it (quick<N>.ststate), at the end of
+ * F2 and F4 work on the current save slot's ring of three quick saves (saves/slotNN/quick/q0..q2: F2 writes into an
+ * empty member or the oldest, F4 loads the newest; port/platform/save_slots.c).
+ *
+ * A quick save (F2) also takes an exact save state beside it (q<N>.ststate), at the end of
  * the same vblank, with the quick save's stamp; a quick load (F4) uses that when this build made it
  * with this very quick save, so everything comes back as it was (the creatures where they stood).
  * After an update, or with the state missing, damaged or left from an earlier save, the image is
@@ -32,8 +35,6 @@
 extern "C" {
 #endif
 
-#define PORT_QUICK_SLOTS 10
-
 /* a teleport's target (StWarp's fields) and the area its warp is in (-1: the area's start; -2: by one of its own
  * objects; -3: an exact position pasted in the F1 menu) */
 typedef struct {
@@ -52,17 +53,18 @@ typedef struct {
     unsigned int play_seconds;
 } PortQuickInfo;
 
-/* Requests (the keys, the command line); slot 0..9 */
-void port_quick_request_save(int slot);
-void port_quick_request_load(int slot);
+/* Requests (the keys, the F1 menu): F2 into the current save slot's ring, F4 its newest */
+void port_quick_request_save(void);
+void port_quick_request_load(void);
 /* F9/Shift+F9: the next or previous teleport target (shown on screen); F10: go there */
 void port_teleport_cycle(int step);
 void port_teleport_go(void);
 /* the F1 menu: the teleport's target set directly (area, arrival point from 0; port_teleport_go goes there), a
- * target's description ("area 13, point 2 of 5 (the way in from area 12)"), and a quick save slot's file */
+ * target's description ("area 13, point 2 of 5 (the way in from area 12)"), and the file F4 would load now (the
+ * current save slot's newest quick save; 0 when it has none) */
 void port_teleport_select(int area, int place);
 void port_teleport_describe(int area, int place, char *out, int size);
-void port_quick_slot_file(int slot, char *out, int size);
+int port_quick_newest(char *out, int size);
 /* the F1 menu's pasted place: a teleport to an exact position (viewer.position, 4096 a cell) and heading (4096 a
  * turn) in `area`, through the same warp; 0 with a message when it cannot be a target */
 int port_teleport_exact(int area, const int position[3], int heading);
@@ -79,7 +81,7 @@ int port_quick_wanted(void);
 void port_quick_refuse(const char *why);
 /* the request cannot be done at all (no such arrival point): dropped with a message */
 void port_quick_fail(const char *why);
-/* writes the image and its info as the requested slot or file (and asks for the exact state
+/* writes the image and its info into the ring's member or the file (and asks for the exact state
  * beside it); 1 when written */
 int port_quick_write(const void *image, int size, const PortQuickInfo *info);
 /* 1 while game/st_quicksave.c's st_quick_vblank runs (at the end of a vblank already counted) */

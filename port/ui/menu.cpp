@@ -42,9 +42,7 @@
 
 extern "C" {
 // (port/include/port/host.h and savestate.h are C only: _Noreturn) the save states' side the menu uses
-#define PORT_STATE_SLOTS 10
-int port_state_slot(void);
-void port_state_choose_slot(int slot);
+int port_save_slot(void); // (port/platform/save_slots.h)
 const char *port_state_message(void);
 int port_state_pending(void);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -589,36 +587,31 @@ void heading(const char *text) {
 
 void states_section() {
     char path[1024], when_quick[64];
-    int slot = port_state_slot();
     bool pressed;
 
     heading("Saves");
+    // (the save slot is chosen with --save-slot until the slot screens exist: docs/SAVE_STATES.md, "Save slots")
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Slot");
+    ImGui::Text("Slot %d", port_save_slot());
     ImGui::SameLine(ImGui::GetFontSize() * 13.0f);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.5f);
-    if (ImGui::SliderInt("##slot", &slot, 0, PORT_STATE_SLOTS - 1, "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        port_state_choose_slot(slot); // (kept in the settings file: save_slot)
+    if (port_quick_newest(path, sizeof path)) {
+        file_time(path, when_quick, sizeof when_quick);
+    } else {
+        std::snprintf(when_quick, sizeof when_quick, "empty");
     }
-    if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) {
-        help_text = "The slot F2 / F4 use (F6 and Shift+F6 change it).";
-    }
-    port_quick_slot_file(slot, path, sizeof path);
-    file_time(path, when_quick, sizeof when_quick);
+    ImGui::TextColored(colour_dim, "newest quick save: %s", when_quick);
 
-    // (one save, as F2: the quick save and the exact state beside it; one load, as F4: docs/SAVE_STATES.md)
-    tool_button("Save (F2)", "Saves where you stand. Taken in play.", &pressed);
+    // (one save, as F2: into the slot's ring of three; one load, as F4: its newest. docs/SAVE_STATES.md)
+    tool_button("Save (F2)", "Saves where you stand (the slot keeps the last three). Taken in play.", &pressed);
     if (pressed) {
-        port_quick_request_save(slot);
+        port_quick_request_save();
     }
     ImGui::SameLine();
-    tool_button("Load (F4)", "Loads the slot and closes the menu.", &pressed);
+    tool_button("Load (F4)", "Loads the slot's newest save and closes the menu.", &pressed);
     if (pressed) {
-        port_quick_request_load(slot);
+        port_quick_request_load();
         set_open(false);
     }
-    ImGui::SameLine();
-    ImGui::TextColored(colour_dim, "%s", when_quick);
 }
 
 // ---- The teleport's exact places: copied to and pasted from the clipboard ----------------------------------------

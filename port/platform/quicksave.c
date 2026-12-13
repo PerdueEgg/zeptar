@@ -3,8 +3,11 @@
  * docs/SAVE_STATES.md): the requests from the keys and the command line, the files, the messages.
  * The game's side is game/st_quicksave.c.
  *
- * Files: <data>/quicksaves/quick<N>.stquick (the PC header below, then the StSaveData image), and
- * beside it quick<N>.ststate, the exact save state taken at the end of the same vblank.
+ * Files: the current save slot's ring of three, <data>/saves/slotNN/quick/q0..q2.stquick (the PC header below, then
+ * the StSaveData image; port/platform/save_slots.c), each with q<N>.ststate beside it, the exact save state taken at
+ * the end of the same vblank (and q<N>.stamap, the automap's fog). F2 writes into a member that holds no quick save
+ * (none, or one that does not read), else into the oldest; F4 loads the newest. Nothing is renamed: each F2 writes
+ * one member's files, as before. Old and new are told apart by the header's stamp (time, then vblank).
  *
  * F2 writes both; F4 loads the state when it is the one taken with this quick save by this build, else the quick
  * save's image. The pair is tied by a stamp in both headers: the state's StateHeader.time is the quick save's
@@ -30,6 +33,7 @@
 #include <port/savestate.h>
 
 #include "data_dir.h"
+#include "save_slots.h"
 #include "state_file.h"
 #include "../sdk/menu_load.h"
 
@@ -40,6 +44,7 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #define IMAGE_MAX 0x4000
 #define KEY_PATIENCE 2.0 /* seconds a key's request waits for the game */
 #define MAX_AT 16
+#define RING 3 /* the quick saves kept per save slot */
 
 uint64_t port_build_id(void); /* port/platform/savestate.c */
 int port_state_boot_into_game(void);
@@ -58,8 +63,8 @@ typedef struct {
 
 typedef struct {
     int kind;              /* PORT_QUICK_ */
-    int slot;              /* -1: path */
-    char path[1024];
+    int ring;              /* the current save slot's ring (F2, F4): path is set once the member is chosen */
+    char path[1024];       /* the quick save's file ("" a ring's member not chosen yet) */
     int area, place;       /* a teleport */
     int exact;             /* a teleport to `to`, not to an arrival point */
     PortTeleportPlace to;
@@ -100,15 +105,8 @@ static double host_seconds(void) {
 #endif
 }
 
-static void quick_path(char *out, size_t size, const Request *r, int create) {
-    if (r->slot < 0) {
-        snprintf(out, size, "%s", r->path);
-    } else {
-        char folder[900];
-
-        port_data_folder(folder, sizeof(folder), "quicksaves", create);
-        snprintf(out, size, "%s/quick%d.stquick", folder, r->slot);
-    }
+static void quick_path(char *out, size_t size, const Request *r) {
+    snprintf(out, size, "%s", r->path);
 }
 
 /* the exact state beside a quick save: <file without .stquick>.ststate */
@@ -122,30 +120,45 @@ static void exact_path(char *out, size_t size, const char *quick) {
     }
 }
 
+/* the name a message gives the save: "" for the slot's ring (nothing to name: "Saved"), else its file */
 static void describe(char *out, size_t size, const Request *r) {
-    if (r->slot >= 0) {
-        snprintf(out, size, "slot %d", r->slot);
+    snprintf(out, size, "%s", r->ring ? "" : r->path);
+}
+
+/* "what" or "what: name" */
+static void notify_named(const char *what, const char *name) {
+    if (name[0] == 0) {
+        port_state_notify("%s", what);
     } else {
-        snprintf(out, size, "%s", r->path);
+        port_state_notify("%s: %s", what, name);
     }
 }
 
-static void start(int kind, int slot, const char *path) {
+/* a load found nothing to load */
+static void notify_nothing(const Request *r) {
+    if (r->ring) {
+        port_state_notify("Load: nothing saved yet");
+    } else {
+        port_state_notify("Load: nothing saved in %s", r->path);
+    }
+}
+
+static void start(int kind, int ring, const char *path) {
     memset(&active, 0, sizeof(active));
     active.kind = kind;
-    active.slot = slot;
+    active.ring = ring;
     if (path != NULL) {
         snprintf(active.path, sizeof(active.path), "%s", path);
     }
     active.since = host_seconds();
 }
 
-void port_quick_request_save(int slot) {
-    start(PORT_QUICK_SAVE, slot, NULL);
+void port_quick_request_save(void) {
+    start(PORT_QUICK_SAVE, 1, NULL);
 }
 
-void port_quick_request_load(int slot) {
-    start(PORT_QUICK_LOAD, slot, NULL);
+void port_quick_request_load(void) {
+    start(PORT_QUICK_LOAD, 1, NULL);
 }
 
 /* ---- The teleport's target (F9, F10) -------------------------------------------------------- */
@@ -217,14 +230,6 @@ void port_teleport_describe(int area, int place, char *out, int size) {
     describe_place(out, (size_t)size, area, place);
 }
 
-void port_quick_slot_file(int slot, char *out, int size) {
-    Request r;
-
-    memset(&r, 0, sizeof r);
-    r.slot = slot;
-    quick_path(out, (size_t)size, &r, 0);
-}
-
 void port_teleport_go(void) {
     if (target_area < 0 && !st_teleport_ready()) {
         /* no place to pick yet (the front end of a fresh start): into the game, a new game */
@@ -239,7 +244,7 @@ void port_teleport_go(void) {
             return;
         }
     }
-    start(PORT_QUICK_TELEPORT, -1, NULL);
+    start(PORT_QUICK_TELEPORT, 0, NULL);
     active.area = target_area;
     active.place = target_place;
 }
@@ -272,7 +277,7 @@ int port_teleport_exact(int area, const int position[3], int heading) {
     p.dz = (short)(position[2] & 0xfff);
     p.yaw = (unsigned short)(heading & 0xfff);
     p.from_area = -3;
-    start(PORT_QUICK_TELEPORT, -1, NULL);
+    start(PORT_QUICK_TELEPORT, 0, NULL);
     active.area = area;
     active.place = -1;
     active.exact = 1;
@@ -306,6 +311,85 @@ static void fail_now(const char *why) {
 
 int port_quick_vblank_end;
 
+static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t max) {
+    FILE *f = fopen(path, "rb");
+    int ok;
+
+    if (f == NULL) {
+        return 0;
+    }
+    ok = fread(h, sizeof(*h), 1, f) == 1 && memcmp(h->magic, QUICK_MAGIC, 8) == 0 && h->version == QUICK_VERSION &&
+         h->header_size == sizeof(*h) && h->image_size <= max &&
+         (image == NULL || fread(image, 1, h->image_size, f) == h->image_size);
+    fclose(f);
+    return ok;
+}
+
+/* ---- The ring: the current save slot's last three quick saves ----------------------------------------- */
+static void ring_member(char *out, size_t size, int i, int create) {
+    char folder[900];
+
+    port_save_slot_folder(folder, sizeof folder, "quick", create);
+    snprintf(out, size, "%s/q%d.stquick", folder, i);
+}
+
+/* a written after b (the stamp: time, then the vblank, which goes up within a run) */
+static int newer(const QuickHeader *a, const QuickHeader *b) {
+    return a->time > b->time || (a->time == b->time && a->vblank > b->vblank);
+}
+
+/* the member F4 loads, the newest quick save that reads (-1: none), or with for_save the one F2 writes: the first
+ * that holds none that reads, else the oldest */
+static int ring_pick(int for_save) {
+    QuickHeader h, best;
+    int i, pick = -1;
+
+    memset(&best, 0, sizeof best);
+    for (i = 0; i < RING; i++) {
+        char path[1024];
+
+        ring_member(path, sizeof path, i, 0);
+        if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
+            if (for_save) {
+                return i;
+            }
+            continue;
+        }
+        if (pick < 0 || (for_save ? newer(&best, &h) : newer(&h, &best))) {
+            pick = i;
+            best = h;
+        }
+    }
+    return pick;
+}
+
+int port_quick_newest(char *out, int size) {
+    int i = ring_pick(0);
+
+    if (i < 0) {
+        return 0;
+    }
+    ring_member(out, (size_t)size, i, 0);
+    return 1;
+}
+
+/* a ring load's member chosen (the newest): 0 with a message when the slot has none */
+static int ring_resolve_load(Request *r) {
+    int i;
+
+    if (!r->ring || r->path[0] != 0) {
+        return 1;
+    }
+    i = ring_pick(0);
+    if (i < 0) {
+        notify_nothing(r);
+        return 0;
+    }
+    ring_member(r->path, sizeof r->path, i, 0);
+    port_log("[quick] slot %d: the newest quick save is q%d\n", port_save_slot(), i);
+    return 1;
+}
+
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
     char path[1024], exact[1100], name[1100];
     QuickHeader h;
@@ -313,7 +397,13 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     int ok;
 
     describe(name, sizeof(name), &active);
-    quick_path(path, sizeof(path), &active, 1);
+    if (active.ring) {
+        int i = ring_pick(1);
+
+        ring_member(active.path, sizeof active.path, i, 1);
+        port_log("[quick] slot %d: F2 writes q%d\n", port_save_slot(), i);
+    }
+    quick_path(path, sizeof(path), &active);
     memset(&h, 0, sizeof(h));
     memcpy(h.magic, QUICK_MAGIC, 8);
     h.version = QUICK_VERSION;
@@ -337,24 +427,13 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     /* and the exact state beside it, at the end of this vblank, with this file's stamp */
     exact_path(exact, sizeof(exact), path);
     port_state_request_quick_save(exact, h.time);
-    port_automap_quick_saved(path); /* the fog beside it: quickN.stamap (port/automap/automap.c) */
-    port_log("[quick] saved: %s (area %d)\n", name, info->area);
-    port_state_notify("Saved: %s", name);
-    return 1;
-}
-
-static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t max) {
-    FILE *f = fopen(path, "rb");
-    int ok;
-
-    if (f == NULL) {
-        return 0;
+    port_automap_quick_saved(path); /* the fog beside it: qN.stamap (port/automap/automap.c) */
+    port_log("[quick] saved: %s (area %d)\n", path, info->area);
+    notify_named("Saved", name);
+    if (active.ring) {
+        port_save_slot_played(); /* (slot.ini: last_played) */
     }
-    ok = fread(h, sizeof(*h), 1, f) == 1 && memcmp(h->magic, QUICK_MAGIC, 8) == 0 && h->version == QUICK_VERSION &&
-         h->header_size == sizeof(*h) && h->image_size <= max &&
-         (image == NULL || fread(image, 1, h->image_size, f) == h->image_size);
-    fclose(f);
-    return ok;
+    return 1;
 }
 
 /* the image is loaded instead of the exact state, because of `why` ("" none to tell) */
@@ -378,7 +457,7 @@ static int load_exact_now(void) {
     if (image_only) {
         return no_exact("");
     }
-    quick_path(path, sizeof(path), &active, 0);
+    quick_path(path, sizeof(path), &active);
     exact_path(exact, sizeof(exact), path);
     describe(name, sizeof(name), &active);
     if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
@@ -402,12 +481,19 @@ static int load_exact_now(void) {
         return no_exact(s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"
                                                                                   : "state does not match");
     }
-    port_log("[quick] %s: this build's exact state is beside it: loading %s\n", name, exact);
+    port_log("[quick] %s: this build's exact state is beside it: loading %s\n", path, exact);
     port_automap_quick_loaded(path); /* (the state's own fog, if it has one, comes after it) */
     port_state_request_quick_load(exact, name);
     handed = active;
     active.kind = PORT_QUICK_NONE;
     return 1;
+}
+
+void port_quick_exact_loaded(void) {
+    if (handed.kind == PORT_QUICK_LOAD && handed.ring) {
+        port_save_slot_played(); /* (slot.ini: last_played) */
+    }
+    handed.kind = PORT_QUICK_NONE;
 }
 
 void port_quick_exact_failed(const char *why) {
@@ -425,15 +511,15 @@ static const void *read_now(int size, PortQuickInfo *info) {
     char path[1024], name[1100];
     QuickHeader h;
 
-    quick_path(path, sizeof(path), &active, 0);
+    quick_path(path, sizeof(path), &active);
     describe(name, sizeof(name), &active);
     if (!read_quick(path, &h, image_buf, sizeof(image_buf))) {
-        port_state_notify("Load: nothing saved in %s", name);
+        notify_nothing(&active);
         active.kind = PORT_QUICK_NONE;
         return NULL;
     }
     if ((int)h.image_size != size) {
-        port_state_notify("Load: %s is not a save image of this game's size", name);
+        port_state_notify("Load: %s is not a save image of this game's size", path);
         active.kind = PORT_QUICK_NONE;
         return NULL;
     }
@@ -441,7 +527,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
     port_automap_quick_loaded(path); /* the fog beside it, if there is one */
     asked = h.info;
     asked_known = 1;
-    port_log("[quick] %s: loading the save image (area %d at %d %d %d, written by build %016llx)\n", name, h.info.area,
+    port_log("[quick] %s: loading the save image (area %d at %d %d %d, written by build %016llx)\n", path, h.info.area,
         h.info.position[0], h.info.position[1], h.info.position[2], (unsigned long long)h.build_id);
     return image_buf;
 }
@@ -474,16 +560,19 @@ static void done_now(const PortQuickInfo *now) {
             now->position[2]);
     } else if (asked_known && (asked.area != now->area || asked.position[0] != now->position[0] ||
                                   asked.position[1] != now->position[1] || asked.position[2] != now->position[2])) {
-        port_state_notify("Loaded quick save: %s, but at area %d %d %d %d, not area %d %d %d %d", name, now->area,
-            now->position[0], now->position[1], now->position[2], asked.area, asked.position[0], asked.position[1],
-            asked.position[2]);
+        port_state_notify("Loaded quick save%s%s, but at area %d %d %d %d, not area %d %d %d %d", name[0] ? ": " : "",
+            name, now->area, now->position[0], now->position[1], now->position[2], asked.area, asked.position[0],
+            asked.position[1], asked.position[2]);
     } else {
-        port_log("[quick] loaded: %s (area %d, HP %d/%d)\n", name, now->area, now->hp, now->max_hp);
+        port_log("[quick] loaded: %s (area %d, HP %d/%d)\n", active.path, now->area, now->hp, now->max_hp);
         if (active.fallback[0] != 0) {
-            port_state_notify("Loaded quick save: %s (%s)", name, active.fallback);
+            port_state_notify("Loaded quick save%s%s (%s)", name[0] ? ": " : "", name, active.fallback);
         } else {
-            port_state_notify("Loaded quick save: %s", name);
+            port_state_notify("Loaded quick save%s%s", name[0] ? ": " : "", name);
         }
+    }
+    if (active.kind == PORT_QUICK_LOAD && active.ring) {
+        port_save_slot_played(); /* (slot.ini: last_played) */
     }
     asked_known = 0;
     active.kind = PORT_QUICK_NONE;
@@ -594,18 +683,22 @@ void port_quick_vblank(void) {
         active.checked = 1;
         switch (active.kind) {
         case PORT_QUICK_LOAD: {
-            char path[1024], name[1100];
+            char path[1024];
             QuickHeader h;
 
+            /* the slot's newest (F4); none: the game is left as it is (not reset into a new one) */
+            if (!ring_resolve_load(&active)) {
+                active.kind = PORT_QUICK_NONE;
+                return;
+            }
             /* this build's exact state beside it: loaded here, wherever the game is */
             if (load_exact_now()) {
                 return;
             }
-            quick_path(path, sizeof(path), &active, 0);
+            quick_path(path, sizeof(path), &active);
             if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
-                describe(name, sizeof(name), &active);
                 /* nothing to load: the game is left as it is (not reset into a new one) */
-                port_state_notify("Load: nothing saved in %s", name);
+                notify_nothing(&active);
                 active.kind = PORT_QUICK_NONE;
                 return;
             }
@@ -647,17 +740,10 @@ void port_quick_vblank(void) {
     }
 }
 
-/* SLOT or FILE */
+/* FILE, or "" the current save slot's ring (as F2 / F4) */
 static void parse_target(const char *text, Request *r) {
-    char *end;
-    long value = strtol(text, &end, 10);
-
-    if (*text != 0 && *end == 0 && value >= 0 && value < PORT_QUICK_SLOTS) {
-        r->slot = (int)value;
-    } else {
-        r->slot = -1;
-        snprintf(r->path, sizeof(r->path), "%s", text);
-    }
+    r->ring = *text == 0;
+    snprintf(r->path, sizeof(r->path), "%s", text);
 }
 
 static AtRequest *add_at(int kind, unsigned int vblank) {
@@ -675,17 +761,18 @@ static AtRequest *add_at(int kind, unsigned int vblank) {
     return a;
 }
 
-/* [VBLANK:]REST: the vblank (0 without) and REST (a drive letter is not a vblank) */
+/* VBLANK (REST "": the ring), VBLANK:REST, or REST alone unless required: the vblank (0 without) and REST (a drive
+ * letter is not a vblank) */
 static const char *split_vblank(const char *text, unsigned int *vblank, int required) {
     char *end;
     unsigned long v = strtoul(text, &end, 10);
 
-    if (text[0] >= '0' && text[0] <= '9' && *end == ':') {
+    if (text[0] >= '0' && text[0] <= '9' && (*end == ':' || *end == 0)) {
         *vblank = (unsigned int)v;
-        return end + 1;
+        return *end == ':' ? end + 1 : end;
     }
     if (required) {
-        fprintf(stderr, "wants VBLANK:..., not %s\n", text);
+        fprintf(stderr, "wants VBLANK or VBLANK:FILE, not %s\n", text);
         exit(1);
     }
     *vblank = 0;
@@ -737,18 +824,18 @@ int port_quick_parse_option(int argc, char **argv, int *i) {
         a->request.area = (int)(count == 3 ? n[1] : n[0]);
         place = (int)(count == 3 ? n[2] : count == 2 ? n[1] : 1);
         a->request.place = place > 0 ? place - 1 : 0;
-        a->request.slot = -1;
         return 1;
     }
     return 0;
 }
 
 const char *port_quick_usage(void) {
-    return "quick saves (docs/SAVE_STATES.md; F2 saves, F4 loads, in the slot F6 picks):\n"
-           "  --quick-save-at VBLANK:SLOT|FILE  a quick save (and the exact state beside it) once in play at or\n"
-           "                    after that vblank, as F2\n"
-           "  --quick-load [VBLANK:]SLOT|FILE   a quick load once in play, as F4 (the exact state beside it if\n"
-           "                    this build made it with this quick save, else the save image)\n"
+    return "quick saves (docs/SAVE_STATES.md; F2 saves, F4 loads, in the current save slot):\n"
+           "  --quick-save-at VBLANK[:FILE]  a quick save (and the exact state beside it) once in play at or after\n"
+           "                    that vblank, as F2: into the save slot's ring, or FILE\n"
+           "  --quick-load VBLANK|[VBLANK:]FILE  a quick load once in play, as F4: the save slot's newest, or FILE\n"
+           "                    (the exact state beside it if this build made it with this quick save, else the\n"
+           "                    save image)\n"
            "  --quick-image-only  quick loads load the save image even when the exact state would do\n"
            "  --teleport [VBLANK:]AREA[:PLACE]  warp to arrival point PLACE (from 1) of AREA once in play\n"
            "                    (F9/Shift+F9 pick one, F10 goes)\n";

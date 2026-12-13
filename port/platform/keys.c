@@ -1,5 +1,5 @@
 /*
- * The save, load, slot and teleport keys (docs/SAVE_STATES.md): the window's
+ * The save, load and teleport keys (docs/SAVE_STATES.md): the window's
  * (port/platform/platform_sdl.c) and --press's, which presses them at given vblanks so that the
  * tests go through the same path headless.
  */
@@ -11,9 +11,6 @@
 
 #include <port/host.h>
 #include <port/quicksave.h>
-#include <port/savestate.h>
-
-#include "../render/render.h"
 
 #define MAX_PRESSES 32
 
@@ -25,28 +22,13 @@ typedef struct {
 static Press presses[MAX_PRESSES];
 static int press_count, press_next;
 
-void port_state_choose_slot(int slot) {
-    char value[16];
-
-    port_state_set_slot(slot);
-    snprintf(value, sizeof value, "%d", port_state_slot());
-    render_set_option("save_slot", value); /* (marks the key changed: settings_write writes it) */
-    render_settings_save();                /* (no settings file in this run, headless: nothing written) */
-}
-
 void port_key(int key, int shift) {
-    int slot = port_state_slot();
-
     switch (key) {
-    case PORT_KEY_F6:
-        port_state_choose_slot(slot + (shift ? -1 : 1));
-        port_state_notify("Slot %d", port_state_slot());
-        break;
     case PORT_KEY_F2:
-        port_quick_request_save(slot); /* the quick save and the exact state beside it (port/platform/quicksave.c) */
+        port_quick_request_save(); /* the quick save and the exact state beside it (port/platform/quicksave.c) */
         break;
     case PORT_KEY_F4:
-        port_quick_request_load(slot); /* the exact state when this build made it with that quick save, else the quick save */
+        port_quick_request_load(); /* the newest: its exact state when this build made it with it, else the quick save */
         break;
     case PORT_KEY_F9:
         port_teleport_cycle(shift ? -1 : 1);
@@ -74,7 +56,8 @@ static int compare_presses(const void *a, const void *b) {
     return x->vblank < y->vblank ? -1 : x->vblank > y->vblank;
 }
 
-/* --press VBLANK:KEY[,...]: KEY F2, F4, F6, F9, F10, or S-F6 / S-F9 with shift */
+/* --press VBLANK:KEY[,...]: KEY F1..F12 (S-F9 with shift); those without a use here do nothing (the tests show that
+ * F6, the slot key until 2026-12-12, is gone) */
 int port_keys_parse_option(int argc, char **argv, int *i) {
     char *text, *item;
 
@@ -97,8 +80,8 @@ int port_keys_parse_option(int argc, char **argv, int *i) {
             end += 2;
         }
         key = (end[0] == 'F' || end[0] == 'f') ? atoi(end + 1) : 0;
-        if (key != 2 && key != 4 && key != 6 && key != 9 && key != 10) {
-            fprintf(stderr, "--press: no key %s (F2, F4, F6, F9, F10)\n", end);
+        if (key < 1 || key > 12) {
+            fprintf(stderr, "--press: no key %s (F1..F12; F2, F4, F9, F10 do something)\n", end);
             exit(1);
         }
         presses[press_count].vblank = (unsigned int)vblank;
@@ -111,6 +94,6 @@ int port_keys_parse_option(int argc, char **argv, int *i) {
 }
 
 const char *port_keys_usage(void) {
-    return "  --press VBLANK:KEY[,...]  press a save, load, slot or teleport key at that vblank (F2 F4 F6 F9 F10,\n"
-           "                    S-F6 with shift; tests, headless)\n";
+    return "  --press VBLANK:KEY[,...]  press a save, load or teleport key at that vblank (F2 F4 F9 F10, S-F9 with\n"
+           "                    shift; tests, headless)\n";
 }
