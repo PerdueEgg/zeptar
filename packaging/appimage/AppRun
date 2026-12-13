@@ -1,0 +1,4 @@
+#!/bin/sh
+# The launcher asks for the disc on the first start, then plays the game beside it (docs/LAUNCHER.md).
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/usr/bin/zeptar-launcher" "$@"
