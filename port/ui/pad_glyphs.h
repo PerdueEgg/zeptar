@@ -56,8 +56,11 @@ struct PadGlyph {
 // for the game's look and for a button without one (the guide button, paddles)
 std::optional<PadGlyph> pad_glyph(PadLook look, std::string_view button);
 
-// <pad class="xbox">&#xE005;</pad>
-std::string pad_glyph_rml(const PadGlyph &glyph);
+// The picture's name for the menu's images (rml_imgui.cpp draws it from the font: pad_glyph_fonts.h), drawn as a
+// key is, a 16 x 16 box: "pad-glyph:xbox:E005"
+std::string pad_glyph_picture(const PadGlyph &glyph);
+// That name's glyph back; nullopt for a name that is none
+std::optional<PadGlyph> pad_glyph_of_picture(std::string_view picture);
 
 // The fonts the pictures need (ui_files, from third_party/kenney_input_prompts), each a family named after its
 // class: "pad-playstation", "pad-xbox", "pad-nintendo"

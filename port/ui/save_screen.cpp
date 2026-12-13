@@ -869,13 +869,12 @@ std::string key_rml_of(std::string_view name) {
     if (cap.width <= 0) {
         return "";
     }
-    if (cap.pad_codepoint != 0) {
-        return pad_glyph_rml(PadGlyph{cap.pad_class, cap.pad_codepoint}); // (a Kenney look: pad_glyphs.h)
-    }
     char style[160];
     std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; decorator: image(game-art:%s);", cap.width,
                   cap.height, cap.picture.c_str());
-    return std::string("<kc style=\"") + style + "\">" + (cap.small_label ? "<t>" : "") + esc(cap.label) +
+    bool key = cap.picture.rfind("keycap", 0) == 0; // (menu.rcss kc.key)
+    return std::string(key ? "<kc class=\"key\" style=\"" : "<kc style=\"") + style + "\">" +
+           (cap.small_label ? "<t>" : "") + esc(cap.label) +
            (cap.small_label ? "</t>" : "") + "</kc>";
 }
 

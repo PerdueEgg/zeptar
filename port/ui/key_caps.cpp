@@ -120,7 +120,8 @@ KeyCap key_cap(std::string_view name, PadLook look) {
         if (std::optional<PadGlyph> glyph = pad_glyph(look, button)) {
             cap.pad_class = glyph->css_class;
             cap.pad_codepoint = glyph->codepoint;
-            return cap; // (the picture's size is the style sheet's: pad in menu.rcss)
+            cap.picture = pad_glyph_picture(*glyph); // (a key's 16 x 16 box, the picture centred in it)
+            return cap;
         }
         for (const Pad &p : pad_buttons) {
             if (same(button, p.name)) {

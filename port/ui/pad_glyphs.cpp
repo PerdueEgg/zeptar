@@ -206,10 +206,37 @@ std::optional<PadGlyph> pad_glyph(PadLook look, std::string_view button) {
     return std::nullopt;
 }
 
-std::string pad_glyph_rml(const PadGlyph &glyph) {
+std::string pad_glyph_picture(const PadGlyph &glyph) {
     char text[64];
-    std::snprintf(text, sizeof text, "<pad class=\"%s\">&#x%X;</pad>", glyph.css_class, glyph.codepoint);
+    std::snprintf(text, sizeof text, "pad-glyph:%s:%X", glyph.css_class, glyph.codepoint);
     return text;
+}
+
+std::optional<PadGlyph> pad_glyph_of_picture(std::string_view picture) {
+    constexpr std::string_view prefix = "pad-glyph:";
+    if (picture.substr(0, prefix.size()) != prefix) {
+        return std::nullopt;
+    }
+    std::string_view rest = picture.substr(prefix.size());
+    size_t colon = rest.find(':');
+    if (colon == std::string_view::npos) {
+        return std::nullopt;
+    }
+    std::string_view css_class = rest.substr(0, colon), hex = rest.substr(colon + 1);
+    unsigned cp = 0;
+    for (char c : hex) {
+        int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (v < 0) {
+            return std::nullopt;
+        }
+        cp = cp * 16 + unsigned(v);
+    }
+    for (const Family *f : {&playstation, &xbox, &nintendo}) {
+        if (css_class == f->css_class && !hex.empty()) {
+            return PadGlyph{f->css_class, cp};
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace player_menu

@@ -732,13 +732,13 @@ std::string key_rml(std::string_view name) {
     if (cap.width <= 0) {
         return "";
     }
-    if (cap.pad_codepoint != 0) {
-        return pad_glyph_rml(PadGlyph{cap.pad_class, cap.pad_codepoint}); // (a Kenney look: pad_glyphs.h)
-    }
     char style[160];
     std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; decorator: image(game-art:%s);", cap.width,
                   cap.height, cap.picture.c_str());
-    std::string out = std::string("<kc style=\"") + style + "\">" + (cap.small_label ? "<t>" : "");
+    // (a keyboard key: its face, not its base, on the key bar's centre line: menu.rcss kc.key)
+    bool key = cap.picture.rfind("keycap", 0) == 0;
+    std::string out = std::string(key ? "<kc class=\"key\" style=\"" : "<kc style=\"") + style + "\">" +
+                      (cap.small_label ? "<t>" : "");
     escaped(out, cap.label);
     return out + (cap.small_label ? "</t>" : "") + "</kc>";
 }
@@ -1012,9 +1012,9 @@ void set_part(const char *id, std::string &last, std::string now) {
 void log_prompts(const char *where, const std::string &rml) {
     static std::string last;
     std::string kind = "keys";
-    size_t at = rml.find("<pad class=\"");
+    size_t at = rml.find("game-art:pad-glyph:");
     if (at != std::string::npos) {
-        size_t from = at + 12, to = rml.find('"', from);
+        size_t from = at + 19, to = rml.find(':', from);
         kind = rml.substr(from, to - from);
     } else if (rml.find("game-art:pad-") != std::string::npos || rml.find("game-art:dpad") != std::string::npos ||
                rml.find("game-art:stick") != std::string::npos) {

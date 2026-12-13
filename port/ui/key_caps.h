@@ -19,8 +19,8 @@ struct KeyCap {
     int width = 16;      // in dp (game pixels), its picture's width
     int height = 16;
     bool small_label = false; // more than one letter: written smaller, as a keyboard's legends are
-    // a controller button in a Kenney look (pad_glyphs.h): its font's class and code point, drawn in place of the
-    // picture (0: none; the picture is drawn)
+    // a controller button in a Kenney look (pad_glyphs.h): its font's class and code point (0: none); its picture is
+    // pad_glyph_picture's
     const char *pad_class = nullptr;
     unsigned pad_codepoint = 0;
 };

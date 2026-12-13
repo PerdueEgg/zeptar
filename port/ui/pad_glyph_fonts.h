@@ -1,6 +1,7 @@
-// The controller's pictures (pad_glyphs.h) for what Dear ImGui draws itself (the automap's keys): Kenney's fonts
-// loaded into ImGui's font atlas beside the menu's font. The player menu's RmlUi pages load them their own way
-// (menu_fonts.cpp). The game's own art is not in ImGui's atlas: its look draws here as Kenney's PlayStation pictures.
+// The controller's pictures in a Kenney look (pad_glyphs.h) for what Dear ImGui draws itself (the automap's keys):
+// Kenney's fonts (carried in ui_files) in ImGui's atlas, each glyph's ink centred on the middle of the text's
+// capitals and no larger than a face button's. The game's own art is not in ImGui's atlas: its look draws there as
+// Kenney's PlayStation pictures. (The player menu's pages draw them as pictures: pad_glyph_art.h.)
 #ifndef PORT_UI_PAD_GLYPH_FONTS_H
 #define PORT_UI_PAD_GLYPH_FONTS_H
 

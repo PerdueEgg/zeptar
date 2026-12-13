@@ -44,7 +44,10 @@ body.closed #shade, body.closed #window {
 }
 
 body.closed #hint {
-	display: block;
+	display: flex; /* (its parts in a row, each on its top: no baseline to push the words down) */
+	flex-direction: row;
+	justify-content: flex-end;
+	align-items: flex-start;
 }
 
 #hint.pad {
@@ -63,16 +66,23 @@ body.closed #hint {
 	margin-right: 0;
 }
 
+/* (each part on the line's top, as the prompts: the pictures' 16dp boxes, the words on a 15dp line, so the words'
+   capitals and every picture share the box's middle) */
 #hint plus {
 	display: inline-block;
 	position: relative;
 	margin: 0 3dp;
+	font-size: 12dp;
+	line-height: 15dp;
+	vertical-align: top;
 }
 
 #hint what {
 	display: inline-block;
 	position: relative;
 	margin-left: 6dp;
+	line-height: 15dp;
+	vertical-align: top;
 	color: #f0a060;
 }
 
@@ -540,7 +550,10 @@ choice.taken {
 prompt {
 	display: inline-block;
 	margin: 0 6dp;
-	line-height: 14dp; /* (its word centred on the key face, above the key's base) */
+	/* every picture is a 16dp box with its ink centred (key_caps.h, pad_glyph_fonts.h, the game's pad pictures
+	   recentred: rml_imgui.cpp), on the line's top; at 15dp the words' capitals are centred on the same line, the
+	   box's middle (measured at 2560x1440: docs/F1_MENU.md "Controller pictures") */
+	line-height: 15dp;
 }
 
 prompt.wait {
@@ -576,38 +589,11 @@ slot kc {
 	margin: 0 auto;
 }
 
-/* a controller button in a Kenney look (pad_glyphs.h): a picture of Kenney's Input Prompts fonts, one family a look,
-   a key high on the same line as the keys (the pictures fill about half a letter's height) */
-pad {
-	display: inline-block;
-	font-size: 32dp;
-	height: 16dp;
-	line-height: 16dp;
-	margin-right: 3dp;
-	vertical-align: top;
-	color: #e0e0e0;
-}
-
-pad.playstation {
-	font-family: pad-playstation;
-}
-
-pad.xbox {
-	font-family: pad-xbox;
-}
-
-pad.nintendo {
-	font-family: pad-nintendo;
-}
-
-slot pad {
-	display: block;
-	margin: 0 auto;
-	text-align: center;
-}
-
-#hint pad {
-	margin-right: 0;
+/* a keyboard key in a line of prompts: its face (the key less its 2dp base) centred on the line the pictures and the
+   words share, so the letters on it line up with the words beside it */
+prompt kc.key, #hint kc.key {
+	position: relative;
+	top: 1dp;
 }
 
 /* ---- The first-start setup (body.setup: port/ui/setup.h) ------------------------------------------------------------

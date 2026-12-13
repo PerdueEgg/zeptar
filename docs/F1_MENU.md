@@ -185,10 +185,18 @@ Save screens' key bar, the hint, and the automap's key lines. A key press or the
 
 The buttons keep their jobs whatever the look: SDL names them by place, so the game's CROSS is the bottom face button
 on every controller and shows as Cross, A, or a Switch's B (CIRCLE: Circle, B, or a Switch's A; SQUARE: Square, X, Y;
-TRIANGLE: Triangle, Y, X; L1: L1, LB, L). The Kenney pictures are font glyphs (`<pad class="xbox">` in the RML,
-`pad` in `menu.rcss`; the faces loaded by `menu_fonts.cpp`); the automap draws them through Dear ImGui
-(`pad_glyph_fonts.cpp`), the game's look there as Kenney's PlayStation pictures. Each screen's prompts' look is logged
-when it changes (`[menu] menu prompts: nintendo`, `[automap] prompts: xbox`).
+TRIANGLE: Triangle, Y, X; L1: L1, LB, L). The Kenney glyphs become pictures like the game's (`<kc>` with the source
+`game-art:pad-glyph:xbox:E005`): `pad_glyph_art.cpp` renders the glyph through FreeType with its ink box centred both
+ways in a key's 16 dp box and its larger side 14 dp, so a shoulder pill (which the font sets on the baseline) and a
+face button share the centre and the face's size; the game's pad pictures are centred the same way after upscaling
+(`centre_rows` in `rml_imgui.cpp`). `prompt` has a 15 dp line, which puts the words' capitals on the box's middle; a
+keycap's face (not its base) sits there too (`kc.key`, 1 dp down), and the F1 hint is a row of the same boxes. The
+automap draws the glyphs through Dear ImGui (`pad_glyph_fonts.cpp`), each glyph's ink centred on the words' cap
+height, the game's look there as Kenney's PlayStation pictures. Measured at 2560x1440 (Menu Size 100, 130, 200; every
+look; F1 bar, Key Bindings, SETUP, a save screen): every picture's ink centre and the words' cap centre on the same row
+(spread 0 px); the hint and the automap within half a pixel. `st_player_menu_test` checks every Kenney picture's ink is
+centred within a texel and 14 dp across. Each screen's prompts' look is logged when it changes (`[menu] menu prompts:
+nintendo`, `[automap] prompts: xbox`).
 
 | Input | Does |
 | --- | --- |
@@ -346,6 +354,7 @@ controls, so a key let go in a menu is not left held for the game.
 | `port/ui/key_caps.h`, `.cpp` | How a key, mouse button or controller button is drawn: which picture, its label, its width |
 | `port/ui/pad_glyphs.h`, `.cpp` | The controller's looks: the setting, Auto's choice by controller type, each Kenney family's code points |
 | `port/ui/pad_glyph_fonts.h`, `.cpp` | Kenney's fonts in Dear ImGui's atlas, for the automap's key lines |
+| `port/ui/pad_glyph_art.h`, `.cpp` | a Kenney glyph as a picture for the menus: FreeType, ink centred in a key's 16 dp box |
 | `port/ui/menu_model.h`, `.cpp` | Moving about the rows (focus, lists, slots), without RmlUi or settings (from KF4 holyland) |
 | `port/ui/game_art.h`, `.cpp` | The disc's menu art: the image stream into a VRAM, the pieces cut from it; the drawn keys, mouse, stick, d-pad and glow |
 | `port/ui/menu_fonts.h`, `.cpp` | RmlUi's font engine: which family is the game's font and which Cabin (through RmlUi's FreeType engine) |

@@ -9,5 +9,5 @@ Creative Commons Zero, CC0: see `CC0-Kenney-Input-Prompts.txt` (Kenney's own lic
 
 The controller's prompts are drawn in them when a Kenney look is in use (`port/ui/pad_glyphs.h`: Xbox, Switch,
 PlayStation; the game's own PlayStation pictures are the other look). `cmake/rmlui.cmake` carries them inside the
-program; the player menu loads them as RmlUi font faces (`port/ui/menu_fonts.cpp`), the automap as Dear ImGui fonts
-(`port/ui/pad_glyph_fonts.cpp`).
+program; the player menu draws each glyph as a picture through FreeType (`port/ui/pad_glyph_art.cpp`: its ink centred
+in a key's 16 dp box), the automap as Dear ImGui fonts (`port/ui/pad_glyph_fonts.cpp`).

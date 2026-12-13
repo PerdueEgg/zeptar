@@ -620,7 +620,7 @@ if(ST_SDL3)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/pad_glyphs.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
+        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     # the build, as the sidebar's foot shows it (git describe at configure time: the commit, -dirty with changes)
     execute_process(COMMAND git describe --always --dirty --abbrev=7 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         OUTPUT_VARIABLE ST_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -637,6 +637,7 @@ if(ST_SDL3)
     set_property(SOURCE port/ui/menu_fonts.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/third_party/rmlui/Source/Core")
     target_link_libraries(st_platform PUBLIC st_rmlui)
+    target_link_libraries(st_platform PRIVATE st_freetype) # (the Kenney pictures drawn from their fonts: pad_glyph_art.cpp)
     if(ST_VULKAN)
         # gpu = vulkan (docs/VULKAN.md): the window on Vulkan, and the menu through Dear ImGui's Vulkan backend
         target_sources(st_imgui PRIVATE third_party/imgui/backends/imgui_impl_vulkan.cpp)
@@ -754,7 +755,9 @@ add_test(NAME st_names_test COMMAND st_names_test)
 # disc's art read from a made-up image stream, the drawn key pictures and how each binding is drawn
 if(ST_SDL3)
     add_executable(st_player_menu_test port/ui/tests/test_player_menu.cpp port/ui/menu_model.cpp port/ui/game_art.cpp
-        port/ui/key_caps.cpp port/ui/pad_glyphs.cpp port/platform/disc.c port/platform/menu_sound_finish.c)
+        port/ui/key_caps.cpp port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp
+        port/platform/disc.c port/platform/menu_sound_finish.c)
+    target_link_libraries(st_player_menu_test PRIVATE st_freetype) # (the Kenney pictures: pad_glyph_art.cpp)
     # (SDL3's headers for its controller types' numbers, pad_glyphs.cpp; nothing of SDL is linked)
     target_include_directories(st_player_menu_test PRIVATE port/include port/ui
         $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>)
