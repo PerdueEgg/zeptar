@@ -589,6 +589,12 @@ add_library(st_platform STATIC
     port/render/presets.c
     $<TARGET_OBJECTS:st_render>
     ${CMAKE_BINARY_DIR}/gen/image_table.c)
+# the release's version (packaging/version.sh): the launcher's updates (launcher/CMakeLists.txt) and the game's update
+# notice (port/include/port/update_notice.h); empty in a developer's build, which is never told about releases
+set(ZEPTAR_VERSION "" CACHE STRING "The release's version (0.2.0); empty for a developer's build")
+if(NOT ZEPTAR_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)?$")
+    message(FATAL_ERROR "ZEPTAR_VERSION must be dotted numbers (0.2.0), not '${ZEPTAR_VERSION}'")
+endif()
 if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
         port/platform/controls.c)
@@ -637,6 +643,25 @@ if(ST_SDL3)
     set_property(SOURCE port/ui/menu_fonts.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/third_party/rmlui/Source/Core")
     target_link_libraries(st_platform PUBLIC st_rmlui)
+    # cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice
+    add_library(st_cjson STATIC third_party/cjson/cJSON.c)
+    target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
+    target_compile_options(st_cjson PRIVATE -w -O2)
+    # the release check's kept answer (update.json) and the request for an update (update-request.json): the
+    # launcher's (launcher/update_check.h, update_request.h), read and written by the game too
+    add_library(st_update_core STATIC launcher/update_check.cpp launcher/update_request.cpp)
+    # (the launcher's folder only where it is wanted: its process.h would stand in for the system's)
+    target_include_directories(st_update_core PRIVATE launcher)
+    target_link_libraries(st_update_core PUBLIC st_cjson)
+    set_target_properties(st_update_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_update_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    # The F1 menu's Updates (port/include/port/update_notice.h)
+    target_sources(st_platform PRIVATE port/report/update_notice.cpp port/report/report_host.c)
+    set_source_files_properties(port/report/update_notice.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra"
+        INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/launcher")
+    set_property(SOURCE port/report/update_notice.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        ZEPTAR_VERSION_TEXT=${ZEPTAR_VERSION})
+    target_link_libraries(st_platform PUBLIC st_update_core)
     if(ST_VULKAN)
         # gpu = vulkan (docs/VULKAN.md): the window on Vulkan, and the menu through Dear ImGui's Vulkan backend
         target_sources(st_imgui PRIVATE third_party/imgui/backends/imgui_impl_vulkan.cpp)
@@ -759,6 +784,14 @@ if(ST_SDL3)
     set_target_properties(st_player_menu_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_player_menu_test PRIVATE -Wall -Wextra)
     add_test(NAME st_player_menu_test COMMAND st_player_menu_test)
+    # the update notice's logic on made-up update.json files (port/report/tests/test_report.cpp)
+    add_executable(st_report_test port/report/tests/test_report.cpp port/report/update_notice.cpp
+        port/platform/data_dir.c)
+    target_include_directories(st_report_test PRIVATE port/include port/report launcher)
+    target_link_libraries(st_report_test PRIVATE st_update_core SDL3::SDL3)
+    set_target_properties(st_report_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_report_test PRIVATE -Wall -Wextra)
+    add_test(NAME st_report_test COMMAND st_report_test ${CMAKE_BINARY_DIR}/test_report_unit)
 endif()
 
 add_executable(st_stats_test port/stats/tests/test_stats_model.c port/stats/stats_model.c)
@@ -1141,12 +1174,12 @@ if(ST_SDL3)
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
-    # ZEPTAR name; then the Cheats section has them all, last
+    # ZEPTAR name; then the Cheats section has them all, last (after Updates)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: cheats, row [0-9]+ .Reveal Map."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish

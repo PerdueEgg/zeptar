@@ -30,6 +30,7 @@
 
 #include <port/menu_sounds.h>
 #include <port/presets.h>
+#include <port/update_notice.h>
 
 // the build this is (CMakeLists.txt: git describe), for the sidebar's foot
 #ifndef ZEPTAR_BUILD
@@ -1002,6 +1003,18 @@ void set_part(const char *id, std::string &last, std::string now) {
     last = std::move(now);
 }
 
+// The sidebar's foot: the build, and under it the newer release when one is known (port/include/port/update_notice.h)
+std::string version_rml() {
+    std::string out = "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD);
+    const char *newer = port_update_newer();
+    if (newer[0] != 0) {
+        out += "<br/><span class=\"update-out\">";
+        escaped(out, std::string(newer) + " IS OUT");
+        out += "</span>";
+    }
+    return out;
+}
+
 // The Load or Save screen's page (save_screen.h): its slots in the sections' place, its saves in the rows', the save's
 // picture and figures in the help, a dialog over the window when one asks
 void write_saves_page() {
@@ -1026,7 +1039,7 @@ void write_saves_page() {
     set_part("rows", menu.rows_rml, menu.saves->rows_rml());
     set_part("help", menu.help_rml, menu.saves->help_rml());
     set_part("dialog", menu.dialog_rml, menu.saves->dialog_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, menu.saves->status_rml());
     set_part("prompts", menu.prompts_rml, menu.saves->prompts_rml(menu.device == Device::pad));
 }
@@ -1069,7 +1082,7 @@ void write_page() {
         menu.document->SetClass("no-help", no_help);
     }
     set_part("help", menu.help_rml, no_help ? std::string() : help_rml());
-    set_part("version", menu.version_rml, "ZEPTAR " ZEPTAR_STRING(ZEPTAR_BUILD));
+    set_part("version", menu.version_rml, version_rml());
     set_part("status", menu.status_rml, status_rml());
     set_part("prompts", menu.prompts_rml, prompts_rml());
 }

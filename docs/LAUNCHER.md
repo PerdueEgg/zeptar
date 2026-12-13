@@ -98,13 +98,25 @@ The player can let Zeptar update itself in one step, as Verdite1's launcher does
 start again. The code is Verdite1's (`release_update`, `self_update`, `installation_*`, `curl_download`, `update_page`)
 with Zeptar's names; the repository is `verdite-project/zeptar`.
 
-**Finding a release.** Verdite1's game finds releases and shows a notice at its title; Zeptar's game has no notice, so
-the launcher looks (`launcher/update_offer.cpp`, `update_check.cpp`): while the game runs, a thread asks GitHub for
-`releases/latest` at most once an hour (kept in `update.json` in the data folder). A newer tag is offered at the next
-start, before the game (`res/update_offer.rml`: Update, Skip this version, Later), and on the home page. A developer's
-build (no `ZEPTAR_VERSION`) never looks. `ZEPTAR_UPDATE_CHECK=0` turns the check off. The game may later write
-`update-request.json` (`{"tag": "v0.2.0"}`) and quit, as Verdite1's notice does: the launcher reads it after the game
-and updates.
+**Finding a release.** Verdite1's game finds releases itself; Zeptar's launcher looks (`launcher/update_offer.cpp`,
+`update_check.cpp`): while the game runs, a thread asks GitHub for `releases/latest` at most once an hour (kept in
+`update.json` in the data folder). A newer tag is offered at the next start, before the game (`res/update_offer.rml`:
+Update, Skip this version, Later), and on the home page. A developer's build (no `ZEPTAR_VERSION`) never looks.
+`ZEPTAR_UPDATE_CHECK=0` turns the check off.
+
+**The notice in the game** (`port/report/update_notice.cpp`, `port/include/port/update_notice.h`), as Verdite1's: the
+game asks no one, it reads the launcher's `update.json` (again every few seconds, so a release the launcher finds
+while the game runs shows in the same run). With a newer release known and not skipped, the F1 menu's **Updates**
+section says "Zeptar v0.2.0 is out. You have 0.1.0." with **Update to v0.2.0** and **Skip This Version** (written to
+`update.json` as the launcher's Skip is), the sidebar's foot says "V0.2.0 IS OUT", and once a run, a few seconds into
+play, the screen's message line says "Zeptar v0.2.0 is out: F1 > Updates". Update, in a game the launcher started
+(`ZEPTAR_LAUNCHER=1`), writes `update-request.json` (`{"tag": "v0.2.0"}`, `launcher/update_request.h`) and quits as
+closing the window does; the launcher reads it after the game and updates (or opens the release's page where this copy
+cannot update itself). Started without the launcher, Update is **Open the Download Page**: the release's page in the
+browser, and the section says to start Zeptar from its launcher to update in one step; the game then knows only what
+the launcher found on an earlier run. A developer's build shows nothing. `ZEPTAR_UPDATE_TEST_VERSION=0.1.0` (a test
+only) has the game take itself for that version, so a made-up `update.json` shows the notice; `st_report_test`
+checks newer, the same, older, skipped, none, broken and both kinds of Update.
 
 **Updating** (`res/updating.rml`):
 1. GitHub's answer about that release (`api.github.com/repos/verdite-project/zeptar/releases/tags/<tag>`): this way of

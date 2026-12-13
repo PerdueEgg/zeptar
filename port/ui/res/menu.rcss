@@ -159,6 +159,11 @@ body.closed #hint {
 	color: #686868;
 }
 
+/* a newer release is known (port/include/port/update_notice.h): under the build, in the accent */
+#version .update-out {
+	color: #f88000;
+}
+
 section {
 	display: block;
 	position: relative;
