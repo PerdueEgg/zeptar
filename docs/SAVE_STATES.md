@@ -101,6 +101,11 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   save_file.c`, header version 2, `kind` = manual) with its fog and picture beside it.
 - **Delete**: a save, or (on the slot list) a whole slot, after a warning that it cannot be brought back. There is
   no trash: the files are removed.
+- **Back** (Escape, Circle, the right mouse button) returns what the card screen's cancel returns: the pause menu's
+  "Load data" goes back to the pause menu, a save point to play, the save prompt to its choice, the game over to
+  its menu. The title's CONTINUE backed out starts a new game, as in retail (`game_load_start_file`). While a
+  screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen it lets the game
+  run, which takes the choice and closes it (`port_saves_waiting`).
 - **Rename**: a slot's name, typed (R, or the controller's Triangle); empty goes back to "Slot N".
 - Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
   Delete / Square deletes, R / Triangle renames; the mouse points and clicks, the wheel scrolls; the game's menu
@@ -349,6 +354,10 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
   for byte, the card's save at the same vblank (but for the bytes `save_pack_data` leaves as they were); it loads
   from the pause menu's "Load data"; a quick save loads from the Load screen exactly, and from its data without its
   state; the keyboard deletes a save and renames the slot.
+- `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's Circle and the right mouse button
+  back out of the pause menu's Load screen (to the pause menu, which opens it again), the save point's Save screen
+  (to play) and the title's CONTINUE (to a new game, as retail), with the menus holding the game as with a window
+  (`--menu-pause-headless`); the game goes on each time (F2 saves in play).
 - `quick_image` (`cmake/quick_round_trip.cmake`): a quick save in area 3, loaded from its image in
   a new run, puts the player back in area 3 where it was; asked for in the title, it goes
   straight into the game; its image holds area 3 as the game records it on leaving the area.

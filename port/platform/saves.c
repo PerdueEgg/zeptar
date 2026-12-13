@@ -70,6 +70,10 @@ int port_saves_screen(void) {
     return screen;
 }
 
+int port_saves_waiting(void) {
+    return screen != 0 && choice == PORT_SAVES_WAIT;
+}
+
 int port_saves_wants_menu(void) {
     return saves_option && port_saves_active();
 }

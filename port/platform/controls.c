@@ -1656,9 +1656,15 @@ int port_controls_synthetic(void) {
     return synth_path != NULL;
 }
 
+static unsigned int synth_paused; /* the pause's pictures (port_controls_paused_picture) */
+
+void port_controls_paused_picture(void) {
+    synth_paused++;
+}
+
 void port_controls_vblank(void) {
     (void)port_controls_listening(); /* (a rebinding's wait ends on its own) */
-    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count) {
+    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count + synth_paused) {
         SDL_Event e = synth[synth_next++].e;
 
         e.common.timestamp = SDL_GetTicksNS();

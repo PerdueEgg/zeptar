@@ -1927,6 +1927,10 @@ st_disc_test(save_slots
 st_disc_test(save_screens
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_screens
         -DDISC=${ST_TEST_DISC} -DKBM=${CMAKE_SOURCE_DIR}/tools/kbm -P ${CMAKE_SOURCE_DIR}/cmake/save_screens.cmake)
+# backing out of each save screen with each input while the menus hold the game (cmake/save_screens_back.cmake)
+st_disc_test(save_screens_back
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_save_screens_back
+        -DDISC=${ST_TEST_DISC} -P ${CMAKE_SOURCE_DIR}/cmake/save_screens_back.cmake)
 # a shop's warp back (player_warp_back): a new character has no Cunes, so the buy shop's keeper
 # sends it away after her XA line, the potion shops after theirs. The XA leaves the drive in
 # whole-sector mode (xa_stop_stream) and the area load back reads through the request ring:

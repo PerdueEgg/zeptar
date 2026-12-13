@@ -44,6 +44,7 @@ extern "C" {
 // (port/include/port/host.h and savestate.h are C only: _Noreturn) the save states' side the menu uses
 int port_save_slot(void); // (port/platform/save_slots.h)
 int port_saves_wants_menu(void); // (port/platform/saves.h)
+int port_saves_waiting(void);
 const char *port_state_message(void);
 int port_state_pending(void);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -70,6 +71,7 @@ SDL_Window *window;
 const MenuGpu *gpu; // (set while ready)
 bool ready;
 bool headless;
+bool pause_headless; // --menu-pause-headless: the menus hold the game headless too (tests of the pause)
 ImVec2 stats_pointer(-FLT_MAX, -FLT_MAX); // headless: where --kbm-events last moved the pointer over the stats panels
 bool is_open;
 int tab_now;            // the tab shown
@@ -1039,6 +1041,10 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
     const char *arg = argv[*i];
     const char *next = *i + 1 < argc ? argv[*i + 1] : nullptr;
 
+    if (std::strcmp(arg, "--menu-pause-headless") == 0) {
+        pause_headless = true;
+        return 1;
+    }
     if (next == nullptr) {
         return 0;
     }
@@ -1141,6 +1147,8 @@ extern "C" const char *menu_usage(void) {
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
            "                    hint@VBLANK: the player menu's hint of its keys, DIR/ui_hint_VBLANK.png)\n"
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
+           "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
+           "                    screens' test); --kbm-events' clock goes on through the pause\n"
            "  --ui-set VBLANK:KEY=VALUE[,...]  change a setting at that vblank as the menu does (tests);\n"
            "                    controls.KEY: a [controls] key as the Controls tab changes it\n"
            "  --automap-shot full@VBLANK|mini@VBLANK|tower@VBLANK[,...]  with --automap: open the full map (or wait\n"
@@ -1350,10 +1358,14 @@ extern "C" int menu_holds_input(void) {
 }
 
 extern "C" int menu_paused(void) {
-    bool held = ((is_open || player_menu::is_open()) &&
-                 (int_of("menu_pause") != 0 || player_menu::in_setup() || player_menu::in_saves())) ||
-                (port_automap_full_open() && port_automap.pause);
-    return held && !headless && shot_count == 0 && !port_state_pending() && port_quick_wanted() == PORT_QUICK_NONE;
+    // (the Load and Save screens hold the game only while they wait for a choice: the game takes it, in
+    // card_screen_run's take-over, and closes them; held on, nothing would ever take it, the owner's freeze 12-12)
+    bool held = player_menu::in_saves()
+                    ? port_saves_waiting() != 0
+                    : ((is_open || player_menu::is_open()) && (int_of("menu_pause") != 0 || player_menu::in_setup())) ||
+                          (port_automap_full_open() && port_automap.pause);
+    return held && (!headless || pause_headless) && shot_count == 0 && !port_state_pending() &&
+           port_quick_wanted() == PORT_QUICK_NONE;
 }
 
 extern "C" void menu_vblank(void) {

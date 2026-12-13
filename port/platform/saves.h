@@ -36,6 +36,9 @@ void port_saves_cards_given(int given);
 int port_saves_screen(void);
 /* --saves: the screens are drawn headless (the menu starts for them: their pictures, --kbm-events) */
 int port_saves_wants_menu(void);
+/* a screen is open and waits for its choice: only then does it hold the game still (menu_paused); once chosen
+ * (backed out, a save picked) the game must run to take the choice, close the screen and go on */
+int port_saves_waiting(void);
 
 /* a slot's saves: the quick saves (newest first), then (with manual) the manual saves (newest first); how many */
 int port_saves_list(int slot, int quick, int manual, PortSaveEntry *out, int max);

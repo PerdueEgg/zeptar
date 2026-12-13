@@ -293,7 +293,15 @@ void platform_pump(void) {
             continue; /* (the Controls tab is rebinding: the press is the controls', not the menu's) */
         }
         if (menu_event(&e)) {
-            continue; /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open */
+            /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open. A release still
+             * reaches the controls: a key pressed before a menu opened and let go in it (Enter on the pause menu's
+             * LOAD DATA, let go on the Load screen) is up again for the game, not held (swallowed) until its next
+             * release, which ate its next press */
+            if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                    e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+                (void)port_controls_event(&e);
+            }
+            continue;
         }
         if (port_controls_event(&e)) {
             continue; /* (the controls' own: a rebinding press, the click that takes the mouse back) */
@@ -637,6 +645,8 @@ static void display_loop(unsigned int shown) {
  * (a save state, a quick save, a teleport) needs the game. The game's vblank is not counted meanwhile, so its
  * ticks and its state never see the pause; the pacing starts again afterwards, and the sound device waits. */
 static void menu_pause_loop(void) {
+    unsigned int pictures = 0;
+
     audio_device_pause(1);
     while (menu_paused()) {
         Uint64 start = SDL_GetTicksNS();
@@ -645,6 +655,16 @@ static void menu_pause_loop(void) {
         picture_ns = start + clock_ahead;
         platform_present();
         render_finish();
+        if (headless) {
+            /* (--menu-pause-headless, a test: the synthetic events' clock goes on, and a pause that never ends is
+             * a failure, not a hang) */
+            port_controls_paused_picture();
+            if (++pictures > 20000) {
+                port_log("[platform] the menu's pause never ended (20000 pictures, vblank %u)\n", port_vblank_count);
+                port_exit(3, "the menu's pause never ended");
+            }
+            continue;
+        }
         if (!render_settings.vsync || render_settings.mode != RENDER_NATIVE) {
             /* (no vsync to wait on: about 120 pictures a second, or the frame cap's) */
             Uint64 period = render_settings.frame_cap > 0 ? 1000000000ull / (Uint64)render_settings.frame_cap

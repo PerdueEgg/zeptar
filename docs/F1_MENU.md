@@ -309,6 +309,10 @@ focused save's picture and facts in the help column, the LOAD or SAVE plate from
 (`game_art.cpp`: `plate-load`, `plate-save`), and a dialog over the window for writing over, deleting and renaming.
 The game asks for the screen (`menu_saves_open`) and waits on it; the F1 menu does not open while it is shown.
 `--ui-shot saves-load@V` (or `saves-save`, any name starting `saves`) writes its picture once the game has opened it.
+`--menu-pause-headless` lets a menu hold the game headless as it does with a window (the pause loop), with
+`--kbm-events`' clock going on through the pause and a pause of 20000 pictures ending the run (exit 3): the test of
+backing out of the save screens. A release (key, mouse or controller button up) the menu takes also reaches the
+controls, so a key let go in a menu is not left held for the game.
 
 ## 3. Files
 
