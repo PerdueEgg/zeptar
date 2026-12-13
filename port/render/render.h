@@ -453,6 +453,9 @@ typedef struct {
     /* where each layer's batches start (R_LAYER_COUNT + 1 entries): the backend clears depth
      * before R_LAYER_HANDS */
     int layer_first[R_LAYER_COUNT + 1];
+    /* the first batch after the scene's opaque world faces (R_PATH_WORLD, ordered first): the ambient occlusion
+     * is worked out from the depth they leave and applied before the rest is drawn (render_draw_out_ms) */
+    int world_end;
 } RDrawOut;
 
 void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out);

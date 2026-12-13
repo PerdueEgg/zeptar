@@ -74,7 +74,8 @@ enum {
 };
 
 /* lighting (docs/M2_LIGHTING.md): the look pass. When `on`, the 3D layers are drawn into a 10-bit-a-channel
- * target (multisampled or not), ambient occlusion is applied to the scene before the hands, and the resolved 3D
+ * target (multisampled or not), ambient occlusion is applied to the world's opaque faces before the rest of the
+ * 3D (the models, the semi-transparent faces, the 2D under the hands, the hands) is drawn, and the resolved 3D
  * goes through one full-screen pass (the darkness curve, the vignette, the grain, the dither) into the picture
  * before the 2D */
 typedef struct {
@@ -139,9 +140,9 @@ typedef struct RenderBackend {
     int (*ms_begin)(int samples, const float clear_rgb[3]);
     void (*ms_resolve)(void);
     /* lighting: as ms_begin, but into the look pass's 10-bit target (samples 0 or 1: not multisampled); 0: begun
-     * (-1: not available, the caller draws as before). look_scene: the scene is drawn (ambient occlusion, before
-     * the 2D under the hands and the hands). look_resolve: resolves it and draws it through the look pass into the
-     * bound target */
+     * (-1: not available, the caller draws as before). look_scene: the world's opaque faces are drawn (ambient
+     * occlusion from their depth, before everything else). look_resolve: resolves it and draws it through the look
+     * pass into the bound target */
     int (*look_begin)(int samples, const float clear_rgb[3]);
     void (*look_scene)(const RUniforms *u);
     void (*look_resolve)(const RUniforms *u);
