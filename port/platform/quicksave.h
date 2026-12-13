@@ -2,10 +2,24 @@
 #ifndef PORT_QUICKSAVE_HOST_H
 #define PORT_QUICKSAVE_HOST_H
 
+#include <stdint.h>
+
 /* (each vblank, on the host's stack) moves the command line's requests on, drops stale ones */
 void port_quick_vblank(void);
 /* a save state was loaded: a request under way belongs to the game left behind, dropped */
 void port_quick_forget(void);
+/* the exact state of a quick save (F4) could not be loaded after all (damaged, another build's): `why`, briefly; the
+ * quick load goes on with the save image */
+void port_quick_exact_failed(const char *why);
+
+/* port/platform/savestate.c, for the quick saves. A quick save's exact state, beside it: saved at the end of this
+ * vblank with the quick save's stamp (QuickHeader.time) as its time, which ties the pair; loaded with "Loaded: name"
+ * on the screen, or handed back to port_quick_exact_failed when the file cannot be loaded. */
+void port_state_request_quick_save(const char *path, int64_t stamp);
+void port_state_request_quick_load(const char *path, const char *name);
+/* waits for a state being written in the background (its file is then complete) */
+void port_state_flush(void);
+
 /* --quick-save-at, --quick-load, --quick-image-only, --teleport: 1 when taken */
 int port_quick_parse_option(int argc, char **argv, int *i);
 const char *port_quick_usage(void);

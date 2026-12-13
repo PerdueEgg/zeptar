@@ -141,7 +141,7 @@ The legs are headless and silent (`--list` names them all):
   both hands, looks up and down, strafes and idles. It then leaves the area: either by teleport to
   the next area, or by what happened first (a door's warp, the player's death, a shop's talk or
   menu). The quick-save code logs why a teleport waits.
-- **F5 and F7** at six of those points.
+- **F2 and F4** (a save and its exact state's load) at six of those points.
 - **A death** in area 20 and the game over screen.
 - **Save and quick-save keys** during and after an area change.
 - **The 15 recorded schedules** (with `--runs`): idle, move, main, walk, area, area5, death,

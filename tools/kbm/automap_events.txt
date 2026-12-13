@@ -15,8 +15,8 @@
 704 pad up Pad y
 760 pad down Pad b
 764 pad up Pad b
-# M opens it, F5 closes it and goes on (the quick save's key: the map first closes)
+# M opens it, F9 closes it and goes on (the teleport's key: the map first closes)
 800 key down M
 804 key up M
-840 key down F5
-844 key up F5
+840 key down F9
+844 key up F9

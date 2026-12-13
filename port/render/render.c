@@ -1273,7 +1273,7 @@ static void lines_insert(Lines *l, int at, const char *s) {
 static const struct {
     const char *key, *comment;
 } untemplated_comments[] = {
-    { "save_slot", "# the slot of the save states (F5 / F7) and quick saves (F2 / F4), 0..9; F6 / Shift+F6 and the F1\n"
+    { "save_slot", "# the slot of the saves (F2 / F4), 0..9; F6 / Shift+F6 and the F1\n"
                    "# menu choose it, and the next session starts in it\n" },
 };
 

@@ -1,21 +1,49 @@
 # Save states, quick saves and the teleport
 
-Three ways back to a place in the game, for playing (the game is hard and its saves are far
-apart) and for bug reports (a state reproduces the moment exactly):
+Ways back to a place in the game, for playing (the game is hard and its saves are far apart) and
+for bug reports (a state reproduces the moment exactly):
 
-- **Save states** (F5 / F7): everything, exact. A state loads only in the build that made it.
-- **Quick saves** (F2 / F4): the game's own save data plus where you stand. They survive updates.
+- **F2 / F4**: save and load. F2 writes two files into the slot: a quick save (the game's own save
+  data plus where you stand, which survives updates) and an exact save state beside it (everything,
+  but it loads only in the build that made it). F4 loads the exact state when it can, else the
+  quick save.
+- **Save states** on the command line (`--save-state-at`, `--load-state`): exact, for tests and bug
+  reports.
 - **The teleport** (F9, F10, `--teleport`): to an area's arrival points, through the game's own warp.
 
 ## Keys and files
 
 | Key | Does |
 | --- | --- |
-| F5 / F7 | save / load a state in the current slot |
-| F6 / Shift+F6 | next / previous slot (0..9, shared by states and quick saves) |
-| F2 / F4 | quick save / quick load in the current slot |
+| F2 | save in the current slot: the quick save and the exact state beside it ("Saved: slot 1") |
+| F4 | load the current slot: the exact state if it can, else the quick save (below) |
+| F6 / Shift+F6 | next / previous slot (0..9) |
 | F9 / Shift+F9 | pick the next / previous teleport target (the line on screen names it) |
 | F10 | teleport to it |
+
+### What F4 loads
+
+The exact state when it is this build's and was taken by the same F2 as the quick save beside it
+("Loaded: slot 1": everything as it was, the creatures where they stood). Otherwise the quick save's
+image, and the message says why, briefly:
+
+| Message | Why |
+| --- | --- |
+| `Loaded quick save: slot 1 (state from another build)` | the state was made by another build (after an update) |
+| `Loaded quick save: slot 1 (no state)` | there is no state beside the quick save |
+| `Loaded quick save: slot 1 (state damaged)` | the state file does not read (cut short, its hash does not match) |
+| `Loaded quick save: slot 1 (state from an earlier save)` | the state is left from an earlier F2 (say an old build's next to a newer quick save) |
+| `Loaded quick save: slot 1 (state does not match)` | the state is newer than the quick save (its quick save could not be written) |
+| `Load: nothing saved in slot 1` | no quick save in the slot; nothing changes |
+
+The pair is tied by a stamp in both headers: the quick save's `time` (seconds) and `vblank`. The
+state is written with the quick save's time, not the clock's (`port_state_request_quick_save`), and
+at the end of the same vblank, so the two match; F4 uses the state only when its build id, time and
+vblank are the quick save's. A state is never loaded in place of a quick save it was not taken with:
+two F2s match only if the same build made them in the same second at the same vblank count. A state
+still being written in the background is finished before F4 reads it. A state that passes these
+checks but turns out damaged when it is read hands the load back to the quick save
+(`port_quick_exact_failed`).
 
 The slot is remembered: F6 and the F1 menu's Slot write it into the settings file (`save_slot`, through
 `settings_write`, docs/M2_FEATURES.md), and the next session starts in it. The default, slot 1, is not written (a
@@ -25,20 +53,19 @@ unless `--render-settings` names one, so the tests start in slot 1. Test: `quick
 
 ### Where they work
 
-| Where | F5 save | F7 load | F2 quick save | F4 quick load | F10 teleport |
-| --- | --- | --- | --- | --- | --- |
-| in play | yes | yes | yes | yes | yes |
-| pause menu, its pages, the card screen | yes | yes | yes | yes | waits for play |
-| boot movies, title, opening text, ending (and their XA) | yes | yes | refused | yes | yes |
-| a card file open (the game reading or writing a save) | refused | refused | refused | refused | waits |
-| a scene, an area loading | yes | yes | waits | waits | waits |
+| Where | F2 save | F4 load (state) | F4 load (quick save) | F10 teleport |
+| --- | --- | --- | --- | --- |
+| in play | yes | yes | yes | yes |
+| pause menu, its pages, the card screen | yes | yes | yes | waits for play |
+| boot movies, title, opening text, ending (and their XA) | refused | yes | yes | yes |
+| a card file open (the game reading or writing a save) | refused | refused | refused | waits |
+| a scene, an area loading | waits | yes | waits | waits |
 
-A load switches the program and the area overlay to the state's, wherever it is pressed: F7 on
-the AGETEC logo with an in-game state in the slot puts you straight into the game. A quick load
-or a teleport outside play (the front end, a menu) loads the exact state beside the quick save if
-this build made it; otherwise the machine resets to a snapshot of its boot taken at start, goes
-on into ST.EXE as a new game, and the save image (or the warp) is taken at the first frame in
-play. In the front end F9 picks a place once the game has run in this session; F10 with nothing
+A state's load switches the program and the area overlay to the state's, wherever it is pressed:
+F4 on the AGETEC logo puts you straight into the game. When F4 falls back to the quick save
+outside play (the front end, a menu), or F10 is pressed there, the machine resets to a snapshot of
+its boot taken at start, goes on into ST.EXE as a new game, and the save image (or the warp) is
+taken at the first frame in play. In the front end F9 picks a place once the game has run in this session; F10 with nothing
 picked starts the game. Refused cases say why on the screen:
 
 - a quick save in the front end: there is no save data before the game starts;
@@ -47,25 +74,26 @@ picked starts the game. Refused cases say why on the screen:
 - "waits": the request is taken when the game can (within two seconds for a key), else dropped
   with a message.
 
-A line at the top left of the picture says what happened ("State saved: slot 1", or why not; a path's backslashes drawn as '/', the game's font has none);
+A line at the top left of the picture says what happened ("Saved: slot 1", or why not; a path's backslashes drawn as '/', the game's font has none);
 the log gets the same line. The files are in the data folder: `ST_DATA_DIR` if set, else
 `%APPDATA%\zeptar` on Windows, `$XDG_DATA_HOME/zeptar` or `~/.local/share/zeptar`
 on Linux:
 
-- `states/slotN.ststate`: the save states;
-- `quicksaves/quickN.stquick`: the quick saves, each with `quickN.ststate`, the exact state taken
-  in the same vblank.
+- `quicksaves/quickN.stquick`: the quick saves (F2), each with `quickN.ststate`, the exact state
+  taken in the same vblank;
+- `states/slotN.ststate`: the save states of `--save-state-at` and `--load-state` with a SLOT (no
+  key uses them; F5 and F7 did before 2026-12-12).
 
 | Option | Meaning |
 | --- | --- |
 | `--load-state [VBLANK:]SLOT\|FILE` | load a state at the start (or when the run reaches that vblank) |
 | `--save-state-at VBLANK:SLOT\|FILE[,...]` | save a state at the end of each of those vblanks |
 | `--build-id` | print this build's id and exit |
-| `--quick-save-at VBLANK:SLOT\|FILE` | a quick save, once in play at or after that vblank |
-| `--quick-load [VBLANK:]SLOT\|FILE` | a quick load, once in play |
+| `--quick-save-at VBLANK:SLOT\|FILE` | a quick save and its state (as F2), once in play at or after that vblank |
+| `--quick-load [VBLANK:]SLOT\|FILE` | a load (as F4: the state, else the quick save) |
 | `--quick-image-only` | quick loads use the save image even when the exact state would do |
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1, default 1) of AREA, once in play |
-| `--press VBLANK:KEY[,...]` | press a key (F2 F4 F5 F6 F7 F9 F10, `S-F6` with shift) at that vblank, through the keys' own path |
+| `--press VBLANK:KEY[,...]` | press a key (F2 F4 F6 F9 F10, `S-F6` with shift) at that vblank, through the keys' own path |
 
 All of them work headless (`--headless --no-audio`), which is how the tests and bug reports use
 them. A SLOT is 0..9; anything else is a file path.
@@ -158,6 +186,7 @@ in a state).
   the log) below and between its live frames, which differs from run to run without mattering; the
   differing stack bytes are counted, not compared. Exit 0 when the same.
 - `st_state_tool diff A B [MAX]`: the first differing ranges of each section.
+- `st_state_tool spoil FILE build|body` (tests): gives the file another build's id, or damages its body.
 
 ## Quick saves
 
@@ -175,8 +204,9 @@ card), with its kills since then at 0%.
 F4 loads it the way the pause menu's "Load data" does after its card screen (`player_update`):
 the sound sources stopped, the save unpacked, the fades, the equipment reloaded, the area loaded
 blocking, the motion stopped (`game/st_quicksave.c`). The game goes on from there, in play. If
-the same build made the exact state beside it, that is loaded instead, so the creatures stand where
-they stood; after an update the image is loaded. `--quick-image-only` always loads the image.
+the same build made the exact state beside it with the same F2, that is loaded instead, so the
+creatures stand where they stood; otherwise the image is loaded ("What F4 loads" above).
+`--quick-image-only` always loads the image.
 With the automap on, the fog of war goes beside it as `quickN.stamap` and comes back with it
 ([AUTOMAP.md](AUTOMAP.md), "Where the fog is kept").
 
@@ -236,7 +266,11 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
   loads it.)
 - `state_audio`: a state loaded in the title music at 10.8 s; `st_wav_check` finds no click.
   `state_audio_movie`: the same for an in-game state loaded in the opening movie's XA (25 s).
-- `state_keys`: F5 in play, then F7 in the boot movie and F2 after it, by `--press`.
+- `state_keys`: F2 in play, then F4 in the boot movie (the state) and F2 after it, by `--press`.
+- `quick_state_pair` (`cmake/quick_state_pair.cmake`): F2 writes the quick save and its state; F4
+  loads the state (slot 1, and slot 2 after F6); it falls back to the quick save when the state is
+  another build's, missing, damaged, or an earlier F2's with the same vblank (`st_state_tool spoil
+  FILE build|body` fakes the first and the third); F4 on an empty slot changes nothing.
 - `quick_image` (`cmake/quick_round_trip.cmake`): a quick save in area 3, loaded from its image in
   a new run, puts the player back in area 3 where it was; asked for in the title, it goes
   straight into the game; its image holds area 3 as the game records it on leaving the area.
