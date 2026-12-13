@@ -611,7 +611,7 @@ if(NOT ZEPTAR_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)?$")
 endif()
 if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
-        port/platform/controls.c)
+        port/platform/controls.c port/platform/control_schemes.c)
     target_compile_definitions(st_platform PRIVATE ST_HAVE_GL=1)
     target_link_libraries(st_platform PUBLIC SDL3::SDL3)
     # The F1 menu (port/ui, docs/F1_MENU.md): Dear ImGui (third_party/imgui, as released) with its SDL3 and
@@ -792,6 +792,12 @@ add_executable(st_names_test port/platform/tests/test_names.c port/platform/name
 target_include_directories(st_names_test PRIVATE port/include)
 target_compile_options(st_names_test PRIVATE -Wall -Wextra)
 add_test(NAME st_names_test COMMAND st_names_test)
+# the control schemes' defaults (port/include/port/control_schemes.h): as docs/CONTROLS.md's table gives them, no
+# key on two actions inside a scheme, each scheme in its own slots
+add_executable(st_control_schemes_test port/platform/tests/test_control_schemes.c port/platform/control_schemes.c)
+target_include_directories(st_control_schemes_test PRIVATE port/include)
+target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
+add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
 # the extended stats' model (port/stats, docs/STATS.md): hand-worked figures for each formula, the slot rules, the
 # retail quirks; the equivalence with the game's own functions is the disc test stats_equiv below
 # The player menu's parts that need no window (port/ui/tests/test_player_menu.cpp): its rows' navigation, the
@@ -1231,7 +1237,7 @@ if(ST_SDL3)
         --max-vblanks 1040 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_bindings.txt)
     set_tests_properties(player_menu_bindings PROPERTIES PASS_REGULAR_EXPRESSION
-        "bindings, row 5 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 5 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
+        "bindings, row 9 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 9 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
         FAIL_REGULAR_EXPRESSION "RmlUi:|slot [0-9] = J")
     # the mouse at rest does not take the focus from the keys as the rows scroll under it; moving, it does
     # (tools/kbm/player_menu_mouse_rest.txt)
@@ -1239,7 +1245,7 @@ if(ST_SDL3)
         --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mouse_rest.txt)
     set_tests_properties(player_menu_mouse_rest PROPERTIES PASS_REGULAR_EXPRESSION
-        "row 12 .Look Down.*row 13 .*row 19 .*row 26 .*row 27 .Next Page .R1..\n.*bindings, row 20 .Swap Left Hand."
+        "row 16 .Look Down.*row 17 .*row 19 .*row 26 .*row 28 .Menu / Back.\n.*bindings, row 21 .Right Hand's Magic."
         FAIL_REGULAR_EXPRESSION "RmlUi:")
     st_disc_test(player_menu_input COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
@@ -1294,6 +1300,18 @@ if(ST_SDL3)
         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_render
             -DDISC=${ST_TEST_DISC} -DSRC=${CMAKE_SOURCE_DIR}/tools/state_tests/menu_settings.ini
             -P ${CMAKE_SOURCE_DIR}/cmake/menu_settings.cmake)
+    # the standard binds (docs/CONTROLS.md section 2, "Settings from before the standard"): a file without `scheme`
+    # gets the new defaults where it had the old ones and keeps its own keys (swap_right H, map N); a file with
+    # `scheme` is read as it is. Headless: read only, the files are not written
+    st_disc_test(controls_old_defaults COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_old.ini --print-settings 1)
+    set_tests_properties(controls_old_defaults PROPERTIES PASS_REGULAR_EXPRESSION
+        "before the standard binds: 5 old defaults moved.*scheme = keyboard_mouse\n.*turn_right = Right\n.*look_up = PageUp, I\n.*swap_right = H, Wheel Up\n.*interact = E, Mouse Middle\n.*menu = Tab, Escape\n.*cancel = Backspace\n.*stats = F6\n.*map = N\n")
+    st_disc_test(controls_scheme_kept COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_scheme.ini --print-settings 1)
+    set_tests_properties(controls_scheme_kept PROPERTIES PASS_REGULAR_EXPRESSION
+        "mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right\n.*interact = F\n"
+        FAIL_REGULAR_EXPRESSION "before the standard binds")
     # the settings file's format version: an older file's renderer = oracle (its template's) reads as native, a
     # current file's is kept; the menu's save moves an old file to the current format (docs/M2_FEATURES.md)
     st_disc_test(settings_migration
@@ -1859,7 +1877,7 @@ if(ST_SDL3)
         "panel shop_buy 18: [^|]+ \\| against [^|]+ \\| Max HP .*Special .*stats_001440.png"
         ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_stats/data")
     # the same shop's consumables: the game's own description (USE ITEM's line, off the disc) under the name, the
-    # first one's measured duration after it; the second one in the list and then in the confirm box (F)
+    # first one's measured duration after it; the second one in the list and then in the confirm box (E)
     st_disc_test(stats_shop_item COMMAND zeptar ${stats_run} --ui-shot-dir ${CMAKE_BINARY_DIR}/test_stats/shop_item
         --max-vblanks 1220 --stats-test 300:give:266,301:give:7 --teleport 400:44:1
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/stats_shop_item_events.txt --stats-shot 1130,1190)
@@ -2000,7 +2018,7 @@ st_disc_test(kbm_menus COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-aud
 set_tests_properties(kbm_menus PROPERTIES PASS_REGULAR_EXPRESSION
     "vblank 401 pad 1000 menu.*vblank 501 pad 0800 menu.*vblank 541 pad 0040 menu.*vblank 621 pad 0400 menu.*vblank 661 pad 2000 menu.*vblank 701 pad 0020 menu.*vblank 741 pad 0040 menu.*vblank 786 pad 0000 play.*look yaw 3072 pitch 0 pos 262192 267712 258048 held 0010")
 st_state_test(kbm_menus 450 900 "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/menu_events.txt")
-# the swap keys (tools/kbm/swap_events.txt): G and the wheel up swap the right hand with its reserve, T and the
+# the swap keys (tools/kbm/swap_events.txt): R and the wheel up swap the right hand with its reserve, T and the
 # wheel down the left, through the game's own combination; G just after an attack waits for it; nothing in a menu
 st_disc_test(kbm_swap
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm_swap

@@ -73,8 +73,16 @@ const char *port_controls_binding(int action, int slot);
 /* binds `name` there (NULL or "" clears the slot); a name bound elsewhere stays there too. 0, or -1 for a
  * name no key or button has */
 int port_controls_set_binding(int action, int slot, const char *name);
-/* every binding and the mouse settings back to the defaults (docs/CONTROLS.md) */
+/* every binding and the mouse settings back to the defaults (docs/CONTROLS.md): the Keyboard and Mouse scheme's keys
+ * and the Controller scheme's buttons (port/include/port/control_schemes.h) */
 void port_controls_reset_defaults(void);
+/* the control scheme picked last (PORT_SCHEME_*; the settings file's `scheme`), and picking one: its default
+ * bindings into its own slots (a keyboard scheme the key slots, the controller's the controller slots; the others
+ * kept), mouse look on for Keyboard and Mouse and off for Keyboard Only. Not saved: port_controls_save */
+int port_controls_scheme(void);
+void port_controls_apply_scheme(int scheme);
+/* the first key or mouse button bound to the action, for a prompt ("E"); "" when it has none */
+const char *port_controls_first_key(int action);
 
 /* the mouse: sensitivity (1.0 = 0.15 degrees a count, 0.05 .. 20), invert Y, mouse look on, the rendered
  * camera leading with the mouse's movement the game has not taken yet (docs/CONTROLS.md, "Mouse look") */
@@ -140,6 +148,9 @@ void port_controls_vblank(void);
 void port_controls_paused_picture(void);
 /* between vblanks (the display loop): the mouse's movement so far, for the rendered camera's lead */
 void port_controls_sample_mouse(void);
+/* the player is walking (player_update_look ran in the last few vblanks, no menu open): the game's actions are
+ * play's, not the menus' */
+int port_controls_in_play(void);
 /* the fast forward's key or button is held, and the game has the input */
 int port_controls_fast_forward(void);
 /* pad 1's buttons from the keyboard and mouse, active high (LIBPAD's bit order) */
