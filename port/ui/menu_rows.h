@@ -31,6 +31,7 @@ enum : unsigned {
     DEV_ONLY = 1u << 5,        // the developers' menu's alone (Shift+F1): the player menu leaves it out
     CHEAT = 1u << 6,           // a cheat or a spoiler: the player menu shows it only in its Cheats section, which
                                // five clicks on its ZEPTAR name show (the developers' menu shows it where it is)
+    NEEDS_CRT_CUSTOM = 1u << 7, // the CRT filter's own values: only with CRT Filter set to Custom
 };
 
 struct Choice {

@@ -120,7 +120,17 @@ typedef struct {
                              game/st_use_item.c); 0: retail's item id order */
     int two_handed_note;  /* the equip screen says when a weapon is two-handed (1, default; gameplay;
                              port/ui/stats_view.cpp); 0: retail's screen */
+    /* the CRT filter (docs/M2_FEATURES.md, "CRT filter"): native, the PS1 look too; the whole game picture (the HUD
+     * included) through a tube as it is presented, the F1 menu and the OSD over it untouched */
+    int crt;              /* RENDER_CRT_*: off (default), subtle, strong, or custom (the crt_* values below) */
+    int crt_scanlines;    /* custom: 0..100, the gaps between the game's lines */
+    int crt_mask;         /* custom: 0..100, the phosphor mask's strength */
+    int crt_mask_kind;    /* custom: RCRT_MASK_* (aperture grille, slot mask, shadow mask) */
+    int crt_curvature;    /* custom: 0..100, the tube's curve */
+    int crt_glow;         /* custom: 0..100, bright parts bleeding around */
 } RenderSettings;
+
+enum { RENDER_CRT_OFF, RENDER_CRT_SUBTLE, RENDER_CRT_STRONG, RENDER_CRT_CUSTOM };
 
 extern RenderSettings render_settings;
 

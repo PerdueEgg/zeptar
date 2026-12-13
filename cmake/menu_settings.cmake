@@ -44,6 +44,7 @@ string(APPEND sets ",190:ui_scale=130,205:menu_pause=0,220:fog_shape=radial,235:
 string(APPEND sets ",265:controls.forward=I,280:controls.mouse_sensitivity=2.5")
 string(APPEND sets ",295:automap=1,310:automap_minimap_corner=3,325:automap_fog_reach=5,340:automap_cheat_ids=1,355:automap_cheat_secrets=1")
 string(APPEND sets ",370:automap_trail=recent,385:automap_trail_steps=120")
+string(APPEND sets ",390:crt=custom,392:crt_scanlines=70,394:crt_mask_kind=slot")
 execute_process(COMMAND ${EXE} --disc ${DISC} --headless --no-audio --skip-frontend --max-vblanks 400
         --render-settings ${ini} --ui-set ${sets}
     RESULT_VARIABLE r OUTPUT_FILE ${DIR}/menu_settings_1.log ERROR_FILE ${DIR}/menu_settings_1.log)
@@ -54,7 +55,7 @@ foreach(want "# the menu's test file" "\nsettings_version = 2\n" "msaa = 8  # a 
         "\nforward = I, Up\n" "\nmouse_sensitivity = 2.500\n" "\nback = S, Down\n"
         "automap = 1\n" "automap_minimap_corner = 3\n" "automap_fog_reach = 5\n"
         "automap_cheat_ids = 1\n" "automap_cheat_secrets = 1\n" "automap_trail = recent\n"
-        "automap_trail_steps = 120\n")
+        "automap_trail_steps = 120\n" "crt = custom\n" "crt_scanlines = 70\n" "crt_mask_kind = slot\n")
     string(FIND "${text}" "${want}" at)
     if(at LESS 0)
         message(FATAL_ERROR "menu_settings: '${want}' is not in the written file:\n${text}")
@@ -89,5 +90,6 @@ want_printed("${out}" "read back" "[settings] renderer = native" "[settings] msa
     "[settings] aspect = 16:9" "[settings] draw_distance = 2" "[settings] volume = 40" "[settings] show_fps = 1"
     "[settings] ui_scale = 130" "[settings] menu_pause = 0" "[settings] fog_shape = radial" "[settings] vignette = 30"
     "[settings] darkness = 55" "[settings] ssao = 75" "[settings] sharpness = 80" "forward = I, Up" "back = S, Down"
-    "mouse_sensitivity = 2.500" "[settings] automap_trail = recent" "[settings] automap_trail_steps = 120")
+    "mouse_sensitivity = 2.500" "[settings] automap_trail = recent" "[settings] automap_trail_steps = 120"
+    "[settings] crt = custom" "[settings] crt_scanlines = 70" "[settings] crt_mask_kind = slot" "[settings] crt_mask = 30")
 message("${text}")

@@ -21,6 +21,7 @@
 
 #include "ao_apply_frag.h"
 #include "ao_frag.h"
+#include "crt_frag.h"
 #include "depth_copy_frag.h"
 #include "depth_copy_ms_frag.h"
 #include "image_frag.h"
@@ -49,6 +50,7 @@ enum {
     P_LOOK,
     P_DEPTH_COPY,
     P_DEPTH_COPY_MS,
+    P_CRT,
     P_COUNT
 };
 
@@ -64,6 +66,7 @@ static const struct {
     [P_LOOK] = { quad_vert, look_frag, sizeof quad_vert, sizeof look_frag },
     [P_DEPTH_COPY] = { quad_vert, depth_copy_frag, sizeof quad_vert, sizeof depth_copy_frag },
     [P_DEPTH_COPY_MS] = { quad_vert, depth_copy_ms_frag, sizeof quad_vert, sizeof depth_copy_ms_frag },
+    [P_CRT] = { quad_vert, crt_frag, sizeof quad_vert, sizeof crt_frag },
 };
 #undef SPIRV
 
@@ -1238,7 +1241,7 @@ static int window_begin(void) {
 }
 
 static void vk_present(unsigned int fbo, int full_w, int full_h, int x, int y, int w, int h, int nearest_filter,
-    const unsigned char *over, int ow, int oh, int ov_x, int ov_w) {
+    const unsigned char *over, int ow, int oh, int ov_x, int ov_w, const RCrt *crt) {
     Target *t = &targets[0];
     int box = 1, has_overlay;
     QuadPush q;
@@ -1267,11 +1270,32 @@ static void vk_present(unsigned int fbo, int full_w, int full_h, int x, int y, i
     }
     set_rect(x, y, w, h);
     quad_push(&q);
-    q.i[0] = box;
-    q.i[1] = x;
-    q.i[2] = y;
-    if (bind_images(&t->color, nearest_filter ? nearest : linear, NULL, nearest) == 0) {
-        draw_quad(P_IMAGE, 1, RB_BLEND_OFF, &q);
+    if (crt != NULL && crt->on && crt->lines > 0.0f && crt->cols > 0.0f) {
+        /* the CRT filter (crt.frag) */
+        q.a[0] = crt->scanlines;
+        q.a[1] = crt->mask;
+        q.a[2] = crt->curvature;
+        q.a[3] = crt->glow;
+        q.b[0] = (float)crt->mask_kind;
+        q.b[1] = crt->vignette;
+        q.b[2] = crt->soft;
+        q.b[3] = (float)(crt->mask_px > 0 ? crt->mask_px : 1);
+        q.c[0] = crt->cols;
+        q.c[1] = crt->lines;
+        q.c[2] = (float)w;
+        q.c[3] = (float)h;
+        q.i[0] = x;
+        q.i[1] = y;
+        if (bind_images(&t->color, linear, NULL, nearest) == 0) {
+            draw_quad(P_CRT, 1, RB_BLEND_OFF, &q);
+        }
+    } else {
+        q.i[0] = box;
+        q.i[1] = x;
+        q.i[2] = y;
+        if (bind_images(&t->color, nearest_filter ? nearest : linear, NULL, nearest) == 0) {
+            draw_quad(P_IMAGE, 1, RB_BLEND_OFF, &q);
+        }
     }
     if (has_overlay) {
         if (ov_w > 0 && ov_x >= 0 && ov_x + ov_w <= w) {
