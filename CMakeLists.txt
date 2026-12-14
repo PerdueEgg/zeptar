@@ -633,6 +633,10 @@ if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
         port/platform/controls.c)
     target_compile_definitions(st_platform PRIVATE ST_HAVE_GL=1)
+    if(ZEPTAR_VERSION)
+        # a release: the developers' keys (F12's renderer switch) do nothing
+        set_property(SOURCE port/platform/platform_sdl.c APPEND PROPERTY COMPILE_DEFINITIONS ZEPTAR_RELEASE=1)
+    endif()
     target_link_libraries(st_platform PUBLIC SDL3::SDL3)
     # The F1 menu (port/ui, docs/F1_MENU.md): Dear ImGui (third_party/imgui, as released) with its SDL3 and
     # OpenGL 3 (and Vulkan) backends, in C++ without exceptions or RTTI
