@@ -936,8 +936,8 @@ std::string setup_prompts_rml() {
     std::string out;
     const SetupFlow &setup = *menu.setup;
     if (setup.model().list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
-        out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
+        out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
@@ -979,8 +979,8 @@ std::string prompts_rml() {
         return out;
     }
     if (menu.model->list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
-        out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
+        out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
@@ -1018,7 +1018,7 @@ std::string version_rml() {
     const char *newer = port_update_newer();
     if (newer[0] != 0) {
         out += "<br/><span class=\"update-out\">";
-        escaped(out, std::string(newer) + " IS OUT");
+        escaped(out, "NEW: " + std::string(newer));
         out += "</span>";
     }
     return out;
@@ -1642,7 +1642,7 @@ void draw(int w, int h, float size) {
         return;
     }
     if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
-        open_setup(true, nullptr); // (Display's Run Setup Again)
+        open_setup(true, nullptr); // (Display's Run Setup)
     }
     pad_repeat();
     if (!menu.open) {

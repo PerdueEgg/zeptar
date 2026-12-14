@@ -36,7 +36,7 @@ Test: `tick_rate_15` (with the disc): headless at 15, the game's frames in play 
 
 | Setting | Command line | F1 menu | Default |
 | --- | --- | --- | --- |
-| `auto_key` (settings.ini) | `--auto-key 0\|1` | Gameplay, "Unlock With Keys You Carry" | 1 (on) |
+| `auto_key` (settings.ini) | `--auto-key 0\|1` | Gameplay, "Auto Unlock" | 1 (on) |
 
 On the PS1, a locked door only gives the locked sound when you examine it, even when its key is in your bag:
 you open the item menu and use the key, then examine the door again. With `auto_key` on, examining a door,
@@ -101,7 +101,7 @@ item, 65535 for none, its model loaded with `player_load_equipment_model`: the s
 
 | Setting | Command line | F1 menu | Default |
 | --- | --- | --- | --- |
-| `skip_area_blackout` (settings.ini) | `--skip-area-blackout 0\|1` | Gameplay, "No Blackout Between Areas" | 1 (on) |
+| `skip_area_blackout` (settings.ini) | `--skip-area-blackout 0\|1` | Gameplay, "Skip Blackout" | 1 (on) |
 
 On entering an area the screen goes black for 2 seconds, then the area's name fades in over the world. The game
 keeps running under the black: creatures move, and the player can walk as soon as the area's data is in. With
@@ -161,7 +161,7 @@ such packet; nothing is left out then).
 
 | Setting | Command line | F1 menu | Default |
 | --- | --- | --- | --- |
-| `fast_menu_loads` (settings.ini) | `--fast-menu-loads 0\|1` | Gameplay, "No Loading Screens In Menus" | 1 with a window; 0 headless unless given |
+| `fast_menu_loads` (settings.ini) | `--fast-menu-loads 0\|1` | Gameplay, "Instant Menus" | 1 with a window; 0 headless unless given |
 
 On the PS1, four pause-menu pages show a loading picture while the game reads from the CD, in both directions:
 

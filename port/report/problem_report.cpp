@@ -56,12 +56,12 @@ constexpr const char *readme =
     "A Zeptar problem report (made by the F1 menu's Report a Problem).\n\n"
     "system.txt         the build, the system, the CPU, memory, the GPU, SDL, displays, the window, free disk\n"
     "game.txt           where in the game, the run, and what the report could not take\n"
-    "settings.ini       the settings file (keys, mouse, picture, sound)\n"
+    "settings.ini       the settings file (keys, mouse, graphics, audio)\n"
     "environment.txt    the command line and the variables that change the game, SDL or the GPU's driver\n"
     "logs/game.log      this run's log\n"
-    "logs/previous.log  the run before's log (under the launcher)\n"
-    "saves/             the newest quick save and its map, when Include My Quick Save was on\n\n"
-    "The home folder, the user's and the computer's names and e-mail addresses are taken out of the texts.\n";
+    "logs/previous.log  the previous run's log (under the launcher)\n"
+    "saves/             the latest quick save and its map, when Include Quick Save was on\n\n"
+    "The home folder, user and computer names and e-mail addresses are removed from these files.\n";
 
 std::string message;
 bool include_quick = false;
@@ -322,7 +322,7 @@ void make_report(bool with_quick) {
     const std::string name = "zeptar-report-" + stamp;
     const std::optional<fs::path> zip = bundle.write(reports, name);
     if (!zip) {
-        say("The report could not be saved in " + bundle.redacted(utf8(reports)) + ".");
+        say("Could not save the report to " + bundle.redacted(utf8(reports)) + ".");
         return;
     }
     const std::string details = "Report file: " + utf8(zip->filename()) + "\n\n" + system + "\n" + run;
@@ -345,9 +345,9 @@ void make_report(bool with_quick) {
         port_log("[report] the folder could not be opened: %s\n", SDL_GetError());
     }
     say(form ? "Report saved: " + utf8(zip->filename()) +
-                   ". Drag it into the GitHub form in your browser (its folder is open too)."
-             : "Report saved: " + utf8(zip->filename()) + " in your data folder's reports. Open github.com/" +
-                   repository + "/issues and drag it into a new issue.");
+                   ". Drag it from the open folder into the GitHub form."
+             : "Report saved: " + utf8(zip->filename()) + " (in the reports folder). Drag it into a new issue at "
+                   "github.com/" + repository + "/issues.");
 }
 
 } // namespace
