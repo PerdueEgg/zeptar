@@ -148,6 +148,17 @@ void port_controls_vblank(void);
 void port_controls_paused_picture(void);
 /* between vblanks (the display loop): the mouse's movement so far, for the rendered camera's lead */
 void port_controls_sample_mouse(void);
+/* The game's own button configuration (the options page's BUTTON entry, menu_options_run's row 5) is the port's Key
+ * Bindings in normal play (docs/CONTROLS.md, "The game's BUTTON page"): `held` (pad 1's buttons this vblank) with CROSS
+ * taken out while the options page's cursor is on BUTTON, and a new CROSS press there opens the F1 menu on Key
+ * Bindings' controller slots instead; the game's button assignment is held at its defaults
+ * (st_controls_default_buttons). Not in a replay or a comparison run (--input, --timing, --state-out): the game's
+ * page as on the PlayStation */
+unsigned int port_controls_button_page(unsigned int held);
+int port_controls_owns_buttons(void);
+/* (game side) pad_state.buttons back to pad_set_default_buttons' when they differ (an old save's, a save state's):
+ * 1 when they were changed */
+int st_controls_default_buttons(void);
 /* the player is walking (player_update_look ran in the last few vblanks, no menu open): the game's actions are
  * play's, not the menus' */
 int port_controls_in_play(void);

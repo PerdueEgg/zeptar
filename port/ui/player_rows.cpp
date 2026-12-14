@@ -448,7 +448,7 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             words(RowKind::note, "A controller works as the PS1's pad; the left stick is the d-pad, the right stick "
                                  "looks up and down.");
-            words(RowKind::note, "The game's own option page sets what its buttons do.");
+            words(RowKind::note, "Key Bindings sets what its buttons do; the game's own BUTTON option opens it there.");
             words(RowKind::heading, "Keys in Menus");
             own(fixed_keys);
             break;

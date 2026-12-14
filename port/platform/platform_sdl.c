@@ -366,7 +366,8 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (headless) {
-        return held | (lead != 0 ? menu_pad_filter(lead) : 0); /* (padlead as a controller's, below) */
+        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead as a controller's, below) */
+        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
     }
     held |= lead;
     if (gamepads[port] != NULL) {
@@ -395,6 +396,9 @@ unsigned int platform_pad_buttons(int port) {
 
             held |= ry < -dead ? PAD_L2 : ry > dead ? PAD_R2 : 0;
         }
+    }
+    if (port == 0) {
+        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
     }
     return menu_pad_filter(held); /* nothing while the F1 menu is open */
 }

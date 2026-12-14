@@ -97,7 +97,8 @@ const OwnText own_texts[] = {
      "Puts that way of playing's default keys or buttons in Key Bindings (keys you change later are kept). Every "
      "device works whichever you pick."},
     {SetupOwn::pad_note, "A controller works as the PS1's pad, the left stick as its d-pad, the right stick looks up "
-                         "and down. The game's own option page sets what its buttons do.", "", ""},
+                         "and down. Key Bindings in F1 sets what its buttons do (the game's BUTTON option opens it).",
+     "", ""},
     {SetupOwn::next, "Next", "", "On to the next page."},
     {SetupOwn::finish, "Finish", "", "Closes the setup and goes on playing."},
 };

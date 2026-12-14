@@ -26,6 +26,7 @@
 #include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/host.h>
+#include <port/menu.h>
 #include <port/replay.h>
 #include <port/stats.h>
 
@@ -646,6 +647,45 @@ static int in_play(void) {
 
 int port_controls_in_play(void) {
     return in_play();
+}
+
+/* ---- the game's BUTTON page, taken over (controls.h) ---------------------------------------------------------- */
+
+#define OPTIONS_BUTTON_ROW 5 /* menu_options_run: row 5 of page 1 opens the button configuration */
+
+int port_controls_owns_buttons(void) {
+    return port_options.input == NULL && port_options.timing == NULL && port_options.state_out == NULL;
+}
+
+unsigned int port_controls_button_page(unsigned int bits) {
+    static int cross_was; /* CROSS held at the last call (only a new press opens the menu) */
+    int cross = (bits & PAD_CROSS) != 0, was = cross_was;
+    StMenuMouse q;
+
+    cross_was = cross;
+    if (!port_controls_owns_buttons() || port_program_current != 3) {
+        return bits;
+    }
+    if (st_controls_default_buttons()) {
+        port_log("[controls] the game's button configuration put back to its defaults (Key Bindings is the mapping)\n");
+    }
+    if (!menu_screen_seen || menu_screen != PORT_MENU_OPTIONS || port_vblank_count - menu_screen_vblank > MENU_VBLANKS ||
+        in_play() || menu_holds_input()) {
+        return bits;
+    }
+    memset(&q, 0, sizeof q);
+    st_menu_mouse_query(PORT_MENU_OPTIONS, -1000, -1000, &q);
+    if (q.cursor != OPTIONS_BUTTON_ROW || !cross) {
+        return bits;
+    }
+    if (!was) {
+        if (!menu_open_controller_bindings()) {
+            return bits; /* (no player menu: the game's own page) */
+        }
+        port_log("[controls] BUTTON chosen in the game's options: the F1 menu's controller bindings (vblank %u)\n",
+            port_vblank_count);
+    }
+    return bits & ~(unsigned int)PAD_CROSS; /* (the game never sees CROSS on BUTTON) */
 }
 
 /* ---- events -------------------------------------------------------------------------------------- */
@@ -1618,7 +1658,7 @@ void port_controls_write_section(void *file) {
                "# comma-separated: SDL's key names (W, Up, Space, Left Ctrl, PageUp, Return, Escape, F8, ...),\n"
                "# Mouse Left, Mouse Right, Mouse Middle, Mouse X1, Mouse X2, Wheel Up, Wheel Down, a controller's\n"
                "# Pad a, Pad b, Pad x, Pad y, Pad back, Pad start, Pad leftshoulder, Pad rightstick, ...; empty: none.\n"
-               "# In play the game's actions press the buttons of the game's own button configuration.\n"
+               "# The game's own button configuration stays at its defaults: its BUTTON option opens Key Bindings.\n"
                "# mouse_sensitivity: 1.0 turns 0.15 degrees a mouse count (0.05 .. 20)\n"
                "mouse_sensitivity = %.3f\n"
                "mouse_invert_y = %d\n"
