@@ -106,6 +106,7 @@ struct Shot {
     unsigned int vblank;
     ShotKind kind;
     bool end; // --ui-shot TAB:end@VBLANK: the tab scrolled to its end (the Map tab's cheats)
+    char row[24]; // --ui-shot TAB:ROW@VBLANK: the focus on that row (a number; on the Guide a topic's id), or ""
 };
 const int MAX_SHOTS = 16;
 Shot shots[MAX_SHOTS];
@@ -971,9 +972,10 @@ void shot_write_named(unsigned int fbo, int w, int h, const char *name);
 
 void shot_write(unsigned int fbo, int w, int h) {
     char name[64];
-    std::snprintf(name, sizeof name, "%s_%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ||
+    std::snprintf(name, sizeof name, "%s_%s%s%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ||
                   shots[shot_next].kind == SHOT_SAVES || shots[shot_next].kind == SHOT_GAME ? "ui" : "amap",
-                  shots[shot_next].tab, shots[shot_next].end ? "_end" : "", shots[shot_next].vblank);
+                  shots[shot_next].tab, shots[shot_next].row[0] ? "_" : "", shots[shot_next].row,
+                  shots[shot_next].end ? "_end" : "", shots[shot_next].vblank);
     shot_write_named(fbo, w, h, name);
 }
 
@@ -1075,6 +1077,11 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
             if (shots[shot_count].end) {
                 *end = 0;
             }
+            shots[shot_count].row[0] = 0;
+            if (char *row = std::strchr(item, ':')) {
+                *row = 0;
+                std::snprintf(shots[shot_count].row, sizeof shots[shot_count].row, "%s", row + 1);
+            }
             bool hint = std::strcmp(item, "hint") == 0; // (the player menu's hint, over the game)
             bool game = std::strcmp(item, "game") == 0; // (the game's picture alone)
             bool saves = is_saves_shot(item);
@@ -1151,6 +1158,8 @@ extern "C" const char *menu_usage(void) {
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
            "                    over the game, as DIR/ui_TAB_VBLANK.png a few pictures later (headless too;\n"
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
+           "                    TAB:ROW@VBLANK: the focus on that row (on the Guide, a topic: guide:weight),\n"
+           "                    DIR/ui_TAB_ROW_VBLANK.png (TAB:ROW:end: that row's page at its end);\n"
            "                    hint@VBLANK: the player menu's hint of its keys, DIR/ui_hint_VBLANK.png;\n"
            "                    game@VBLANK: the game's picture alone, DIR/ui_game_VBLANK.png)\n"
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
@@ -1426,6 +1435,9 @@ extern "C" void menu_vblank(void) {
     } else {
         help_shown = help_text = nullptr;
         open_named(shots[shot_next].tab);
+        if (shots[shot_next].row[0] && player_menu::is_open() && !player_menu::focus_row(shots[shot_next].row)) {
+            port_log("[menu] --ui-shot %s: no row %s\n", shots[shot_next].tab, shots[shot_next].row);
+        }
         if (shots[shot_next].end && player_menu::is_open()) {
             player_menu::show_end();
         }

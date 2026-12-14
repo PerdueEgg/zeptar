@@ -1,7 +1,7 @@
 // The player menu's sections and rows (port/ui/player_menu.h), as data: the settings file's rows come from the
 // shared tables the developers' menu draws too (port/ui/menu_rows.h, menu::settings_tabs), less the rows marked
-// DEV_ONLY; the Controls section is the keyboard and mouse controls' (port/include/port/controls.h); the Guide is the
-// extended stats' (port/ui/stats_view.h). A setting is added to both menus by adding its Row to the shared tables.
+// DEV_ONLY; the Controls section is the keyboard and mouse controls' (port/include/port/controls.h); the Guide's rows
+// are its topics (port/ui/guide.h), each topic's page drawn beside them. A setting is added to both menus by adding its Row to the shared tables.
 //
 // A change applies and is saved as the developers' menu does it (menu::menu_apply, port_controls_save). Main
 // thread (the menu's).
@@ -60,6 +60,14 @@ public:
     virtual std::string row_detail(int /*section*/, int /*row*/) const {
         return "";
     }
+    // the Guide: the section is the Guide (its topics down the rows, the focused one's page beside them), and a row's
+    // topic (port/ui/guide.h), or -1
+    virtual bool is_guide(int /*section*/) const {
+        return false;
+    }
+    virtual int guide_topic(int /*section*/, int /*row*/) const {
+        return -1;
+    }
 };
 
 class PlayerRows final : public ViewRows {
@@ -93,6 +101,8 @@ public:
     std::string help_note(int section, int row) const override;
     // the section shows the help column (Key Bindings has its notes over the rows instead)
     bool has_help(int section) const override;
+    bool is_guide(int section) const override;
+    int guide_topic(int section, int row) const override;
     float number_fraction(int section, int row) const override;
     // a binding's slot: the key or button's name as the settings file has it ("W", "Mouse Left", "Pad a"), or empty
     std::string slot_name(int section, int row, int slot) const override;
@@ -125,10 +135,10 @@ private:
     struct Line {
         RowKind kind;
         const char *label = "";
-        std::string text;                  // a heading's or note's own words (the guide's lines)
+        std::string text;                  // a heading's or note's own words
         const menu::Row *setting = nullptr; // a settings-file key (the shared tables)
         const OwnRow *own = nullptr;        // a row of the player menu's own
-        int action = -1;                   // a binding's PORT_ACT_*
+        int action = -1;                   // a binding's PORT_ACT_*; a topic's number (guide.h)
     };
     struct Section {
         const char *id, *title;

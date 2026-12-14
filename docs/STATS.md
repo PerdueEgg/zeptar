@@ -154,10 +154,13 @@ which no screen gives, gets a line after it (spoiler level 1; in the shops also 
 of their Special side): the measured items below. On the other screens (arrange lists, equip info) a consumable gets
 only the duration line, as before.
 
-Guide (an F1 tab between Map and Tools): how the game works, in short points with the true numbers, one heading
-each (attributes, damage, elements, durability and repair, weight, regeneration, ailments, gauges and recast, double
-damage, Soul Pods and kills). It describes the game as it runs, odd parts included (a weapon's element always hits
-as the first element; FOCUS does not shorten the recast). Attribute and element names come off the disc.
+Guide (the F1 menu's Guide section and the developers' menu's Guide tab, one source: `port/ui/guide.cpp`; layout in
+[F1_MENU.md](F1_MENU.md), "The Guide"): how the game works, with the true numbers, in topics (Stats Panels,
+Attributes, Combat Stats, Damage, Elements, Gear Effects, Ailments, Gauges, Durability, Weight, Soul Pods), each a
+summary, then bullets and small tables. It describes the game as it runs, odd parts included (a weapon's element
+always hits as the first element; FOCUS does not shorten the recast; a ward quarters its element's level, the poison
+ward stops poison damage and poisoning; recovery and ailment-shortening gear never shorten a curse). Attribute and
+element names come off the disc.
 
 Creature book (the entry page; the book shows type, HP, Soul Points, size, attack and defence ranges, traits and
 the kill bonuses): what each damage kind does to it, from its record's weights (`creature_calc_damage`: a level L
@@ -192,7 +195,7 @@ ImGui path blends only, so a black film of about that strength stands in (darker
 key, where the page's own text lies under the panel). A hover note (the book's damage kinds) has no retail
 counterpart: it uses the game's small box (`ui_draw_panel`'s border, the inside darkened, nearly opaque since it
 lies over a panel's text). If the tiles were never in VRAM the panels get that box too; if the disc's font cannot be
-read they fall back to the ImGui look. The F1 Guide tab stays ImGui, like the rest of the F1 menu.
+read they fall back to the ImGui look. The developers' menu's Guide tab stays ImGui; the F1 Guide is RmlUi like the rest of the F1 menu.
 
 The panels do not talk about retail bugs. Where a retail bug leaves an effect doing nothing, they describe what it
 is meant to do, with the numbers the matching optional fix produces, whether that switch is on or not (the owner's
@@ -302,7 +305,7 @@ first, so a schedule with combat or casting stops matching at its first refill.
 | `stats_book_here` (disc, SDL3) | `V:seen:4`, `--teleport 250:26:1`: a kind seen, not killed, whose record here differs from the book: the HP line only |
 | `stats_book_hover` (disc, SDL3) | the same place, `V:killed:4`: Weak / Strong, and the pointer (`--kbm-events` moves) over the first weak kind: its hover note |
 | `stats_fix_off`, `stats_fix_on` (disc) | the optional fixes off and on: the element attacks and the stats page's magic attack (`V:report`) |
-| `stats_guide` (disc, SDL3) | `--ui-shot guide@500`: the Guide tab drawn |
+| `stats_guide` (disc, SDL3) | `--ui-shot guide@500,guide:ailments@540,guide:damage:end@580`: the Guide drawn, a topic chosen by id, a page at its end |
 | `stats_pickup` (disc, SDL3) | `--auto-key-test 400:warp:...` facing a helmet on area 1's floor, E: the pick-up card (the helmet's own figures) |
 | `stats_pickup_potion` (disc, SDL3) | the same floor, facing a HEALING POTION (284), E: its card with the game's description |
 

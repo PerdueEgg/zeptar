@@ -1,0 +1,23 @@
+# The Guide's keys (player_menu_guide; --ui-open guide, 1280x720): Down three times to Damage, Return gives its page
+# the keys, Down scrolls it three times, Escape gives the keys back to the topics, Down moves to Elements, Escape
+# closes the menu.
+420 key down S
+422 key up S
+430 key down S
+432 key up S
+440 key down S
+442 key up S
+460 key down Return
+462 key up Return
+480 key down S
+482 key up S
+490 key down S
+492 key up S
+500 key down S
+502 key up S
+520 key down Escape
+522 key up Escape
+540 key down S
+542 key up S
+560 key down Escape
+562 key up Escape
