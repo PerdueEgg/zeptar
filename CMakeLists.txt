@@ -552,7 +552,7 @@ if(ST_VULKAN)
             COMMAND ${ST_GLSLANG} --quiet -V --target-env vulkan1.1 ${extra} --vn ${symbol} -o ${ST_VK_SHADER_OUT}/${symbol}.h
                 ${ST_VK_SHADER_DIR}/${source}
             DEPENDS ${ST_VK_SHADER_DIR}/${source} ${ST_VK_SHADER_DIR}/scene.glsl ${ST_VK_SHADER_DIR}/quad.glsl
-                ${ST_VK_SHADER_DIR}/crt.glsl
+                ${ST_VK_SHADER_DIR}/crt.glsl ${ST_VK_SHADER_DIR}/ao_z.glsl
             COMMENT "SPIR-V ${symbol}" VERBATIM)
         list(APPEND ST_VK_SHADER_HEADERS ${ST_VK_SHADER_OUT}/${symbol}.h)
     endforeach()
