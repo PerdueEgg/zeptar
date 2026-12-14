@@ -38,8 +38,8 @@ const SetupRowRef controls_rows[] = {
     own(SetupOwn::device),
     {"controls", "Mouse Sensitivity", keyboard, SetupOwn::none},
     {"controls", "Mouse Look", keyboard, SetupOwn::none},
-    {"controls", "Invert Look Up and Down", keyboard, SetupOwn::none},
-    {"controls", "Button Pictures", pad, SetupOwn::none},
+    {"controls", "Invert Mouse Y", keyboard, SetupOwn::none},
+    {"controls", "Button Prompts", pad, SetupOwn::none},
     own(SetupOwn::pad_note, pad),
     own(SetupOwn::keys_note, keys_only),
     own(SetupOwn::next),
@@ -65,13 +65,12 @@ struct Page {
 
 #define PAGE_ROWS(a) a, int(std::size(a))
 const Page pages[] = {
-    {"welcome", "Welcome", "Pick how you want to play. Every setting can be changed later in F1.",
-     PAGE_ROWS(welcome_rows)},
+    {"welcome", "Presets", "Every setting can be changed later in F1.", PAGE_ROWS(welcome_rows)},
     {"controls", "Controls",
-     "Keyboard, mouse and controller all work at once. Pick what you play with for its default keys.",
+     "Keyboard, mouse and controller all work at once. Choose a device to load its default bindings.",
      PAGE_ROWS(controls_rows)},
-    {"display", "Display", "Changes show at once behind this window.", PAGE_ROWS(display_rows)},
-    {"ready", "Ready", "F1, or L3 + R3 on a controller, opens the options at any time.", PAGE_ROWS(ready_rows)},
+    {"display", "Display", "Changes apply immediately.", PAGE_ROWS(display_rows)},
+    {"ready", "Finish", "Open the options any time with F1 (L3 + R3 on a controller).", PAGE_ROWS(ready_rows)},
 };
 constexpr int page_count = int(std::size(pages));
 
@@ -81,26 +80,23 @@ struct OwnText {
     const char *label, *detail, *help;
 };
 const OwnText own_texts[] = {
-    {SetupOwn::card_classic, "Classic", "Shadow Tower as it was on the PS1.",
-     "The PS1's picture, 4:3 at its own frame rate, and the game exactly as it played. No conveniences."},
-    {SetupOwn::card_visuals, "Classic + Visuals", "The original game with a modern picture.",
-     "Widescreen, a high frame rate, smooth edges, filtered textures and smoother lighting. Nothing that changes "
-     "how the game plays."},
-    {SetupOwn::card_remake, "Remake", "A modern picture and every convenience.",
-     "Classic + Visuals, plus the map and minimap, the stats panels, the fixes for the game's stat bugs, and the "
-     "conveniences: keys used for you, potions first, no loading screens in the menus."},
-    {SetupOwn::card_keep, "Current Settings", "Keep your settings as they are.",
-     "Goes on with every setting as it is now."},
-    {SetupOwn::skip, "Skip", "", "Starts playing with the settings as they are. F1 changes them at any time."},
-    {SetupOwn::cancel, "Cancel", "", "Puts your settings back as they were and closes the setup."},
-    {SetupOwn::device, "Playing With", "",
-     "Puts that way of playing's default keys or buttons in Key Bindings (keys you change later are kept). Every "
-     "device works whichever you pick."},
-    {SetupOwn::pad_note, "A controller works as the PS1's pad, the left stick as its d-pad, the right stick looks up "
-                         "and down. Key Bindings in F1 sets what its buttons do (the game's BUTTON option opens it).",
+    {SetupOwn::card_classic, "Classic", "As the PS1 intended.", "4:3 at default frame rate. No QoL. No conveniences."},
+    {SetupOwn::card_visuals, "Classic + Visuals", "Modern visuals, original gameplay.",
+     "Visuals only, no QoL or gameplay changes."},
+    {SetupOwn::card_remake, "Remake", "Modern visuals and every QoL feature.",
+     "Classic + Visuals with a host of QoL features. Including maps, extra stats, fixed gameplay bugs, autokeys, "
+     "etc."},
+    {SetupOwn::card_keep, "Current Settings", "Keep your current settings.",
+     "Continues without changing any settings."},
+    {SetupOwn::skip, "Skip", "", "Starts the game with your current settings. Change them any time in F1."},
+    {SetupOwn::cancel, "Cancel", "", "Restores your previous settings and closes setup."},
+    {SetupOwn::device, "Input Device", "",
+     "Loads the default bindings for this device. Every device works whichever you choose."},
+    {SetupOwn::pad_note, "Works like the PS1 controller. Left stick acts as the d-pad, right stick looks up and down. "
+                         "Remap buttons in F1 > Key Bindings.",
      "", ""},
-    {SetupOwn::next, "Next", "", "On to the next page."},
-    {SetupOwn::finish, "Finish", "", "Closes the setup and goes on playing."},
+    {SetupOwn::next, "Next", "", "Go to the next page."},
+    {SetupOwn::finish, "Finish", "", "Closes setup and continues to the game."},
 };
 
 const OwnText *own_text(SetupOwn own) {
@@ -333,8 +329,8 @@ std::string SetupFlow::help_note(int page, int row) const {
     }
     if (r != nullptr && r->own == SetupOwn::finish) {
         int p = preset_now();
-        return p >= 0 ? std::string("Your settings are the ") + port_preset_title(p) + " preset's."
-                      : "Your settings are your own mix.";
+        return p >= 0 ? std::string("Current preset: ") + port_preset_title(p) + "."
+                      : "Current preset: Custom.";
     }
     return "";
 }
