@@ -245,7 +245,9 @@ Every number row's bar takes the mouse (`MenuModel::press_number`, `drag_number`
 `PlayerRows::drag`, `drag_end`): a press on the bar gives the row the focus and sets the value under the pointer (one
 cursor sound when it changed); while the button is held the value follows the pointer's x wherever it goes, off the
 bar and over other rows (the focus stays, the bar's ends hold beyond them); the release, anywhere, keeps it. A live
-row (the volumes, Field of View, Film Grain, Shield Size) applies at each move without saving (`render_set_option`);
+row (the volumes, and every slider the picture shows, `PREVIEW`: the CRT filter's, Sharpness, Field of View, Ambient
+Occlusion, Deeper Shadows, Vignette, Film Grain, Shield Size, Recent Trail Length and the minimap's Size, Range and
+Opacity; st_menu_rows_test holds every `PREVIEW` slider to it) applies at each move without saving (`render_set_option`);
 every row is applied and saved once, on the release (`menu_apply`), and a drag that ends where it started saves
 nothing. The player menu's own Mouse Sensitivity is shown while held and set on the release. A click on a row's name
 picks the row as before (a number refuses Confirm); the wheel scrolls the page, as in the other ports' menus
@@ -274,6 +276,28 @@ well under a click, and is ramped all the same.
 The keys along the bottom say what can be done now (MOVE, CHANGE, CONFIRM, CLEAR, SECTIONS, CLOSE; in an open list
 MOVE, CONFIRM, CANCEL; while a binding waits PRESS A KEY / PRESS A BUTTON, CLEAR, CANCEL), as the keyboard's keys or,
 once a controller was used, its buttons.
+
+### Previewing a change
+
+A row marked `PREVIEW` in the shared tables (`menu_rows.h`) is a setting the picture behind the menu shows: every
+Display row, the Graphics rows but Inscription Dimming, the FPS Counter, Shield Size and Transparent Shield, and the
+Map's Automap, Trail, Recent Trail Length and Minimap rows. When an input changes one of them (a key, a button, a
+click on its arrow or list, a press or drag on its bar), the menu and the shade behind it fade out (150 ms, to
+`preview_opacity`, 0), so the change can be seen, all but the row being changed: its whole row, label and value,
+stays, its glow giving way to the spot (`#spot`, `place_spot`): a backing as dark as the window was and the glow's
+light, both with soft edges (`game-art:spot-cap`, `spot-mid`, `spot-glow`, game_art.cpp), placed under the row each
+picture outside the rows' box (which would clip them) and feathered into the game 16dp to the left, 40dp to the
+right and 8dp above and below; the backing in three parts, so its feathers keep their size (`show_menu`). Headless, the fade is at once, so a picture of it
+repeats. The menu stays out while the change goes on: the key's release, its
+auto-repeat, the bar's drag, a Left / Right (or a click on its arrow or bar) that changes nothing because the value
+is at its end, and the mouse moving within the row, also a row the pointer is on only because a list closed under it
+(a click on its choice), and the row's own list: opened again, moved through, chosen from or closed (the list shown
+as it is over the faded menu). Any other press of a key, a button or the mouse, or
+the wheel, fades it back in (120 ms), and so does a mouse move that moves the focus (another row, another choice in an
+open list, a dimmed row's help). Closing the menu resets it. `PreviewWatch` (player_menu.cpp) compares the open
+section's `PREVIEW` values and the focus before and after each input; the log says `[menu] preview: faded out` and
+`[menu] preview: back`. The setup and the save screens do not fade. Test: `player_menu_preview`
+(tools/kbm/player_menu_preview.txt).
 
 ### Key Bindings
 
@@ -418,7 +442,7 @@ context too (`#version 300 es`). It is built only with SDL3 (`platform_none.c` h
 2. In `menu_tables.cpp`: one `Row` line in the tab's table: key, label, help, kind (toggle, choice with a `Choice` list,
    slider with min / max / step / format) and what it needs (`NEEDS_NATIVE`, `NEEDS_MODERN`, `NEEDS_WINDOW`,
    `NEEDS_HIGH_RATE`, `NEEDS_RESTART` for one that applies at the next start, `DEV_ONLY` for one the player menu
-   leaves out). Nothing else: both menus' drawing, applying, greying and saving follow from the row.
+   leaves out), and `PREVIEW` for one the picture shows (the player menu fades out while it changes). Nothing else: both menus' drawing, applying, greying and saving follow from the row.
 3. A tab of its own: a `Tab` line with a draw function (see `controls_tab`).
 
 The **Controls tab** is `port/ui/menu_controls.cpp`: its `controls_rows` table and `controls_tab()` are the place for

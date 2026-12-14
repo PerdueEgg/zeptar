@@ -398,6 +398,64 @@ ArtImage row_glow() {
     return image;
 }
 
+// The preview's spot (player_menu.cpp show_menu): what stays under the row being changed while the rest of the menu
+// is faded out, drawn outside the rows' box so nothing clips it. Its backing is black, as dark as the window's wash
+// in its middle and feathered to nothing at every edge, in three parts so the feathers keep their size whatever the
+// row's: spot-cap at each end (its ramp across its width; the right one flipped), spot-mid stretched between.
+// (the ramp: 0 at the edge to 1 a feather in, smoothstep; d and feather in shares of the side)
+float feathered(float d, float feather) {
+    float t = std::min(1.0f, std::max(0.0f, d / feather));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+constexpr int spot_h = 32;
+constexpr float spot_feather_y = 0.3f; // (of the spot's height, at the top and the bottom)
+constexpr uint8_t spot_alpha = 216;    // (the window's wash, menu.rcss #window)
+
+float spot_y(int y) {
+    float v = (float(y) + 0.5f) / float(spot_h);
+    return feathered(std::min(v, 1.0f - v), spot_feather_y);
+}
+
+ArtImage spot_mid() {
+    ArtImage image = blank(4, spot_h);
+    for (int y = 0; y < spot_h; y++) {
+        for (int x = 0; x < 4; x++) {
+            image.rgba[(size_t(y) * 4 + size_t(x)) * 4 + 3] = uint8_t(std::lround(spot_alpha * spot_y(y)));
+        }
+    }
+    return image;
+}
+
+ArtImage spot_cap() {
+    const int w = 32;
+    ArtImage image = blank(w, spot_h);
+    for (int y = 0; y < spot_h; y++) {
+        for (int x = 0; x < w; x++) {
+            float fx = feathered((float(x) + 0.5f) / float(w), 1.0f);
+            image.rgba[(size_t(y) * w + size_t(x)) * 4 + 3] = uint8_t(std::lround(spot_alpha * fx * spot_y(y)));
+        }
+    }
+    return image;
+}
+
+// The spot's glow: row_glow (the lens's light, fading out to the right) coming in softly from the left over its first
+// share, its top and bottom soft
+ArtImage spot_glow() {
+    ArtImage image = row_glow();
+    const int w = image.width, h = image.height;
+    for (int y = 0; y < h; y++) {
+        float v = (float(y) + 0.5f) / float(h);
+        float fy = feathered(std::min(v, 1.0f - v), 0.25f);
+        for (int x = 0; x < w; x++) {
+            float fx = feathered((float(x) + 0.5f) / float(w), 0.06f);
+            uint8_t &a = image.rgba[(size_t(y) * w + size_t(x)) * 4 + 3];
+            a = uint8_t(std::lround(float(a) * fx * fy));
+        }
+    }
+    return image;
+}
+
 // "keycap:W" (W 12..96) and the other drawn pictures; nullopt for a name that is none of them
 std::optional<ArtImage> drawn_art(std::string_view name) {
     auto after = [&](std::string_view prefix) -> std::optional<std::string_view> {
@@ -443,6 +501,15 @@ std::optional<ArtImage> drawn_art(std::string_view name) {
     }
     if (name == "row-glow") {
         return row_glow();
+    }
+    if (name == "spot-mid") {
+        return spot_mid();
+    }
+    if (name == "spot-cap") {
+        return spot_cap();
+    }
+    if (name == "spot-glow") {
+        return spot_glow();
     }
     return std::nullopt;
 }

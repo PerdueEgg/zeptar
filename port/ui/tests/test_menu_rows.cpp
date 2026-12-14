@@ -57,7 +57,24 @@ static void expect(const char *key, bool blocked, const char *when) {
     }
 }
 
+// Every slider the picture shows (PREVIEW) applies while dragged (live): the menu fades out so the change can be
+// seen, and a slider that waited for the release would show nothing until then
+static void expect_preview_sliders_live() {
+    int tabs = 0;
+    const menu::Tab *t = menu::settings_tabs(&tabs);
+    for (int i = 0; i < tabs; i++) {
+        for (int k = 0; k < t[i].row_count; k++) {
+            const menu::Row &row = t[i].rows[k];
+            if (row.kind == menu::RowKind::slider && (row.needs & menu::PREVIEW) && !row.live) {
+                std::printf("FAIL: %s previews but is not live\n", row.key);
+                failures++;
+            }
+        }
+    }
+}
+
 int main() {
+    expect_preview_sliders_live();
     static const char *high_rate[] = {"frame_cap", "extrapolate_camera", "smooth_texture_anim"};
 
     settings = {{"renderer", "native"}, {"ps1_look", "1"}, {"interpolate", "1"}};
