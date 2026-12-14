@@ -58,10 +58,24 @@ release as newer.
 
 `release.yml` started by hand builds the three packages as artifacts and publishes nothing.
 
+## Dry run (2026-12-14)
+
+Before the first tag, on `release/preview`:
+
+- The release key made (step 1). `release-sign.sh sign` and `verify` agree; the launcher test with the key compiled
+  in refuses an unsigned, an all-zero, another key's and a changed SHA256SUMS, and takes one signed with the key
+  (`ZEPTAR_RELEASE_KEY_CHECK`).
+- In a throwaway clone tagged `v0.1.0` locally (never pushed): `package-windows.sh 0.1.0` (zip, 5.7 MB),
+  `package-linux.sh 0.1.0` in WSL with podman (AppImage, 6.8 MB) and `make-installer.ps1 -Version 0.1.0` (Inno
+  Setup installed for one user; installer, 5.4 MB). Every program says 0.1.0 and the sidebar `ZEPTAR v0.1.0`; F12
+  is gone; the launcher carries the key; `licenses/` has all ten files; no game data, no private key.
+- Each package unpacked into a fresh folder with a fresh data folder: the launcher, run headless with the game's
+  `--headless --no-audio` after `--`, found zeptar beside it, started it on the remembered disc, and the game loaded
+  a quick save and exited 0 after 200 frames.
+- `release.yml` run by hand on the branch: see WRAPUP.md, "Release packaging".
+
 ## Not done
 
-- No release has been cut: no key, no tag, and the workflow has not run on the repository.
-- The installer was not built here (no Inno Setup on the machine it was written on); the zip was, and a full update
-  from a signed test release was run with it (LAUNCHER.md, "Testing").
-- The AppImage build was not run.
+- No release has been cut: no tag, and the workflow's release job has not run (it needs a tag).
+- The installer was not installed here (release.yml's `windows-installer` job installs and uninstalls it).
 - Previews (Verdite1's password-protected rolling prerelease), macOS, Android.
