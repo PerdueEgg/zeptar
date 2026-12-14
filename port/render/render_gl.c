@@ -30,6 +30,8 @@
 
 #include "render_backend.h"
 #include "crt_glsl.h" /* crt_glsl: port/render/vk/shaders/crt.glsl as a C string (CMake writes it) */
+#include "ao_z_glsl.h"     /* ao_z_glsl, ao_main_glsl: the occlusion's code, Vulkan's too (port/render/vk/shaders) */
+#include "ao_main_glsl.h"
 
 typedef unsigned int GLenum, GLuint, GLbitfield;
 typedef int GLint, GLsizei;
@@ -103,6 +105,9 @@ typedef ptrdiff_t GLsizeiptr, GLintptr;
 #define GL_RED 0x1903
 #define GL_SRC_COLOR 0x0300
 #define GL_DST_COLOR 0x0306
+#define GL_TEXTURE_BASE_LEVEL 0x813C
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#define GL_NEAREST_MIPMAP_NEAREST 0x2700
 
 #define GL_FUNCTIONS(X)                                                                            \
     X(void, Viewport, (GLint x, GLint y, GLsizei w, GLsizei h))                                    \
@@ -571,69 +576,70 @@ static const char *vram_fs =
     "    }\n"
     "}\n";
 
-/* lighting (docs/M2_LIGHTING.md): ambient occlusion from the 3D's depth, camera space rebuilt from the GTE's
- * projection. Drawn at 1/u_div of the target each way (2 from 1080 lines: the occlusion is soft, and its taps over a
- * wide disc cost more than their share at a large size), each pixel from the target's pixel at its corner. Twelve
- * taps over a disc of u_ao.z GTE units around the pixel, turned by a 4x4 pattern (the apply pass's 4x4 blur removes
- * it); a tap occludes by how far it rises over the pixel's plane, fading with distance. Out: the occlusion (r) and
- * the pixel's distance over far, in three bytes (gba: ao_z_pack), so the apply pass needs no depth of its own but
- * its pixel's (RGBA8: every GL and GLES renders to it) */
-#define AO_Z_PACK                                                                                                   \
-    "vec3 ao_z_pack(float v) {\n"                                                                                   \
-    "    v = clamp(v, 0.0, 1.0) * 16777215.0;\n"                                                                    \
-    "    return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(floor(v), 256.0)) / 255.0;\n"            \
-    "}\n"                                                                                                           \
-    "float ao_z_unpack(vec3 c) { return dot(floor(c * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0)) / 16777215.0; }\n"
-static const char *ao_fs =
+/* lighting (docs/M2_LIGHTING.md): ambient occlusion, in five passes. Each fragment shader is its head here, then
+ * ao_z_glsl (the distances in three bytes of RGBA8: every GL and GLES renders to it), then its tail; the occlusion's
+ * body is ao_main_glsl between them. Vulkan's (port/render/vk/shaders/ao*.frag) are the same code.
+ *
+ * The distances, their largest size: the 3D's depth at 1/u_div the target's size each way (render_ao_div), each
+ * pixel from the target's pixel at its corner, over far (1: nothing drawn) */
+static const char *ao_depth_fs =
     "in vec2 v_uv;\n"
     "uniform sampler2D u_depth_tex;\n"
+    "uniform vec2 u_nf;   /* near, far */\n"
+    "uniform int u_div;   /* the target's pixels to one of this pass's, each way */\n"
+    "uniform ivec2 u_hi;  /* the target's last pixel */\n"
+    "out vec4 o_color;\n";
+static const char *ao_depth_tail =
+    "void main() {\n"
+    "    ivec2 p = min(ivec2(gl_FragCoord.xy) * u_div, u_hi);\n"
+    "    float d = texelFetch(u_depth_tex, p, 0).r, n = u_nf.x, f = u_nf.y;\n"
+    "    float z = d >= 1.0 ? 1.0 : 2.0 * n / ((f + n) - (d * 2.0 - 1.0) * (f - n));\n"
+    "    o_color = vec4(ao_z_pack(z), 1.0);\n"
+    "}\n";
+/* the distances, the next size (a mip level of the same texture, the last the only level it reads): each pixel one of
+ * its 2x2 in the last (ao_z_down) */
+static const char *ao_down_fs =
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_z_tex;\n"
+    "uniform ivec2 u_hi;  /* the last size's last pixel */\n"
+    "out vec4 o_color;\n";
+static const char *ao_down_tail =
+    "void main() { o_color = texelFetch(u_z_tex, ao_z_down(ivec2(gl_FragCoord.xy), u_hi), 0); }\n";
+/* the occlusion from the distances (ao_main_glsl), at their largest size. Out: the occlusion (r) and the pixel's
+ * distance (gba) */
+static const char *ao_fs =
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_z_tex; /* the distances, every size (a mip level each) */\n"
     "uniform vec4 u_cam;  /* H, ofs_x, ofs_y, wide */\n"
     "uniform vec4 u_geo;  /* the logical screen w, h; the target w, h */\n"
     "uniform vec3 u_ao;   /* near, far, radius (GTE units) */\n"
     "uniform int u_div;   /* the target's pixels to one of this pass's, each way */\n"
+    "uniform ivec2 u_zs;  /* the distances' largest size (this pass's) */\n"
+    "uniform int u_levels; /* the distances' sizes (RENDER_AO_LEVELS) */\n"
     "out vec4 o_color;\n"
-    AO_Z_PACK
-    "vec3 view_at(ivec2 p) {\n"
-    "    float d = texelFetch(u_depth_tex, p, 0).r;\n"
-    "    float n = u_ao.x, f = u_ao.y;\n"
-    "    float z = 2.0 * f * n / ((f + n) - (d * 2.0 - 1.0) * (f - n));\n"
-    "    vec2 ndc = (vec2(p) + 0.5) / u_geo.zw * 2.0 - 1.0;\n"
-    "    float sx = (ndc.x * u_cam.w + 1.0) * 0.5 * u_geo.x, sy = (1.0 - ndc.y) * 0.5 * u_geo.y;\n"
-    "    return vec3((sx - u_cam.y) * z / u_cam.x, (sy - u_cam.z) * z / u_cam.x, z);\n"
-    "}\n"
-    "const int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);\n"
+    "ivec2 last(int m) { return max(u_zs >> m, ivec2(1)) - 1; }\n"
+    "vec4 z_texel(ivec2 q, int m) { return texelFetch(u_z_tex, q, m); }\n";
+static const char *ao_tail = "void main() { ao_main(ivec2(gl_FragCoord.xy)); }\n";
+/* the occlusion blurred along its rows over 4 pixels of about its own distance. Out: as the occlusion */
+static const char *ao_blur_fs =
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_ao_tex;\n"
+    "uniform ivec2 u_max; /* the occlusion's last pixel */\n"
+    "out vec4 o_color;\n";
+static const char *ao_blur_tail =
     "void main() {\n"
-    "    ivec2 hp = ivec2(gl_FragCoord.xy), hi = ivec2(u_geo.zw) - 1;\n"
-    "    ivec2 p = min(hp * u_div, hi);\n"
-    "    if (texelFetch(u_depth_tex, p, 0).r >= 1.0) { o_color = vec4(1.0, ao_z_pack(1.0)); return; }\n"
-    "    vec3 P = view_at(p);\n"
-    "    vec3 Z = ao_z_pack(P.z / u_ao.y);\n"
-    "    vec3 l = view_at(max(p - ivec2(1, 0), ivec2(0))), r = view_at(min(p + ivec2(1, 0), hi));\n"
-    "    vec3 b = view_at(max(p - ivec2(0, 1), ivec2(0))), t = view_at(min(p + ivec2(0, 1), hi));\n"
-    "    vec3 dx = abs(r.z - P.z) < abs(P.z - l.z) ? r - P : P - l;\n"
-    "    vec3 dy = abs(t.z - P.z) < abs(P.z - b.z) ? t - P : P - b;\n"
-    "    vec3 N = normalize(cross(dx, dy));\n"
-    "    if (dot(N, P) > 0.0) N = -N;\n"
-    "    float R = u_ao.z;\n"
-    "    float rpx = R * u_cam.x / P.z * (u_geo.w / u_geo.y);\n"
-    "    if (rpx < 2.0) { o_color = vec4(1.0, Z); return; }\n"
-    "    rpx = min(rpx, u_geo.w * 0.2);\n"
-    "    int k = bayer[(hp.y & 3) * 4 + (hp.x & 3)];\n"
-    "    float a0 = float(k) / 16.0 * 6.2831853, jit = fract(float(k) * 0.618034);\n"
-    "    float occ = 0.0;\n"
-    "    for (int i = 0; i < 12; i++) {\n"
-    "        float s = (float(i) + jit) / 12.0;\n"
-    "        float a = a0 + float(i) * 2.3999632;\n"
-    "        vec2 o = vec2(cos(a), sin(a)) * rpx * (0.1 + 0.9 * s);\n"
-    "        vec3 v = view_at(clamp(p + ivec2(floor(o + 0.5)), ivec2(0), hi)) - P;\n"
-    "        float vv = dot(v, v);\n"
-    "        float h = dot(v, N) * inversesqrt(vv + 1.0);\n"
-    "        occ += max(h - 0.1, 0.0) * max(0.0, 1.0 - vv / (R * R));\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "    vec4 c = texelFetch(u_ao_tex, p, 0);\n"
+    "    float z0 = ao_z_unpack(c.gba), sum = 0.0, wsum = 0.0;\n"
+    "    for (int i = -2; i < 2; i++) {\n"
+    "        vec4 a = texelFetch(u_ao_tex, ivec2(clamp(p.x + i, 0, u_max.x), p.y), 0);\n"
+    "        float w = abs(ao_z_unpack(a.gba) - z0) < 0.05 * z0 ? 1.0 : 0.0;\n"
+    "        sum += a.r * w;\n"
+    "        wsum += w;\n"
     "    }\n"
-    "    o_color = vec4(clamp(1.0 - occ / 12.0 * 3.0, 0.0, 1.0), Z);\n"
+    "    o_color = vec4(wsum > 0.0 ? sum / wsum : c.r, c.gba);\n"
     "}\n";
-
-/* the occlusion blurred over its 4x4 pixels of about the same distance as the target's pixel (so drawn back up to
+/* that blurred down its columns over 4 pixels of about the same distance as the target's pixel (so drawn back up to
  * the target's size along the edges), at the chosen strength, multiplied into the 3D target (blend DST_COLOR, ZERO) */
 static const char *ao_apply_fs =
     "in vec2 v_uv;\n"
@@ -642,8 +648,8 @@ static const char *ao_apply_fs =
     "uniform vec4 u_ao;   /* near, far, strength, target h */\n"
     "uniform ivec2 u_max; /* the last pixel of the occlusion */\n"
     "uniform int u_div;   /* the target's pixels to one of the occlusion's, each way */\n"
-    "out vec4 o_color;\n"
-    AO_Z_PACK
+    "out vec4 o_color;\n";
+static const char *ao_apply_tail =
     "float lin(float d) { return 2.0 * u_ao.y * u_ao.x / ((u_ao.y + u_ao.x) - (d * 2.0 - 1.0) * (u_ao.y - u_ao.x)); }\n"
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
@@ -652,12 +658,10 @@ static const char *ao_apply_fs =
     "    float z0 = lin(d0) / u_ao.y, sum = 0.0, wsum = 0.0;\n"
     "    ivec2 hp = p / u_div;\n"
     "    for (int j = -2; j < 2; j++) {\n"
-    "        for (int i = -2; i < 2; i++) {\n"
-    "            vec4 a = texelFetch(u_ao_tex, clamp(hp + ivec2(i, j), ivec2(0), u_max), 0);\n"
-    "            float w = abs(ao_z_unpack(a.gba) - z0) < 0.05 * z0 ? 1.0 : 0.0;\n"
-    "            sum += a.r * w;\n"
-    "            wsum += w;\n"
-    "        }\n"
+    "        vec4 a = texelFetch(u_ao_tex, ivec2(min(hp.x, u_max.x), clamp(hp.y + j, 0, u_max.y)), 0);\n"
+    "        float w = abs(ao_z_unpack(a.gba) - z0) < 0.05 * z0 ? 1.0 : 0.0;\n"
+    "        sum += a.r * w;\n"
+    "        wsum += w;\n"
     "    }\n"
     "    float ao = wsum > 0.0 ? sum / wsum : 1.0;\n"
     "    o_color = vec4(vec3(mix(1.0, ao, u_ao.z)), 1.0);\n"
@@ -750,19 +754,31 @@ static struct {
     GLuint fbo, color, depth;
     GLuint rfbo, rtex;    /* the resolved colour (RGB10_A2) */
     GLuint dfbo, dtex;    /* the resolved depth (a texture, for the occlusion) */
-    GLuint afbo, atex;    /* the occlusion and its distances (RGBA8: fs ao_fs), in its corner at 1/ao_div the size */
+    GLuint ztex;          /* the distances (RGBA8: ao_depth_fs), RENDER_AO_LEVELS mip levels, each in its corner */
+    GLuint zfbo[RENDER_AO_LEVELS];
+    GLuint afbo, atex;    /* the occlusion and its distances (RGBA8: ao_fs), in its corner at 1/ao_div the size */
+    GLuint bfbo, btex;    /* that blurred along its rows (ao_blur_fs) */
     int w, h, samples;
     int on;
     int broken;
 } lk;
-static GLuint ao_prog, ao_apply_prog, look_prog;
+static GLuint ao_depth_prog, ao_down_prog, ao_prog, ao_blur_prog, ao_apply_prog, look_prog;
 static GLuint crt_prog; /* 0: the CRT filter did not build (the picture is presented plainly) */
 static struct {
     GLint rect, image, a, b, grid, out;
 } uc;
 static struct {
-    GLint rect, depth, cam, geo, ao, div;
+    GLint rect, depth, nf, div, hi;
+} uad;
+static struct {
+    GLint rect, z, hi;
+} udn;
+static struct {
+    GLint rect, z, cam, geo, ao, div, zs, levels;
 } ua;
+static struct {
+    GLint rect, ao_tex, max;
+} ub;
 static struct {
     GLint rect, depth, ao, ao_tex, max, div;
 } uap;
@@ -775,12 +791,17 @@ static struct {
 } us;
 static GLint uq_rect, uq_image, uq_flip, uq_box, uq_origin, uv_rect, uv_vram, uv_src, uv_mode, uv_scale;
 
-static GLuint compile(GLenum type, const char *header, const char *src) {
-    const char *parts[2] = { header, src };
+/* the shader of header + src + more (NULL: none) */
+static GLuint compile(GLenum type, const char *header, const char *src, const char *const *more) {
+    const char *parts[8] = { header, src };
     GLuint s = glCreateShader(type);
-    GLint ok = 0;
+    GLint ok = 0, n = 2;
 
-    glShaderSource(s, 2, parts, NULL);
+    while (more != NULL && more[n - 2] != NULL && n < 8) {
+        parts[n] = more[n - 2];
+        n++;
+    }
+    glShaderSource(s, n, parts, NULL);
     glCompileShader(s);
     glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (!ok) {
@@ -794,8 +815,10 @@ static GLuint compile(GLenum type, const char *header, const char *src) {
     return s;
 }
 
-static GLuint link(const char *header, const char *vs_src, const char *fs_src) {
-    GLuint vs = compile(GL_VERTEX_SHADER, header, vs_src), fs = compile(GL_FRAGMENT_SHADER, header, fs_src), p;
+/* fs_more: more of the fragment shader after fs_src, NULL-terminated (NULL: none) */
+static GLuint link_more(const char *header, const char *vs_src, const char *fs_src, const char *const *fs_more) {
+    GLuint vs = compile(GL_VERTEX_SHADER, header, vs_src, NULL);
+    GLuint fs = compile(GL_FRAGMENT_SHADER, header, fs_src, fs_more), p;
     GLint ok = 0;
 
     if (vs == 0 || fs == 0) {
@@ -816,6 +839,10 @@ static GLuint link(const char *header, const char *vs_src, const char *fs_src) {
         return 0;
     }
     return p;
+}
+
+static GLuint link(const char *header, const char *vs_src, const char *fs_src) {
+    return link_more(header, vs_src, fs_src, NULL);
 }
 
 static void tex_params(GLenum filter) {
@@ -846,19 +873,42 @@ static int gl_init(int es) {
         return -1;
     }
     /* lighting: without these the look pass is off (the picture as before) */
-    ao_prog = link(header, quad_vs, ao_fs);
-    ao_apply_prog = link(header, quad_vs, ao_apply_fs);
+    {
+        const char *depth_more[] = { ao_z_glsl, ao_depth_tail, NULL }, *down_more[] = { ao_z_glsl, ao_down_tail, NULL };
+        const char *ao_more[] = { ao_z_glsl, ao_main_glsl, ao_tail, NULL };
+        const char *blur_more[] = { ao_z_glsl, ao_blur_tail, NULL }, *apply_more[] = { ao_z_glsl, ao_apply_tail, NULL };
+
+        ao_depth_prog = link_more(header, quad_vs, ao_depth_fs, depth_more);
+        ao_down_prog = link_more(header, quad_vs, ao_down_fs, down_more);
+        ao_prog = link_more(header, quad_vs, ao_fs, ao_more);
+        ao_blur_prog = link_more(header, quad_vs, ao_blur_fs, blur_more);
+        ao_apply_prog = link_more(header, quad_vs, ao_apply_fs, apply_more);
+    }
     look_prog = link(header, quad_vs, look_fs);
-    if (ao_prog == 0 || ao_apply_prog == 0 || look_prog == 0) {
+    if (ao_depth_prog == 0 || ao_down_prog == 0 || ao_prog == 0 || ao_blur_prog == 0 || ao_apply_prog == 0 ||
+            look_prog == 0) {
         fprintf(stderr, "[render] GL: the lighting passes did not build: dither, darkness, occlusion off\n");
         lk.broken = 1;
     } else {
+        uad.rect = glGetUniformLocation(ao_depth_prog, "u_rect");
+        uad.depth = glGetUniformLocation(ao_depth_prog, "u_depth_tex");
+        uad.nf = glGetUniformLocation(ao_depth_prog, "u_nf");
+        uad.div = glGetUniformLocation(ao_depth_prog, "u_div");
+        uad.hi = glGetUniformLocation(ao_depth_prog, "u_hi");
+        udn.rect = glGetUniformLocation(ao_down_prog, "u_rect");
+        udn.z = glGetUniformLocation(ao_down_prog, "u_z_tex");
+        udn.hi = glGetUniformLocation(ao_down_prog, "u_hi");
         ua.rect = glGetUniformLocation(ao_prog, "u_rect");
-        ua.depth = glGetUniformLocation(ao_prog, "u_depth_tex");
+        ua.z = glGetUniformLocation(ao_prog, "u_z_tex");
         ua.cam = glGetUniformLocation(ao_prog, "u_cam");
         ua.geo = glGetUniformLocation(ao_prog, "u_geo");
         ua.ao = glGetUniformLocation(ao_prog, "u_ao");
         ua.div = glGetUniformLocation(ao_prog, "u_div");
+        ua.zs = glGetUniformLocation(ao_prog, "u_zs");
+        ua.levels = glGetUniformLocation(ao_prog, "u_levels");
+        ub.rect = glGetUniformLocation(ao_blur_prog, "u_rect");
+        ub.ao_tex = glGetUniformLocation(ao_blur_prog, "u_ao_tex");
+        ub.max = glGetUniformLocation(ao_blur_prog, "u_max");
         uap.rect = glGetUniformLocation(ao_apply_prog, "u_rect");
         uap.depth = glGetUniformLocation(ao_apply_prog, "u_depth_tex");
         uap.ao_tex = glGetUniformLocation(ao_apply_prog, "u_ao_tex");
@@ -1189,7 +1239,7 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
     t = &targets[bound];
     samples = samples < 2 || max_samples < 2 ? 0 : samples > max_samples ? max_samples : samples;
     if (lk.fbo == 0 || lk.w < t->w || lk.h < t->h || lk.samples != samples) {
-        int w = lk.w > t->w ? lk.w : t->w, h = lk.h > t->h ? lk.h : t->h, bad = 0;
+        int w = lk.w > t->w ? lk.w : t->w, h = lk.h > t->h ? lk.h : t->h, bad = 0, i;
 
         if (lk.fbo == 0) {
             glGenFramebuffers(1, &lk.fbo);
@@ -1198,6 +1248,8 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
             glGenTextures(1, &lk.rtex);
             glGenTextures(1, &lk.dtex);
             glGenTextures(1, &lk.atex);
+            glGenTextures(1, &lk.btex);
+            glGenTextures(1, &lk.ztex);
         }
         glBindRenderbuffer(GL_RENDERBUFFER, lk.color);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGB10_A2, w, h);
@@ -1210,9 +1262,28 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
         tex_storage(lk.rtex, GL_RGB10_A2, w, h, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV);
         tex_storage(lk.dtex, GL_DEPTH_COMPONENT24, w, h, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
         tex_storage(lk.atex, GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE);
+        tex_storage(lk.btex, GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE);
+        glBindTexture(GL_TEXTURE_2D, lk.ztex);
+        for (i = 0; i < RENDER_AO_LEVELS; i++) {
+            glTexImage2D(GL_TEXTURE_2D, i, GL_RGBA8, w >> i > 1 ? w >> i : 1, h >> i > 1 ? h >> i : 1, 0, GL_RGBA,
+                GL_UNSIGNED_BYTE, NULL);
+        }
+        tex_params(GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, RENDER_AO_LEVELS - 1);
+        for (i = 0; i < RENDER_AO_LEVELS; i++) {
+            if (lk.zfbo[i] == 0) {
+                glGenFramebuffers(1, &lk.zfbo[i]);
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, lk.zfbo[i]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, lk.ztex, i);
+            bad |= glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
+        }
         bad |= fbo_with(&lk.rfbo, GL_COLOR_ATTACHMENT0, lk.rtex) != 0;
         bad |= fbo_with(&lk.dfbo, GL_DEPTH_ATTACHMENT, lk.dtex) != 0;
         bad |= fbo_with(&lk.afbo, GL_COLOR_ATTACHMENT0, lk.atex) != 0;
+        bad |= fbo_with(&lk.bfbo, GL_COLOR_ATTACHMENT0, lk.btex) != 0;
         if (bad) {
             fprintf(stderr, "[render] GL: the lighting target %dx%d (%d samples) incomplete: dither, darkness, "
                             "occlusion off\n", w, h, samples);
@@ -1250,12 +1321,15 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
 
 static void gl_look_scene(const RUniforms *u) {
     const Target *t;
-    int div;
+    int div, aw, ah, sw, sh, i;
 
     if (!ready || bound < 0 || !lk.on || u->look.ssao <= 0.0f) {
         return;
     }
     t = &targets[bound];
+    div = render_ao_div(t->h);
+    aw = (t->w + div - 1) / div;
+    ah = (t->h + div - 1) / div;
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -1263,29 +1337,67 @@ static void gl_look_scene(const RUniforms *u) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, lk.fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lk.dfbo);
     glBlitFramebuffer(0, 0, t->w, t->h, 0, 0, t->w, t->h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    /* the occlusion, at 1/div the size */
-    div = render_ao_div(t->h);
-    glBindFramebuffer(GL_FRAMEBUFFER, lk.afbo);
-    glViewport(0, 0, (t->w + div - 1) / div, (t->h + div - 1) / div);
-    glUseProgram(ao_prog);
+    /* the distances at 1/div the size */
     glActiveTexture(GL_TEXTURE0 + 2);
     glBindTexture(GL_TEXTURE_2D, lk.dtex);
-    glUniform1i(ua.depth, 2);
+    glBindFramebuffer(GL_FRAMEBUFFER, lk.zfbo[0]);
+    glViewport(0, 0, aw, ah);
+    glUseProgram(ao_depth_prog);
+    glUniform1i(uad.depth, 2);
+    glUniform2f(uad.nf, u->near_z, u->far_z);
+    glUniform1i(uad.div, div);
+    glUniform2i(uad.hi, t->w - 1, t->h - 1);
+    look_quad(uad.rect);
+    /* and at each smaller size, from the last (the only level the texture shows while it is read: no feedback) */
+    glActiveTexture(GL_TEXTURE0 + 4);
+    glBindTexture(GL_TEXTURE_2D, lk.ztex);
+    glUseProgram(ao_down_prog);
+    glUniform1i(udn.z, 4);
+    sw = aw;
+    sh = ah;
+    for (i = 1; i < RENDER_AO_LEVELS; i++) {
+        int nw = sw / 2 > 1 ? sw / 2 : 1, nh = sh / 2 > 1 ? sh / 2 : 1;
+
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, i - 1);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, i - 1);
+        glBindFramebuffer(GL_FRAMEBUFFER, lk.zfbo[i]);
+        glViewport(0, 0, nw, nh);
+        glUniform2i(udn.hi, sw - 1, sh - 1);
+        look_quad(udn.rect);
+        sw = nw;
+        sh = nh;
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, RENDER_AO_LEVELS - 1);
+    /* the occlusion */
+    glBindFramebuffer(GL_FRAMEBUFFER, lk.afbo);
+    glViewport(0, 0, aw, ah);
+    glUseProgram(ao_prog);
+    glUniform1i(ua.z, 4);
     glUniform4f(ua.cam, u->proj.h, u->proj.ofs_x, u->proj.ofs_y, u->wide > 1.0f ? u->wide : 1.0f);
     glUniform4f(ua.geo, u->screen_w, u->screen_h, (float)t->w, (float)t->h);
     glUniform3f(ua.ao, u->near_z, u->far_z, 1000.0f);
     glUniform1i(ua.div, div);
+    glUniform2i(ua.zs, aw, ah);
+    glUniform1i(ua.levels, RENDER_AO_LEVELS);
     look_quad(ua.rect);
-    /* blurred and multiplied into the scene */
+    /* blurred along its rows */
+    glActiveTexture(GL_TEXTURE0 + 3);
+    glBindTexture(GL_TEXTURE_2D, lk.atex);
+    glBindFramebuffer(GL_FRAMEBUFFER, lk.bfbo);
+    glUseProgram(ao_blur_prog);
+    glUniform1i(ub.ao_tex, 3);
+    glUniform2i(ub.max, aw - 1, ah - 1);
+    look_quad(ub.rect);
+    /* down its columns, and multiplied into the scene */
+    glBindTexture(GL_TEXTURE_2D, lk.btex);
     glBindFramebuffer(GL_FRAMEBUFFER, lk.fbo);
     apply_view();
     glUseProgram(ao_apply_prog);
-    glActiveTexture(GL_TEXTURE0 + 3);
-    glBindTexture(GL_TEXTURE_2D, lk.atex);
     glUniform1i(uap.depth, 2);
     glUniform1i(uap.ao_tex, 3);
     glUniform4f(uap.ao, u->near_z, u->far_z, u->look.ssao, (float)t->h);
-    glUniform2i(uap.max, (t->w + div - 1) / div - 1, (t->h + div - 1) / div - 1);
+    glUniform2i(uap.max, aw - 1, ah - 1);
     glUniform1i(uap.div, div);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);

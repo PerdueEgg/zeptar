@@ -496,18 +496,21 @@ add_library(st_render OBJECT
 if(ST_SDL3)
     target_sources(st_render PRIVATE port/render/render_gl.c)
     target_link_libraries(st_render PUBLIC SDL3::SDL3)
-    # the CRT filter's code (port/render/vk/shaders/crt.glsl, Vulkan's too) as a C string for the GL backend:
-    # gen/crt_glsl.h, written again when the file changes (CMake runs again)
-    set(ST_CRT_GLSL ${CMAKE_SOURCE_DIR}/port/render/vk/shaders/crt.glsl)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ST_CRT_GLSL})
-    file(READ ${ST_CRT_GLSL} crt_src)
-    string(REPLACE "\r" "" crt_src "${crt_src}")
-    string(REPLACE "\\" "\\\\" crt_src "${crt_src}")
-    string(REPLACE "\"" "\\\"" crt_src "${crt_src}")
-    string(REPLACE "\n" "\\n\"\n    \"" crt_src "${crt_src}")
-    file(WRITE ${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new
-        "/* written by CMakeLists.txt from port/render/vk/shaders/crt.glsl */\nstatic const char crt_glsl[] =\n    \"${crt_src}\";\n")
-    configure_file(${CMAKE_BINARY_DIR}/gen/crt_glsl.h.new ${CMAKE_BINARY_DIR}/gen/crt_glsl.h COPYONLY)
+    # the code the GL backend shares with Vulkan's shaders (port/render/vk/shaders: the CRT filter, the occlusion's
+    # distances and its pass) as C strings: gen/<name>_glsl.h, each written again when its file changes (CMake runs
+    # again)
+    foreach(name crt ao_z ao_main)
+        set(glsl ${CMAKE_SOURCE_DIR}/port/render/vk/shaders/${name}.glsl)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${glsl})
+        file(READ ${glsl} glsl_src)
+        string(REPLACE "\r" "" glsl_src "${glsl_src}")
+        string(REPLACE "\\" "\\\\" glsl_src "${glsl_src}")
+        string(REPLACE "\"" "\\\"" glsl_src "${glsl_src}")
+        string(REPLACE "\n" "\\n\"\n    \"" glsl_src "${glsl_src}")
+        file(WRITE ${CMAKE_BINARY_DIR}/gen/${name}_glsl.h.new
+            "/* written by CMakeLists.txt from port/render/vk/shaders/${name}.glsl */\nstatic const char ${name}_glsl[] =\n    \"${glsl_src}\";\n")
+        configure_file(${CMAKE_BINARY_DIR}/gen/${name}_glsl.h.new ${CMAKE_BINARY_DIR}/gen/${name}_glsl.h COPYONLY)
+    endforeach()
     set_source_files_properties(port/render/render_gl.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/gen)
 endif()
 target_include_directories(st_render PUBLIC port/include)
@@ -537,7 +540,8 @@ if(ST_VULKAN)
     set(ST_VK_SHADER_HEADERS)
     # each: source, symbol, glslang's extra options
     foreach(spec "scene.vert|scene_vert|" "scene.frag|scene_frag|" "quad.vert|quad_vert|" "image.frag|image_frag|"
-            "vram.frag|vram_frag|" "ao.frag|ao_frag|" "ao_apply.frag|ao_apply_frag|" "look.frag|look_frag|"
+            "vram.frag|vram_frag|" "ao_depth.frag|ao_depth_frag|" "ao_down.frag|ao_down_frag|" "ao.frag|ao_frag|"
+            "ao_blur.frag|ao_blur_frag|" "ao_apply.frag|ao_apply_frag|" "look.frag|look_frag|"
             "depth_copy.frag|depth_copy_frag|" "depth_copy.frag|depth_copy_ms_frag|-DMS" "crt.frag|crt_frag|")
         string(REPLACE "|" ";" parts "${spec}")
         list(GET parts 0 source)
@@ -552,7 +556,7 @@ if(ST_VULKAN)
             COMMAND ${ST_GLSLANG} --quiet -V --target-env vulkan1.1 ${extra} --vn ${symbol} -o ${ST_VK_SHADER_OUT}/${symbol}.h
                 ${ST_VK_SHADER_DIR}/${source}
             DEPENDS ${ST_VK_SHADER_DIR}/${source} ${ST_VK_SHADER_DIR}/scene.glsl ${ST_VK_SHADER_DIR}/quad.glsl
-                ${ST_VK_SHADER_DIR}/crt.glsl ${ST_VK_SHADER_DIR}/ao_z.glsl
+                ${ST_VK_SHADER_DIR}/crt.glsl ${ST_VK_SHADER_DIR}/ao_z.glsl ${ST_VK_SHADER_DIR}/ao_main.glsl
             COMMENT "SPIR-V ${symbol}" VERBATIM)
         list(APPEND ST_VK_SHADER_HEADERS ${ST_VK_SHADER_OUT}/${symbol}.h)
     endforeach()

@@ -151,19 +151,26 @@ int vkd_validation_errors(void);
 /* a VkResult that is not VK_SUCCESS: logged with what was being done; returns -1 (0 for VK_SUCCESS) */
 int vkd_check(VkResult r, const char *what);
 
-/* an image and its one view; `layout` is the layout it is in when the recorded commands so far have run */
+/* an image and its one view; `layout` is the layout it is in when the recorded commands so far have run. An image of
+ * several mip levels is one VkdImage per level (vkd_image_create_levels): each views and moves its own level */
 typedef struct {
     VkImage image;
     VkImageView view;
-    VkDeviceMemory memory;         /* VK_NULL_HANDLE: not ours (a swapchain's image) */
+    VkDeviceMemory memory;         /* VK_NULL_HANDLE: not ours (a swapchain's image, or another level's) */
     VkFormat format;
     VkImageAspectFlags aspect;
     VkImageLayout layout;
     int w, h, samples;
+    int level;                     /* the mip level it views and moves */
+    int levels;                    /* the levels its view holds from `level` (0: one) */
 } VkdImage;
 
 /* device-local; usage: VK_IMAGE_USAGE_*. 0: made (with layout UNDEFINED) */
 int vkd_image_create(VkdImage *im, VkFormat format, int w, int h, int samples, VkImageUsageFlags usage);
+/* an image of n mip levels (one sample, colour): level[i] views and moves level i (w >> i, h >> i, at least 1);
+ * all views every level, for the shaders that read them (move each level, never `all`). 0: made */
+int vkd_image_create_levels(VkdImage *level, int n, VkdImage *all, VkFormat format, int w, int h,
+    VkImageUsageFlags usage);
 /* a swapchain's image, with a view made here */
 int vkd_image_wrap(VkdImage *im, VkImage image, VkFormat format, int w, int h);
 void vkd_image_destroy(VkdImage *im);

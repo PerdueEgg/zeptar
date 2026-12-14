@@ -184,6 +184,10 @@ typedef struct RenderBackend {
 static inline int render_ao_div(int h) {
     return h >= 1080 ? 2 : 1;
 }
+/* the occlusion's distances at this many sizes, each half the last (both backends): a tap far from its pixel reads a
+ * smaller one, so the taps over a wide disc stay in the texture cache (McGuire et al., "Scalable Ambient Obscurance",
+ * 2012) */
+#define RENDER_AO_LEVELS 3
 
 extern const RenderBackend render_backend_gl;
 

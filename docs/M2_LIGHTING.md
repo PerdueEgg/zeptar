@@ -51,7 +51,7 @@ colours are interpolated in float, and the 8-bit vertex colour (128 = 1.0) is fi
 | `texture_deband` | Filters sharp and nearest: each of the four taps around a sample is split into its 3x3 neighbourhood's mean (the slow shading the artist painted) and its difference from it (the detail). The detail keeps the crisp weights, the shading takes bilinear's, so a painted shadow ramps smoothly across each texel instead of standing in terraces, while every texel keeps its own contrast. 16 lookups; the plain filter where a transparent texel is near. Bicubic and bilinear already ramp | 1 |
 | `smooth_shading` | The world's FT faces lit per corner: each corner takes the average normal of the FT faces meeting at its position (same mesh) within 50 degrees of the face's own, lit with the same integer NCCS, drawn Gouraud. Floors and flat walls are unchanged (coplanar normals); boxes, steps and door frames keep their edges; round pillars and cave walls lose their facets | 1 |
 | `dither` | The 3D is drawn into a 10-bit-a-channel target (RGB10_A2, multisampled when MSAA is on: the same blending and clamping as 8 bits) and dithered once to the 8-bit picture (triangular, interleaved-gradient noise, one 8-bit step; pure black stays black). No bands in dark gradients | 1 |
-| `ssao` | Ambient occlusion on the scene's opaque faces (world, creatures, area objects, placements; not the ground items, the semi-transparent faces, the hands or the 2D): 12 taps over a 1000-unit disc from their depth, rebuilt into camera space with the GTE projection, at half the size each way from 1080 lines (`render_ao_div`), then a 4x4 depth-aware blur that also draws it back up to the target's size (each target pixel takes the occlusion's pixels at its own distance, so edges stay sharp), multiplied into them before the rest is drawn. Corners, pillar and wall bases, contact shadows under creatures ("Ground items", below) | 0 (recommended 50) |
+| `ssao` | Ambient occlusion on the scene's opaque faces (world, creatures, area objects, placements; not the ground items, the semi-transparent faces, the hands or the 2D): 12 taps over a 1000-unit disc from their depth, rebuilt into camera space with the GTE projection, at half the size each way from 1080 lines (`render_ao_div`). The depth is first turned into distances at that size and two smaller ones (`RENDER_AO_LEVELS`), and a tap far from its pixel reads a smaller one (Scalable Ambient Obscurance), so the taps stay in the texture cache. Then a 4x4 depth-aware blur, along the rows and then down the columns, that also draws it back up to the target's size (each target pixel takes the occlusion's pixels at its own distance, so edges stay sharp), multiplied into them before the rest is drawn. Corners, pillar and wall bases, contact shadows under creatures ("Ground items", below) | 0 (recommended 50) |
 | `darkness` | A toe curve in the look pass: `c * ((1 - s) + s * c * 1.25 / (c + 0.25))`. Deeper shadows; the slope at black stays `1 - s` (nothing crushed), mids and highlights move little | 0 (recommended 25) |
 | `fog_shape` | `planar`: the PS1's depth cue by camera z. `radial`: by the distance from the eye, a sphere of light around the player (darker towards the screen's edges and corners, also in widescreen) | planar |
 | `vignette` | Darker picture corners (up to 85% at 100) | 0 |
@@ -141,27 +141,48 @@ a filter, not the game.
 The deband's 16 lookups are the defaults' only real cost (+2.6 ms at 4K); the ambient occlusion added about
 4 ms there (a depth resolve, 12 taps and a 16-tap blur over 8.3 million pixels).
 
-**The occlusion at half size** (from 1080 lines): its 12 taps spread over a disc up to a fifth of the picture's
-height, so at a large size they miss the texture cache and cost more than their share of pixels (720p 0.21 ms,
-1440p 1.0 ms, 4K 2.4 ms for the taps alone). Drawn at half the size each way (a quarter of the pixels), with its
-distances beside it (RGBA8: the occlusion, and the distance over far in three bytes), the blur reads 16 of its pixels
-and one depth of its own instead of 16 depths and 16 occlusions. Area 12, 4K, 4x MSAA, filter sharp, the build's
-defaults otherwise, `ssao` 0 / 100 (`ST_RENDER_STATS=1`, two runs each; headless GL on the RTX 5080, Vulkan on the
-RTX 3080):
+**The occlusion's cost.** Its 12 taps spread over a disc up to a fifth of the picture's height, so at a large size
+they miss the texture cache and cost more than their share of pixels. Three steps brought it down (code:
+render_gl.c's `gl_look_scene`, vk_backend.c's `vk_look_scene`, the shaders `ao*.frag` and `ao_main.glsl`, one code
+for both backends):
 
-| | `ssao` 0 | 100, full size (before) | 100, half size |
+1. Drawn at half the size each way from 1080 lines (a quarter of the pixels; `render_ao_div`), its distance beside it
+   (RGBA8: the occlusion, and the distance over far in three bytes, `ao_z.glsl`), so the blur needs no depth but its
+   own pixel's.
+2. The distances at that size and two smaller ones (mip levels of one RGBA8 texture, each pixel one of the last
+   size's 2x2 by a rotated grid, never a mean), and each tap reads the size that suits its offset (one size smaller
+   for each doubling past 8 pixels). The occlusion pass reads no depth.
+3. The blur in two passes, 4 pixels along the rows at the occlusion's size and 4 down the columns at the target's,
+   instead of 16 at the target's; each tap's direction turned from the last instead of a cos and sin.
+
+GPU time of the whole occlusion (the depth copy, every pass and the blend), area 12, RTX 3080, the build's defaults
+(4x MSAA), `ssao` 100, from timestamps around the passes:
+
+| | 4K, after step 1 | 4K, now | 720p, now (full size) |
 | --- | --- | --- | --- |
-| GL | 5.07 ms | 7.42 ms (+2.35) | 5.97 ms (+0.90) |
-| Vulkan | 1.73 ms | 4.80 ms (+3.07) | 2.77 ms (+1.04) |
+| GL | 1.14 ms (the occlusion pass 0.60) | 0.55 to 0.6 ms (the occlusion pass 0.19) | 0.18 ms |
+| Vulkan | 1.09 ms (the occlusion pass 0.74) | 0.53 ms (the occlusion pass 0.21) | 0.21 ms |
 
-The pictures stay the same: at 1440p the final picture differs by under one level on average (99% of pixels within
-one level); GL and Vulkan agree as before. Below 1080 lines it is drawn at full size as before (0.25 ms at 720p).
+At full size, before step 1, it cost about 3 ms of a 4K picture on either backend.
+
+Frame times (`ST_RENDER_STATS=1`, the picture to the GPU's finish, the scene's pictures only, five runs each): at 4K
+`ssao` 100 adds 0.58 ms to Vulkan's picture (1.12 ms before the last two steps); GL's picture times vary too much
+between runs to resolve less than a few tenths of a millisecond. Three sizes are the fastest: five read the same in
+the occlusion pass and cost two more small passes.
+
+The pictures stay the same: against step 1 alone, at 720p to 4K the final picture differs by under 0.03
+of a level on average (99% of pixels within one level); GL, GLES 3.0 and Vulkan agree as before. The occlusion's own
+picture (`--render-debug occlusion`) differs more along creases between flat faces, a few levels darker on a line of
+pixels (the faces' slopes come from the distances two pixels apart at half size).
+
 Every setting stays well inside a 60 Hz picture (16.7 ms) at 4K.
 
 ## 7. For the next agent
 
 - The owner decides the defaults: the recommended set is one step away (`ssao`, `darkness`).
-- Tuning lives in `render_gl.c`: the occlusion radius (`glUniform3f(ua.ao, ..., 1000.0f)`), its scale
-  (`occ / 12.0 * 3.0`), the deband's 3x3 mean, the crease angle `SMOOTH_COS` in render_world.c.
-- An iGPU: `ssao` costs a depth resolve, a quarter-size pass (from 1080 lines) and a full-screen blur; drop it
-  first. Its size rule is `render_ao_div` (render_backend.h, both backends).
+- Tuning: the occlusion radius (`1000.0f` in `gl_look_scene` and `vk_look_scene`), its scale
+  (`occ / 12.0 * 3.0` in port/render/vk/shaders/ao_main.glsl, which both backends build), the deband's 3x3 mean in
+  `render_gl.c`, the crease angle `SMOOTH_COS` in render_world.c.
+- An iGPU: `ssao` costs a depth resolve, the distances (three small passes), a quarter-size pass (from 1080 lines)
+  and a two-pass blur; drop it first. Its sizes are `render_ao_div` and `RENDER_AO_LEVELS` (render_backend.h, both
+  backends).

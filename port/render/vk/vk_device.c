@@ -612,12 +612,14 @@ static int create_view(VkdImage *im) {
     info.viewType = VK_IMAGE_VIEW_TYPE_2D;
     info.format = im->format;
     info.subresourceRange.aspectMask = im->aspect;
-    info.subresourceRange.levelCount = 1;
+    info.subresourceRange.baseMipLevel = (uint32_t)im->level;
+    info.subresourceRange.levelCount = (uint32_t)(im->levels > 0 ? im->levels : 1);
     info.subresourceRange.layerCount = 1;
     return vkd_check(vkCreateImageView(vkd.device, &info, NULL, &im->view), "vkCreateImageView");
 }
 
-int vkd_image_create(VkdImage *im, VkFormat format, int w, int h, int samples, VkImageUsageFlags usage) {
+static int image_create(VkdImage *im, VkFormat format, int w, int h, int samples, int levels,
+        VkImageUsageFlags usage) {
     VkImageCreateInfo info;
     VkMemoryRequirements req;
 
@@ -634,7 +636,7 @@ int vkd_image_create(VkdImage *im, VkFormat format, int w, int h, int samples, V
     info.extent.width = (uint32_t)w;
     info.extent.height = (uint32_t)h;
     info.extent.depth = 1;
-    info.mipLevels = 1;
+    info.mipLevels = (uint32_t)levels;
     info.arrayLayers = 1;
     info.samples = (VkSampleCountFlagBits)(samples > 1 ? samples : 1);
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -657,6 +659,47 @@ int vkd_image_create(VkdImage *im, VkFormat format, int w, int h, int samples, V
             create_view(im) != 0) {
         vkd_image_destroy(im);
         return -1;
+    }
+    return 0;
+}
+
+int vkd_image_create(VkdImage *im, VkFormat format, int w, int h, int samples, VkImageUsageFlags usage) {
+    return image_create(im, format, w, h, samples, 1, usage);
+}
+
+int vkd_image_create_levels(VkdImage *level, int n, VkdImage *all, VkFormat format, int w, int h,
+        VkImageUsageFlags usage) {
+    int i;
+
+    memset(all, 0, sizeof *all);
+    for (i = 1; i < n; i++) {
+        memset(&level[i], 0, sizeof level[i]);
+    }
+    if (image_create(&level[0], format, w, h, 1, n, usage) != 0) {
+        return -1;
+    }
+    /* the others: the same image, with no memory of their own (vkd_image_destroy leaves the image to level[0]) */
+    for (i = 1; i <= n; i++) {
+        VkdImage *im = i < n ? &level[i] : all;
+
+        *im = level[0];
+        im->memory = VK_NULL_HANDLE;
+        im->view = VK_NULL_HANDLE;
+        if (i < n) {
+            im->level = i;
+            im->w = w >> i > 1 ? w >> i : 1;
+            im->h = h >> i > 1 ? h >> i : 1;
+        } else {
+            im->levels = n;
+        }
+        if (create_view(im) != 0) {
+            memset(im, 0, sizeof *im);
+            while (--i > 0) {
+                vkd_image_destroy(&level[i]);
+            }
+            vkd_image_destroy(&level[0]);
+            return -1;
+        }
     }
     return 0;
 }
@@ -718,6 +761,7 @@ void vkd_image_layout(VkdImage *im, VkImageLayout layout) {
     b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     b.image = im->image;
     b.subresourceRange.aspectMask = im->aspect;
+    b.subresourceRange.baseMipLevel = (uint32_t)im->level;
     b.subresourceRange.levelCount = 1;
     b.subresourceRange.layerCount = 1;
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0,
