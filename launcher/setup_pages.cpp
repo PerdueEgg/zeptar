@@ -25,7 +25,7 @@ public:
 
     void start(std::vector<std::string> args) {
         command_ = GameCommand::start(args);
-        error_ = command_ ? "" : "The game could not be started to do this. Is zeptar beside the launcher?";
+        error_ = command_ ? "" : "Zeptar could not be found. Reinstall Zeptar.";
     }
     [[nodiscard]] bool running() const { return command_ != nullptr; }
     [[nodiscard]] const std::string &error() const { return error_; }
@@ -43,8 +43,8 @@ public:
         command_.reset();
         if (code == 0 && report.first("done"))
             return State::done;
-        error_ = report.first("error").value_or("The game stopped before it was done (exit code " +
-                                                 std::to_string(code) + "). Its output is in the launcher's.");
+        error_ = report.first("error").value_or("The game exited abruptly (exit code " + std::to_string(code) +
+                                                 "). Run the launcher from a terminal to see the output.");
         return State::failed;
     }
 
@@ -75,7 +75,7 @@ void refresh(DataStatus &status) {
 
 // ---- The disc ----------------------------------------------------------------------------------------------------
 
-constexpr const char *drop_sub = "or click to find it: the .cue (beside its .bin), a .bin or an .iso";
+constexpr const char *drop_sub = "or click to find it: .bin/.cue or .iso";
 
 const std::string disc_page_rml = std::string(R"(
 <div id="ask" class="column">
@@ -84,7 +84,7 @@ const std::string disc_page_rml = std::string(R"(
 		<h2 id="drop-heading">Drop your disc here</h2>
 		<p id="drop-sub" class="dim">)") + drop_sub + R"(</p>
 	</div>
-	<p>Requires Shadow Tower SLUS-00863 disc image.</p>
+	<p>Requires the Shadow Tower SLUS-00863 disc image.</p>
 	<p id="disc-error" class="error"></p>
 	<div id="path-row" class="row hidden">
 		<input id="path" type="text" data-enter="use-path"/>
@@ -97,7 +97,7 @@ class DiscPage final : public SetupPage {
 public:
     DiscPage(DataStatus &status, std::string first_disc) : status_(status), first_disc_(std::move(first_disc)) {
         if (!status_.disc.empty() && !status_.disc_ok)
-            error_ = "The disc has been corrupted, moved or deleted. Please rechoose the disc's location.";
+            error_ = "The disc was moved, deleted or damaged. Choose the disc again.";
     }
 
     PageAnswer draw(Window &window) override {
@@ -112,7 +112,7 @@ public:
         }
         if (window.take_chooser_failure()) {
             typing_ = true;
-            error_ = "There is no file chooser on this desktop: type the disc's path instead.";
+            error_ = "No file chooser available. Type the disc's path instead.";
         }
         if (std::optional<std::filesystem::path> given = window.take_file()) {
             check(window, utf8(*given));
@@ -151,7 +151,7 @@ private:
         refresh(status_);
         done_ = status_.ready();
         if (!done_)
-            error_ = "The game took the disc but does not have it now. Its output is in the launcher's.";
+            error_ = "Error loading disc. Choose the disc again.";
         return done_ ? PageAnswer::next : PageAnswer::stay;
     }
 

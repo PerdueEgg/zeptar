@@ -75,11 +75,11 @@ private:
                 std::fprintf(stderr, "[launcher] %s is in place; starting it\n", tag_.c_str());
                 return UpdateEnd::restarted;
             }
-            fail("It could not be put in place: " + why + ".");
+            fail("The update could not be installed: " + why + ".");
             return std::nullopt;
         }
         if (window.take_action("stop")) {
-            fail("The update was stopped. Nothing was changed.");
+            fail("Update canceled. Nothing was changed.");
             return std::nullopt;
         }
         window.show_page("updating.rml");

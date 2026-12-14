@@ -16,9 +16,9 @@
 	</div>
 	<div id="main">
 		<div id="heading"><span class="big">UPDATE</span></div>
-		<h1 class="error">Zeptar could not update itself</h1>
+		<h1 class="error">Update failed</h1>
 		<p id="message"></p>
-		<p class="dim">The release's page has its files, to install by hand.</p>
+		<p class="dim">To install manually, use the download page.</p>
 		<div class="buttons">
 			<span class="button main" data-action="try-again">Try again</span>
 			<span class="button" data-action="download-page">Download page</span>
