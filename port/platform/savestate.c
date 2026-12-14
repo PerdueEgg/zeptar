@@ -533,7 +533,7 @@ static int save(int slot, const char *file, int quick, int64_t stamp) {
     }
     why = busy();
     if (why != NULL) {
-        port_state_notify("Cannot save now: %s (a save or load on the card is under way)", why);
+        port_state_notify("Cannot save now: %s (memory card in use)", why);
         return 1;
     }
     finish_write(1);
@@ -593,7 +593,7 @@ static int load(int slot, const char *file, const char *quick_name) {
     }
     why = busy();
     if (why != NULL) {
-        port_state_notify("Cannot load now: %s (a save or load on the card is under way)", why);
+        port_state_notify("Cannot load now: %s (memory card in use)", why);
         return 0;
     }
     finish_write(1); /* (it may be this very file) */
@@ -620,7 +620,7 @@ static int load(int slot, const char *file, const char *quick_name) {
     if (header.build_id != port_build_id()) {
         free(body);
         port_state_notify("Cannot load %s: it was saved by another build (states load only in the build that saved "
-                          "them; keep old builds in st-builds, docs/SAVE_STATES.md)", name);
+                          "them)", name);
         return 0;
     }
     memset(&b, 0, sizeof(b));

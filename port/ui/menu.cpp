@@ -469,7 +469,7 @@ void row_help(const Row &row, const char *blocked) {
     }
     std::snprintf(text, sizeof text, "%s%s%s%s", row.help, blocked != nullptr ? "\n" : "",
                   blocked != nullptr ? blocked : "",
-                  (row.needs & NEEDS_RESTART) ? "\nTakes effect at the next start." : "");
+                  (row.needs & NEEDS_RESTART) ? "\nRequires restart." : "");
     help_text = text;
 }
 
@@ -629,11 +629,11 @@ void states_section() {
 
 // ---- The teleport's exact places: copied to and pasted from the clipboard ----------------------------------------
 // One line, its numbers first and the area's name last for whoever reads it:
-//   area 13 pos 251904 266240 258048 heading 3072  # Human Graveyard (load: F1 > Tools > Paste Position)
+//   area 13 pos 251904 266240 258048 heading 3072  # Human Graveyard (load: Shift+F1 > Tools > Paste Position)
 // pos is viewer.position (4096 a cell, y grows downward: the eye), heading viewer.view_rot.vy (4096 a turn).
 // Anything after '#' is ignored when pasted.
 void format_position(const PortAutomapGame &g, char *out, size_t size) {
-    std::snprintf(out, size, "area %d pos %d %d %d heading %d  # %s (load: F1 > Tools > Paste Position)", g.area,
+    std::snprintf(out, size, "area %d pos %d %d %d heading %d  # %s (load: Shift+F1 > Tools > Paste Position)", g.area,
                   g.position[0], g.position[1], g.position[2], g.heading & 0xfff, automap_area_name(g.area));
 }
 
@@ -954,7 +954,7 @@ void draw_fps_counter() {
     }
     float mean = n > 0 ? sum / (float)n : 0.0f;
     char text[64];
-    std::snprintf(text, sizeof text, "%.0f fps  %.2f ms", mean > 0.0f ? 1000.0f / mean : 0.0f, mean);
+    std::snprintf(text, sizeof text, "%.0f FPS  %.2f ms", mean > 0.0f ? 1000.0f / mean : 0.0f, mean);
     ImDrawList *draw = ImGui::GetForegroundDrawList();
     ImFont *font = ImGui::GetFont();
     float size = ImGui::GetFontSize();
@@ -1020,7 +1020,7 @@ int menu_apply(const char *key, const char *value) {
     if (render_settings_save() == 0) {
         std::snprintf(text, sizeof text, "Saved to %s", render_settings_file());
     } else if (render_settings_file() == nullptr) {
-        std::snprintf(text, sizeof text, "Applied (no settings file in this run: not saved)");
+        std::snprintf(text, sizeof text, "Applied, not saved (no settings file in this run)");
     } else {
         std::snprintf(text, sizeof text, "Applied, but %s cannot be written", render_settings_file());
     }
@@ -1144,9 +1144,10 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
 extern "C" const char *menu_usage(void) {
     return "the menus (docs/F1_MENU.md): F1 the player menu, Shift+F1 the developers' menu\n"
            "  --ui-open TAB     open a menu at the start on TAB: a player menu section (display, graphics,\n"
-           "                    framerate, audio, gameplay, controls, map, guide, menu), or a developers' menu tab\n"
-           "                    (tools, or dev-TAB for one the player menu also has: dev-display), or the\n"
-           "                    first-start setup (setup, or setup-PAGE: welcome, controls, display, ready)\n"
+           "                    framerate, audio, controls, bindings, gameplay, map, guide, updates, report,\n"
+           "                    cheats), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
+           "                    has: dev-display), or the first-start setup (setup, or setup-PAGE: welcome,\n"
+           "                    controls, display, ready)\n"
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
            "                    over the game, as DIR/ui_TAB_VBLANK.png a few pictures later (headless too;\n"
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
@@ -1156,7 +1157,7 @@ extern "C" const char *menu_usage(void) {
            "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
            "                    screens' test); --kbm-events' clock goes on through the pause\n"
            "  --ui-set VBLANK:KEY=VALUE[,...]  change a setting at that vblank as the menu does (tests);\n"
-           "                    controls.KEY: a [controls] key as the Controls tab changes it\n"
+           "                    controls.KEY: a [controls] key as the F1 menu changes it\n"
            "  --automap-shot full@VBLANK|mini@VBLANK|tower@VBLANK[,...]  with --automap: open the full map (or wait\n"
            "                    for the minimap, or open the Tower view) once in play from that vblank and write\n"
            "                    DIR/amap_KIND_VBLANK.png\n"

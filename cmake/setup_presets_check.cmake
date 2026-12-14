@@ -31,7 +31,7 @@ if(key_count LESS 40)
     message(FATAL_ERROR "setup_presets_check: only ${key_count} keys read from ${DOC}'s table")
 endif()
 
-# Down N times, then Enter on the card (or Skip); then E, E (Controls, Display, Ready) and Enter on Finish
+# Down N times, then Enter on the card (or Skip); then E, E (Controls, Display, Finish) and Enter on Finish
 function(write_events path downs finish)
     set(text "# setup_presets_check.cmake's: ${downs} down, Enter\n")
     set(at 400)

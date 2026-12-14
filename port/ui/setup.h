@@ -27,7 +27,7 @@ namespace player_menu {
 
 enum class SetupStart {
     first, // at the start of play: Skip, no Cancel
-    again, // F1's Run Setup Again: Cancel puts back what was there
+    again, // F1's Run Setup: Cancel puts back what was there
 };
 
 enum class SetupResult { stay, done };

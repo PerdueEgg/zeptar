@@ -147,7 +147,7 @@ private:
     bool drag_applied_ = false; // a live row was applied while held
 };
 
-// Display's Run Setup Again was pressed (since the last call): the menu opens the setup
+// Display's Run Setup was pressed (since the last call): the menu opens the setup
 bool take_setup_request();
 
 // The sections' ids in order ("display, graphics, ..."), and whether one is a section; known before the menu starts

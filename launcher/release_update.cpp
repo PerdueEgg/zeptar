@@ -151,14 +151,14 @@ TrustedAssetOrWhy release_trusted_asset(const ReleaseSource &source, std::string
     if (!asset)
         return {std::nullopt, "The release " + release_tag + " has no file for this device (" + std::string(name) + ")."};
     if (!sums_asset || !signature_asset)
-        return {std::nullopt, "The release " + release_tag + " is not signed, so it cannot be installed from here."};
+        return {std::nullopt,
+                "The release " + release_tag + " is not signed, so it cannot be installed automatically."};
     const auto sums = fetch(sums_asset->url, sums_most_bytes);
     const auto signature = fetch(signature_asset->url, sums_most_bytes);
     if (!sums || !signature)
         return {std::nullopt, "The release's list of checksums could not be downloaded."};
     if (!release_signed_by(source.key, *sums, *signature))
-        return {std::nullopt, "The release's signature is not good: it was not made by the release key. "
-                              "Nothing was changed."};
+        return {std::nullopt, "The release's signature is invalid. Nothing was changed."};
     auto digest = release_sums_digest(*sums, asset->name);
     if (!digest)
         return {std::nullopt, "The release's checksums do not list " + asset->name + "."};

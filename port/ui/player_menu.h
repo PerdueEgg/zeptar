@@ -37,7 +37,7 @@ bool open(const char *section_id);
 bool open_controller_bindings();
 void close();
 // The first-start setup (port/ui/setup.h) in the menu's window: opened on its Welcome (or on that page: "display";
-// nullptr the Welcome). again: from F1's Run Setup Again (Cancel offered). false: no such page, or no menu
+// nullptr the Welcome). again: from F1's Run Setup (Cancel offered). false: no such page, or no menu
 bool open_setup(bool again, const char *page);
 // the setup shows (F1 does not close it; the game holds still)
 bool in_setup();

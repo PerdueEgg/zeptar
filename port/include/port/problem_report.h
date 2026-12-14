@@ -1,6 +1,6 @@
 /*
  * The problem report (port/report/problem_report.cpp; docs/PROBLEM_REPORTS.md), as Holyland's and Citadel's: the F1
- * menu's Report a Problem > Make a Report saves <data folder>/reports/zeptar-report-<time>.zip and opens the
+ * menu's Report a Problem > Create Report saves <data folder>/reports/zeptar-report-<time>.zip and opens the
  * repository's issue form (verdite-project/zeptar, .github/ISSUE_TEMPLATE/report.yml) in the browser, filled in, with
  * the folder that holds the zip. GitHub cannot attach a file from a link, so the player drags the zip into the form.
  * The game sends nothing.
@@ -13,7 +13,7 @@
  *   environment.txt   the command line and the variables that change the game, SDL or the GPU's driver
  *   logs/game.log     this run's log: its first lines (the build, the GPU) and its last
  *   logs/previous.log the run before's, under the launcher (its zeptar.prev.log)
- *   saves/            only when Include My Quick Save is on: the current slot's newest quick save and its map
+ *   saves/            only when Include Quick Save is on: the current slot's newest quick save and its map
  * Texts are redacted: the home folder, the user's and the computer's names and e-mail addresses are taken out.
  *
  * The log: the file the game's output goes to when it is a file (the launcher's zeptar.log; a shell's or a .bat's
@@ -34,7 +34,7 @@ extern "C" {
 void port_report_start(void);
 /* What the last report did, for the menu: "" before the first */
 const char *port_report_message(void);
-/* Include My Quick Save (this run only, off at each start) */
+/* Include Quick Save (this run only, off at each start) */
 int port_report_include_quick(void);
 void port_report_set_include_quick(int on);
 

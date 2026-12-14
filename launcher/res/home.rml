@@ -16,7 +16,7 @@
 	</div>
 	<div id="main">
 		<div id="heading"><span class="big">LAUNCHER</span></div>
-		<h2>The disc</h2>
+		<h2>Disc</h2>
 		<p id="disc"></p>
 		<div class="buttons">
 			<span class="button main" data-action="play">Play</span>
@@ -26,7 +26,7 @@
 		<div class="buttons">
 			<span id="update" class="button hidden" data-action="update"></span>
 		</div>
-		<p class="dim">Settings, saves and the game's log are in the data folder. The game's own options are in F1.</p>
+		<p class="dim">Settings, saves and logs are in the data folder. Game options are in the F1 menu.</p>
 	</div>
 	<div id="rule"></div>
 	<div id="foot"><div id="dots"></div></div>

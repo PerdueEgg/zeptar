@@ -97,7 +97,7 @@ sound, the game at half speed). The display loop now leaves a vblank without a p
 
 ## Volume
 
-The settings have four volumes (the F1 menu's Sound page, docs/F1_MENU.md), each 0..100%, default 100. Master is
+The settings have four volumes (the F1 menu's Audio page, docs/F1_MENU.md), each 0..100%, default 100. Master is
 over the other three: what is heard of a sound is Master x its own slider.
 
 | Slider | Key | Option | What it scales | Where |
@@ -146,7 +146,7 @@ The game's own options page still sets its sound effects level (0..63) under the
 
 ### Mute Footsteps
 
-`mute_footsteps` (`--mute-footsteps 0|1`, default 0; the Sound page of both menus) leaves the player's own footsteps
+`mute_footsteps` (`--mute-footsteps 0|1`, default 0; the Audio page of both menus) leaves the player's own footsteps
 out of what is heard. Creatures' steps, the landing and every other sound stay.
 
 How a step is told apart, from the decomp:

@@ -1259,7 +1259,7 @@ if(ST_SDL3)
         --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mouse_rest.txt)
     set_tests_properties(player_menu_mouse_rest PROPERTIES PASS_REGULAR_EXPRESSION
-        "row 16 .Look Down.*row 17 .*row 19 .*row 26 .*row 28 .Menu / Back.\n.*bindings, row 21 .Right Hand's Magic."
+        "row 16 .Look Down.*row 17 .*row 19 .*row 26 .*row 28 .Menu / Back.\n.*bindings, row 21 .Right Hand Magic."
         FAIL_REGULAR_EXPRESSION "RmlUi:")
     st_disc_test(player_menu_input COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
@@ -1477,7 +1477,7 @@ if(ST_SDL3)
         --teleport 12:1 --max-vblanks 1000 --renderer native --window 1280x720 --automap --automap-cheat reveal
         --automap-hover exit --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/hover)
     set_tests_properties(automap_hover PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones.*hover: To [A-Z][A-Z' -]+[|]A passage.*amap_full_000900.png"
+        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones.*hover: To [A-Z][A-Z' -]+[|]Passage.*amap_full_000900.png"
         FAIL_REGULAR_EXPRESSION "hover: To Area ")
     # with every cheat, over the oracle: the creatures, and a creature's label (not in the creature book of a new game:
     # no name, its HP)
@@ -1485,7 +1485,7 @@ if(ST_SDL3)
         --skip-frontend --teleport 12:1 --max-vblanks 1000 --window 800x600 --automap --automap-cheats
         --automap-hover creature --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/oracle)
     set_tests_properties(automap_hover_creature PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now: it may appear here[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
+        "area 12 markers: [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now; may appear later[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
         FAIL_REGULAR_EXPRESSION "hover: Creature[|]")
     # the cheats (M6): the ids cheat (with reveal) shows the door's table entry and nothing else
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_automap/cheats)
@@ -1584,7 +1584,7 @@ if(ST_SDL3)
         --automap-cheat reveal,ids,secrets --automap-markers-log --automap-shot full@900
         --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/secret/cheat)
     set_tests_properties(automap_secret_door_cheat PROPERTIES PASS_REGULAR_EXPRESSION
-        "Secret door / Looks like the wall: not found yet / [(]object #1 in area 11[)].*amap_full_000900.png")
+        "Secret door / Looks like a wall; not found yet / [(]object #1 in area 11[)].*amap_full_000900.png")
 endif()
 # texture sharpness (docs/M2_TEXTURES.md): play with the sharp filter and 16 texture AA samples; the defaults'
 # line (bicubic, texture AA 4)
@@ -1909,13 +1909,13 @@ if(ST_SDL3)
         --max-vblanks 1180 --stats-test 300:give:266,301:give:7,302:give:7,303:equip:3:7,304:give:23 --teleport 400:45:1
         --stats-shot 1140)
     set_tests_properties(stats_trade_worn PROPERTIES PASS_REGULAR_EXPRESSION
-        "marks shop_trade: 0 23, cursor 0\n.*panel shop_trade 0: SHORT SWORD \\| Not worn \\(this list leaves out all you wear\\)\\. \\| against FIERY LONG SWORD .*stats_001140.png"
+        "marks shop_trade: 0 23, cursor 0\n.*panel shop_trade 0: SHORT SWORD \\| Not worn \\(this list hides worn items\\)\\. \\| against FIERY LONG SWORD .*stats_001140.png"
         ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_stats/data")
     st_disc_test(stats_repair_worn COMMAND zeptar ${stats_run} --ui-shot-dir ${CMAKE_BINARY_DIR}/test_stats/repair_worn
         --max-vblanks 1140 --stats-test 300:give:23,301:give:7,302:give:7,303:equip:3:7 --teleport 400:47:1
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/stats_repair_worn_events.txt --stats-shot 1000,1060,1110)
     set_tests_properties(stats_repair_worn PROPERTIES PASS_REGULAR_EXPRESSION
-        "marks shop_repair: 0 7\\* 23, cursor 0\n.*panel shop_repair 0: SHORT SWORD \\| Not worn\\. \\| against FIERY LONG SWORD .*stats_001000.png.*marks shop_repair: 0 7\\* 23, cursor 1\n.*panel shop_repair 7: FIERY LONG SWORD \\| Equipped \\(R HAND\\) \\| 1 of the 2 you carry; the copies share this row and one durability\\. \\| Max HP 754 .*stats_001060.png.*panel shop_confirm 7: FIERY LONG SWORD \\| Equipped \\(R HAND\\) \\| 1 of the 2 .*stats_001110.png"
+        "marks shop_repair: 0 7\\* 23, cursor 0\n.*panel shop_repair 0: SHORT SWORD \\| Not worn\\. \\| against FIERY LONG SWORD .*stats_001000.png.*marks shop_repair: 0 7\\* 23, cursor 1\n.*panel shop_repair 7: FIERY LONG SWORD \\| Equipped \\(R HAND\\) \\| 1 of the 2 carried; copies share this row and one durability\\. \\| Max HP 754 .*stats_001060.png.*panel shop_confirm 7: FIERY LONG SWORD \\| Equipped \\(R HAND\\) \\| 1 of the 2 .*stats_001110.png"
         ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_stats/data")
     st_disc_test(stats_repair COMMAND zeptar ${stats_run} --ui-shot-dir ${CMAKE_BINARY_DIR}/test_stats/repair --max-vblanks 1100
         --stats-test 300:give:23,301:give:7 --teleport 400:47:1

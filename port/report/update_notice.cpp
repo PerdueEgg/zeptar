@@ -100,31 +100,31 @@ extern "C" int port_update_by_launcher(void) {
 extern "C" void port_update_start(void) {
     const std::optional<launcher::UpdateRelease> newer = newer_release();
     if (!newer) {
-        message = "No newer release is known.";
+        message = "No update available.";
         return;
     }
     if (port_update_by_launcher()) {
         if (!launcher::update_request_write(data_file("update-request.json"), newer->tag)) {
-            message = "The launcher could not be left the request to update.";
+            message = "Could not pass the update request to the launcher.";
             port_log("[update] update-request.json could not be written for %s\n", newer->tag.c_str());
             return;
         }
         port_log("[update] the launcher installs %s once the game has quit\n", newer->tag.c_str());
-        message = "Closing the game: the launcher updates to " + newer->tag + ".";
+        message = "Closing the game to update to " + newer->tag + ".";
         quit_wanted = true;
         return;
     }
     port_log("[update] no launcher: the release's page %s\n", newer->page_url.c_str());
     if (port_report_no_open()) {
-        message = "The release's page: " + newer->page_url + " (not opened here).";
+        message = "Release page: " + newer->page_url + " (not opened).";
         return;
     }
     if (!SDL_OpenURL(newer->page_url.c_str())) {
-        message = "The release's page could not be opened: " + newer->page_url;
+        message = "Could not open the release page: " + newer->page_url;
         port_log("[update] cannot open %s: %s\n", newer->page_url.c_str(), SDL_GetError());
         return;
     }
-    message = "The release's page is open in your browser.";
+    message = "Release page opened in your browser.";
 }
 
 extern "C" void port_update_skip(void) {
@@ -134,7 +134,7 @@ extern "C" void port_update_skip(void) {
     }
     launcher::update_check_skip(data_file("update.json"), newer->tag);
     port_log("[update] %s skipped: not announced again\n", newer->tag.c_str());
-    message = newer->tag + " skipped. A later release is announced again.";
+    message = newer->tag + " skipped. Newer releases still show.";
     port_update_reload();
 }
 

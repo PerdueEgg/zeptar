@@ -17,8 +17,7 @@
 	<div id="main">
 		<div id="heading"><span class="big">UPDATE</span></div>
 		<h2 id="heading-text"></h2>
-		<p>Zeptar can update itself now: it downloads the new release, checks its signature and starts it. Your
-		settings and saves stay as they are.</p>
+		<p>Downloads and installs the new release.</p>
 		<div class="buttons">
 			<span class="button main" data-action="update">Update</span>
 			<span class="button" data-action="skip">Skip this version</span>

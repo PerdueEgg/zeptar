@@ -109,7 +109,7 @@ picture's middle at its full height (`render_map_point`), so the marks follow th
 Two-handed weapons: the equip screen's item panel does not say that a weapon (category 9) takes both hands and
 empties the shield's slot. "TWO-HANDED / NO SHIELD" is written in the panel's empty lower right corner, in the game's
 font at the page's scale (`two_handed_note`). Its own setting gates it (`two_handed_note`, `--two-handed-note`, Gameplay,
-"Two-Handed Weapon Note", on by default), not `stats_overlay`; no Stats key is needed.
+"Two-Handed Note", on by default), not `stats_overlay`; no Stats key is needed.
 
 Copies: the equipment slots hold item ids and the inventory holds a count per id (`inventory.counts[id]`, the worn
 ones included: equipping changes no count), and the durability lives in the item's record (`vis_table_c.types[id]`).
@@ -118,7 +118,7 @@ row is marked when the id is in any slot, and with more carried than worn the pa
 copies share this row and one durability." (a repair mends them all). The trades are stricter: `shop_run` leaves out
 every id that is in any of the 19 item slots (the hands, reserves, armour, rings, bracelets, amulet and the five
 quick items), the spare copies too, so nothing you wear is ever on a TRADE list and there the panel says "Not worn
-(this list leaves out all you wear)." The BUY list is the shop's stock, not yours: no line there.
+(this list hides worn items)." The BUY list is the shop's stock, not yours: no line there.
 
 Above Special, the number carried; for what is not worn, its weight and that carried items weigh nothing (only
 the equipment counts against the limit). With the compare panel off or not shown, Special starts with the item's
@@ -289,8 +289,8 @@ first, so a schedule with combat or casting stops matching at its first refill.
 | `stats_shop` (disc, SDL3) | Cunes given, `--teleport 400:44:1`: the shop opens after its keeper's line; S x9 down the BUY list to the first weapon; its compare and Special |
 | `stats_shop_item` (disc, SDL3) | the same shop: the BUY list's first item (its description and measured duration), S to the second (its description), E: the confirm box (the same) |
 | `stats_trade` (disc, SDL3) | `--teleport 400:45:1`: the TRADE list's first item, a weapon given |
-| `stats_trade_worn` (disc, SDL3) | the FIERY LONG SWORD given twice, one in the right hand: the TRADE FOR HP POTION list leaves it out (rows 0 and 23), the SHORT SWORD's panel says "Not worn (this list leaves out all you wear)." |
-| `stats_repair_worn` (disc, SDL3) | the same on the REPAIR list: its rows 0, 7, 23 with 7 marked (`[stats] marks`), the SHORT SWORD "Not worn.", S to the sword: "Equipped (R HAND)" and "1 of the 2 you carry", E: the confirm box says the same |
+| `stats_trade_worn` (disc, SDL3) | the FIERY LONG SWORD given twice, one in the right hand: the TRADE FOR HP POTION list leaves it out (rows 0 and 23), the SHORT SWORD's panel says "Not worn (this list hides worn items)." |
+| `stats_repair_worn` (disc, SDL3) | the same on the REPAIR list: its rows 0, 7, 23 with 7 marked (`[stats] marks`), the SHORT SWORD "Not worn.", S to the sword: "Equipped (R HAND)" and "1 of the 2 carried", E: the confirm box says the same |
 | `stats_repair` (disc, SDL3) | `--teleport 400:47:1`: the REPAIR list, S to a worn weapon; its durability and the repair price the list shows (507 HP) |
 | `stats_equip_info` (disc, SDL3) | the figure page's More figures, then the attribute page, the right hand's list and Right through it (items given out of the bag: `V:own:ID`) |
 | `stats_arrange` (disc, SDL3) | the arrange lists, S down to a helmet: compared against no helmet |

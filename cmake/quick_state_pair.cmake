@@ -120,7 +120,7 @@ want("${out}" refill "F2 writes q0" "wrote [^\n]*q0.ststate")
 
 # 6. an empty slot
 run(load_empty out --max-vblanks 300 --save-slot 5 --press 20:F4)
-want("${out}" load_empty "Load: nothing saved yet")
+want("${out}" load_empty "Load: no quick save yet")
 if(out MATCHES "reset to its boot state")
     message(FATAL_ERROR "quick_state_pair (load_empty): F4 in an empty slot reset the game")
 endif()

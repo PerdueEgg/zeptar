@@ -1378,17 +1378,17 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         {PORT_AUTOMAP_MARK_DOOR, 0, "Chest or switch", false, 0},
         {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, "Locked chest or switch", false, 0},
         {PORT_AUTOMAP_MARK_KEY_SLOT, 0, "Key slot", false, -1},
-        {PORT_AUTOMAP_MARK_MECHANISM, 0, "Mechanism (moves, not a way through)", false, -1},
-        {PORT_AUTOMAP_MARK_EXIT, 0, "Way to another area", false, -1},
+        {PORT_AUTOMAP_MARK_MECHANISM, 0, "Mechanism", false, -1},
+        {PORT_AUTOMAP_MARK_EXIT, 0, "Exit", false, -1},
         {PORT_AUTOMAP_MARK_SAVE, 0, "Save point", false, -1},
         {PORT_AUTOMAP_MARK_HEALING, 0, "Healing point", false, -1},
         {PORT_AUTOMAP_MARK_MESSAGE, 0, "Message stone", false, -1},
         {PORT_AUTOMAP_MARK_ITEM, 0, "Item", false, -1},
-        {PORT_AUTOMAP_MARK_ITEM, PORT_AUTOMAP_MARK_FAINT, "Item, hidden (cheat)", false, -1},
+        {PORT_AUTOMAP_MARK_ITEM, PORT_AUTOMAP_MARK_FAINT, "Hidden item (cheat)", false, -1},
         {PORT_AUTOMAP_MARK_PERSON, 0, "Person", false, -1},
         {PORT_AUTOMAP_MARK_ENEMY, 0, "Creature (cheat)", false, -1},
         {PORT_AUTOMAP_MARK_ENEMY, PORT_AUTOMAP_MARK_FAINT, "Creature, may appear (cheat)", false, -1},
-        {PORT_AUTOMAP_MARK_SECRET, 0, "The map changes here (cheat)", false, -1},
+        {PORT_AUTOMAP_MARK_SECRET, 0, "Map change (cheat)", false, -1},
         {PORT_AUTOMAP_MARK_HAZARD, 0, "Deadly drop", false, -1},
         {PORT_AUTOMAP_MARK_DOOR, PORT_AUTOMAP_MARK_HIDDEN | PORT_AUTOMAP_MARK_FAINT, "Secret door (cheat)", false,
          -1},
@@ -1434,7 +1434,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(br * 1.6f, FLT_MAX, 0.0f, "?");
         dl->AddText(ImGui::GetFont(), br * 1.6f, ImVec2(bp.x - ext.x * 0.5f, bp.y - ext.y * 0.5f), col(255, 255, 255),
                     "?");
-        y += line(ImVec2(at.x + box + ts * 0.5f, y), ts, palette.text, "A hint (point at it)");
+        y += line(ImVec2(at.x + box + ts * 0.5f, y), ts, palette.text, "Hint (hover to read)");
         y += ts * 1.35f;
     }
     y += ts * 0.8f;
@@ -1443,7 +1443,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
     log_prompts(on_pad, look);
     if (on_pad) {
         // (a controller used last: its own buttons, in the look the prompts use: pad_glyphs.h)
-        const char *help[] = {"Wheel: zoom    Drag: move", "Right click: fit", "Point at a marker for details"};
+        const char *help[] = {"Wheel: zoom    Drag: move", "Right-click: fit", "Point at a marker for details"};
         for (const char *h : help) {
             y += line(ImVec2(at.x, y), ts * 0.85f, palette.dim, h);
             y += ts * 1.15f;
@@ -1455,8 +1455,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         return;
     }
     std::string close = close_keys();
-    const char *help[] = {"Wheel: zoom    Drag: move", "Right click: fit", "PgUp / PgDn: levels    Home: yours",
-                          "Point at a marker for details", "Click a way out: that area's map",
+    const char *help[] = {"Wheel: zoom    Drag: move", "Right-click: fit", "PgUp / PgDn: levels    Home: yours",
+                          "Point at a marker for details", "Click an exit: its area's map",
                           "Backspace: back    Tab: the Tower", close.c_str()};
     for (const char *h : help) {
         y += line(ImVec2(at.x, y), ts * 0.85f, palette.dim, h);
@@ -1855,12 +1855,12 @@ void draw_tower(ImVec2 g0, ImVec2 g1, bool click) {
     text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.02f), ts * 1.4f, col(240, 220, 170), tower_name);
     ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(ts * 1.4f, FLT_MAX, 0.0f, tower_name);
     text(dl, ImVec2(g0.x + gh * 0.04f + ext.x + ts, g0.y + gh * 0.02f + ts * 0.35f), ts * 0.9f, palette.dim,
-         "every area: explored / kills (the game's own %)    Tab: back to the map");
+         "Every area: explored / kills (the game's %)    Tab: back to the map");
 
     const PortAutomapTowerArea *list;
     int count = port_automap_tower(&list);
     if (count == 0) {
-        text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f), ts, palette.dim, "Not in the game yet.");
+        text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f), ts, palette.dim, "No game loaded.");
         return;
     }
     int visited[48] = {0};
@@ -2011,7 +2011,7 @@ void draw_tower(ImVec2 g0, ImVec2 g1, bool click) {
         text(dl, ImVec2(bx.z - kills_r - e.x, ty), small, col(230, 140, 120), pct);
     }
     // the line at the bottom: the area under the mouse, where its ways lead; a click opens its map
-    std::string line = "Point at an area for its ways; click it for its map.";
+    std::string line = "Point at an area to see its exits; click it to open its map.";
     if (under >= 0) {
         for (int i = 0; i < count; i++) {
             const PortAutomapTowerArea &t = list[i];
@@ -2022,9 +2022,9 @@ void draw_tower(ImVec2 g0, ImVec2 g1, bool click) {
                 line = std::string(unknown_area) + ": not visited yet.";
                 break;
             }
-            line = std::string(automap_area_name(t.area)) + (t.has_map ? "" : " (no map: the title only)") + ": ";
+            line = std::string(automap_area_name(t.area)) + (t.has_map ? "" : " (no map)") + ": ";
             if (t.link_count == 0) {
-                line += "no ways out to other areas";
+                line += "no exits to other areas";
             }
             for (int k = 0; k < t.link_count; k++) {
                 const PortAutomapTowerArea *to = nullptr;
@@ -2147,7 +2147,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
     }
     if (p == nullptr) {
         text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title), ts, palette.dim,
-             player.has_map ? "No map of this area yet." : "No map here (the shops).");
+             player.has_map ? "No map of this area yet." : "No map in shops.");
         if (player_menu::prompts_on_pad()) {
             player_menu::draw_pad_prompt(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title + ts * 1.5f),
                                          ts * 0.85f, palette.dim, player_menu::pad_look_now(), {"Pad b"}, "close");
@@ -2242,7 +2242,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
         // a browsed area the player has not seen anything of yet (the fog: all of it with the reveal cheat)
         // (below the stairwell's tabs)
         text(dl, ImVec2(area_x, area_y + ts * (stairwell(player.area) ? 2.4f : 0.5f)), ts, palette.dim,
-             "Not explored yet: nothing of this area seen.");
+             "Not explored yet.");
     }
     if (test_hover) {
         // the mouse on the point, or on the marker asked for

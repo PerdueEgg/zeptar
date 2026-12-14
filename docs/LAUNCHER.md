@@ -34,7 +34,7 @@ reads files; Zeptar reads the `.cue`/`.bin` itself (`port/platform/disc.c`), so 
 when one is already remembered plays once and is not remembered.
 
 The launcher's setup is only the disc: the game's SETUP follows in the game, unchanged, so the sidebar shows DISC lit
-and then "then, in the game: WELCOME / CONTROLS / DISPLAY". There is no translation page (the disc is the North
+and then "then, in the game: PRESETS / CONTROLS / DISPLAY". There is no translation page (the disc is the North
 American release) and no mods site.
 
 ## The game's commands
@@ -58,12 +58,12 @@ Zeptar writes no crash reports (Verdite1's game writes a report folder with a st
 it). So the launcher decides from the exit code (`launcher/game_stopped.cpp`):
 
 - a crash: exit code 3 (the game's crash handler, `port/platform/host.c`, logs the fault and exits with 3), or a fault
-  the system ended it for (Windows' `0xC0000005` and the like, a signal on Linux): "The game stopped";
-- an error: any other code but 0, such as a missing file the game names in its log: "The game could not go on";
+  the system ended it for (Windows' `0xC0000005` and the like, a signal on Linux): "The game crashed";
+- an error: any other code but 0, such as a missing file the game names in its log: "The game quit with an error";
 - nothing for 0, Ctrl+C, closing the console or a kill asked for (SIGHUP, SIGINT, SIGTERM).
 
 The page (`res/stopped.rml`, `stopped_page.cpp`) shows the log's last 12 lines (the launcher appends "the game ended
-with exit code N"), Open the log's folder, Copy the log, Close. Without a window, an SDL message box says the same.
+with exit code N"), Open log folder, Copy log, Close. Without a window, an SDL message box says the same.
 What Verdite1 has and Zeptar lacks: a stack in a report, and a report folder to send.
 
 ## The window
@@ -107,12 +107,12 @@ Update, Skip this version, Later), and on the home page. A developer's build (no
 **The notice in the game** (`port/report/update_notice.cpp`, `port/include/port/update_notice.h`), as Verdite1's: the
 game asks no one, it reads the launcher's `update.json` (again every few seconds, so a release the launcher finds
 while the game runs shows in the same run). With a newer release known and not skipped, the F1 menu's **Updates**
-section says "Zeptar v0.2.0 is out. You have 0.1.0." with **Update to v0.2.0** and **Skip This Version** (written to
-`update.json` as the launcher's Skip is), the sidebar's foot says "V0.2.0 IS OUT", and once a run, a few seconds into
+section says "Zeptar v0.2.0 is available. You have 0.1.0." with **Update to v0.2.0** and **Skip This Version** (written to
+`update.json` as the launcher's Skip is), the sidebar's foot says "NEW: V0.2.0", and once a run, a few seconds into
 play, the screen's message line says "Zeptar v0.2.0 is out: F1 > Updates". Update, in a game the launcher started
 (`ZEPTAR_LAUNCHER=1`), writes `update-request.json` (`{"tag": "v0.2.0"}`, `launcher/update_request.h`) and quits as
 closing the window does; the launcher reads it after the game and updates (or opens the release's page where this copy
-cannot update itself). Started without the launcher, Update is **Open the Download Page**: the release's page in the
+cannot update itself). Started without the launcher, Update is **Download v0.2.0**: the release's page in the
 browser, and the section says to start Zeptar from its launcher to update in one step; the game then knows only what
 the launcher found on an earlier run. A developer's build shows nothing. `ZEPTAR_UPDATE_TEST_VERSION=0.1.0` (a test
 only) has the game take itself for that version, so a made-up `update.json` shows the notice; `st_report_test`

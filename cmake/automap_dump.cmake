@@ -65,12 +65,12 @@ endforeach()
 # the hidden items (docs/AUTOMAP.md "Hidden items"): without the items cheat no item in a shut chest, none a person
 # hands over in a scene (area 27's two in the crystal coffin), none an overlay holds (the names are the game's: matched
 # as any)
-foreach(want "area 27: item #10 [(][^)]*[)] is not shown without the items cheat: Handed over in a scene"
-        "area 27: item #11 [(][^)]*[)] is not shown without the items cheat: Handed over in a scene"
+foreach(want "area 27: item #10 [(][^)]*[)] is not shown without the items cheat: Given in a cutscene"
+        "area 27: item #11 [(][^)]*[)] is not shown without the items cheat: Given in a cutscene"
         "area 08: item #12 [(][^)]*[)] is not shown without the items cheat: Inside a chest"
-        "area 28: item #2 [(][^)]*[)] is not shown without the items cheat: Inside something the area's script opens"
-        "area 21: item #28 [(][^)]*[)] is not shown without the items cheat: Held by the area's script"
-        "area 04: item #4 [(][^)]*[)] is not shown without the items cheat: Under a lid, until it is opened")
+        "area 28: item #2 [(][^)]*[)] is not shown without the items cheat: Inside something a scripted event opens"
+        "area 21: item #28 [(][^)]*[)] is not shown without the items cheat: Given by a scripted event"
+        "area 04: item #4 [(][^)]*[)] is not shown without the items cheat: Under a lid until opened")
     string(REGEX MATCH "${want}" hit "${out}")
     if(NOT hit)
         message(FATAL_ERROR "automap_dump: no \"${want}\" in the log:\n${out}")

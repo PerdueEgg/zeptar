@@ -20,8 +20,8 @@
 		<p id="folder" class="dim"></p>
 		<div id="log" class="log"></div>
 		<div class="buttons">
-			<span id="open-folder" class="button" data-action="open-folder">Open the log's folder</span>
-			<span id="copy-log" class="button" data-action="copy-log">Copy the log</span>
+			<span id="open-folder" class="button" data-action="open-folder">Open log folder</span>
+			<span id="copy-log" class="button" data-action="copy-log">Copy log</span>
 			<span class="button main" data-action="close">Close</span>
 		</div>
 	</div>

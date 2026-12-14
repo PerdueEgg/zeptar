@@ -39,7 +39,7 @@ The defaults follow the Verdite ports' shared standard (team poll, 2026-12-13: *
 
 An action's first two slots are keys and mouse buttons, the last two controller buttons. The two keyboard schemes
 give the key slots, the controller scheme the controller slots, so **picking a scheme** (the first-start setup's
-Controls page, "Playing With"; the F1 menu's Key Bindings, "Keyboard and Mouse Defaults", "Keyboard Only Defaults",
+Controls page, "Input Device"; the F1 menu's Key Bindings, "Keyboard and Mouse Defaults", "Keyboard Only Defaults",
 "Controller Defaults") rewrites only its own slots and keeps the others. A key the player binds by hand afterwards
 stays until a scheme is picked again. `scheme` in `[controls]` remembers the one picked last.
 

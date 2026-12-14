@@ -53,15 +53,15 @@ void show_pop_up(const GameStopped &stopped) {
 } // namespace
 
 std::string stopped_title(const GameStopped &stopped) {
-    return stopped.kind == StopKind::crash ? "The game stopped" : "The game could not go on";
+    return stopped.kind == StopKind::crash ? "The game crashed" : "The game quit with an error";
 }
 
 std::string stopped_body(const GameStopped &stopped) {
-    const std::string where = stopped.log.empty() ? "" : " Its log is in:";
+    const std::string where = stopped.log.empty() ? "" : " The log is in:";
     if (stopped.kind == StopKind::crash)
-        return "Zeptar ran into an error it could not recover from (" + stopped.how +
+        return "Zeptar crashed (" + stopped.how +
                "). Sending the log, with what you were doing, helps get this fixed." + where;
-    return "Zeptar stopped with an error (" + stopped.how + "). The end of its log says why." + where;
+    return "Zeptar stopped with an error (" + stopped.how + "). The end of the log shows why." + where;
 }
 
 void show_game_stopped(const GameStopped &stopped, const std::string &version_text) {
