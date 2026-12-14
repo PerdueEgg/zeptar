@@ -179,6 +179,12 @@ typedef struct RenderBackend {
     void (*finish)(void);
 } RenderBackend;
 
+/* lighting: the ambient occlusion is drawn at 1/this of a target of h rows each way (both backends): half from 1080
+ * rows (its taps over a wide disc cost more than their share at a large size, and it is soft), whole below */
+static inline int render_ao_div(int h) {
+    return h >= 1080 ? 2 : 1;
+}
+
 extern const RenderBackend render_backend_gl;
 
 #endif

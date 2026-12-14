@@ -1,14 +1,17 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// The occlusion blurred and multiplied into the 3D (blend DST_COLOR, ZERO): render_gl.c's ao_apply_fs, the same
-// code in GL's rows.
+// The occlusion blurred over its 4x4 pixels of about the same distance (so drawn back up to the target's size) and
+// multiplied into the 3D (blend DST_COLOR, ZERO): render_gl.c's ao_apply_fs, the same code in GL's rows.
 // GL's window coordinates count rows from the bottom; Vulkan's from the top. This pass works in GL's, as render_gl.c's
 // does, so its noise, blur and pattern land on the same pixels: pixel_gl() is the fragment's pixel in GL's rows, and
 // fetch_gl reads a texture (top row first) at a pixel given in GL's rows.
 #include "quad.glsl"
+#include "ao_z.glsl"
 
 #define u_ao pc.a       // near, far, strength, target h
-#define u_max pc.i.xy   // the last pixel of the target
+#define u_max pc.i.xy   // the last pixel of the occlusion
+#define u_div pc.i.z    // the target's pixels to one of the occlusion's, each way
+#define ao_h pc.i.w     // the occlusion's height (its rows, GL's from the bottom)
 
 layout(location = 0) in vec2 v_uv;
 layout(set = 0, binding = 1) uniform sampler2D u_depth_tex;
@@ -22,12 +25,14 @@ void main() {
     ivec2 p = pixel_gl();
     float d0 = fetch_gl(u_depth_tex, p, 0).r;
     if (d0 >= 1.0) { o_color = vec4(1.0); return; }
-    float z0 = lin(d0), sum = 0.0, wsum = 0.0;
+    float z0 = lin(d0) / u_ao.y, sum = 0.0, wsum = 0.0;
+    ivec2 hp = p / u_div;
     for (int j = -2; j < 2; j++) {
         for (int i = -2; i < 2; i++) {
-            ivec2 q = clamp(p + ivec2(i, j), ivec2(0), u_max);
-            float w = abs(lin(fetch_gl(u_depth_tex, q, 0).r) - z0) < 0.05 * z0 ? 1.0 : 0.0;
-            sum += fetch_gl(u_ao_tex, q, 0).r * w;
+            ivec2 q = clamp(hp + ivec2(i, j), ivec2(0), u_max);
+            vec4 a = texelFetch(u_ao_tex, ivec2(q.x, ao_h - 1 - q.y), 0);
+            float w = abs(ao_z_unpack(a.gba) - z0) < 0.05 * z0 ? 1.0 : 0.0;
+            sum += a.r * w;
             wsum += w;
         }
     }

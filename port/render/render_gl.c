@@ -572,15 +572,27 @@ static const char *vram_fs =
     "}\n";
 
 /* lighting (docs/M2_LIGHTING.md): ambient occlusion from the 3D's depth, camera space rebuilt from the GTE's
- * projection. Twelve taps over a disc of u_ao.z GTE units around the pixel, turned by a 4x4 pattern (the apply
- * pass's 4x4 blur removes it); a tap occludes by how far it rises over the pixel's plane, fading with distance */
+ * projection. Drawn at 1/u_div of the target each way (2 from 1080 lines: the occlusion is soft, and its taps over a
+ * wide disc cost more than their share at a large size), each pixel from the target's pixel at its corner. Twelve
+ * taps over a disc of u_ao.z GTE units around the pixel, turned by a 4x4 pattern (the apply pass's 4x4 blur removes
+ * it); a tap occludes by how far it rises over the pixel's plane, fading with distance. Out: the occlusion (r) and
+ * the pixel's distance over far, in three bytes (gba: ao_z_pack), so the apply pass needs no depth of its own but
+ * its pixel's (RGBA8: every GL and GLES renders to it) */
+#define AO_Z_PACK                                                                                                   \
+    "vec3 ao_z_pack(float v) {\n"                                                                                   \
+    "    v = clamp(v, 0.0, 1.0) * 16777215.0;\n"                                                                    \
+    "    return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(floor(v), 256.0)) / 255.0;\n"            \
+    "}\n"                                                                                                           \
+    "float ao_z_unpack(vec3 c) { return dot(floor(c * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0)) / 16777215.0; }\n"
 static const char *ao_fs =
     "in vec2 v_uv;\n"
     "uniform sampler2D u_depth_tex;\n"
     "uniform vec4 u_cam;  /* H, ofs_x, ofs_y, wide */\n"
     "uniform vec4 u_geo;  /* the logical screen w, h; the target w, h */\n"
     "uniform vec3 u_ao;   /* near, far, radius (GTE units) */\n"
+    "uniform int u_div;   /* the target's pixels to one of this pass's, each way */\n"
     "out vec4 o_color;\n"
+    AO_Z_PACK
     "vec3 view_at(ivec2 p) {\n"
     "    float d = texelFetch(u_depth_tex, p, 0).r;\n"
     "    float n = u_ao.x, f = u_ao.y;\n"
@@ -591,9 +603,11 @@ static const char *ao_fs =
     "}\n"
     "const int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);\n"
     "void main() {\n"
-    "    ivec2 p = ivec2(gl_FragCoord.xy), hi = ivec2(u_geo.zw) - 1;\n"
-    "    if (texelFetch(u_depth_tex, p, 0).r >= 1.0) { o_color = vec4(1.0); return; }\n"
+    "    ivec2 hp = ivec2(gl_FragCoord.xy), hi = ivec2(u_geo.zw) - 1;\n"
+    "    ivec2 p = min(hp * u_div, hi);\n"
+    "    if (texelFetch(u_depth_tex, p, 0).r >= 1.0) { o_color = vec4(1.0, ao_z_pack(1.0)); return; }\n"
     "    vec3 P = view_at(p);\n"
+    "    vec3 Z = ao_z_pack(P.z / u_ao.y);\n"
     "    vec3 l = view_at(max(p - ivec2(1, 0), ivec2(0))), r = view_at(min(p + ivec2(1, 0), hi));\n"
     "    vec3 b = view_at(max(p - ivec2(0, 1), ivec2(0))), t = view_at(min(p + ivec2(0, 1), hi));\n"
     "    vec3 dx = abs(r.z - P.z) < abs(P.z - l.z) ? r - P : P - l;\n"
@@ -602,9 +616,9 @@ static const char *ao_fs =
     "    if (dot(N, P) > 0.0) N = -N;\n"
     "    float R = u_ao.z;\n"
     "    float rpx = R * u_cam.x / P.z * (u_geo.w / u_geo.y);\n"
-    "    if (rpx < 2.0) { o_color = vec4(1.0); return; }\n"
+    "    if (rpx < 2.0) { o_color = vec4(1.0, Z); return; }\n"
     "    rpx = min(rpx, u_geo.w * 0.2);\n"
-    "    int k = bayer[(p.y & 3) * 4 + (p.x & 3)];\n"
+    "    int k = bayer[(hp.y & 3) * 4 + (hp.x & 3)];\n"
     "    float a0 = float(k) / 16.0 * 6.2831853, jit = fract(float(k) * 0.618034);\n"
     "    float occ = 0.0;\n"
     "    for (int i = 0; i < 12; i++) {\n"
@@ -616,29 +630,32 @@ static const char *ao_fs =
     "        float h = dot(v, N) * inversesqrt(vv + 1.0);\n"
     "        occ += max(h - 0.1, 0.0) * max(0.0, 1.0 - vv / (R * R));\n"
     "    }\n"
-    "    o_color = vec4(vec3(clamp(1.0 - occ / 12.0 * 3.0, 0.0, 1.0)), 1.0);\n"
+    "    o_color = vec4(clamp(1.0 - occ / 12.0 * 3.0, 0.0, 1.0), Z);\n"
     "}\n";
 
-/* the occlusion blurred over 4x4 pixels of about the same depth, at the chosen strength, multiplied into the
- * 3D target (blend DST_COLOR, ZERO) */
+/* the occlusion blurred over its 4x4 pixels of about the same distance as the target's pixel (so drawn back up to
+ * the target's size along the edges), at the chosen strength, multiplied into the 3D target (blend DST_COLOR, ZERO) */
 static const char *ao_apply_fs =
     "in vec2 v_uv;\n"
     "uniform sampler2D u_depth_tex;\n"
     "uniform sampler2D u_ao_tex;\n"
     "uniform vec4 u_ao;   /* near, far, strength, target h */\n"
-    "uniform ivec2 u_max; /* the last pixel of the target */\n"
+    "uniform ivec2 u_max; /* the last pixel of the occlusion */\n"
+    "uniform int u_div;   /* the target's pixels to one of the occlusion's, each way */\n"
     "out vec4 o_color;\n"
+    AO_Z_PACK
     "float lin(float d) { return 2.0 * u_ao.y * u_ao.x / ((u_ao.y + u_ao.x) - (d * 2.0 - 1.0) * (u_ao.y - u_ao.x)); }\n"
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
     "    float d0 = texelFetch(u_depth_tex, p, 0).r;\n"
     "    if (d0 >= 1.0) { o_color = vec4(1.0); return; }\n"
-    "    float z0 = lin(d0), sum = 0.0, wsum = 0.0;\n"
+    "    float z0 = lin(d0) / u_ao.y, sum = 0.0, wsum = 0.0;\n"
+    "    ivec2 hp = p / u_div;\n"
     "    for (int j = -2; j < 2; j++) {\n"
     "        for (int i = -2; i < 2; i++) {\n"
-    "            ivec2 q = clamp(p + ivec2(i, j), ivec2(0), u_max);\n"
-    "            float w = abs(lin(texelFetch(u_depth_tex, q, 0).r) - z0) < 0.05 * z0 ? 1.0 : 0.0;\n"
-    "            sum += texelFetch(u_ao_tex, q, 0).r * w;\n"
+    "            vec4 a = texelFetch(u_ao_tex, clamp(hp + ivec2(i, j), ivec2(0), u_max), 0);\n"
+    "            float w = abs(ao_z_unpack(a.gba) - z0) < 0.05 * z0 ? 1.0 : 0.0;\n"
+    "            sum += a.r * w;\n"
     "            wsum += w;\n"
     "        }\n"
     "    }\n"
@@ -657,13 +674,14 @@ static const char *look_fs =
     "uniform int u_seed;  /* the grain's frame */\n"
     "uniform int u_show;  /* debug occlusion: the occlusion alone */\n"
     "uniform sampler2D u_ao_tex;\n"
+    "uniform int u_ao_div; /* the target's pixels to one of the occlusion's, each way */\n"
     "out vec4 o_color;\n"
     "float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n"
     "uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }\n"
     "void main() {\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
     "    vec3 c = texelFetch(u_image, p, 0).rgb;\n"
-    "    if (u_show != 0) { o_color = vec4(vec3(texelFetch(u_ao_tex, p, 0).r), 1.0); return; }\n"
+    "    if (u_show != 0) { o_color = vec4(vec3(texelFetch(u_ao_tex, p / u_ao_div, 0).r), 1.0); return; }\n"
     "    if (u_look.x > 0.0) c *= (1.0 - u_look.x) + u_look.x * c * 1.25 / (c + 0.25);\n"
     "    if (u_look.y > 0.0) {\n"
     "        float a = u_vp.z / u_vp.w;\n"
@@ -732,7 +750,7 @@ static struct {
     GLuint fbo, color, depth;
     GLuint rfbo, rtex;    /* the resolved colour (RGB10_A2) */
     GLuint dfbo, dtex;    /* the resolved depth (a texture, for the occlusion) */
-    GLuint afbo, atex;    /* the occlusion (R8) */
+    GLuint afbo, atex;    /* the occlusion and its distances (RGBA8: fs ao_fs), in its corner at 1/ao_div the size */
     int w, h, samples;
     int on;
     int broken;
@@ -743,13 +761,13 @@ static struct {
     GLint rect, image, a, b, grid, out;
 } uc;
 static struct {
-    GLint rect, depth, cam, geo, ao;
+    GLint rect, depth, cam, geo, ao, div;
 } ua;
 static struct {
-    GLint rect, depth, ao, ao_tex, max;
+    GLint rect, depth, ao, ao_tex, max, div;
 } uap;
 static struct {
-    GLint rect, image, look, vp, seed, show, ao_tex;
+    GLint rect, image, look, vp, seed, show, ao_tex, ao_div;
 } ul;
 static GLint max_samples;
 static struct {
@@ -840,11 +858,13 @@ static int gl_init(int es) {
         ua.cam = glGetUniformLocation(ao_prog, "u_cam");
         ua.geo = glGetUniformLocation(ao_prog, "u_geo");
         ua.ao = glGetUniformLocation(ao_prog, "u_ao");
+        ua.div = glGetUniformLocation(ao_prog, "u_div");
         uap.rect = glGetUniformLocation(ao_apply_prog, "u_rect");
         uap.depth = glGetUniformLocation(ao_apply_prog, "u_depth_tex");
         uap.ao_tex = glGetUniformLocation(ao_apply_prog, "u_ao_tex");
         uap.ao = glGetUniformLocation(ao_apply_prog, "u_ao");
         uap.max = glGetUniformLocation(ao_apply_prog, "u_max");
+        uap.div = glGetUniformLocation(ao_apply_prog, "u_div");
         ul.rect = glGetUniformLocation(look_prog, "u_rect");
         ul.image = glGetUniformLocation(look_prog, "u_image");
         ul.look = glGetUniformLocation(look_prog, "u_look");
@@ -852,6 +872,7 @@ static int gl_init(int es) {
         ul.seed = glGetUniformLocation(look_prog, "u_seed");
         ul.show = glGetUniformLocation(look_prog, "u_show");
         ul.ao_tex = glGetUniformLocation(look_prog, "u_ao_tex");
+        ul.ao_div = glGetUniformLocation(look_prog, "u_ao_div");
     }
     us.screen = glGetUniformLocation(scene_prog, "u_screen");
     us.proj = glGetUniformLocation(scene_prog, "u_proj");
@@ -1188,7 +1209,7 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
         bad |= glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
         tex_storage(lk.rtex, GL_RGB10_A2, w, h, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV);
         tex_storage(lk.dtex, GL_DEPTH_COMPONENT24, w, h, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
-        tex_storage(lk.atex, GL_R8, w, h, GL_RED, GL_UNSIGNED_BYTE);
+        tex_storage(lk.atex, GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE);
         bad |= fbo_with(&lk.rfbo, GL_COLOR_ATTACHMENT0, lk.rtex) != 0;
         bad |= fbo_with(&lk.dfbo, GL_DEPTH_ATTACHMENT, lk.dtex) != 0;
         bad |= fbo_with(&lk.afbo, GL_COLOR_ATTACHMENT0, lk.atex) != 0;
@@ -1226,8 +1247,10 @@ static int gl_look_begin(int samples, const float clear_rgb[3]) {
     return 0;
 }
 
+
 static void gl_look_scene(const RUniforms *u) {
     const Target *t;
+    int div;
 
     if (!ready || bound < 0 || !lk.on || u->look.ssao <= 0.0f) {
         return;
@@ -1240,9 +1263,10 @@ static void gl_look_scene(const RUniforms *u) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, lk.fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, lk.dfbo);
     glBlitFramebuffer(0, 0, t->w, t->h, 0, 0, t->w, t->h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    /* the occlusion */
+    /* the occlusion, at 1/div the size */
+    div = render_ao_div(t->h);
     glBindFramebuffer(GL_FRAMEBUFFER, lk.afbo);
-    glViewport(0, 0, t->w, t->h);
+    glViewport(0, 0, (t->w + div - 1) / div, (t->h + div - 1) / div);
     glUseProgram(ao_prog);
     glActiveTexture(GL_TEXTURE0 + 2);
     glBindTexture(GL_TEXTURE_2D, lk.dtex);
@@ -1250,6 +1274,7 @@ static void gl_look_scene(const RUniforms *u) {
     glUniform4f(ua.cam, u->proj.h, u->proj.ofs_x, u->proj.ofs_y, u->wide > 1.0f ? u->wide : 1.0f);
     glUniform4f(ua.geo, u->screen_w, u->screen_h, (float)t->w, (float)t->h);
     glUniform3f(ua.ao, u->near_z, u->far_z, 1000.0f);
+    glUniform1i(ua.div, div);
     look_quad(ua.rect);
     /* blurred and multiplied into the scene */
     glBindFramebuffer(GL_FRAMEBUFFER, lk.fbo);
@@ -1260,7 +1285,8 @@ static void gl_look_scene(const RUniforms *u) {
     glUniform1i(uap.depth, 2);
     glUniform1i(uap.ao_tex, 3);
     glUniform4f(uap.ao, u->near_z, u->far_z, u->look.ssao, (float)t->h);
-    glUniform2i(uap.max, t->w - 1, t->h - 1);
+    glUniform2i(uap.max, (t->w + div - 1) / div - 1, (t->h + div - 1) / div - 1);
+    glUniform1i(uap.div, div);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_DST_COLOR, GL_ZERO);
@@ -1298,6 +1324,7 @@ static void gl_look_resolve(const RUniforms *u) {
     glBindTexture(GL_TEXTURE_2D, lk.atex);
     glUniform1i(ul.ao_tex, 3);
     glUniform1i(ul.show, u->view == 3 && u->look.ssao > 0.0f);
+    glUniform1i(ul.ao_div, render_ao_div(t->h));
     look_quad(ul.rect);
     glActiveTexture(GL_TEXTURE0);
 }

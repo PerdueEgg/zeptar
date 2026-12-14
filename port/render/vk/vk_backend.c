@@ -105,7 +105,7 @@ static struct {
     VkdImage rtex;          /* its colour resolved */
     VkdImage dcopy;         /* its depth, one sample, as R32F (the occlusion's input) */
     VkFramebuffer dfb;
-    VkdImage atex;          /* the occlusion (R8) */
+    VkdImage atex;          /* the occlusion and its distances (RGBA8: ao.frag), in its corner at 1/render_ao_div */
     VkFramebuffer afb;
     int samples;
     int on, broken;
@@ -935,7 +935,7 @@ static void vk_ms_resolve(void) {
 static int look_alloc(int w, int h, int samples) {
     VkRenderPass pass = vkd_render_pass(VK_FORMAT_A2B10G10R10_UNORM_PACK32, vkd.depth_format, samples);
     VkRenderPass dpass = vkd_render_pass(VK_FORMAT_R32_SFLOAT, VK_FORMAT_UNDEFINED, 1);
-    VkRenderPass apass = vkd_render_pass(VK_FORMAT_R8_UNORM, VK_FORMAT_UNDEFINED, 1);
+    VkRenderPass apass = vkd_render_pass(VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED, 1);
 
     if (lk.color.image != VK_NULL_HANDLE) {
         vkd_finish();
@@ -949,7 +949,7 @@ static int look_alloc(int w, int h, int samples) {
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
             vkd_image_create(&lk.dcopy, VK_FORMAT_R32_SFLOAT, w, h, 1,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) != 0 ||
-            vkd_image_create(&lk.atex, VK_FORMAT_R8_UNORM, w, h, 1,
+            vkd_image_create(&lk.atex, VK_FORMAT_R8G8B8A8_UNORM, w, h, 1,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) != 0 ||
             (lk.fb = vkd_framebuffer(pass, &lk.color, &lk.depth)) == VK_NULL_HANDLE ||
             (lk.dfb = vkd_framebuffer(dpass, &lk.dcopy, NULL)) == VK_NULL_HANDLE ||
@@ -989,6 +989,7 @@ static int vk_look_begin(int samples, const float clear_rgb[3]) {
 static void vk_look_scene(const RUniforms *u) {
     const Target *t;
     QuadPush q;
+    int div, aw, ah;
 
     if (!ready || bound < 0 || !lk.on || u->look.ssao <= 0.0f) {
         return;
@@ -1005,13 +1006,16 @@ static void vk_look_scene(const RUniforms *u) {
     if (bind_images(&lk.depth, nearest, NULL, nearest) == 0) {
         draw_quad(lk.samples > 1 ? P_DEPTH_COPY_MS : P_DEPTH_COPY, 1, RB_BLEND_OFF, &q);
     }
-    /* the occlusion */
+    /* the occlusion, at 1/div the size */
+    div = render_ao_div(t->color.h);
+    aw = (t->color.w + div - 1) / div;
+    ah = (t->color.h + div - 1) / div;
     sampled(&lk.dcopy);
-    if (vkd_pass_begin(vkd_render_pass(VK_FORMAT_R8_UNORM, VK_FORMAT_UNDEFINED, 1), lk.afb, &lk.atex, NULL,
-            t->color.w, t->color.h) != 0) {
+    if (vkd_pass_begin(vkd_render_pass(VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED, 1), lk.afb, &lk.atex, NULL,
+            aw, ah) != 0) {
         return;
     }
-    set_rect(0, 0, t->color.w, t->color.h);
+    set_rect(0, 0, aw, ah);
     quad_push(&q);
     q.a[0] = u->proj.h;
     q.a[1] = u->proj.ofs_x;
@@ -1024,6 +1028,8 @@ static void vk_look_scene(const RUniforms *u) {
     q.c[0] = u->near_z;
     q.c[1] = u->far_z;
     q.c[2] = 1000.0f;
+    q.i[0] = div;
+    q.i[1] = ah;
     if (bind_images(&lk.dcopy, nearest, NULL, nearest) == 0) {
         draw_quad(P_AO, 1, RB_BLEND_OFF, &q);
     }
@@ -1038,8 +1044,10 @@ static void vk_look_scene(const RUniforms *u) {
     q.a[1] = u->far_z;
     q.a[2] = u->look.ssao;
     q.a[3] = (float)t->color.h;
-    q.i[0] = t->color.w - 1;
-    q.i[1] = t->color.h - 1;
+    q.i[0] = aw - 1;
+    q.i[1] = ah - 1;
+    q.i[2] = div;
+    q.i[3] = ah;
     if (bind_images(&lk.dcopy, nearest, &lk.atex, nearest) == 0) {
         draw_quad(P_AO_APPLY, lk.samples, BLEND_MULTIPLY, &q);
     }
@@ -1075,6 +1083,7 @@ static void vk_look_resolve(const RUniforms *u) {
     q.i[0] = (int32_t)(u->look.seed & 0x7fffffffu);
     q.i[1] = u->view == 3 && u->look.ssao > 0.0f;
     q.i[2] = t->color.h;
+    q.i[3] = render_ao_div(t->color.h);
     if (bind_images(&lk.rtex, nearest, &lk.atex, nearest) == 0) {
         draw_quad(P_LOOK, 1, RB_BLEND_OFF, &q);
     }

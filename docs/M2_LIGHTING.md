@@ -51,7 +51,7 @@ colours are interpolated in float, and the 8-bit vertex colour (128 = 1.0) is fi
 | `texture_deband` | Filters sharp and nearest: each of the four taps around a sample is split into its 3x3 neighbourhood's mean (the slow shading the artist painted) and its difference from it (the detail). The detail keeps the crisp weights, the shading takes bilinear's, so a painted shadow ramps smoothly across each texel instead of standing in terraces, while every texel keeps its own contrast. 16 lookups; the plain filter where a transparent texel is near. Bicubic and bilinear already ramp | 1 |
 | `smooth_shading` | The world's FT faces lit per corner: each corner takes the average normal of the FT faces meeting at its position (same mesh) within 50 degrees of the face's own, lit with the same integer NCCS, drawn Gouraud. Floors and flat walls are unchanged (coplanar normals); boxes, steps and door frames keep their edges; round pillars and cave walls lose their facets | 1 |
 | `dither` | The 3D is drawn into a 10-bit-a-channel target (RGB10_A2, multisampled when MSAA is on: the same blending and clamping as 8 bits) and dithered once to the 8-bit picture (triangular, interleaved-gradient noise, one 8-bit step; pure black stays black). No bands in dark gradients | 1 |
-| `ssao` | Ambient occlusion on the scene's opaque faces (world, creatures, area objects, placements; not the ground items, the semi-transparent faces, the hands or the 2D): 12 taps over a 1000-unit disc from their depth, rebuilt into camera space with the GTE projection, a 4x4 depth-aware blur, multiplied into them before the rest is drawn. Corners, pillar and wall bases, contact shadows under creatures ("Ground items", below) | 0 (recommended 50) |
+| `ssao` | Ambient occlusion on the scene's opaque faces (world, creatures, area objects, placements; not the ground items, the semi-transparent faces, the hands or the 2D): 12 taps over a 1000-unit disc from their depth, rebuilt into camera space with the GTE projection, at half the size each way from 1080 lines (`render_ao_div`), then a 4x4 depth-aware blur that also draws it back up to the target's size (each target pixel takes the occlusion's pixels at its own distance, so edges stay sharp), multiplied into them before the rest is drawn. Corners, pillar and wall bases, contact shadows under creatures ("Ground items", below) | 0 (recommended 50) |
 | `darkness` | A toe curve in the look pass: `c * ((1 - s) + s * c * 1.25 / (c + 0.25))`. Deeper shadows; the slope at black stays `1 - s` (nothing crushed), mids and highlights move little | 0 (recommended 25) |
 | `fog_shape` | `planar`: the PS1's depth cue by camera z. `radial`: by the distance from the eye, a sphere of light around the player (darker towards the screen's edges and corners, also in widescreen) | planar |
 | `vignette` | Darker picture corners (up to 85% at 100) | 0 |
@@ -138,13 +138,30 @@ a filter, not the game.
 | The defaults + `ssao = 50` | 10.5 ms | 9.6 ms |
 | Everything on (ssao 100, darkness 50, radial, vignette 50, grain 50) | 10.5 ms | 9.6 ms |
 
-The deband's 16 lookups are the defaults' only real cost (+2.6 ms at 4K); the ambient occlusion adds about
-4 ms (a depth resolve, 12 taps and a 16-tap blur over 8.3 million pixels). Every setting stays well inside a
-60 Hz picture (16.7 ms) at 4K.
+The deband's 16 lookups are the defaults' only real cost (+2.6 ms at 4K); the ambient occlusion added about
+4 ms there (a depth resolve, 12 taps and a 16-tap blur over 8.3 million pixels).
+
+**The occlusion at half size** (from 1080 lines): its 12 taps spread over a disc up to a fifth of the picture's
+height, so at a large size they miss the texture cache and cost more than their share of pixels (720p 0.21 ms,
+1440p 1.0 ms, 4K 2.4 ms for the taps alone). Drawn at half the size each way (a quarter of the pixels), with its
+distances beside it (RGBA8: the occlusion, and the distance over far in three bytes), the blur reads 16 of its pixels
+and one depth of its own instead of 16 depths and 16 occlusions. Area 12, 4K, 4x MSAA, filter sharp, the build's
+defaults otherwise, `ssao` 0 / 100 (`ST_RENDER_STATS=1`, two runs each; headless GL on the RTX 5080, Vulkan on the
+RTX 3080):
+
+| | `ssao` 0 | 100, full size (before) | 100, half size |
+| --- | --- | --- | --- |
+| GL | 5.07 ms | 7.42 ms (+2.35) | 5.97 ms (+0.90) |
+| Vulkan | 1.73 ms | 4.80 ms (+3.07) | 2.77 ms (+1.04) |
+
+The pictures stay the same: at 1440p the final picture differs by under one level on average (99% of pixels within
+one level); GL and Vulkan agree as before. Below 1080 lines it is drawn at full size as before (0.25 ms at 720p).
+Every setting stays well inside a 60 Hz picture (16.7 ms) at 4K.
 
 ## 7. For the next agent
 
 - The owner decides the defaults: the recommended set is one step away (`ssao`, `darkness`).
 - Tuning lives in `render_gl.c`: the occlusion radius (`glUniform3f(ua.ao, ..., 1000.0f)`), its scale
   (`occ / 12.0 * 3.0`), the deband's 3x3 mean, the crease angle `SMOOTH_COS` in render_world.c.
-- An iGPU: `ssao` costs a depth resolve and two full-screen passes; drop it first.
+- An iGPU: `ssao` costs a depth resolve, a quarter-size pass (from 1080 lines) and a full-screen blur; drop it
+  first. Its size rule is `render_ao_div` (render_backend.h, both backends).

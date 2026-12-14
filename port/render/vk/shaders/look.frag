@@ -24,7 +24,11 @@ void main() {
     ivec2 p = pixel_gl();
     vec2 frag = vec2(gl_FragCoord.x, float(target_h()) - gl_FragCoord.y); /* (GL's gl_FragCoord) */
     vec3 c = fetch_gl(u_image, p, 0).rgb;
-    if (u_show != 0) { o_color = vec4(vec3(fetch_gl(u_ao_tex, p, 0).r), 1.0); return; }
+    if (u_show != 0) { // (the occlusion at 1/pc.i.w the size, its rows GL's from the bottom of its corner)
+        int div = pc.i.w, ah = (target_h() + div - 1) / div;
+        o_color = vec4(vec3(texelFetch(u_ao_tex, ivec2(p.x / div, ah - 1 - p.y / div), 0).r), 1.0);
+        return;
+    }
     if (u_look.x > 0.0) c *= (1.0 - u_look.x) + u_look.x * c * 1.25 / (c + 0.25);
     if (u_look.y > 0.0) {
         float a = u_vp.z / u_vp.w;
