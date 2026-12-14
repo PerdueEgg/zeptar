@@ -33,7 +33,7 @@ stood). Otherwise the quick save's image, and the message says why, briefly:
 | `Loaded quick save (state damaged)` | the state file does not read (cut short, its hash does not match) |
 | `Loaded quick save (state from an earlier save)` | the state is left from an earlier F2 (say an old build's next to a newer quick save) |
 | `Loaded quick save (state does not match)` | the state is newer than the quick save (its quick save could not be written) |
-| `Load: nothing saved yet` | no quick save in the slot; nothing changes |
+| `Load: no quick save yet` | no quick save in the slot; nothing changes |
 
 Each member of the ring is its own pair: the checks are those of the newest member's quick save and state. A
 `--quick-load FILE` names its file in the messages (`Loaded: FILE`, `Loaded quick save: FILE (no state)`).
@@ -123,7 +123,7 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   then the slots. A slot with saves asks first ("START A NEW GAME IN THIS SLOT?", its saves deleted for good); yes
   clears it and makes it current. Back is the title's menu. The game then starts as retail's NEW GAME (the opening
   text, then ST.EXE).
-- **F1**: Gameplay ends with "Saves": Open the Saves Folder (`<data>/saves` in the file manager); its help names the
+- **F1**: Gameplay ends with "Saves": Open Saves Folder (`<data>/saves` in the file manager); its help names the
   slot played in.
 - **One press, one choice**: a key or controller button that chooses, backs out or deletes and is held when a
   screen opens, or when a press shows its next page or a question, is ignored there until let go and pressed again;
@@ -327,7 +327,7 @@ start. F9 walks through them ("Teleport to area 13, point 2 of 5 (the way in fro
 goes, and the warp is the game's own `player_warp`, as a door does.
 
 The F1 menu's Tools tab also copies where the player stands to the clipboard (Copy Position) as one
-line, `area 0 pos 250160 263616 258048 heading 3072  # SHADOW TOWER (load: F1 > Tools > Paste Position)`: the area,
+line, `area 0 pos 250160 263616 258048 heading 3072  # SHADOW TOWER (load: Shift+F1 > Tools > Paste Position)`: the area,
 `viewer.position` (4096 a cell, the eye) and `viewer.view_rot.vy` (4096 a turn), then, after `#`, the
 area's name and how to load it, for whoever reads it. Paste Position teleports to such a line
 through the same `player_warp` (`port_teleport_exact`: the cell and the rest of each coordinate, as
@@ -340,7 +340,7 @@ back to where it was made.
 Areas no warp leads to (1, 3, 4, 40: reached by seamless passages or lifts) get their own objects'
 positions instead, save and healing points first: 768 units in front of the object, facing it (on the
 object itself its collision holds the player still; area 1's first point is now one step from its save
-point, F saves). A point whose cell has no map block (area 4's doors stand on their block's edge, their
+point, E saves). A point whose cell has no map block (area 4's doors stand on their block's edge, their
 offset 2560 past it, over nothing: the player fell to his death) is brought back inside the object's own
 block. Known limits:
 

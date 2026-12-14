@@ -14,6 +14,7 @@
 
 extern "C" {
 #include "../platform/save_slots.h"
+#include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
@@ -35,7 +36,7 @@ enum class Source {
     bindings, // the keys and buttons of each action
     guide,    // the extended stats' guide
     updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
-    report,   // Make a Report (port/include/port/problem_report.h)
+    report,   // Create Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
 };
 
@@ -49,7 +50,7 @@ struct SectionSpec {
 // last, as holyland's)
 const SectionSpec section_specs[] = {
     {"display", "Display", Source::tab},         {"graphics", "Graphics", Source::tab},
-    {"framerate", "Frame Rate", Source::tab},    {"audio", "Sound", Source::tab},
+    {"framerate", "Frame Rate", Source::tab},    {"audio", "Audio", Source::tab},
     {"controls", "Controls", Source::controls},  {"bindings", "Key Bindings", Source::bindings},
     {"gameplay", "Gameplay", Source::gameplay},  {"map", "Map", Source::tab},
     {"guide", "Guide", Source::guide},          {"updates", "Updates", Source::updates},
@@ -82,17 +83,17 @@ const struct {
 } action_labels[] = {
     {PORT_ACT_FORWARD, "Walk Forward"},
     {PORT_ACT_BACK, "Walk Back"},
-    {PORT_ACT_STRAFE_LEFT, "Step Left"},
-    {PORT_ACT_STRAFE_RIGHT, "Step Right"},
+    {PORT_ACT_STRAFE_LEFT, "Strafe Left"},
+    {PORT_ACT_STRAFE_RIGHT, "Strafe Right"},
     {PORT_ACT_TURN_LEFT, "Turn Left"},
     {PORT_ACT_TURN_RIGHT, "Turn Right"},
     {PORT_ACT_LOOK_UP, "Look Up"},
     {PORT_ACT_LOOK_DOWN, "Look Down"},
-    {PORT_ACT_LOOK_CENTER, "Level the View"},
+    {PORT_ACT_LOOK_CENTER, "Center View"},
     {PORT_ACT_RIGHT_HAND, "Right Hand (Attack)"},
     {PORT_ACT_LEFT_HAND, "Left Hand"},
-    {PORT_ACT_CAST_RIGHT, "Right Hand's Magic"},
-    {PORT_ACT_CAST_LEFT, "Left Hand's Magic"},
+    {PORT_ACT_CAST_RIGHT, "Right Hand Magic"},
+    {PORT_ACT_CAST_LEFT, "Left Hand Magic"},
     {PORT_ACT_SWAP_RIGHT, "Swap Right Hand"},
     {PORT_ACT_SWAP_LEFT, "Swap Left Hand"},
     {PORT_ACT_INTERACT, "Examine / Confirm"},
@@ -102,7 +103,7 @@ const struct {
     {PORT_ACT_PAD_L1, "Previous Page (L1)"},
     {PORT_ACT_PAD_R1, "Next Page (R1)"},
     {PORT_ACT_CANCEL, "Cancel (Circle)"},
-    {PORT_ACT_RELEASE_MOUSE, "Free the Mouse"},
+    {PORT_ACT_RELEASE_MOUSE, "Release Mouse"},
     {PORT_ACT_STATS, "Stats Panels"},
     {PORT_ACT_MAP, "Map"},
     {PORT_ACT_FAST_FORWARD, "Fast Forward (Hold)"},
@@ -122,10 +123,10 @@ const struct {
     int first;
     const char *heading;
 } binding_groups[] = {
-    {PORT_ACT_FORWARD, "Moving and Looking"},
-    {PORT_ACT_RIGHT_HAND, "Hands and Magic"},
-    {PORT_ACT_INTERACT, "Using and Menus"},
-    {PORT_ACT_RELEASE_MOUSE, "The Port's Own"},
+    {PORT_ACT_FORWARD, "Movement"},
+    {PORT_ACT_RIGHT_HAND, "Combat"},
+    {PORT_ACT_INTERACT, "Menus"},
+    {PORT_ACT_RELEASE_MOUSE, "Other"},
 };
 
 const menu::Tab *shared_tab(const char *id) {
@@ -211,7 +212,7 @@ void saved() {
 
 // the sensitivity in hundredths (1.00: 0.15 degrees a mouse count)
 const OwnRow sensitivity = {
-    "Mouse Sensitivity", "How far the view turns when you move the mouse.",
+    "Mouse Sensitivity", "How fast the view turns with the mouse.",
     RowKind::number,
     [] { return int(std::lround(port_controls_mouse_sensitivity() * 100.0)); },
     [](int v) { port_controls_set_mouse_sensitivity(v / 100.0); saved(); },
@@ -219,40 +220,87 @@ const OwnRow sensitivity = {
     [](int v, char *out, size_t size) { std::snprintf(out, size, "%d.%02d", v / 100, v % 100); },
 };
 const OwnRow mouse_look = {
-    "Mouse Look", "The mouse turns you and looks up and down.", RowKind::toggle,
+    "Mouse Look", "The mouse turns and looks up and down.", RowKind::toggle,
     [] { return port_controls_mouse_look(); }, [](int v) { port_controls_set_mouse_look(v); saved(); },
 };
 const OwnRow invert_y = {
-    "Invert Look Up and Down", "Moving the mouse forward looks down.", RowKind::toggle,
+    "Invert Mouse Y", "Moving the mouse forward looks down.", RowKind::toggle,
     [] { return port_controls_mouse_invert_y(); }, [](int v) { port_controls_set_mouse_invert_y(v); saved(); },
 };
 const OwnRow mouse_lead = {
-    "Mouse Lead", "The view follows the mouse at once, without waiting for the game.",
+    "Low-Latency Mouse", "The view follows the mouse instantly instead of at the game's tick rate.",
     RowKind::toggle, [] { return port_controls_mouse_lead(); },
     [](int v) { port_controls_set_mouse_lead(v); saved(); },
 };
 const OwnRow menu_mouse = {
     "Mouse in Menus",
-    "Point and click in the game's own menus.",
+    "Point and click in the game's menus.",
     RowKind::toggle, [] { return port_controls_menu_mouse(); },
     [](int v) { port_controls_set_menu_mouse(v); saved(); },
 };
-const OwnRow reset_controls = {
-    "Reset to Defaults", "Puts every key, button and mouse setting back to the default.", RowKind::action,
-    nullptr, nullptr, 0, 1, 1, nullptr, [] { port_controls_reset_defaults(); saved(); },
+// the control schemes (port/include/port/control_schemes.h): each puts its default keys or buttons back
+void pick_scheme(int scheme) {
+    port_controls_apply_scheme(scheme);
+    saved();
+}
+const OwnRow scheme_keyboard_mouse = {
+    "Keyboard and Mouse Defaults",
+    "Restores the default keys and mouse buttons (mouse look, E examines). Controller buttons are kept.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD_MOUSE); },
+};
+const OwnRow scheme_keyboard = {
+    "Keyboard Only Defaults",
+    "Restores keys for playing without a mouse (Q/E turn, R/V look, F examines) and turns off Mouse Look. "
+    "Controller buttons are kept.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD); },
+};
+const OwnRow scheme_controller = {
+    "Controller Defaults", "Restores the default controller buttons. Keys are kept.", RowKind::action, nullptr,
+    nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_CONTROLLER); },
+};
+const OwnRow scheme_now = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return std::string("Last applied: ") + port_scheme_title(port_controls_scheme()) + ".";
+    },
+};
+// the keys the game's menus take, as bound now
+std::string key_or_dash(int action) {
+    const char *name = port_controls_first_key(action);
+    return name[0] ? name : "-";
+}
+// every key of the action ("Tab or Escape"), mouse buttons and the wheel left out
+std::string keys_of(int action) {
+    std::string out;
+    for (int slot = 0; slot < PORT_CONTROLS_KEY_BINDS; slot++) {
+        std::string name = port_controls_binding(action, slot);
+        if (name.empty() || name.rfind("Mouse ", 0) == 0 || name.rfind("Wheel ", 0) == 0) {
+            continue;
+        }
+        out += (out.empty() ? "" : " or ") + name;
+    }
+    return out.empty() ? "-" : out;
+}
+const OwnRow fixed_keys = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return "In the game's menus, " + key_or_dash(PORT_ACT_FORWARD) + ", " + key_or_dash(PORT_ACT_BACK) + ", " +
+               key_or_dash(PORT_ACT_STRAFE_LEFT) + ", " + key_or_dash(PORT_ACT_STRAFE_RIGHT) +
+               " and the arrows move, " + key_or_dash(PORT_ACT_INTERACT) + " or a click confirms, " +
+               keys_of(PORT_ACT_MENU) + " or " + keys_of(PORT_ACT_CANCEL) + " goes back and " +
+               key_or_dash(PORT_ACT_RIGHT_HAND) + " is TRIANGLE.";
+    },
 };
 bool setup_requested = false;
 const OwnRow run_setup = {
-    "Run Setup Again",
-    "Opens the first-start setup to pick a preset again. Cancel on its first page puts your settings back.",
+    "Run Setup",
+    "Opens the first-start setup to choose a preset. Cancel restores your settings.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { setup_requested = true; },
 };
 
 // the save slots' folder (<data>/saves) in the file manager (headless: only named in the log)
 bool headless_rows = false;
 const OwnRow open_saves_folder = {
-    "Open the Saves Folder",
-    "Opens the folder of your save slots (one folder a slot: its quick saves, saves and pictures) in the file manager.",
+    "Open Saves Folder",
+    "Opens the save slot folders in your file manager.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] {
         char folder[1000];
         port_save_slot_folder(folder, sizeof folder, nullptr, 1);
@@ -278,53 +326,50 @@ const OwnRow update_status = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
         const std::string version = port_update_version(), newer = port_update_newer();
         if (version.empty()) {
-            return std::string("This is a developer's build: it is not told about releases.");
+            return std::string("Developer build. Update checks are off.");
         }
         if (!newer.empty()) {
-            return "Zeptar " + newer + " is out. You have " + version + ".";
+            return "Zeptar " + newer + " is available. You have " + version + ".";
         }
-        return "You have Zeptar " + version + ", the newest release known.";
+        return "Zeptar " + version + " is up to date.";
     },
 };
 const OwnRow update_now = {
     "Update",
-    "Closes the game: the launcher downloads the new release, checks its signature and starts it. Your settings and "
-    "saves stay as they are.",
+    "Closes the game, then the launcher downloads and installs the new release. Settings and saves are kept.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_start(); },
     [] {
         const std::string newer = port_update_newer();
         if (newer.empty()) {
             return std::string("Update");
         }
-        return port_update_by_launcher() ? "Update to " + newer : "Open the Download Page (" + newer + ")";
+        return port_update_by_launcher() ? "Update to " + newer : "Download " + newer;
     },
     update_known,
 };
 const OwnRow update_skip = {
-    "Skip This Version", "No more notices for this release. A later one is announced again.", RowKind::action,
+    "Skip This Version", "Stops notices for this release. Newer releases still show.", RowKind::action,
     nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_skip(); }, nullptr, update_known,
 };
 const OwnRow update_how = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
         return std::string(port_update_by_launcher()
-                               ? "The launcher looks for a new release at most once an hour while you play."
-                               : "Started without the launcher: the game asks no one and knows only the releases the "
-                                 "launcher found before. Start Zeptar from its launcher to update in one step.");
+                               ? "The launcher checks for updates at most once an hour."
+                               : "Started without the launcher: only updates found on earlier runs show. Start Zeptar "
+                                 "from the launcher to update automatically.");
     },
 };
 
 // ---- Report a Problem (port/include/port/problem_report.h) ----
 const OwnRow make_report = {
-    "Make a Report",
-    "Saves a report file (.zip) and opens GitHub's issue form in your browser, with the file's folder: drag the file "
-    "into the form.\nIt holds the game's log, your PC's details and your settings, with your user and computer names "
-    "taken out. The game sends nothing itself.",
+    "Create Report",
+    "Saves a report (.zip) and opens the GitHub issue form and the report's folder. Drag the file into the form.\n"
+    "Contains the log, PC details and settings, with user and computer names removed. Nothing is sent automatically.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_report_start(); },
 };
 const OwnRow include_quick = {
-    "Include My Quick Save",
-    "Adds the current slot's newest quick save and its map to the report, so the problem can be seen where you are. "
-    "It holds your character, and is posted with the issue. Off again at the next start.",
+    "Include Quick Save",
+    "Adds the current slot's latest quick save to the report, posted with the issue. Turns off at the next start.",
     RowKind::toggle, [] { return port_report_include_quick(); }, [](int v) { port_report_set_include_quick(v); },
 };
 
@@ -364,9 +409,8 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             break;
         case Source::cheats:
-            words(RowKind::note, "In place of an online guide: these show what the game keeps from you, and spoil "
-                                 "some of the exploring. All off by default. Five more clicks on the name hide this "
-                                 "section again.");
+            words(RowKind::note, "Reveal hidden information and spoil some exploration. All off by default. Click "
+                                 "the name five more times to hide this section.");
             for (const auto &group : cheat_groups) {
                 if (const menu::Tab *tab = shared_tab(group.tab)) {
                     words(RowKind::heading, group.heading);
@@ -381,7 +425,7 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             int count = 0;
             const menu::Row *rows = menu::menu_option_rows(&count);
             add_setting_rows(rows, count);
-            words(RowKind::note, "Shift+F1 opens the developers' menu: save states, the teleport, frame times.");
+            words(RowKind::note, "Shift+F1 opens the developer menu (save states, teleport, frame times).");
             words(RowKind::heading, "Saves");
             own(open_saves_folder);
             break;
@@ -391,23 +435,27 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             for (const OwnRow *row : {&sensitivity, &mouse_look, &invert_y, &mouse_lead, &menu_mouse}) {
                 own(*row);
             }
-            words(RowKind::note, "F8 lets the mouse go; a click in the window takes it back.");
+            words(RowKind::note, "F8 releases the mouse; click the window to capture it again.");
             words(RowKind::heading, "Controller");
             if (const menu::Tab *tab = shared_tab(spec.id)) {
-                add_setting_rows(tab->rows, tab->row_count); // (Button Pictures)
+                add_setting_rows(tab->rows, tab->row_count); // (Button Prompts)
             }
-            words(RowKind::note, "A controller works as the PS1's pad; the left stick is the d-pad.");
-            words(RowKind::note, "The game's own option page sets what its buttons do.");
-            words(RowKind::heading, "Fixed Keys");
-            words(RowKind::note, "In the game's menus, W, S, A, D and the arrows move, F or a click confirms, Escape "
-                                 "or Tab goes back and Space is TRIANGLE.");
+            words(RowKind::note, "Works like the PS1 controller. Left stick acts as the d-pad, right stick looks up "
+                                 "and down.");
+            words(RowKind::note, "Remap buttons in Key Bindings. The game's BUTTON option opens it too.");
+            words(RowKind::heading, "Menu Keys");
+            own(fixed_keys);
             break;
         case Source::bindings: {
-            words(RowKind::note, "Each action has two keys, then two controller buttons.");
-            words(RowKind::note, "Enter waits 5 seconds for the press. Delete clears a slot. F1 or Escape stops "
-                                 "the wait.");
-            words(RowKind::note, "A red key also does another action. A controller button keeps its own job too.");
-            own(reset_controls);
+            words(RowKind::note, "Each action has two key slots and two controller slots.");
+            words(RowKind::note, "Press Enter, then the new key within 5 seconds. Delete clears a slot; F1 or Escape "
+                                 "cancels.");
+            words(RowKind::note, "Keys in red are also bound to another action. A shared controller button does both.");
+            words(RowKind::heading, "Defaults");
+            own(scheme_now);
+            for (const OwnRow *row : {&scheme_keyboard_mouse, &scheme_keyboard, &scheme_controller}) {
+                own(*row);
+            }
             size_t group = 0;
             for (int a = 0; a < port_controls_action_count(); a++) {
                 if (group < std::size(binding_groups) && binding_groups[group].first == a) {
@@ -424,7 +472,7 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             own(update_how);
             break;
         case Source::report:
-            words(RowKind::note, "Something wrong? A report gives us what we need to find it.");
+            words(RowKind::note, "Something wrong? A report helps us find and fix it.");
             own(make_report);
             own(include_quick);
             words(RowKind::note, "Reports are kept in the reports folder of Zeptar's data folder.");
@@ -702,7 +750,7 @@ std::string PlayerRows::value_text(int section, int row) const {
         return shape(section, row).current ? "On" : "Off";
     case RowKind::choice: {
         int i = choice_index(*l.setting);
-        return i >= 0 ? l.setting->choices[i].label : value_of(l.setting->key) + " (from the settings file)";
+        return i >= 0 ? l.setting->choices[i].label : value_of(l.setting->key) + " (Custom)";
     }
     case RowKind::number:
         if (l.setting != nullptr) {
@@ -736,8 +784,7 @@ std::string PlayerRows::help(int section, int row) const {
         return l.setting->help != nullptr ? l.setting->help : "";
     }
     if (l.own == &update_now && !port_update_by_launcher()) {
-        return "Opens the release's page in your browser, to download it. Started from its launcher "
-               "(zeptar-launcher), Zeptar updates itself in one step.";
+        return "Opens the release page in your browser. Start Zeptar from the launcher to update automatically.";
     }
     if (l.own != nullptr) {
         return l.own->help;
@@ -752,18 +799,17 @@ std::string PlayerRows::help_note(int section, int row) const {
     const Line &l = line(section, row);
     if (l.setting != nullptr) {
         if (const char *why = menu::row_blocked(*l.setting, headless_)) {
-            return std::string("Off now: ") + why;
+            return why;
         }
         if (l.setting->needs & menu::NEEDS_RESTART) {
-            return "Takes effect at the next start.";
+            return "Requires restart.";
         }
     }
     if (l.own == &open_saves_folder) {
         char name[128], folder[1000];
         port_save_slot_name(port_save_slot(), name, sizeof name);
         port_save_slot_folder(folder, sizeof folder, nullptr, 0);
-        return std::string("You play in ") + name + " (" + folder + "). Load, and choose another slot, from CONTINUE "
-               "on the title or LOAD DATA in the game's menu.";
+        return std::string("Current slot: ") + name + " (" + folder + "). Change slots from CONTINUE or LOAD DATA.";
     }
     if (l.own == &make_report) {
         return port_report_message();
@@ -772,12 +818,12 @@ std::string PlayerRows::help_note(int section, int row) const {
         if (port_update_message()[0] != 0) {
             return port_update_message();
         }
-        return update_known() ? "" : "No newer release is known.";
+        return update_known() ? "" : "No update available.";
     }
     if (l.own == &run_setup) {
         std::string preset = value_of("preset");
         int p = port_preset_of(preset.c_str());
-        return p >= 0 ? std::string("Preset picked: ") + port_preset_title(p) + "." : "";
+        return p >= 0 ? std::string("Last preset: ") + port_preset_title(p) + "." : "";
     }
     if (l.kind == RowKind::binding) {
         std::string also;
@@ -788,7 +834,7 @@ std::string PlayerRows::help_note(int section, int row) const {
             }
         }
         if (!also.empty()) {
-            return also + " also does another action.";
+            return also + " is also bound to another action.";
         }
     }
     return "";

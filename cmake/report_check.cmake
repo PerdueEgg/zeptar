@@ -1,6 +1,6 @@
 # The F1 menu's Report a Problem (docs/PROBLEM_REPORTS.md), made with --report-at in a headless run (nothing opened:
 # the issue form's link goes to <zip>.url.txt):
-#   1. the log from memory (the output a pipe), with Include My Quick Save (F2 first): the zip's files, the quick save
+#   1. the log from memory (the output a pipe), with Include Quick Save (F2 first): the zip's files, the quick save
 #      in saves/, game.txt's place and log source, the link to verdite-project/zeptar's form with its boxes
 #   2. the output sent to a file: that file is the log
 #   3. as the launcher starts it (ZEPTAR_LAUNCHER=1): the launcher's zeptar.log and zeptar.prev.log are the logs
@@ -155,7 +155,7 @@ want(2 game.txt "${game}" "Log: the game's output, ~" "output.log")
 file(READ ${DIR}/2/logs/game.log log)
 want(2 logs/game.log "${log}" "[programs] running ST.EXE")
 if(EXISTS ${DIR}/2/saves)
-    message(FATAL_ERROR "report_check (2): saves in a report without Include My Quick Save")
+    message(FATAL_ERROR "report_check (2): saves in a report without Include Quick Save")
 endif()
 all_clean(2 "${url}")
 

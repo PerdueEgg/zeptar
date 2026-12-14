@@ -24,27 +24,25 @@ const Choice windows[] = {{"Maximized", "maximized"},
                           {"960 x 720", "960x720"},     {"1280 x 720", "1280x720"},   {"1280 x 960", "1280x960"},
                           {"1600 x 900", "1600x900"},   {"1920 x 1080", "1920x1080"}, {"2560 x 1080", "2560x1080"},
                           {"2560 x 1440", "2560x1440"}, {"3440 x 1440", "3440x1440"}, {"3840 x 2160", "3840x2160"}};
-const Choice aspects[] = {{"Auto (the window's)", "auto"}, {"4:3 (the PS1's)", "4:3"}, {"16:10", "16:10"},
+const Choice aspects[] = {{"Auto", "auto"}, {"4:3 (PS1)", "4:3"}, {"16:10", "16:10"},
                           {"16:9", "16:9"},                {"21:9", "21:9"},          {"32:9", "32:9"}};
-const Choice scales[] = {{"The window's", "0"},  {"1x (240 lines)", "1"},  {"2x (480)", "2"},
-                         {"3x (720)", "3"},      {"4x (960)", "4"},        {"5x (1200)", "5"},
-                         {"6x (1440)", "6"},     {"8x (1920)", "8"},       {"9x (2160)", "9"}};
+const Choice scales[] = {{"Match Window", "0"},  {"1x (240p)", "1"},  {"2x (480p)", "2"},
+                         {"3x (720p)", "3"},      {"4x (960p)", "4"},  {"5x (1200p)", "5"},
+                         {"6x (1440p)", "6"},     {"8x (1920p)", "8"}, {"9x (2160p)", "9"}};
 const Choice msaas[] = {{"Off", "0"}, {"2x", "2"}, {"4x", "4"}, {"8x", "8"}};
 const Choice supersamples[] = {{"Off", "1"}, {"2x", "2"}, {"3x", "3"}, {"4x", "4"}};
-const Choice filters_3d[] = {{"Bicubic (crisp, smooth)", "bicubic"}, {"Sharp (crisp texels, soft edges)", "sharp"},
-                             {"Bilinear (soft)", "bilinear"}, {"3-point (the N64's)", "3point"},
-                             {"Nearest (blocky texels)", "nearest"}};
+const Choice filters_3d[] = {{"Bicubic", "bicubic"}, {"Sharp", "sharp"}, {"Bilinear", "bilinear"},
+                             {"3-Point (N64)", "3point"}, {"Nearest", "nearest"}};
 const Choice texture_aas[] = {{"Off", "1"}, {"2", "2"}, {"4", "4"}, {"8", "8"}, {"16", "16"}};
-const Choice fog_shapes[] = {{"Planar (the PS1's)", "planar"}, {"Radial (a sphere around you)", "radial"}};
+const Choice fog_shapes[] = {{"Planar (PS1)", "planar"}, {"Radial", "radial"}};
 const Choice filters_2d[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}};
 const Choice filters_picture[] = {{"Nearest", "nearest"}, {"Bilinear", "bilinear"}, {"Sharp bilinear", "sharp"}};
-const Choice distances[] = {{"1x (the PS1's fog and range)", "1"}, {"1.5x", "1.5"}, {"2x", "2"}, {"3x", "3"},
+const Choice distances[] = {{"1x (PS1)", "1"}, {"1.5x", "1.5"}, {"2x", "2"}, {"3x", "3"},
                             {"4x", "4"},  {"6x", "6"},  {"8x", "8"}, {"12x", "12"}, {"16x", "16"}};
-const Choice crts[] = {{"Off", "off"}, {"Subtle (fine lines, flat)", "subtle"},
-                       {"Strong (deep lines, curved tube)", "strong"}, {"Custom (the rows below)", "custom"}};
+const Choice crts[] = {{"Off", "off"}, {"Subtle", "subtle"}, {"Strong", "strong"}, {"Custom", "custom"}};
 const Choice crt_masks[] = {{"Aperture grille (stripes)", "aperture"}, {"Slot mask", "slot"},
                             {"Shadow mask (dots)", "shadow"}};
-const Choice frame_caps[] = {{"None", "0"},  {"20", "20"},   {"30", "30"},   {"60", "60"},   {"120", "120"},
+const Choice frame_caps[] = {{"Unlimited", "0"},  {"20", "20"},   {"30", "30"},   {"60", "60"},   {"120", "120"},
                              {"144", "144"}, {"165", "165"}, {"240", "240"}, {"360", "360"}};
 
 const Row display_rows[] = {
@@ -54,213 +52,206 @@ const Row display_rows[] = {
      "comparison's reference. Switches at once; the screen shown may be off until the next one.",
      RowKind::choice, renderers, COUNT(renderers), 0, 0, 1, "%d", DEV_ONLY},
     {"gpu", "Graphics API",
-     "OpenGL 3.3 or Vulkan 1.1. The picture is the same; Vulkan may run better on some drivers. Switches at once "
-     "(the window opens again); OpenGL is used when Vulkan does not start.",
+     "OpenGL 3.3 or Vulkan 1.1. Vulkan may run better on some drivers and falls back to OpenGL if it fails.",
      RowKind::choice, gpus, COUNT(gpus)},
     {"ps1_look", "PS1 Look",
-     "The PS1's own picture: 320x240, wobble, dither, 4:3. Turns every picture feature off; the frame rate stays "
-     "yours (Frame Rate > Interpolate).", RowKind::toggle,
+     "Renders like the PS1 at 320x240 and 4:3, with vertex wobble and dithering. Turns off graphics enhancements; "
+     "frame rate is set separately.", RowKind::toggle,
      nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
     {nullptr, "Window", "", RowKind::heading},
-    {"fullscreen", "Fullscreen", "Borderless at the screen's resolution. F11 or Alt+Enter also switch it.",
+    {"fullscreen", "Fullscreen", "Borderless fullscreen at desktop resolution. Toggle with F11 or Alt+Enter.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
-    {"window", "Window Size", "The window's size, or maximized (and the same at the next start).", RowKind::choice, windows,
+    {"window", "Window Size", "Window size in windowed mode.", RowKind::choice, windows,
      COUNT(windows), 0, 0, 1, "%d", NEEDS_WINDOW},
     {"aspect", "Aspect Ratio",
-     "Auto: the window's shape when wider than 4:3 (widescreen, Hor+: more to the sides). Menus and movies stay "
-     "4:3.",
+     "Auto matches the window (Hor+ widescreen). Menus and movies stay 4:3.",
      RowKind::choice, aspects, COUNT(aspects), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"scale", "Internal Resolution",
-     "The 3D's resolution: the window's, or N times the PS1's 240 lines (sharp, large pixels at low N).",
+     "Resolution of the 3D scene: the window's, or a multiple of the PS1's 240p. Low values give large, sharp pixels.",
      RowKind::choice, scales, COUNT(scales), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     // the CRT filter (docs/M2_FEATURES.md, "CRT filter"): the game's picture and its HUD, not this menu
     {nullptr, "CRT Filter", "", RowKind::heading},
     {"crt", "CRT Filter",
-     "The picture as an old TV shows it: lines between the game's 240 rows, a phosphor mask, a soft glow; Strong "
-     "also curves the tube. The HUD is filtered too; the menus stay sharp. Works with the PS1 Look.",
+     "Simulates a CRT TV with scanlines, a phosphor mask and glow. Strong adds screen curvature; menus stay sharp.",
      RowKind::choice, crts, COUNT(crts), 0, 0, 1, "%d", NEEDS_NATIVE},
-    {"crt_scanlines", "Scanlines", "How dark the gaps between the game's lines are. 0 is none.", RowKind::slider,
+    {"crt_scanlines", "Scanlines", "Darkness of the gaps between scanlines. 0 is off.", RowKind::slider,
      nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
-    {"crt_mask", "Phosphor Mask", "How strongly the red, green and blue phosphors show. 0 is none.", RowKind::slider,
+    {"crt_mask", "Phosphor Mask", "Strength of the RGB phosphor pattern. 0 is off.", RowKind::slider,
      nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
-    {"crt_mask_kind", "Mask Type", "Stripes (a Trinitron's), staggered slots (most TVs), or dots (monitors).",
+    {"crt_mask_kind", "Mask Type", "Stripes (Trinitron), staggered slots (most TVs) or dots (PC monitors).",
      RowKind::choice, crt_masks, COUNT(crt_masks), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM},
-    {"crt_curvature", "Curvature", "How curved the tube is, with darker corners. 0 is flat.", RowKind::slider,
+    {"crt_curvature", "Curvature", "Screen curvature, with darker corners. 0 is flat.", RowKind::slider,
      nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
-    {"crt_glow", "Glow", "Bright parts bleed a little light around them. 0 is none.", RowKind::slider, nullptr, 0, 0,
+    {"crt_glow", "Glow", "Light bleed around bright areas. 0 is off.", RowKind::slider, nullptr, 0, 0,
      100, 5, "%d", NEEDS_NATIVE | NEEDS_CRT_CUSTOM, true},
 };
 
 const Row graphics_rows[] = {
     {nullptr, "Anti-Aliasing", "", RowKind::heading},
-    {"msaa", "MSAA", "Multisampling of the 3D's edges. The 2D (text, HUD, menus) stays sharp.", RowKind::choice,
+    {"msaa", "MSAA", "Smooths 3D edges. Text, HUD and menus stay sharp.", RowKind::choice,
      msaas, COUNT(msaas), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"supersample", "Supersampling",
-     "Draws at N times the window and filters down: smooths everything, costs N x N the pixels.", RowKind::choice,
+     "Renders at a multiple of the window resolution and scales down. Smooths everything; very demanding.",
+     RowKind::choice,
      supersamples, COUNT(supersamples), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {nullptr, "Filtering", "", RowKind::heading},
-    {"filter", "3D Textures", "Bicubic: crisper than bilinear, still smooth. Sharp: each texel a crisp square, blended only at its edges. Bilinear: the softest.",
+    {"filter", "3D Textures",
+     "3D texture filtering. Bicubic is crisp and smooth, Sharp keeps texels square with soft edges, Bilinear is "
+     "softest.",
      RowKind::choice, filters_3d, COUNT(filters_3d), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"sharpness", "Sharpness", "With Sharp: 100 is crispest, 0 is bilinear.", RowKind::slider, nullptr, 0, 0, 100,
+    {"sharpness", "Sharpness", "Strength of the Sharp filter. 0 matches Bilinear.", RowKind::slider, nullptr, 0, 0, 100,
      1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"texture_aa", "Texture Anti-Aliasing",
-     "Smooths distant and angled floors and walls (no grain or shimmer). 4 is plenty; Off is the old look.",
+    {"texture_aa", "Anisotropic Filtering",
+     "Keeps distant and angled floors and walls sharp without shimmer. 4 is plenty.",
      RowKind::choice, texture_aas, COUNT(texture_aas), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"filter_2d", "2D (Text, HUD, Menus)", "Nearest keeps the pixel art sharp.", RowKind::choice, filters_2d,
-     COUNT(filters_2d), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"filter_picture", "Pictures and Movies",
-     "The movies, the title and the loading picture scaled to the window. Sharp bilinear: whole pixels, no blur.",
+    {"filter_2d", "2D Graphics", "Filtering for text, HUD and menus. Nearest keeps pixel art sharp.",
+     RowKind::choice, filters_2d, COUNT(filters_2d), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
+    {"filter_picture", "Movies",
+     "Filtering for movies, the title screen and loading screens. Sharp bilinear keeps pixels even without blur.",
      RowKind::choice, filters_picture, COUNT(filters_picture), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {nullptr, "World", "", RowKind::heading},
-    {"draw_distance", "Draw Distance and Fog",
-     "How far the world is drawn; the fog moves out with it. 1x is the PS1's (the fog is part of the "
-     "atmosphere). Creatures and objects keep the game's own range.",
+    {"draw_distance", "Draw Distance",
+     "How far the world is drawn; fog moves out with it. Creatures and objects keep their original range.",
      RowKind::choice, distances, COUNT(distances), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"fov", "Field of View",
-     "How wide the view is, in degrees, measured at 4:3. Wider screens also see more at the sides. 56 is the "
-     "PS1's.",
+     "FOV in degrees, measured at 4:3. Wider screens see more at the sides; 56 is the PS1 default.",
      RowKind::slider, nullptr, 0, 40, 110, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN, true}, // (render.h: FOV_MIN, FOV_MAX)
     // lighting (docs/M2_LIGHTING.md)
-    {nullptr, "Lighting and Shadows", "", RowKind::heading},
+    {nullptr, "Lighting", "", RowKind::heading},
     {"smooth_shading", "Smooth Shading",
-     "Round pillars and cave walls lit smoothly instead of in flat facets. Sharp corners stay sharp.",
+     "Smooth lighting on round pillars and cave walls instead of flat facets. Sharp corners stay sharp.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"texture_deband", "Smooth Painted Shadows",
-     "With Sharp or Nearest textures: the shadows painted into the textures ramp smoothly instead of in "
-     "steps; every texel stays crisp.",
+    {"texture_deband", "Texture Debanding",
+     "Smooths banding in shading painted into textures. Applies to Sharp and Nearest filtering; texels stay crisp.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"dither", "Dither", "The 3D at 10 bits, dithered to the screen: no bands in dark gradients and fog.",
+    {"dither", "Dither", "Renders the 3D scene at 10 bits and dithers it, removing banding in dark gradients and fog.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"ssao", "Ambient Occlusion",
-     "Soft shadows in corners and at the foot of walls, pillars and creatures. 0 is off (the PS1's look).",
+     "Soft shadows in corners and where walls, pillars and creatures meet the floor. 0 is off.",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"darkness", "Deeper Shadows", "Darkens the shadows; black stays black, bright parts barely change. 0 is the PS1's.",
+    {"darkness", "Deeper Shadows", "Darkens shadows while keeping blacks and highlights. 0 is off.",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"fog_shape", "Darkness Shape",
-     "Planar: the PS1's darkness by depth. Radial: by distance from you, a sphere of light (darker at the "
-     "screen's edges).",
+     "How darkness builds with distance. Planar uses depth, as on PS1; Radial uses true distance, darker at the "
+     "screen edges.",
      RowKind::choice, fog_shapes, COUNT(fog_shapes), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"vignette", "Vignette", "Darker corners of the picture. 0 is off.", RowKind::slider, nullptr, 0, 0, 100, 5, "%d",
+    {"vignette", "Vignette", "Darkens the screen corners. 0 is off.", RowKind::slider, nullptr, 0, 0, 100, 5, "%d",
      NEEDS_NATIVE | NEEDS_MODERN},
-    {"film_grain", "Film Grain", "Moving grain over the 3D. 0 is off.", RowKind::slider, nullptr, 0, 0, 100, 5, "%d",
-     NEEDS_NATIVE | NEEDS_MODERN, true},
+    {"film_grain", "Film Grain", "Animated grain over the 3D scene. 0 is off.", RowKind::slider, nullptr, 0, 0, 100,
+     5, "%d", NEEDS_NATIVE | NEEDS_MODERN, true},
     {nullptr, "HUD", "", RowKind::heading},
     {"status_display", "Status Timers",
-     "Poison, the other ailments and the items' timed effects as a list by the minimap: each one's icon, the seconds "
-     "left and a bar of the time left. Off: the PS1's icons at the screen's edges.",
+     "Lists ailments and timed item effects beside the minimap, with icons, seconds left and bars. Off: original "
+     "icons at the screen edges.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {nullptr, "PS1 Quirks", "", RowKind::heading},
-    {"message_dim", "Dim Behind Inscriptions",
-     "The screen stays dimmed while a wall's inscription is read, as it does behind spoken lines. Off: the PS1's, "
-     "where the screen brightens behind the text and flashes dark as it closes.",
+    {"message_dim", "Inscription Dimming",
+     "Keeps the screen dimmed while reading wall inscriptions, as with dialogue. Off: the screen brightens, then "
+     "flashes dark on close.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
 };
 
 const Row frame_rows[] = {
     {nullptr, "High Frame Rate", "", RowKind::heading},
     {"interpolate", "Interpolate",
-     "Pictures between the game's 20 ticks a second, moved smoothly (one tick behind). Off: 20 fps as the PS1.",
+     "Renders frames between the game's 20 ticks per second for high FPS (one tick of latency). Off: 20 FPS.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
-    {"vsync", "Vertical Sync", "One picture per display refresh. Off: as many as the frame cap allows.",
+    {"vsync", "V-Sync", "Syncs frames to the display's refresh rate. Off: up to the frame cap.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
-    {"frame_cap", "Frame Cap", "At most this many pictures a second (with vertical sync off, or under it).",
+    {"frame_cap", "Frame Cap", "Maximum FPS, with V-Sync off or below the refresh rate.",
      RowKind::choice, frame_caps, COUNT(frame_caps), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
     {"extrapolate_camera", "Extrapolate Camera",
-     "The camera a tick ahead: no latency on turns, but it may overshoot a little when a turn stops.",
+     "Predicts the camera one tick ahead to remove turning latency. May overshoot slightly when a turn stops.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
     {"smooth_texture_anim", "Smooth Texture Animation",
-     "The flowing lava moves smoothly between the game's ticks too. Only the picture "
-     "changes. Off: it moves in the game's steps, as on the PS1.",
+     "Interpolates animated textures such as flowing lava. Visual only.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
     {nullptr, "Counter", "", RowKind::heading},
-    {"show_fps", "FPS Counter", "Pictures a second and the frame time, in the window's top right corner.",
+    {"show_fps", "FPS Counter", "Shows FPS and frame time in the top-right corner.",
      RowKind::toggle},
 };
 
 const Row audio_rows[] = {
-    {nullptr, "Sound", "", RowKind::heading},
-    {"volume", "Master Volume", "The volume of all the sound.", RowKind::slider, nullptr, 0, 0, 100, 5, "%d%%", 0,
+    {nullptr, "Volume", "", RowKind::heading},
+    {"volume", "Master Volume", "Overall volume.", RowKind::slider, nullptr, 0, 0, 100, 5, "%d%%", 0,
      true},
-    {"music_volume", "Music", "The music of the title screen and the opening. The game plays no music in the tower.",
+    {"music_volume", "Music", "Title screen and opening music. The tower itself has no music.",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d%%", 0, true},
-    {"sfx_volume", "Sound Effects", "Footsteps, creatures, doors, the sounds of each place, and the menus' sounds.",
+    {"sfx_volume", "Sound Effects", "Footsteps, creatures, doors, ambience and menu sounds.",
      RowKind::slider, nullptr, 0, 0, 100, 5, "%d%%", 0, true},
-    {"video_volume", "Video and Voices", "The movies' sound, and the lines the characters speak.", RowKind::slider,
+    {"video_volume", "Video and Voices", "Movie audio and character dialogue.", RowKind::slider,
      nullptr, 0, 0, 100, 5, "%d%%", 0, true},
     {"mute_footsteps", "Mute Footsteps",
-     "Your own footsteps make no sound, for long sessions. Creatures' steps and all other sounds stay.",
+     "Silences your own footsteps. Creature footsteps and other sounds stay.",
      RowKind::toggle},
 };
 
 // the extended stats (port/stats/stats_options.c's keys, docs/STATS.md)
 const Choice stats_spoilers[] = {{"Figures only", "0"}, {"Hidden effects", "1"}, {"Everything", "2"}};
-const Choice stats_sides[] = {{"Both margins", "auto"}, {"Left", "left"}, {"Right", "right"}};
-const Choice tick_rates[] = {{"30 a second (fast)", "30"}, {"20 a second (the PS1's limit)", "20"},
-                             {"15 a second (default, a typical PS1)", "15"}, {"12 a second (slower)", "12"}};
+const Choice stats_sides[] = {{"Both sides", "auto"}, {"Left", "left"}, {"Right", "right"}};
+const Choice tick_rates[] = {{"30 (Fast)", "30"}, {"20 (PS1 Max)", "20"}, {"15 (Default)", "15"},
+                             {"12 (Slow)", "12"}};
 
 const Row gameplay_rows[] = {
     {nullptr, "World", "", RowKind::heading},
     {"tick_rate", "Tick Rate",
-     "How fast the game runs. Walking, turning, enemies and timers all speed up or slow down with it; the music "
-     "does not. The PS1 caps it at 20 and fell below that wherever a scene was heavy: 15 is a typical rate there.",
+     "Game updates per second. Movement, enemies and timers scale with it; music does not. 15 matches typical "
+     "PS1 performance.",
      RowKind::choice, tick_rates, COUNT(tick_rates)},
-    {nullptr, "Conveniences", "", RowKind::heading},
-    {"skip_area_blackout", "No Blackout Between Areas",
-     "The world stays in view on entering an area, instead of 2 seconds of black screen before its name shows "
-     "(the game runs and you can walk under the black either way). Only the picture changes. Off: the black "
-     "screen, as on the PS1.",
+    {nullptr, "Quality of Life", "", RowKind::heading},
+    {"skip_area_blackout", "Skip Blackout",
+     "Keeps the world visible during the 2-second black screen on entering an area. Visual only.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-    {"auto_key", "Unlock With Keys You Carry",
-     "Examining a locked door or gate whose key is in your bag unlocks and opens it, as using the key from the "
-     "item menu would (a key the menu uses up is used up). Off: use the key from the menu, as on the PS1.",
+    {"auto_key", "Auto Unlock",
+     "Examining a locked door or gate opens it when you carry its key, as using the key from the item menu "
+     "would.",
      RowKind::toggle},
-    {"potions_first", "Potion Items First",
-     "The item use list begins with your potions. Off: the PS1's order.",
+    {"potions_first", "Potions First",
+     "Lists potions first in the item use menu.",
      RowKind::toggle},
-    {"two_handed_note", "Two-Handed Weapon Note",
-     "The equip screen says when a weapon takes both hands, leaving none for a shield. Off: the PS1's screen.",
+    {"two_handed_note", "Two-Handed Note",
+     "The equip screen marks weapons that need both hands and leave no room for a shield.",
      RowKind::toggle},
-    {"fast_menu_loads", "No Loading Screens In Menus",
-     "ARRANGE ITEMS, CREATURE BOOK and EQUIP INFO open and close at once, with no loading picture and no wait "
-     "(the game still runs every frame of the load). Off: the loading picture and the wait, as on the PS1.",
+    {"fast_menu_loads", "Instant Menus",
+     "ARRANGE ITEMS, CREATURE BOOK and EQUIP INFO open and close without a loading screen.",
      RowKind::toggle},
     {nullptr, "Shield", "", RowKind::heading},
     {"shield_size", "Shield Size",
-     "How big your shield looks when raised, in percent of the PS1's. Smaller covers less of the screen.",
+     "Size of the raised shield on screen, as a percent of the original.",
      RowKind::slider, nullptr, 0, 60, 100, 5, "%d%%", NEEDS_NATIVE | NEEDS_MODERN, true},
     {"shield_ghost", "Transparent Shield",
-     "Draws your shield see-through (65% opaque) when raised.", RowKind::toggle, nullptr, 0, 0, 0,
+     "Makes the raised shield see-through (65% opacity).", RowKind::toggle, nullptr, 0, 0, 0,
      1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {nullptr, "Extended Stats", "", RowKind::heading},
     {"stats_overlay", "Stats Panels",
-     "Panels beside the item screens with what the game works out but never shows: what an item would change if "
-     "you wore it, its hidden effects, its repair price. In 4:3 the Stats key (I) shows them. Off: the PS1's "
-     "screens alone.",
+     "Panels beside item screens with hidden stats: equip changes, hidden effects, repair price. At 4:3, show "
+     "them with the Stats Panels key (F6).",
      RowKind::toggle},
-    {"stats_compare", "Compare", "The item against what you wear in its slot: max HP and MP, attacks, defences, "
-     "weight, the attributes that change.", RowKind::toggle},
-    {"stats_special", "Special", "The item's hidden effects (regeneration, double damage, drain, light, seal, its "
-     "element), its durability and repair price.", RowKind::toggle},
-    {"stats_spoilers", "Spoilers", "How much the panels tell: the item's own figures and the compare; then also its "
-     "hidden effects; then also the weaknesses of creatures you have not met.", RowKind::choice, stats_spoilers,
+    {"stats_compare", "Compare", "Compares the item with what you have equipped: max HP/MP, attack, defense, "
+     "weight and attributes.", RowKind::toggle},
+    {"stats_special", "Special", "Shows hidden effects such as regeneration, drain or element, plus durability "
+     "and repair price.", RowKind::toggle},
+    {"stats_spoilers", "Spoilers", "How much the panels reveal: stats only, plus hidden effects, or also the "
+     "weaknesses of creatures you have not met.", RowKind::choice, stats_spoilers,
      COUNT(stats_spoilers), 0, 0, 1, "%d", CHEAT},
-    {"stats_side", "Panel Side", "Where the panels sit in a wide picture: the compare right and the rest left, or "
-     "both on one side.", RowKind::choice, stats_sides, COUNT(stats_sides)},
-    {"stats_scale", "Panel Text Size", "The panels' text size.", RowKind::slider, nullptr, 0, 50, 200, 10, "%d%%"},
+    {"stats_side", "Panel Position", "Panel placement in widescreen. Both sides puts Compare on the right and the "
+     "rest on the left.", RowKind::choice, stats_sides, COUNT(stats_sides)},
+    {"stats_scale", "Panel Text Size", "Text size of the stats panels.", RowKind::slider, nullptr, 0, 50, 200, 10,
+     "%d%%"},
     {nullptr, "Gameplay Fixes", "", RowKind::heading},
-    {"fix_weapon_element", "Weapon Elements", "Changes play. A weapon's element hits as that element; the game as it "
-     "is counts every weapon element as the first one.", RowKind::toggle},
-    {"fix_focus_speed", "Focus and Speed Gauges", "Changes play. FOCUS refills the magic gauge faster and SPEED the "
-     "weapon gauge; the game as it is drops both parts.", RowKind::toggle},
-    {"fix_magic_attack_display", "Magic Attack Figure", "The equip info's magic attack shows the level a spell hits "
-     "with (its own attribute, x3 against creatures). Changes nothing in play.", RowKind::toggle},
+    {"fix_weapon_element", "Weapon Elements", "Changes gameplay. Fixes a bug where every weapon element counts as the "
+     "first one.", RowKind::toggle},
+    {"fix_focus_speed", "Focus and Speed Gauges", "Changes gameplay. Fixes FOCUS and SPEED so they refill the "
+     "magic and weapon gauges faster.", RowKind::toggle},
+    {"fix_magic_attack_display", "Magic Attack Display", "EQUIP INFO shows the magic attack a spell actually hits "
+     "with. Display only.", RowKind::toggle},
 };
 
 const Row menu_rows[] = {
-    {nullptr, "This Menu", "", RowKind::heading},
-    {"menu_pause", "Pause While Open", "The game holds still while this menu is open.", RowKind::toggle},
+    {nullptr, "Interface", "", RowKind::heading},
+    {"menu_pause", "Pause While Open", "Pauses the game while this menu is open.", RowKind::toggle},
     {"ui_scale", "Menu Size",
-     "The menu's size, over the display's own scaling. In the F1 menu: the size of its rows' and help's text.",
+     "Scales the menus on top of the display's scaling. In F1, scales the text.",
      RowKind::slider, nullptr, 0, 50, 200, 10, "%d%%"},
 };
 
@@ -271,59 +262,56 @@ const Choice map_trails[] = {{"Off", "off"}, {"Recent", "recent"}, {"Full", "ful
 const Row map_rows[] = {
     {nullptr, "Automap", "", RowKind::heading},
     {"automap", "Automap",
-     "A map of the areas as you walk them: the full map on the Map key (M, Controls tab), and a minimap in a "
-     "corner. Off: the PS1's game, no map.",
+     "Maps areas as you explore, with a minimap in a corner. Open the full map with the Map key (M by "
+     "default).",
      RowKind::toggle},
-    {"automap_pause", "Pause While Open", "The game holds still while the full map is open.", RowKind::toggle},
-    {"automap_full_opacity", "Full Map Opacity", "How much of the game shows through the full map (100: none).",
+    {"automap_pause", "Pause While Open", "Pauses the game while the full map is open.", RowKind::toggle},
+    {"automap_full_opacity", "Full Map Opacity", "Opacity of the full map. 100 is solid.",
      RowKind::slider, nullptr, 0, 40, 100, 5, "%d%%"},
     {"automap_fog_reach", "Fog Reach",
-     "How far around you the fog of war clears as you go, in the game's blocks (16 m each). Walls stop it.",
+     "How far the fog of war clears around you, in blocks (16 m each). Walls block it.",
      RowKind::slider, nullptr, 0, 1, 6, 1, "%d"},
     {"automap_trail", "Trail",
-     "The trail your walking leaves on the map, a lighter, warmer floor. Full: everywhere you have walked. Recent: "
-     "only your last steps, fading behind you. Off: none. The map keeps the whole trail either way.",
+     "Marks where you have walked with a lighter floor. Recent shows only your last steps; the full trail is "
+     "always kept.",
      RowKind::choice, map_trails, COUNT(map_trails)},
     {"automap_trail_steps", "Recent Trail Length",
-     "How many steps the Recent trail keeps, each half a block (about two a second of walking: 60 is about 30 "
-     "seconds). Standing still erases nothing.",
+     "Steps kept by the Recent trail, about two per second of walking. Standing still erases nothing.",
      RowKind::slider, nullptr, 0, 10, 400, 10, "%d"},
     {nullptr, "Minimap", "", RowKind::heading},
-    {"automap_minimap", "Minimap", "The map around you in a corner while you play (with the automap on).",
+    {"automap_minimap", "Minimap", "Shows the map around you in a corner. Requires Automap.",
      RowKind::toggle},
-    {"automap_minimap_corner", "Corner", "Where the minimap sits; the top corners keep clear of the game's gauges.",
+    {"automap_minimap_corner", "Position", "Screen corner for the minimap. Top corners avoid the gauges.",
      RowKind::choice, map_corners, COUNT(map_corners)},
-    {"automap_minimap_size", "Size", "The minimap's side, in hundredths of the picture's height.", RowKind::slider,
+    {"automap_minimap_size", "Size", "Minimap size as a percent of screen height.", RowKind::slider,
      nullptr, 0, 10, 45, 1, "%d%%"},
-    {"automap_minimap_zoom", "Range", "How far the minimap reaches from you, in the game's blocks (16 m each).",
+    {"automap_minimap_zoom", "Range", "How far the minimap reaches, in blocks (16 m each).",
      RowKind::slider, nullptr, 0, 1, 8, 1, "%d"},
-    {"automap_minimap_opacity", "Opacity", "How much of the game shows through the minimap (100: none).",
+    {"automap_minimap_opacity", "Opacity", "Opacity of the minimap. 100 is solid.",
      RowKind::slider, nullptr, 0, 20, 100, 5, "%d%%"},
     {"automap_minimap_area_name", "Area Name",
-     "The area's world and name over the minimap's top and bottom edges, in the game's own font; a long name is "
-     "shortened to the minimap's width. "
-     "Hidden with the minimap and while the area's own title shows.",
+     "Shows the area's world and name on the minimap's edges, in the game's font. Hidden while the area title "
+     "shows.",
      RowKind::toggle},
     {nullptr, "Cheats", "", RowKind::heading, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {nullptr,
      "In place of an online guide: they show what the game keeps from you. All off by default; on, they spoil the "
      "exploring.",
      "", RowKind::note, nullptr, 0, 0, 0, 1, "%d", CHEAT},
-    {"automap_cheat_reveal", "Reveal Map", "The whole map of every area, explored or not, with everything on it.",
+    {"automap_cheat_reveal", "Reveal Map", "Shows the full map of every area, explored or not.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_items", "Items",
-     "Items hidden until their gate opens (faint), what each such gate hides, and what each creature may drop.",
+     "Shows hidden items (faint), what each gate hides and what creatures may drop.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_creatures", "Creatures",
-     "The creatures there now, named even before your creature book has them, and where waiting ones may appear "
-     "(faint).",
+     "Shows creatures, named even before your creature book has them, and where more may appear (faint).",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_secrets", "Secrets",
-     "What the areas' scripts change: doors they open, things they hide or take out (faint), map blocks they swap, "
-     "and the doors a switch opens (linked).",
+     "Shows what area scripts change: doors, hidden or removed objects (faint), swapped map blocks and switch "
+     "links.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_hints", "Hints",
-     "The guide's hand-written hints for puzzles, locks and secrets: a small ? on the marker, the hint on hover.",
+     "Hand-written hints for puzzles, locks and secrets. Hover a marker with a ? to read one.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_ids", "Object Ids",
      "Each marker's table entry on hover, \"(object #N in area A)\": what a hint is written for (docs/AUTOMAP.md).",
@@ -331,17 +319,15 @@ const Row map_rows[] = {
 };
 
 // the controller's button pictures in the prompts (port/ui/pad_glyphs.h)
-const Choice pad_glyph_looks[] = {{"Auto (the controller in use)", "auto"},
-                                  {"PlayStation (the game's own art)", "game"},
+const Choice pad_glyph_looks[] = {{"Auto", "auto"},
+                                  {"PlayStation (Original)", "game"},
                                   {"PlayStation", "playstation"},
                                   {"Xbox", "xbox"},
                                   {"Switch", "switch"}};
 
 const Row controls_rows[] = {
-    {"pad_glyphs", "Button Pictures",
-     "How the prompts show a controller's buttons. Auto follows the controller in use: a PlayStation's in the "
-     "game's own art, a Switch's as a Switch's (B at the bottom), any other as an Xbox's. The buttons do the same "
-     "whichever you pick: the game's CROSS is always the bottom one.",
+    {"pad_glyphs", "Button Prompts",
+     "Button icons shown in prompts. Auto matches the controller in use; button functions don't change.",
      RowKind::choice, pad_glyph_looks, COUNT(pad_glyph_looks)},
 };
 
@@ -376,19 +362,19 @@ const Row *menu_option_rows(int *count) {
 
 const char *row_blocked(const Row &row, bool headless) {
     if ((row.needs & NEEDS_WINDOW) && headless) {
-        return "Only with a window.";
+        return "Requires a window.";
     }
     if ((row.needs & NEEDS_NATIVE) && !is("renderer", "native")) {
-        return "The native renderer only (Display > Renderer).";
+        return "Requires the native renderer.";
     }
     if ((row.needs & NEEDS_MODERN) && is("ps1_look", "1")) {
-        return "Off in the PS1 look (Display > PS1 Look).";
+        return "Disabled by Display > PS1 Look.";
     }
     if ((row.needs & NEEDS_HIGH_RATE) && is("interpolate", "0")) {
-        return "Needs Interpolate on.";
+        return "Requires Interpolate.";
     }
     if ((row.needs & NEEDS_CRT_CUSTOM) && !is("crt", "custom")) {
-        return "Set CRT Filter to Custom to change it.";
+        return "Requires CRT Filter set to Custom.";
     }
     return nullptr;
 }

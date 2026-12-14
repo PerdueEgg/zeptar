@@ -112,8 +112,7 @@ int port_disc_check(const char *path, char *why, size_t why_size) {
         return -1;
     }
     if (ends_with(path, ".chd")) {
-        say(why, why_size, "Zeptar cannot read a .chd yet. Use the disc as a .cue with its .bin "
-                           "(chdman extractcd makes them from the .chd).");
+        say(why, why_size, "CHD images are not supported yet. Convert to .bin/.cue with chdman extractcd.");
         return -1;
     }
     f = fopen(path, "rb");
@@ -124,28 +123,28 @@ int port_disc_check(const char *path, char *why, size_t why_size) {
     fclose(f);
     if (port_disc_open(path) != 0) {
         say(why, why_size, ends_with(path, ".cue")
-                               ? "The .bin this .cue names cannot be opened. Keep the .cue beside its .bin."
-                               : "That is not a disc image Zeptar can read: a .cue with its .bin, a .bin or an .iso.");
+                               ? "The .bin named in the .cue cannot be opened. Keep both in one folder."
+                               : "Unsupported file. Use a .bin/.cue or .iso disc image.");
         return -1;
     }
     if (read_small_file("\\SYSTEM.CNF;1", cnf, &size) != 0) {
-        say(why, why_size, "That disc has no SYSTEM.CNF, so it is not a PlayStation game disc.");
+        say(why, why_size, "That disc has no SYSTEM.CNF, so it is not a PS1 game disc.");
         return -1;
     }
     if (port_disc_boot_program(cnf, size, program, sizeof program) != 0) {
-        say(why, why_size, "That disc's SYSTEM.CNF names no program, so it is not a PlayStation game disc.");
+        say(why, why_size, "That disc's SYSTEM.CNF names no program, so it is not a PS1 game disc.");
         return -1;
     }
     if (strcmp(program, PORT_DISC_BOOT_PROGRAM) != 0) {
         serial_text(program, serial, sizeof serial);
         snprintf(text, sizeof text,
-                 "That disc is %s, not the one Zeptar plays: it needs Shadow Tower for North America (SLUS-00863).",
+                 "Wrong disc (%s). Zeptar requires Shadow Tower for North America (SLUS-00863).",
                  serial);
         say(why, why_size, text);
         return -1;
     }
     if (port_disc_find("\\ST\\COM\\FDAT.T", &lba, &bytes) != 0 || bytes == 0) {
-        say(why, why_size, "That disc has no ST\\COM\\FDAT.T: the image is not the whole disc.");
+        say(why, why_size, "The disc image is incomplete (no ST\\COM\\FDAT.T).");
         return -1;
     }
     say(why, why_size, "");

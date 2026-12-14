@@ -1,11 +1,11 @@
 # Problem reports
 
-Ported from Citadel's (`docs/PROBLEM_REPORTS.md` there), itself Holyland's. **Make a Report** saves a report file and
+Ported from Citadel's (`docs/PROBLEM_REPORTS.md` there), itself Holyland's. **Create Report** saves a report file and
 opens the repository's issue form in the browser, filled in, with the folder that holds the report. A link can fill in
 an issue's text but cannot attach a file, so the player drags the zip into the form, whose "Report file (.zip)" box is
 required. The game sends nothing.
 
-Where it is: the player menu (F1), **Report a Problem** > **Make a Report**, the section after Updates (Cheats, when
+Where it is: the player menu (F1), **Report a Problem** > **Create Report**, the section after Updates (Cheats, when
 unlocked, stay last). The name is Citadel's; Holyland says "Report an Issue". `--report-at VBLANK[,quick]` makes one
 at that vblank (with the newest quick save given `quick`).
 
@@ -39,7 +39,7 @@ too, for when the form is not on the default branch. The link is cut to 8000 byt
 | `environment.txt` | the command line and the variables that change the game, SDL, the Vulkan loader or a GPU driver (`ST_`, `ZEPTAR_`, `SDL_`, `VK_`, `MESA_`, ...) |
 | `logs/game.log` | this run's log: its first 300 lines and its last 3 MB (below) |
 | `logs/previous.log` | under the launcher, the run before's (`zeptar.prev.log`): its first 100 lines and last 512 KB |
-| `saves/` | only with **Include My Quick Save** (off at each start): the current slot's newest quick save (`qN.stquick`) and its map (`qN.stamap`); not the exact state (`.ststate`, megabytes, and this build's only) |
+| `saves/` | only with **Include Quick Save** (off at each start): the current slot's newest quick save (`qN.stquick`) and its map (`qN.stamap`); not the exact state (`.ststate`, megabytes, and this build's only) |
 
 No screenshot: the menu covers the game when the row is chosen, and the form asks for the player's own.
 

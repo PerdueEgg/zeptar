@@ -34,7 +34,7 @@ enum class Closing { play, closed };
 
 std::string version_text() {
     const std::string version = ZEPTAR_VERSION;
-    return version.empty() ? "Zeptar (developer's build)" : "Zeptar " + version;
+    return version.empty() ? "Zeptar (developer build)" : "Zeptar " + version;
 }
 
 // The setup's pages, in order: a new page is a line here (setup_pages.h). The game's own SETUP (presets, controls,
@@ -177,7 +177,7 @@ int run_session(const LaunchOptions &options) {
     std::optional<DataStatus> status = read_data_status();
     if (!status) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Zeptar",
-                                 "The launcher could not start the game. Is zeptar beside it?", nullptr);
+                                 "The game could not be started. Reinstall Zeptar.", nullptr);
         return 1;
     }
     std::vector<std::string> game_args = options.game_args;

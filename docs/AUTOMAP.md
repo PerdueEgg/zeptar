@@ -277,7 +277,7 @@ either renderer and at the window's resolution.
   and it moves aside for the game's status icons ("The minimap and the status icons" below). The area's name is
   drawn over it with its world's ("The area's name over the minimap"). Its range is in the
   game's blocks (4096 units, 16 m) from its centre to its edge.
-- **The full map** opens on the map action (M by default, rebindable in the Controls tab, a controller button too).
+- **The full map** opens on the map action (M by default, rebindable in Key Bindings, a controller button too).
   It opens only in play. While it is open:
   - it holds the input, as the F1 menu does: the game sees no keys, buttons or mouse;
   - with `automap_pause` (default on) the game holds still. Headless runs and runs taking pictures never pause;
@@ -315,7 +315,7 @@ either renderer and at the window's resolution.
 - **The title** is the area's own name, from the game's text (`st_names_area`, [NAMES.md](NAMES.md)), on a line under
   its world's as the Tower view groups it (`automap_area_world`: "FIRE WORLD" / "BURNING CAVERN"; the stairwell, VOID
   and the shops have none, so their name alone; with two lines the map's area starts a line lower), or "Area N" when
-  it has none. The shops (44 to 47) show the title only: "No map here". The stairwell (areas 0, 40 and 41) has a
+  it has none. The shops (44 to 47) show the title only: "No map in shops". The stairwell (areas 0, 40 and 41) has a
   map since M7 (below).
 - **Cheats** (M6): six settings, all off by default, in place of an online guide: see "The cheats" below.
 - **Markers and hover labels** (M4): see "Markers" below.
@@ -532,25 +532,25 @@ markers and their labels, then places them on the plan.
 | Marker | From | Label |
 |---|---|---|
 | door (a line across its way) | table B kinds 0 and 1, `params.door.lock` 255 | "Door", "Open" while it stands open (state 1, 2 or 255) |
-| locked door (red) | the same, any other lock | "Locked door" and "Key: <item lock + 272>", "Opens from one side only (its front / back)" (251 / 252), "Opened from elsewhere" (the group locks 0xf0-0xf3), "No key opens it" (254) |
-| mechanism (a wheel, hollow once open) | kind 50, but not the modes that only animate (below) | "Mechanism" (since the gate tally: it was "Gate"), how it is worked: "Examine it: it opens and stays open" (mode 252), "Examine it: it opens, and shuts once you leave" (other modes), "It moves by itself when you come near" (249; ", once": 250), "The area's script works it" (0xf8), "Out of reach: something else works it" (use radius 0); locked: "Locked mechanism", "Needs <item>" or the lock's line as a door's; "Open" while open |
-| switch (a barred square) | kind 52 (OBJECT_KIND_GROUP_GATE) | "Switch" (it was "Gate"), "Opens and shuts others with it" when a door or mechanism here has its group as its lock, "On" once worked; locked with a key: "Locked switch", "Key: <item>" (area 21's two: it was "Gate") |
-| chest (the switch's icon) | kind 51 (OBJECT_KIND_ITEM_GATE: opening it shows the ground item it hides) | "Chest", "Open", "Empty" once open with its item taken; "Locked chest", "A key opens it" (the key's name only with the `items` or `hints` cheat: what opens a chest tells what is in it); "Hides <item>" with the `items` cheat, or "Empty" for a shut one with nothing in it |
-| door of table A (a line) | creature table A's entries 56-63 (below) | "Door", "To <area>", "The event button opens it and takes you through" |
-| way out (a white diamond) | warps 237 (the event button) and 239 (walked into): `params.b[0]`; passages 224 (`objects_update`: entering the object's cell loads `params.b[5]`) | "To <the world's name> - <the area's name>" (`st_names_world`, `st_names_area`; the area's alone when it is in no world), how it is used; on the full map the name is written beside it, on two lines ("To FIRE WORLD" / "BURNING CAVERN", the second lined up after the "To "). A passage to its own area: "A passage within this area" |
+| locked door (red) | the same, any other lock | "Locked door" and "Key: <item lock + 272>", "Opens from the front / back side only" (251 / 252), "Opened from elsewhere" (the group locks 0xf0-0xf3), "No key opens it" (254) |
+| mechanism (a wheel, hollow once open) | kind 50, but not the modes that only animate (below) | "Mechanism" (since the gate tally: it was "Gate"), how it is worked: "Examine to open; stays open" (mode 252), "Examine to open; shuts when you leave" (other modes), "Moves when you come near" (249; ", once": 250), "Moved by a scripted event" (0xf8), "Out of reach: worked from elsewhere" (use radius 0); locked: "Locked mechanism", "Needs <item>" or the lock's line as a door's; "Open" while open |
+| switch (a barred square) | kind 52 (OBJECT_KIND_GROUP_GATE) | "Switch" (it was "Gate"), "Also opens and shuts other doors" when a door or mechanism here has its group as its lock, "On" once worked; locked with a key: "Locked switch", "Key: <item>" (area 21's two: it was "Gate") |
+| chest (the switch's icon) | kind 51 (OBJECT_KIND_ITEM_GATE: opening it shows the ground item it hides) | "Chest", "Open", "Empty" once open with its item taken; "Locked chest", "Needs a key" (the key's name only with the `items` or `hints` cheat: what opens a chest tells what is in it); "Contains <item>" with the `items` cheat, or "Empty" for a shut one with nothing in it |
+| door of table A (a line) | creature table A's entries 56-63 (below) | "Door", "To <area>", "Examine to open and go through" |
+| way out (a white diamond) | warps 237 (the event button) and 239 (walked into): `params.b[0]`; passages 224 (`objects_update`: entering the object's cell loads `params.b[5]`) | "To <the world's name> - <the area's name>" (`st_names_world`, `st_names_area`; the area's alone when it is in no world), how it is used; on the full map the name is written beside it, on two lines ("To FIRE WORLD" / "BURNING CAVERN", the second lined up after the "To "). A passage to its own area: "Passage within this area" |
 | save point (cyan) | kind 14 | "Save point" |
 | healing point (a green cross) | kind 226 | "Healing point" |
 | message stone | kind 225 | "Message stone" |
 | item (gold) | table C, lying plainly on the ground (falling or resting, one the player can pick up: "Hidden items" below) | its name (`st_names_item`); the rest (in a chest, hidden, moved by a script, handed over in a scene) faint, with the `items` cheat only, and why |
 | person (pink) | table A, `CREATURE_FLAG_TALKS`, there now (active or dying) | the creature's name (`st_names_creature`), "Someone to talk to" |
 | creature (red) | table A, there now: with the `creatures` cheat only | its name (since M6 with the cheat even before its kind is in the creature book, `game_progress.creature_kind_bits[0]`: then "Not in your creature book yet"); its HP |
-| creature, may appear (a faint red ring) | table A, waiting to spawn (state 0): with the `creatures` cheat only, at its home (`creature_return_home`: its home record's cell and offset) | its name, "Not here now: it may appear here" |
-| the map changes here (a purple bar) | a map block an area's script swaps (area 27's block 38): with the `secrets` cheat only | "The map changes here", "The area's script swaps this block for another" |
-| deadly drop (a yellow warning triangle) | a block whose floors the plan gives the deadly kind (area 6's block 68, below), once any of them is seen: one marker a block, at its seen deadly cell nearest their middle; on another level dimmed less than other markers | "Deadly drop", "Instant death: the spikes below", "(the area's script kills whoever lands in it)"; the hatched cells themselves label too |
-| secret door (a door, faint) | a door in the walls' look (below, "Secret doors") or one the owner's notes name, not found: with the `secrets` cheat only | "Secret door", "Looks like the wall: not found yet"; once found or open, an ordinary door |
-| secret lid (a door, faint) | a door that lies flat over something (below, "Secret lids"), shut: with the `secrets` cheat only | "Secret lid", "It lies flat over something: not opened yet"; once open, "Lid / Open" |
-| key slot (a red keyhole plate, hollow once used) | a key slot (below): table A or B entries of `amap_key_slots` | "Key slot", "Needs <item>" (the game's item name, as a locked door's key); "<item> put in" once its story flag is set; the `secrets` cheat: what it works, linked to what it opens |
-| mechanism, a key slot's | what a key slot opens (area 27's crystal coffin, object 15) | "Mechanism", "The key slot beside it opens it"; "Open" once the slot has its item (or the game holds it open) |
+| creature, may appear (a faint red ring) | table A, waiting to spawn (state 0): with the `creatures` cheat only, at its home (`creature_return_home`: its home record's cell and offset) | its name, "Not here now; may appear later" |
+| the map changes here (a purple bar) | a map block an area's script swaps (area 27's block 38): with the `secrets` cheat only | "The map changes here", "A scripted event swaps this section" |
+| deadly drop (a yellow warning triangle) | a block whose floors the plan gives the deadly kind (area 6's block 68, below), once any of them is seen: one marker a block, at its seen deadly cell nearest their middle; on another level dimmed less than other markers | "Deadly drop", "Instant death: spikes below"; the hatched cells themselves label too |
+| secret door (a door, faint) | a door in the walls' look (below, "Secret doors") or one the owner's notes name, not found: with the `secrets` cheat only | "Secret door", "Looks like a wall; not found yet"; once found or open, an ordinary door |
+| secret lid (a door, faint) | a door that lies flat over something (below, "Secret lids"), shut: with the `secrets` cheat only | "Secret lid", "Covers something; not opened yet"; once open, "Lid / Open" |
+| key slot (a red keyhole plate, hollow once used) | a key slot (below): table A or B entries of `amap_key_slots` | "Key slot", "Needs <item>" (the game's item name, as a locked door's key); "<item> placed" once its story flag is set; the `secrets` cheat: what it works, linked to what it opens |
+| mechanism, a key slot's | what a key slot opens (area 27's crystal coffin, object 15) | "Mechanism", "Opened by the key slot nearby"; "Open" once the slot has its item (or the game holds it open) |
 
 - **The object's kind** is its type record's (`vis_table_b.types[type].kind`), as `player_examine` reads it.
   `objects_load` leaves the entry's own kind at NONE for the kinds it hands to the area's `load_object` hook, a
@@ -628,7 +628,7 @@ markers and their labels, then places them on the plan.
   and pushes the player along its heading, then loads the passage's area (`objects_update`, OBJECT_KIND_SEQUENCE);
   `creatures_load` marks them (`status.bytes[3]`) and `creature_spawn` lets them appear beside the player as no
   creature may. So they are doors (area 4's creature 58, "Creature / HP 100" under the creatures cheat, is the door
-  to HIDDEN REGION): a door marker fitted to its doorway, "Door / To AREA / The event button opens it and takes you
+  to HIDDEN REGION): a door marker fitted to its doorway, "Door / To AREA / Examine to open and go
   through", and the passage's way out is put on the door (one door with its way: the browser's link and the way's
   label kept). Off the disc they come from the creatures chunk at their home block. 60 such doors over 30 areas,
   each at a passage of the event button out of its area.
@@ -650,7 +650,7 @@ markers and their labels, then places them on the plan.
   (`amap_guide_notes`, `port/automap/automap_guide.c`) that overrides what the map makes of an entry, whatever the
   cheats. `AMAP_NOTE_SCENERY`: no marker (area 6's object #14, a body that falls over when examined, was a "Gate");
   `AMAP_NOTE_SECRET_DOOR`: a secret door (below); `AMAP_NOTE_HIDDEN`: a gate or switch with nothing to show it is
-  one, no marker until it is first opened (the secrets cheat: faint, "Hidden: nothing shows it until it is opened"; one
+  one, no marker until it is first opened (the secrets cheat: faint, "Hidden until opened"; one
   left open for good stays open, so its marker stays). Area 6's #6 (a switch that looks like a stretch of wall and
   leads to no room) and #7 (the gate it works, lock group 240: a corpse that falls) are the first (12-07). To add one, add a line before the end marker, as
   `{6, AMAP_OBJECT, 14, AMAP_NOTE_SCENERY, "a body that falls over when examined"}` (the why is for the reader and
@@ -687,7 +687,7 @@ markers and their labels, then places them on the plan.
   lists every door at 50% or more with its share and what the map makes of it. The owner's notes
   (`AMAP_NOTE_SECRET_DOOR`) can still name one the rule misses. The map:
   - shows no marker for one not found, even with `reveal`; with the `secrets` cheat a faint door, "Secret door /
-    Looks like the wall: not found yet";
+    Looks like a wall; not found yet";
   - shows an ordinary door once found: it stands open (state 1, 2 or 255; a door left open for good is 255 again when
     the area is entered, `area_restore_snapshot`), or the fog has the player's walked marks
     - within 512 of it where the plan, the door shut, has no floor (its doorway, a gap: `amap_fog_walked_near`), or
@@ -698,7 +698,7 @@ markers and their labels, then places them on the plan.
       along the corridor (walking past would find it).
 
     The walked marks are the fog's, so they keep with it (`.stamap`, the save state's `amap`): no new file or version.
-    With `secrets` its label then adds "A secret door (it looks like the wall)";
+    With `secrets` its label then adds "Secret door (looks like a wall)";
   - gives nothing away on the plan: a shut door's blocks have the wall.
 - **Secret lids.** Area 4's graveyard cave has two graves, objects #12 and #19 (type 28, a gravestone slab lying
   flat: its model 1236 high and 2560 across, mode 0xfc, lock 255, use radius 3072). They are doors to the game (kind
@@ -709,11 +709,11 @@ markers and their labels, then places them on the plan.
   its `MO.T` member: at most `AMAP_LID_HIGH` 1300 high, at least twice as wide as high) that opens when examined (a
   mode other than 0xf8-0xfa (opens by the script or by itself), a use radius, not in lock groups 0xf0-0xf3 (a
   group's switch opens it)). Such a door:
-  - shut: no marker without the `secrets` cheat (or the guide); with it a faint door, "Secret lid / It lies flat over
-    something: not opened yet";
+  - shut: no marker without the `secrets` cheat (or the guide); with it a faint door, "Secret lid / Covers
+    something; not opened yet";
   - open (state 1, 2 or 255): "Lid / Open";
   - hides the items under it (within its model's reach across, from 512 above to 2048 below its origin), while
-    shut: shown only with the `items` cheat, "Under a lid, until it is opened" (Hidden items, below);
+    shut: shown only with the `items` cheat, "Under a lid until opened" (Hidden items, below);
   - keeps its footprint off the plan while shut (`amap_lids_cover`). The two graves' slab and headstone are in the
     cave's own map block under the lid (blocks 67 and 70): a floor 140 over the cave's, walled in its middle, and
     one 1120 over, two cells deep at the far end of the model. The cave's other graves are objects with no
@@ -792,7 +792,7 @@ faint, with a line saying why it was left out. `item_hidden` (`port/automap/auto
   state ("Inside a chest"). Live the game hides it itself (`objects_update`: `ground_item_set_hidden`), but a browsed
   area, read off the disc, has it resting; once the chest stands open it lies there;
 - an item hidden (state 4, not drawn: "Hidden") or moved by an overlay (state 5: drawn, but `ground_item_find_in_reach`
-  takes states 1 and 2 only: "Moved by the area's script");
+  takes states 1 and 2 only: "Moved by a scripted event");
 - an item of a type with no pick-up reach (`ItemType.pickup_radius` 0: `PortAutomapThing.no_pickup`); none on the
   retail disc;
 - an item an overlay holds, which the data does not say: the overlays' code alone hands it over in a scene or keeps
@@ -801,9 +801,9 @@ faint, with a line saying why it was left out. `item_hidden` (`port/automap/auto
   items 5 and 6, 9's 5, 11's 7 and 26's 5 (a person hands them over), 27's 10 and 11 (in the crystal coffin: the key
   slot's scene hands one over; once its flag is set the other lies there), 21's 28 and 29, 26's 7-10, 27's 28 (the
   scripts' own), and 28's 2 (inside object 26: it drops out as that opens);
-- an item under a shut secret lid (above): area 4's item 4, under grave #19 ("Under a lid, until it is opened").
+- an item under a shut secret lid (above): area 4's item 4, under grave #19 ("Under a lid until opened").
 
-A chest itself shows once seen (the fog), and "Locked chest / A key opens it" names no key without the `items` or
+A chest itself shows once seen (the fog), and "Locked chest / Needs a key" names no key without the `items` or
 `hints` cheat. A creature's drops not dropped yet show only with the `items` cheat, as before; a drop on the ground is an
 ordinary item. The census lists, for every area as a browse finds it, each item only the cheat shows and why, and its
 count ("area NN items: N on the ground, M more with the items cheat"): 43 over 18 areas on the retail disc, a new game.
@@ -818,7 +818,7 @@ takes them). The map only reads the game: no cheat changes what the game does.
 | Cheat | Shows |
 |---|---|
 | `reveal` | the whole map of every area, explored or not, with every marker; the Tower view names every area and opens any (M3-M5) |
-| `items` | the items not lying plainly on the ground ("Hidden items": faint, and why); on a chest, "Hides <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
+| `items` | the items not lying plainly on the ground ("Hidden items": faint, and why); on a chest, "Contains <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
 | `creatures` | the creatures there now, named even before the creature book has them; the ones waiting to spawn as faint rings at their home |
 | `secrets` | what the areas' scripts change (below), what a key slot works (linked by a dashed line to what it opens), and the lock groups: a group gate (kind 52) is linked on the map by a dashed line to each door and gate of its group (kinds 0 and 50 whose lock is its `params.b[3]`, as `objects_update` opens them), and its label says how many it opens |
 | `hints` | the guide's hand-written hints ("The guide: hints"): a small blue "?" on the marker and the hint in its label. A creature or hidden item with a hint is shown with this cheat alone |
@@ -829,7 +829,7 @@ takes them). The map only reads the game: no cheat changes what the game does.
 
 - an object an overlay takes out for now or puts in later (its entry's kind set to NONE: area 17's #6, 30's #9,
   33's #3, 41's #21) is found from the game's memory (`PortAutomapThing.absent`), not a table: without the cheat it is
-  not shown (before M6 it was, from its type), with it it is faint, "Not here now: the area's script takes it out, or
+  not shown (before M6 it was, from its type), with it it is faint, "Not here now: a scripted event removes it or adds it
   puts it here later";
 - the objects a script opens, unlocks, hides or starts get a line: area 24's #2 (unlocks), 24's #3, 27's #16 and
   #19, 28's #1, #2, #3 and #26 (opens), 26's #0 (starts), 9's #5-#8, 15's #5-#9 and 30's #1-#6 (hides or shows). The
@@ -1113,7 +1113,7 @@ higher, coloured as follows:
   open is kept.
 - `automap_door_shape` (`cmake/automap_door_shape.cmake`; needs a quick save facing area 6's shut cell door, object
   11, with its `.stamap`: `ST_TEST_SHAPE_SAVE`, or `ST_SHAPE_SAVE` in the environment; no save ships): the door is
-  opened (F). The two plans have the same shape, fewer doorway floors shut; object 11 shut then "Door / Open" with a
+  opened (E). The two plans have the same shape, fewer doorway floors shut; object 11 shut then "Door / Open" with a
   floor through its doorway; the two minimaps draw the same cells, fewer greyed once open (`[automap] view: ...`,
   logged with each minimap picture); the fog's floors seen do not drop.
 - `automap_trail` (`cmake/automap_trail.cmake`): the fog test's walk in area 3 with `automap_trail` off, recent
@@ -1132,14 +1132,14 @@ higher, coloured as follows:
   and the mouse on its first way out shows "To <the area's own name>" (never "To Area N"). The picture is in
   `test_automap/hover`.
 - `automap_hover_creature` (oracle, 800x600): area 12 with every cheat; its 29 creatures are marked (3 there, the
-  rest waiting) and the first's label is its name (the creatures cheat names it), "Not here now: it may appear here",
+  rest waiting) and the first's label is its name (the creatures cheat names it), "Not here now; may appear later",
   "Not in your creature book yet" (a new game's book is empty) and "(creature #0 in area 12)"; never "Creature".
 - `st_automap_test` also runs the cheats' tests (`port/automap/tests/test_markers.c`, M6): with no cheat nothing extra
   (no ids, hints, links or "Hides"), a hinted marker only flagged; each flag shows its own and nothing else: secrets
   link a group gate to the two members of its group (a door and a gate) and give a door of another group its group,
   items show the hidden item and what its gate hides, hints the hint on its entry only and not in another area, ids
   each entry; a creature with a hint is shown with the hints cheat alone, its drop with the items cheat; an object a
-  script took out only with secrets, faint; area 28's door #1 "The area's script opens it"; area 27's block 38 a
+  script took out only with secrets, faint; area 28's door #1 "Opened by a scripted event"; area 27's block 38 a
   secret marker in the block's middle, none elsewhere or for an unused record.
 - `st_automap_test` also runs the guide's tests (`port/automap/tests/test_guide.c`): the shipped table is well formed
   (areas, tables, entries, none twice, each found); a hints file's hints are found by area, table and entry, with
@@ -1206,7 +1206,7 @@ higher, coloured as follows:
   behind. There is no stair on either flat floor, on a lone step, or unseen (except with `all`). A long stair is
   followed 4096 up and down.
 - `automap_secret_door` (oracle, reveal and ids, M7): area 11's secret doors (#0-#2) have no marker;
-  `automap_secret_door_cheat` (with secrets): #1 is a faint "Secret door / Looks like the wall: not found yet".
+  `automap_secret_door_cheat` (with secrets): #1 is a faint "Secret door / Looks like a wall; not found yet".
 - `st_automap_test` (M7): the notes (scenery skipped even with cheats; a secret door hidden, faint with secrets, a
   door once found or open; the shipped table well formed, with area 6's #14), the hazard markers
   (`test_hazards`), the fog's walked-through-a-gap test (`amap_fog_walked_near`), and the props (`test_props`: a

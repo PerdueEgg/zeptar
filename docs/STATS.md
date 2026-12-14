@@ -29,7 +29,7 @@ Status: work in progress on branch `feat/stats` (one draft pull request, milesto
 | `stats_side` | auto | auto: Compare in the right margin, Special in the left; `left` / `right`: both on that side |
 | `stats_scale` | 100 | text size in percent |
 
-`[controls]` gains `stats` (default `I`): in a picture with no side margins (4:3) the panels are hidden until this
+`[controls]` gains `stats` (default `F6`, as Holyland's and Citadel's stats panel; `I` before the standard binds): in a picture with no side margins (4:3) the panels are hidden until this
 key shows them (over the right part of the page); it hides them again. In a wider picture they always show in the
 margins beside the 4:3 page.
 
@@ -109,7 +109,7 @@ picture's middle at its full height (`render_map_point`), so the marks follow th
 Two-handed weapons: the equip screen's item panel does not say that a weapon (category 9) takes both hands and
 empties the shield's slot. "TWO-HANDED / NO SHIELD" is written in the panel's empty lower right corner, in the game's
 font at the page's scale (`two_handed_note`). Its own setting gates it (`two_handed_note`, `--two-handed-note`, Gameplay,
-"Two-Handed Weapon Note", on by default), not `stats_overlay`; no Stats key is needed.
+"Two-Handed Note", on by default), not `stats_overlay`; no Stats key is needed.
 
 Copies: the equipment slots hold item ids and the inventory holds a count per id (`inventory.counts[id]`, the worn
 ones included: equipping changes no count), and the durability lives in the item's record (`vis_table_c.types[id]`).
@@ -118,7 +118,7 @@ row is marked when the id is in any slot, and with more carried than worn the pa
 copies share this row and one durability." (a repair mends them all). The trades are stricter: `shop_run` leaves out
 every id that is in any of the 19 item slots (the hands, reserves, armour, rings, bracelets, amulet and the five
 quick items), the spare copies too, so nothing you wear is ever on a TRADE list and there the panel says "Not worn
-(this list leaves out all you wear)." The BUY list is the shop's stock, not yours: no line there.
+(this list hides worn items)." The BUY list is the shop's stock, not yours: no line there.
 
 Above Special, the number carried; for what is not worn, its weight and that carried items weigh nothing (only
 the equipment counts against the limit). With the compare panel off or not shown, Special starts with the item's
@@ -287,10 +287,10 @@ first, so a schedule with combat or casting stops matching at its first refill.
 | `stats_duration` (disc) | an item's timer measured: item 290's runs 600 ticks (twice its peak of 300), 1800 vblanks |
 | `stats_panel` (disc, SDL3) | `tools/kbm/stats_equip_events.txt` through the menu to the right hand's list, paging it with three items given; the panel lines logged (`--stats-log`) and pictures (`--stats-shot`) |
 | `stats_shop` (disc, SDL3) | Cunes given, `--teleport 400:44:1`: the shop opens after its keeper's line; S x9 down the BUY list to the first weapon; its compare and Special |
-| `stats_shop_item` (disc, SDL3) | the same shop: the BUY list's first item (its description and measured duration), S to the second (its description), F: the confirm box (the same) |
+| `stats_shop_item` (disc, SDL3) | the same shop: the BUY list's first item (its description and measured duration), S to the second (its description), E: the confirm box (the same) |
 | `stats_trade` (disc, SDL3) | `--teleport 400:45:1`: the TRADE list's first item, a weapon given |
-| `stats_trade_worn` (disc, SDL3) | the FIERY LONG SWORD given twice, one in the right hand: the TRADE FOR HP POTION list leaves it out (rows 0 and 23), the SHORT SWORD's panel says "Not worn (this list leaves out all you wear)." |
-| `stats_repair_worn` (disc, SDL3) | the same on the REPAIR list: its rows 0, 7, 23 with 7 marked (`[stats] marks`), the SHORT SWORD "Not worn.", S to the sword: "Equipped (R HAND)" and "1 of the 2 you carry", F: the confirm box says the same |
+| `stats_trade_worn` (disc, SDL3) | the FIERY LONG SWORD given twice, one in the right hand: the TRADE FOR HP POTION list leaves it out (rows 0 and 23), the SHORT SWORD's panel says "Not worn (this list hides worn items)." |
+| `stats_repair_worn` (disc, SDL3) | the same on the REPAIR list: its rows 0, 7, 23 with 7 marked (`[stats] marks`), the SHORT SWORD "Not worn.", S to the sword: "Equipped (R HAND)" and "1 of the 2 carried", E: the confirm box says the same |
 | `stats_repair` (disc, SDL3) | `--teleport 400:47:1`: the REPAIR list, S to a worn weapon; its durability and the repair price the list shows (507 HP) |
 | `stats_equip_info` (disc, SDL3) | the figure page's More figures, then the attribute page, the right hand's list and Right through it (items given out of the bag: `V:own:ID`) |
 | `stats_arrange` (disc, SDL3) | the arrange lists, S down to a helmet: compared against no helmet |
@@ -303,8 +303,8 @@ first, so a schedule with combat or casting stops matching at its first refill.
 | `stats_book_hover` (disc, SDL3) | the same place, `V:killed:4`: Weak / Strong, and the pointer (`--kbm-events` moves) over the first weak kind: its hover note |
 | `stats_fix_off`, `stats_fix_on` (disc) | the optional fixes off and on: the element attacks and the stats page's magic attack (`V:report`) |
 | `stats_guide` (disc, SDL3) | `--ui-shot guide@500`: the Guide tab drawn |
-| `stats_pickup` (disc, SDL3) | `--auto-key-test 400:warp:...` facing a helmet on area 1's floor, F: the pick-up card (the helmet's own figures) |
-| `stats_pickup_potion` (disc, SDL3) | the same floor, facing a HEALING POTION (284), F: its card with the game's description |
+| `stats_pickup` (disc, SDL3) | `--auto-key-test 400:warp:...` facing a helmet on area 1's floor, E: the pick-up card (the helmet's own figures) |
+| `stats_pickup_potion` (disc, SDL3) | the same floor, facing a HEALING POTION (284), E: its card with the game's description |
 
 `--stats-test` steps (each at its vblank, in play): `V:equiv:N[:SEED]`, `V:give:ID`, `V:own:ID` (given and out of
 the bag: the equip info lists only items out of it), `V:equip:SLOT:ID` (as the equip screen puts it, then

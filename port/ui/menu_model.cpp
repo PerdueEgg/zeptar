@@ -60,6 +60,14 @@ void MenuModel::open_at(int section) {
     row_ = first_usable();
 }
 
+void MenuModel::open_at_slot(int section, int row, int slot) {
+    open_at(section);
+    if (usable(row)) {
+        row_ = row;
+    }
+    slot_ = slot;
+}
+
 // (the last cue made wins: Right then Clear on a slot is the clear's)
 void MenuModel::cue(MenuCue cue) {
     if (cue != MenuCue::none) {

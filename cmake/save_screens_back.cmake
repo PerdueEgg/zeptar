@@ -1,7 +1,7 @@
 # Backing out of the Load and Save screens (docs/SAVE_STATES.md, "Save screens"), with the menus holding the game as
 # they do with a window (--menu-pause-headless: the owner's freeze of 2026-12-12, a back that left the game held
 # for ever). Each screen, with each back: Escape, the controller's Circle (Pad b) and the right mouse button.
-#   pause: the pause menu's LOAD DATA, back: the pause menu again (F opens the Load screen a second time), back
+#   pause: the pause menu's LOAD DATA, back: the pause menu again (E opens the Load screen a second time), back
 #          again, CIRCLE closes the pause menu, and F2 saves in play
 #   save:  area 1's save point, back: in play (F2 saves), nothing saved as a manual save
 #   (the title's CONTINUE and NEW GAME: cmake/save_screens_title.cmake)
@@ -43,11 +43,11 @@ function(back_lines out how at)
 endfunction()
 
 foreach(how key pad mouse)
-    # pause: open the Load screen (Tab, Up, Up, F), back; F: open again; back; CIRCLE (Escape) closes the pause menu
+    # pause: open the Load screen (Tab, Up, Up, E), back; E: open again; back; CIRCLE (Escape) closes the pause menu
     back_lines(b1 ${how} 640)
     back_lines(b2 ${how} 780)
     file(WRITE ${DIR}/pause_${how}.txt "400 key down Tab\n404 key up Tab\n494 key down Up\n498 key up Up\n"
-        "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n${b1}700 key down F\n704 key up F\n${b2}"
+        "510 key down Up\n514 key up Up\n544 key down E\n548 key up E\n${b1}700 key down E\n704 key up E\n${b2}"
         "860 key down Escape\n864 key up Escape\n")
     set(ENV{ST_DATA_DIR} ${DIR}/pause_${how})
     execute_process(COMMAND ${EXE} ${common} --skip-frontend --kbm-events ${DIR}/pause_${how}.txt --press 1000:F2
@@ -63,9 +63,9 @@ foreach(how key pad mouse)
     endif()
     want("${log}" pause_${how} "[quick] saved:")
 
-    # save: the save point (F), back, then F2 in play
+    # save: the save point (E), back, then F2 in play
     back_lines(b1 ${how} 540)
-    file(WRITE ${DIR}/save_${how}.txt "450 key down F\n454 key up F\n${b1}")
+    file(WRITE ${DIR}/save_${how}.txt "450 key down E\n454 key up E\n${b1}")
     set(ENV{ST_DATA_DIR} ${DIR}/save_${how})
     execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/save_${how}.txt
             --press 800:F2 --max-vblanks 900 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
@@ -81,7 +81,7 @@ foreach(how key pad mouse)
 endforeach()
 # a choice with the game held as well: Enter on "Save as new" at the save point, then (after the picker's backs below)
 # the slot and its first save (that save) from the pause menu; the game goes on after each (F2 saves)
-file(WRITE ${DIR}/choose_save.txt "450 key down F\n454 key up F\n540 key down Return\n544 key up Return\n")
+file(WRITE ${DIR}/choose_save.txt "450 key down E\n454 key up E\n540 key down Return\n544 key up Return\n")
 set(ENV{ST_DATA_DIR} ${DIR}/choose)
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/choose_save.txt
         --max-vblanks 900 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
@@ -93,7 +93,7 @@ want("${log}" choose_save "/saves/slot01/saves/s0001.stsave (area 1)" "[saves] t
 # the Save screen's other slots: E (R1) to the new slot (slot 2), Save as new there: slot 2 is current, F2 saves in
 # it; then Q (L1) back to slot 1 and a save there: slot 1 is current again
 file(COPY ${DIR}/choose/saves DESTINATION ${DIR}/other)
-file(WRITE ${DIR}/other_new.txt "450 key down F\n454 key up F\n520 key down E\n524 key up E\n"
+file(WRITE ${DIR}/other_new.txt "450 key down E\n454 key up E\n520 key down E\n524 key up E\n"
     "560 key down Return\n564 key up Return\n")
 set(ENV{ST_DATA_DIR} ${DIR}/other)
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/other_new.txt
@@ -104,7 +104,7 @@ if(NOT r EQUAL 2)
 endif()
 want("${log}" other_new "Save screen: slot 2, on the saves, row 0 (save as new)" "[saves] (in slot 2)"
     "/saves/slot02/saves/s0001.stsave (area 1)" "[saves] slot 2 is the current slot" "/saves/slot02/quick/q0.stquick")
-file(WRITE ${DIR}/other_back.txt "450 key down F\n454 key up F\n520 pad down Pad leftshoulder\n"
+file(WRITE ${DIR}/other_back.txt "450 key down E\n454 key up E\n520 pad down Pad leftshoulder\n"
     "524 pad up Pad leftshoulder\n560 pad down Pad a\n564 pad up Pad a\n")
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --save-slot 2
         --kbm-events ${DIR}/other_back.txt --max-vblanks 900 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)
@@ -120,7 +120,7 @@ foreach(how key pad mouse)
     back_lines(b1 ${how} 660)
     back_lines(b2 ${how} 720)
     file(WRITE ${DIR}/picker_${how}.txt "400 key down Tab\n404 key up Tab\n494 key down Up\n498 key up Up\n"
-        "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n600 key down Return\n604 key up Return\n"
+        "510 key down Up\n514 key up Up\n544 key down E\n548 key up E\n600 key down Return\n604 key up Return\n"
         "${b1}${b2}800 key down Escape\n804 key up Escape\n")
     set(ENV{ST_DATA_DIR} ${DIR}/choose)
     execute_process(COMMAND ${EXE} ${common} --skip-frontend --kbm-events ${DIR}/picker_${how}.txt --press 1000:F2
@@ -134,7 +134,7 @@ foreach(how key pad mouse)
 endforeach()
 file(REMOVE_RECURSE ${DIR}/choose/saves/slot01/quick) # (the F2s above: the Load screen's first save the manual one)
 file(WRITE ${DIR}/choose_load.txt "400 key down Tab\n404 key up Tab\n494 key down Up\n498 key up Up\n"
-    "510 key down Up\n514 key up Up\n544 key down F\n548 key up F\n600 key down Return\n604 key up Return\n"
+    "510 key down Up\n514 key up Up\n544 key down E\n548 key up E\n600 key down Return\n604 key up Return\n"
     "640 key down Return\n644 key up Return\n")
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --kbm-events ${DIR}/choose_load.txt --press 1000:F2
         --max-vblanks 1100 RESULT_VARIABLE r OUTPUT_VARIABLE log ERROR_VARIABLE log)

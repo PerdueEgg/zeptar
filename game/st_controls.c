@@ -14,6 +14,8 @@
 #include <sys/types.h>
 #include <LIBGTE.H>
 #include <game/core/data.h>
+#include <game/input/pad.h>
+#include <game/input/pad_buttons.h>
 #include <game/player/equip_slots.h>
 #include <game/world/lighting.h>
 #include <port/controls.h>
@@ -71,6 +73,26 @@ void port_hook_player_update_look(void) {
 
 unsigned int st_controls_game_button(int pad_action) {
     return pad_action >= 0 && pad_action < 12 ? pad_state.buttons[pad_action] : 0;
+}
+
+int st_controls_default_buttons(void) {
+    static const u16 defaults[12] = {
+        PAD_BUTTON_UP, PAD_BUTTON_DOWN, PAD_BUTTON_LEFT, PAD_BUTTON_RIGHT, PAD_BUTTON_L1, PAD_BUTTON_R1,
+        PAD_BUTTON_L2, PAD_BUTTON_R2, PAD_BUTTON_TRIANGLE, PAD_BUTTON_SQUARE, PAD_BUTTON_CROSS, PAD_BUTTON_CIRCLE,
+    };
+    int i, set = 0;
+
+    for (i = 0; i < 12; i++) {
+        set |= pad_state.buttons[i];
+    }
+    for (i = 0; set != 0 && i < 12; i++) { /* (all 0: not set up yet, the game's own start sets the defaults) */
+        if (pad_state.buttons[i] != defaults[i]) {
+            pad_set_default_buttons();
+            pad_update_action_mask();
+            return 1;
+        }
+    }
+    return 0;
 }
 
 unsigned int st_controls_game_held(void) {

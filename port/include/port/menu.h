@@ -32,6 +32,9 @@ int menu_event(const void *sdl_event);
 /* the pad's buttons as the game may see them: none while the menu is open, and after it closes none of those still
  * held from the menu until they are let go */
 unsigned int menu_pad_filter(unsigned int held);
+/* the player menu opens on Key Bindings' controller slots (the game's BUTTON entry, taken over: controls.h); 0 when it
+ * cannot (it did not start) */
+int menu_open_controller_bindings(void);
 /* 1 while the menu is open (the game gets no input; no fast forward) */
 int menu_holds_input(void);
 /* 1 while the game is to be held still: the menu is open, the menu_pause setting is on, it is not a headless

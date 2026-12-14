@@ -272,17 +272,17 @@ static const char *gate_noun(const PortAutomapThing *t) {
 static const char *gate_how(const PortAutomapThing *t) {
     switch (t->mode) {
     case GATE_MODE_AUTO:
-        return "It moves by itself when you come near";
+        return "Moves when you come near";
     case GATE_MODE_AUTO_STAY_OPEN:
-        return "It moves by itself when you come near, once";
+        return "Moves when you come near (once)";
     case GATE_MODE_BY_SCRIPT:
-        return "The area's script works it";
+        return "Moved by a scripted event";
     default:
         if (t->no_use) {
-            return "Out of reach: something else works it";
+            return "Out of reach: worked from elsewhere";
         }
-        return t->mode == GATE_MODE_STAY_OPEN ? "Examine it: it opens and stays open"
-                                              : "Examine it: it opens, and shuts once you leave";
+        return t->mode == GATE_MODE_STAY_OPEN ? "Examine to open; stays open"
+                                              : "Examine to open; shuts when you leave";
     }
 }
 
@@ -320,20 +320,20 @@ static void door(const PortAutomapThing *t, const PortAutomapThing *things, int 
     if (t->lock == LOCK_UNLOCKED) {
         snprintf(m->text, sizeof m->text, "%s", what);
     } else if (t->lock == LOCK_FROM_FRONT || t->lock == LOCK_FROM_BACK) {
-        snprintf(m->text, sizeof m->text, "Locked %s\nOpens from one side only (its %s)", noun,
+        snprintf(m->text, sizeof m->text, "Locked %s\nOpens from the %s side only", noun,
             t->lock == LOCK_FROM_FRONT ? "front" : "back");
     } else if (t->lock >= LOCK_GROUP_FIRST && t->lock <= LOCK_GROUP_LAST) {
         snprintf(m->text, sizeof m->text, "Locked %s\nOpened from elsewhere", noun);
     } else if (t->lock >= 0xfe || t->lock + KEY_ITEM_BASE > 313) {
         snprintf(m->text, sizeof m->text, "Locked %s\nNo key opens it", noun);
     } else if (chest && !(cheats & (AMAP_CHEAT_ITEMS | AMAP_CHEAT_HINTS))) {
-        snprintf(m->text, sizeof m->text, "Locked %s\nA key opens it", noun);
+        snprintf(m->text, sizeof m->text, "Locked %s\nNeeds a key", noun);
     } else {
         snprintf(m->text, sizeof m->text, t->kind == KIND_GATE ? "Locked %s\nNeeds %s" : "Locked %s\nKey: %s", noun,
             name_or(names->item, t->lock + KEY_ITEM_BASE, "Item %d", buf, sizeof buf));
     }
     if (sw && t->link != LOCK_UNLOCKED && group_members(things, n, t->link) > 0) {
-        add_line(m, "Opens and shuts others with it");
+        add_line(m, "Also opens and shuts other doors");
     } else if (!sw && !is_door && !chest && !(t->lock >= LOCK_GROUP_FIRST && t->lock <= LOCK_GROUP_LAST)) {
         add_line(m, gate_how(t)); /* (not one a switch works: the switch is how) */
     }
@@ -381,7 +381,7 @@ static void sequence_door(const PortAutomapThing *t, const PortAutomapThing *thi
     } else if (way != NULL) {
         add_line(m, "To another part of this area");
     }
-    add_line(m, "The event button opens it and takes you through");
+    add_line(m, "Examine to open and go through");
 }
 
 /* "line" added to a label on a line of its own */
@@ -418,11 +418,11 @@ static const struct {
     { 21, 46, BY_SCRIPT_WATCHES }, { 24, 4, BY_SCRIPT_WATCHES },
 };
 static const char *const by_script_text[] = {
-    "The area's script opens it (no key)",
-    "The area's script unlocks it (no key)",
-    "The area's script hides or shows it",
-    "It does nothing until the area's script starts it",
-    "The area's script answers when it is worked",
+    "Opened by a scripted event (no key)",
+    "Unlocked by a scripted event (no key)",
+    "Hidden or shown by a scripted event",
+    "Inactive until a scripted event starts it",
+    "Starts a scripted event when used",
 };
 /* the map blocks a script swaps (272: records 38 and 330, src/maps/272_poisonous_cavern/map.c) */
 static const struct {
@@ -529,7 +529,7 @@ static void key_slot(const PortAutomapThing *t, const AmapNames *names, int chea
     m->angle = (float)t->yaw * (TWO_PI / 4096.0f);
     if (t->slot_done) {
         m->flags |= PORT_AUTOMAP_MARK_DONE;
-        snprintf(m->text, sizeof m->text, "Key slot\n%s put in", item);
+        snprintf(m->text, sizeof m->text, "Key slot\n%s placed", item);
     } else {
         snprintf(m->text, sizeof m->text, "Key slot\nNeeds %s", item);
     }
@@ -539,8 +539,8 @@ static void key_slot(const PortAutomapThing *t, const AmapNames *names, int chea
             m->flags |= PORT_AUTOMAP_MARK_OPENER;
             add_line(m, "Opens a mechanism (linked)");
         } else {
-            snprintf(line, sizeof line, "%s", s->does == AMAP_SLOT_GIVES ? "Its scene brings out things to take"
-                                                                         : "Its scene changes the area");
+            snprintf(line, sizeof line, "%s", s->does == AMAP_SLOT_GIVES ? "Its cutscene reveals items"
+                                                                         : "Its cutscene changes the area");
             add_line(m, line);
         }
     }
@@ -680,7 +680,7 @@ static const char *item_hidden(const PortAutomapThing *t, const PortAutomapThing
     int k, h;
 
     if (lid_over(t, things, n) != NULL) {
-        return "Under a lid, until it is opened";
+        return "Under a lid until opened";
     }
     if (t->index < 32) {
         for (k = 0; k < n; k++) { /* (in a chest: an item gate's, while it is shut) */
@@ -697,20 +697,20 @@ static const char *item_hidden(const PortAutomapThing *t, const PortAutomapThing
                         (o != NULL && thing_open(o->state));
 
             if (!freed) {
-                return held_items[h].why == HELD_SCENE    ? "Handed over in a scene, not lying here to take"
-                       : held_items[h].why == HELD_INSIDE ? "Inside something the area's script opens"
-                                                          : "Held by the area's script, not lying here to take";
+                return held_items[h].why == HELD_SCENE    ? "Given in a cutscene, not picked up here"
+                       : held_items[h].why == HELD_INSIDE ? "Inside something a scripted event opens"
+                                                          : "Given by a scripted event, not picked up here";
             }
         }
     }
     if (t->state == ITEM_HIDDEN) {
-        return "Hidden: not lying here to take";
+        return "Hidden: not picked up here";
     }
     if (t->state == ITEM_SCRIPTED) {
-        return "Moved by the area's script: not one to pick up";
+        return "Moved by a scripted event: cannot be picked up";
     }
     if (t->no_pickup) {
-        return "Not one to pick up";
+        return "Cannot be picked up";
     }
     return NULL;
 }
@@ -768,7 +768,7 @@ int amap_markers_secrets(int area, const unsigned char *records, int cheats, Por
         m->x = (float)((r[8] << 12) + 2048);
         m->y = (float)((r[9] << 12) + ((r[11] - 128) << 7));
         m->z = (float)((r[10] << 12) + 2048);
-        snprintf(m->text, sizeof m->text, "The map changes here\nThe area's script swaps this block for another");
+        snprintf(m->text, sizeof m->text, "The map changes here\nA scripted event swaps this section");
         if (cheats & AMAP_CHEAT_IDS) {
             char line[48];
 
@@ -836,11 +836,11 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                     m->flags |= PORT_AUTOMAP_MARK_DONE;
                     snprintf(m->text, sizeof m->text, "Mechanism\nOpen");
                 } else {
-                    snprintf(m->text, sizeof m->text, "Mechanism\nThe key slot beside it opens it");
+                    snprintf(m->text, sizeof m->text, "Mechanism\nOpened by the key slot nearby");
                 }
                 if (cheats & AMAP_CHEAT_SECRETS) {
                     m->group = SLOT_GROUP + s;
-                    add_line(m, "Its key slot opens it (linked)");
+                    add_line(m, "Opened by its key slot (linked)");
                 }
                 break;
             }
@@ -860,7 +860,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                             continue;
                         }
                         m->flags |= PORT_AUTOMAP_MARK_FAINT | PORT_AUTOMAP_MARK_CHEAT | PORT_AUTOMAP_MARK_HIDDEN;
-                        add_line(m, "Hidden: nothing shows it until it is opened");
+                        add_line(m, "Hidden until opened");
                     }
                 } else if ((note == AMAP_NOTE_SECRET_DOOR && (t->kind == KIND_DOOR || t->kind == KIND_MODEL_DOOR)) ||
                     amap_object_secret_door(t)) {
@@ -871,9 +871,9 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                             continue;
                         }
                         m->flags |= PORT_AUTOMAP_MARK_FAINT | PORT_AUTOMAP_MARK_CHEAT | PORT_AUTOMAP_MARK_HIDDEN;
-                        snprintf(m->text, sizeof m->text, "Secret door\nLooks like the wall: not found yet");
+                        snprintf(m->text, sizeof m->text, "Secret door\nLooks like a wall; not found yet");
                     } else if (cheats & AMAP_CHEAT_SECRETS) {
-                        add_line(m, "A secret door (it looks like the wall)");
+                        add_line(m, "Secret door (looks like a wall)");
                     }
                 } else if (amap_object_lid(t)) {
                     /* a secret lid (a grave's slab): it lies flat, no door to the eye. Before it is opened only with
@@ -883,7 +883,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                             continue;
                         }
                         m->flags |= PORT_AUTOMAP_MARK_FAINT | PORT_AUTOMAP_MARK_CHEAT | PORT_AUTOMAP_MARK_HIDDEN;
-                        snprintf(m->text, sizeof m->text, "Secret lid\nIt lies flat over something: not opened yet");
+                        snprintf(m->text, sizeof m->text, "Secret lid\nCovers something; not opened yet");
                     } else {
                         snprintf(m->text, sizeof m->text, "Lid\nOpen");
                     }
@@ -895,7 +895,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                 m->area = t->lock;
                 snprintf(m->text, sizeof m->text, "To %s\n%s",
                     name_or(names->area, t->lock, "Area %d", buf, sizeof buf),
-                    t->kind == KIND_WARP ? "A way out (the event button)" : "A way out (walk in)");
+                    t->kind == KIND_WARP ? "Exit (examine)" : "Exit (walk in)");
                 break;
             case KIND_PASSAGE:
                 /* its cell (position >> 12) is where it takes the player: the marker in its middle */
@@ -905,7 +905,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                 m->z = (float)((t->z >> 12) * 4096 + 2048);
                 if (t->lock == here && t->arg) {
                     /* (the area loaded again: a lift or passage to another part of it) */
-                    snprintf(m->text, sizeof m->text, "A passage within this area\n(the event button)");
+                    snprintf(m->text, sizeof m->text, "Passage within this area\n(examine)");
                     break;
                 }
                 if (amap_object_area_trigger(t, here)) {
@@ -916,7 +916,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                 }
                 snprintf(m->text, sizeof m->text, "To %s\n%s",
                     name_or(names->area, t->lock, "Area %d", buf, sizeof buf),
-                    t->arg ? "A passage (the event button)" : "A passage");
+                    t->arg ? "Passage (examine)" : "Passage");
                 break;
             case KIND_SAVE_POINT:
                 m->kind = PORT_AUTOMAP_MARK_SAVE;
@@ -928,7 +928,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                 break;
             case KIND_MESSAGE:
                 m->kind = PORT_AUTOMAP_MARK_MESSAGE;
-                snprintf(m->text, sizeof m->text, "Message stone\nRead from its front");
+                snprintf(m->text, sizeof m->text, "Message stone\nRead from the front");
                 break;
             default:
                 continue;
@@ -939,7 +939,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                     continue;
                 }
                 m->flags |= PORT_AUTOMAP_MARK_FAINT | PORT_AUTOMAP_MARK_CHEAT;
-                add_line(m, "Not here now: the area's script takes it out, or puts it here later");
+                add_line(m, "Not here now: a scripted event removes it or adds it later");
             }
             if (cheats & AMAP_CHEAT_SECRETS) {
                 add_line(m, script_line(here, t->index));
@@ -950,7 +950,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
 
                         m->group = t->link;
                         m->flags |= PORT_AUTOMAP_MARK_OPENER;
-                        snprintf(buf, sizeof buf, "Works %d door%s and mechanism%s with it (linked)", k, k == 1 ? "" : "s",
+                        snprintf(buf, sizeof buf, "Works %d door%s and mechanism%s (linked)", k, k == 1 ? "" : "s",
                             k == 1 ? "" : "s");
                         add_line(m, buf);
                     } else if ((t->kind == KIND_DOOR || t->kind == KIND_GATE) && t->lock >= LOCK_GROUP_FIRST &&
@@ -967,7 +967,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                     if (things[k].source == PORT_AUTOMAP_THING_ITEM && things[k].index == t->link) {
                         char line[96];
 
-                        snprintf(line, sizeof line, "Hides %s",
+                        snprintf(line, sizeof line, "Contains %s",
                             name_or(names->item, things[k].kind, "Item %d", buf, sizeof buf));
                         add_line(m, line);
                         break;
@@ -1033,7 +1033,7 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
                            ? name_or(names->creature, t->kind, "Creature", buf, sizeof buf)
                            : "Creature";
                 if (waiting) {
-                    snprintf(m->text, sizeof m->text, "%s\nNot here now: it may appear here", name);
+                    snprintf(m->text, sizeof m->text, "%s\nNot here now; may appear later", name);
                 } else {
                     snprintf(m->text, sizeof m->text, "%s\nHP %d / %d", name, t->hp, t->max_hp);
                 }
@@ -1149,8 +1149,7 @@ int amap_markers_hazards(const PortAutomapPlan *plan, int reveal, PortAutomapMar
                 h->x = plan->x0 + ((float)(pick % plan->width) + 0.5f) * PORT_AUTOMAP_CELL;
                 h->z = plan->z0 + ((float)(pick / plan->width) + 0.5f) * PORT_AUTOMAP_CELL;
                 h->y = (float)plan->layers[pick * PORT_AUTOMAP_LAYERS + pick_n].y;
-                snprintf(h->text, sizeof h->text, "Deadly drop\nInstant death: the spikes below\n(the area's script kills "
-                                                  "whoever lands in it)");
+                snprintf(h->text, sizeof h->text, "Deadly drop\nInstant death: spikes below");
             }
         }
     }

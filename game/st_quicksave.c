@@ -76,7 +76,7 @@ static const char *not_now(int kind) {
         return "not now (the player is busy)";
     }
     if (kind != PORT_QUICK_SAVE && viewer.state == VIEWER_STATE_SCRIPTED) {
-        return "not during a scene";
+        return "not during a cutscene";
     }
     return NULL;
 }
@@ -202,13 +202,13 @@ void st_quick_vblank(void) {
     if (area_state.loading != 0) {
         why = "an area is loading";
     } else if (viewer.state == VIEWER_STATE_SCRIPTED) {
-        why = "not during a scene";
+        why = "not during a cutscene";
     } else if (kind != PORT_QUICK_SAVE) {
         why = area_state.hooks == NULL                ? "the game is starting"
-              : viewer.state == VIEWER_STATE_DYING    ? "the player is dead (the game over screen)"
+              : viewer.state == VIEWER_STATE_DYING    ? "not on the game over screen"
               : viewer.state == VIEWER_STATE_SHOP || viewer.state == VIEWER_STATE_FROZEN
-                  ? "in a shop (its talk or its menu)"
-              : port_vblank_count - port_frame_hook_vblank > 60 ? "not in play (a menu)"
+                  ? "not in a shop"
+              : port_vblank_count - port_frame_hook_vblank > 60 ? "not in a menu"
                                                                 : NULL; /* (a long frame) */
     }
     if (why != NULL) {

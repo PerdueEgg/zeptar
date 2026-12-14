@@ -1,4 +1,4 @@
-# The extended stats' pick-up test (stats_pickup): warped (--auto-key-test) facing an item on area 1's floor, F
+# The extended stats' pick-up test (stats_pickup): warped (--auto-key-test) facing an item on area 1's floor, E
 # holds it up.
-700 key down F
-704 key up F
+700 key down E
+704 key up E

@@ -879,7 +879,7 @@ bool worn_lines(const Focus &f) {
     int s[STATS_SLOTS];
     int n = worn_slots(f.item, s);
     if (n == 0) {
-        note(game.shop_list == PORT_FOCUS_SHOP_TRADE ? "Not worn (this list leaves out all you wear)." : "Not worn.");
+        note(game.shop_list == PORT_FOCUS_SHOP_TRADE ? "Not worn (this list hides worn items)." : "Not worn.");
         return false;
     }
     std::string where;
@@ -892,7 +892,7 @@ bool worn_lines(const Focus &f) {
     log_line("Equipped (%s)", where.c_str());
     int carried = game.items[f.item].carried;
     if (carried > n) {
-        note("%d of the %d you carry; the copies share this row and one durability.", n, carried);
+        note("%d of the %d carried; copies share this row and one durability.", n, carried);
     }
     return true;
 }
@@ -920,7 +920,7 @@ void compare_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
         }
     }
     if (f.slot == STATS_SLOT_RIGHT_RESERVE || f.slot == STATS_SLOT_LEFT_RESERVE) {
-        note("A reserve slot weighs nothing and adds nothing until it is swapped into the hand.");
+        note("Reserve slots add no weight or stats until swapped into the hand.");
     }
     rule();
     if (ImGui::BeginTable("cmp", 3, ImGuiTableFlags_SizingFixedFit)) {
@@ -943,7 +943,7 @@ void compare_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
                 row(label, u, v);
             }
         }
-        row("Defence", x.armour_defence, y.armour_defence);
+        row("Defense", x.armour_defence, y.armour_defence);
         row("Magic def", x.magic_defence, y.magic_defence);
         if (x.shield_defence != 0 || y.shield_defence != 0) {
             row("Shield up", x.shield_defence, y.shield_defence);
@@ -1054,10 +1054,10 @@ void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
                 line("Double damage: %d%% a hit (with your gear %d%%).", n * 5, with.retail.double_damage_chance);
                 break;
             case STATS_BONUS_LIGHT:
-                line(n == 2 ? "Darkens what you see (over any brighter gear)." : "Lights what you see a little.");
+                line(n == 2 ? "Darkens vision (overrides brighter gear)." : "Brightens vision a little.");
                 break;
             case STATS_BONUS_AILMENT_SHORTEN:
-                line("Ailments shorter: %d (with your gear they last %d%% of their time).", n,
+                line("Shorter ailments: %d (with your gear: %d%% of normal length).", n,
                      with.retail.status_time_scale);
                 break;
             case STATS_BONUS_HP_DRAIN:
@@ -1067,17 +1067,17 @@ void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
                 line("Drains MP: %d%% of the damage you deal back as MP.", n);
                 break;
             case STATS_BONUS_SEAL:
-                line("Seals magic: no spells while worn (while %s works, you can).", item_name(296));
+                line("Seals magic: no spells while worn (unless %s is active).", item_name(296));
                 break;
             default:
                 if (j == 2 && k >= 9 && k <= 14) {
                     int e = k - 9;
                     if (cat == STATS_CAT_HELMET || cat == STATS_CAT_ARMOR || cat == STATS_CAT_FULL_PLATE ||
                         cat == STATS_CAT_GLOVES || cat == STATS_CAT_BOOTS || cat == STATS_CAT_BRACELET) {
-                        line("%s %d: %s defence %+d.", element_name(e), n, element_name(e),
+                        line("%s %d: %s defense %+d.", element_name(e), n, element_name(e),
                              with.retail.element_defence[e] - without.retail.element_defence[e]);
                     } else if (cat == STATS_CAT_SHIELD) {
-                        line("%s %d: %s defence +%d while the shield is raised.", element_name(e), n,
+                        line("%s %d: %s defense +%d while the shield is raised.", element_name(e), n,
                              element_name(e), n / 2);
                     } else if (cat == STATS_CAT_WEAPON || cat == STATS_CAT_TWO_HANDED) {
                         line("%s %d: %s damage on each hit, level %d.", element_name(e), n, element_name(e),
@@ -1105,7 +1105,7 @@ void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
         }
         if (hp != 0 || mp != 0) {
             shown++;
-            line("Worn, its attributes add %d max HP and %d max MP.", hp, mp);
+            line("Its attributes add %d max HP and %d max MP when worn.", hp, mp);
         }
         // a ring: the magics it lets you equip (the disc's spell word for the ring, as the equip screen's magic list
         // and EQUIP INFO's ring grid read it), each with what the spell card shows: the game has no description
@@ -1126,10 +1126,10 @@ void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
         }
     }
     if (shown == 0) {
-        note(equipment ? "Nothing hidden." : "Not something you wear.");
+        note(equipment ? "Nothing hidden." : "Not equippable.");
     }
     if (!equipment && it.weight != 0) {
-        line("Weight %s (carried, it weighs nothing: only what you wear counts).", weight_text(it.weight).c_str());
+        line("Weight %s (counts only when worn, not when carried).", weight_text(it.weight).c_str());
     }
     if (it.max_durability != 0) {
         rule();
@@ -1187,7 +1187,7 @@ void item_card(const Panel &p, float fs, int id, const StatsDerived &with, const
         for (int e = 0; e < 6; e++) {
             part((std::string(element_name(e)) + " atk").c_str(), element_attack(with, e) - element_attack(without, e));
         }
-        part("Defence", a.armour_defence - b.armour_defence);
+        part("Defense", a.armour_defence - b.armour_defence);
         part("Magic def", a.magic_defence - b.magic_defence);
         part("Shield up", a.shield_defence - b.shield_defence);
         for (int e = 0; e < 6; e++) {
@@ -1239,10 +1239,10 @@ void item_card(const Panel &p, float fs, int id, const StatsDerived &with, const
                 line("Double damage %d%%", n * 5);
                 break;
             case STATS_BONUS_LIGHT:
-                line(n == 2 ? "Darkens your sight" : "Lights your sight");
+                line(n == 2 ? "Darkens vision" : "Brightens vision");
                 break;
             case STATS_BONUS_AILMENT_SHORTEN:
-                line("Ailments shorter %d", n);
+                line("Shorter ailments %d", n);
                 break;
             case STATS_BONUS_HP_DRAIN:
                 line("Drains HP %d%%", n);
@@ -1266,18 +1266,18 @@ void item_card(const Panel &p, float fs, int id, const StatsDerived &with, const
 const char *const attribute_blurb[14] = {
     "+5 max HP.",                                                         // STR
     "+1 max HP. Swings and bow draws faster (+1% per 16).",               // SPD
-    "+1 max HP. Defence +1 per 4.",                                       // DEF
+    "+1 max HP. Defense +1 per 4.",                                       // DEF
     "+1 max HP. Shorter stagger when hit (+1 impact per 16).",            // BAL
     "+1 max HP. A weapon's slash attack counts only your gear's SLA.",    // SLA
     "+1 max HP. A weapon's smash attack counts only your gear's SMH.",    // SMH
     "+1 max HP. A weapon's pierce attack counts only your gear's PIR.",   // PIR
     "+5 max MP.",                                                         // SPR
     "+1 max MP. Spells recharge faster.",                                 // FOC
-    "+1 max MP. Magic defence +1 per 4.",                                 // HAM
+    "+1 max MP. Magic defense +1 per 4.",                                 // HAM
     "+1 max MP. Ailments end sooner (+1 recovery per 16).",               // PUR
-    "+1 max MP. Fire and cold: spell level +1 per 6, defence +1 per 28.", // PAR
-    "+1 max MP. Poison and acid: spell level +1 per 6, defence +1 per 28; resist poison +3% per 80.", // MEL
-    ("+1 max MP. Holy and dark: spell level +1 per 6, defence +1 per 28; resist paralysis, darkness, slow "
+    "+1 max MP. Fire and cold: spell level +1 per 6, defense +1 per 28.", // PAR
+    "+1 max MP. Poison and acid: spell level +1 per 6, defense +1 per 28; resist poison +3% per 80.", // MEL
+    ("+1 max MP. Holy and dark: spell level +1 per 6, defense +1 per 28; resist paralysis, darkness, slow "
     "and curse +3% per 80."), // SOL
 };
 
@@ -1299,7 +1299,7 @@ std::string figure_changes(const StatsDerived &a, const StatsDerived &b) {
         std::snprintf(label, sizeof label, "%s atk", attribute_short(4 + i));
         add(label, x.weapon_attack[i], y.weapon_attack[i]);
     }
-    add("Defence", x.armour_defence, y.armour_defence);
+    add("Defense", x.armour_defence, y.armour_defence);
     add("Magic def", x.magic_defence, y.magic_defence);
     for (int e = 0; e < 6; e++) {
         char label[32];
@@ -1358,7 +1358,7 @@ void soul_pod_panels(const Panel &left, const Panel &right, float fs, int attr) 
         const StatsRetail &x = now.retail, &y = after.retail;
         row("Max HP", x.max_hp, y.max_hp);
         row("Max MP", x.max_mp, y.max_mp);
-        row("Defence", x.armour_defence, y.armour_defence);
+        row("Defense", x.armour_defence, y.armour_defence);
         row("Magic def", x.magic_defence, y.magic_defence);
         for (int e = 0; e < 6; e++) {
             char label[32];
@@ -1575,7 +1575,7 @@ void book_panel(const Panel &p, float fs, int kind, const StatsDerived &now) {
         if (dmg > 0) {
             int hits = (c.max_hp + dmg - 1) / dmg, centre = (c.max_hp + dmg * 2 - 1) / (dmg * 2);
             line("Full swing %d: %d hit%s to kill", dmg, hits, hits == 1 ? "" : "s");
-            note("dead centre and close: %d", centre);
+            note("dead center and close: %d", centre);
         } else {
             line("Your swing does no damage");
         }
@@ -1678,11 +1678,11 @@ void status_panel(const Panel &p, float fs, const StatsDerived &now) {
         };
         if (x.hp_regen_interval != 0) {
             head();
-            line("HP: %s back while below half.", regen_rate(x.hp_regen_interval).c_str());
+            line("HP regen: %s while below half.", regen_rate(x.hp_regen_interval).c_str());
         }
         if (x.mp_regen_interval != 0) {
             head();
-            line("MP: %s back while below half.", regen_rate(x.mp_regen_interval).c_str());
+            line("MP regen: %s while below half.", regen_rate(x.mp_regen_interval).c_str());
         }
         if (x.double_damage_chance != 0) {
             head();
@@ -1698,11 +1698,11 @@ void status_panel(const Panel &p, float fs, const StatsDerived &now) {
         }
         if (now.truth.ailment_shorten_sum != 0) {
             head();
-            line("Ailments last %d%% of their time.", x.status_time_scale);
+            line("Ailments last %d%% of normal length.", x.status_time_scale);
         }
         if (x.equipment_light != 0) {
             head();
-            line(x.equipment_light < 0 ? "Your gear darkens what you see." : "Your gear lights what you see.");
+            line(x.equipment_light < 0 ? "Your gear darkens vision." : "Your gear brightens vision.");
         }
         if (x.blocks_magic != 0) {
             head();
@@ -2040,9 +2040,9 @@ const char *const guide_attributes[] = {
     "Physical base = max HP / 80; magic base = max MP / 80. Both feed most figures below.",
     "{D0} / {D1} / {D2} attack = physical base + the gear's bonus to that attribute / 2. Points you place in "
     "{A4}, {A5}, {A6} add only max HP.",
-    "Defence = physical base + ({A2} - the shield's {A2}) / 4. Magic defence = magic base + ({A9} - the shield's "
-    "{A9}) / 4. A raised shield adds its own defences.",
-    "Element defence = ({A11} for {E0}/{E1}, {A12} for {E2}/{E3}, {A13} for {E4}/{E5}) / 4 + the armour's "
+    "Defense = physical base + ({A2} - the shield's {A2}) / 4. Magic defense = magic base + ({A9} - the shield's "
+    "{A9}) / 4. A raised shield adds its own defenses.",
+    "Element defense = ({A11} for {E0}/{E1}, {A12} for {E2}/{E3}, {A13} for {E4}/{E5}) / 4 + the armor's "
     "element, all / 7.",
     "Impact resistance = {A3} / 16 + 50. Recovery = {A10} / 16 + 50. Attack speed figure = {A1} / 8 + 100; magic "
     "speed figure = {A8} / 8 + 100.",
@@ -2052,31 +2052,32 @@ const char *const guide_damage[] = {
     "Your hit on a creature: for each of the 9 damage kinds ({D0}, {D1}, {D2}, then the elements) with level L "
     "against its weight R: L x 50000 / (R x (1000 - L)), summed.",
     "Then x the swing's gauge / 5120 (full gauge: x1), x3 for a spell, x1.5 with an attack boost, x2 for a "
-    "dead-centre close hit, and the double damage roll.",
+    "dead-center close hit, and the double damage roll.",
     "A spell's element level = magic base + the spell's power + its attribute / 6 ({A11} for {E0} and {E1}, "
     "{A12} for {E2} and {E3}, {A13} for {E4} and {E5}).",
-    "A hit on you: each of {D0}/{D1}/{D2} with level L against your defence K: L x 32500 / (K x (650 - L)); each "
-    "element against magic defence + that element's defence the same way (at least 1, {E2} can be 0).",
+    "A hit on you: each of {D0}/{D1}/{D2} with level L against your defense K: L x 32500 / (K x (650 - L)); each "
+    "element against magic defense + that element's defense the same way (at least 1, {E2} can be 0).",
     "Wards: {E0} and {E3} damage / 4; {E2} none.",
 };
 const char *const guide_elements[] = {
     "A creature's weight per damage kind decides what hurts it: damage goes as 1 / weight, 50 is usual. The "
     "creature book's panel lists Weak (40 or less) and Strong (63 or more).",
-    "Your element defences: see Attributes. A raised shield of an element adds half its amount to that defence.",
+    "Your element defenses: see Attributes. A raised shield of an element adds half its amount to that defense.",
     "A weapon's element: only a {E5} weapon's counts, and it hits as {E0} (magic base + its amount / 2, + 1/4 "
     "of matching gear); other weapon elements add nothing. The Weapon Elements fix makes each count as itself.",
 };
 const char *const guide_durability[] = {
     "Weapon: each hit adds wear: 3 if it took under 1/4 of the creature's max HP, 2 under 1/2, 1 under all of it. "
     "Every 7 wear costs 1 durability.",
-    "Armour: a hit of 1/20 of your max HP or more adds (damage x 10 / max HP + 1) x 2 wear; every 5 costs 1 "
+    "Armor: a hit of 1/20 of your max HP or more adds (damage x 10 / max HP + 1) x 2 wear; every 5 costs 1 "
     "durability of a worn piece. With the shield raised the shield takes most of it. Acid doubles it.",
     "Rings: 1 durability a cast; a ring at 0 casts nothing.",
     "Repair (shop): price x 2/3 x the durability missing, paid in HP. Broken (0): twice that.",
 };
 const char *const guide_weight[] = {
     "Weight limit = max HP / 12 + 120 (the menus show weights x 100 / 454).",
-    "Over the limit you walk slower: top speed - the excess / 5, down to standing still.",
+    "Over the limit you walk slower (top speed - the excess / 5, down to standing still) and lose weight / 10 - "
+    "limit / 10 HP every second, which can kill.",
 };
 const char *const guide_regen[] = {
     "HP and MP come back only from gear with regeneration: 1 point every 100 / (the bonus sum) ticks, rounded "
@@ -2085,8 +2086,8 @@ const char *const guide_regen[] = {
     "Drain gear returns a share of the damage you deal.",
 };
 const char *const guide_ailments[] = {
-    "Paralysis, darkness, slow and curse: resisted about (physical base / 20 + {A13} x 3 / 80 + {E5} defence x 60 / "
-    "255) % of the time. Poison the same with {A12} and {E2} defence.",
+    "Paralysis, darkness, slow and curse: resisted about (physical base / 20 + {A13} x 3 / 80 + {E5} defense x 60 / "
+    "255)% of the time. Poison the same with {A12} and {E2} defense.",
     "Lengths (at recovery 53, no gear): paralysis 7.5 s, slow 30 s, darkness 60 s, poison 60 s, curse 10 min. "
     "Each recovery point above 53 takes about 0.85% off (not curse); gear that shortens ailments scales them too.",
     "Slow and curse lower your figures while they last.",
@@ -2101,7 +2102,7 @@ const char *const guide_double[] = {
 };
 const char *const guide_soul[] = {
     "Killing a creature adds its kill bonuses (the book's second page) to your attributes at once.",
-    "A Soul Pod gives points to place: each one goes in as soon as you place it, there is no taking it back.",
+    "A Soul Pod gives points to place: each point applies as soon as you place it and cannot be undone.",
     "Each point raises max HP or MP by 1 ({A0} and {A7}: 5) and whatever that attribute feeds (Attributes).",
 };
 
@@ -2109,13 +2110,13 @@ const GuideTopic guide_topics[] = {
     {"Attributes", guide_attributes, IM_ARRAYSIZE(guide_attributes)},
     {"Damage", guide_damage, IM_ARRAYSIZE(guide_damage)},
     {"Elements", guide_elements, IM_ARRAYSIZE(guide_elements)},
-    {"Durability and repair", guide_durability, IM_ARRAYSIZE(guide_durability)},
+    {"Durability and Repair", guide_durability, IM_ARRAYSIZE(guide_durability)},
     {"Weight", guide_weight, IM_ARRAYSIZE(guide_weight)},
     {"Regeneration", guide_regen, IM_ARRAYSIZE(guide_regen)},
     {"Ailments", guide_ailments, IM_ARRAYSIZE(guide_ailments)},
-    {"Gauges and recast", guide_gauges, IM_ARRAYSIZE(guide_gauges)},
-    {"Double damage", guide_double, IM_ARRAYSIZE(guide_double)},
-    {"Soul Pods and kills", guide_soul, IM_ARRAYSIZE(guide_soul)},
+    {"Gauges and Recast", guide_gauges, IM_ARRAYSIZE(guide_gauges)},
+    {"Double Damage", guide_double, IM_ARRAYSIZE(guide_double)},
+    {"Soul Pods and Kills", guide_soul, IM_ARRAYSIZE(guide_soul)},
 };
 
 } // namespace

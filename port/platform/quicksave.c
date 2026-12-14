@@ -122,7 +122,7 @@ static void notify_named(const char *what, const char *name) {
 /* a load found nothing to load */
 static void notify_nothing(const Request *r) {
     if (r->ring) {
-        port_state_notify("Load: nothing saved yet");
+        port_state_notify("Load: no quick save yet");
     } else {
         port_state_notify("Load: nothing saved in %s", r->path);
     }
@@ -502,7 +502,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
         return NULL;
     }
     if ((int)h.image_size != size) {
-        port_state_notify("Load: %s is not a save image of this game's size", path);
+        port_state_notify("Load: %s is not a valid save (wrong size)", path);
         active.kind = PORT_QUICK_NONE;
         return NULL;
     }
@@ -699,7 +699,7 @@ void port_quick_vblank(void) {
         }
         case PORT_QUICK_SAVE:
             if (port_program_current != 3) {
-                fail_now("only in the game (the front end has no save data yet)");
+                fail_now("only during play");
                 return;
             }
             break; /* the frame hook in play, else the game's vblank (a menu: game/st_quicksave.c) */

@@ -28,6 +28,7 @@
 #include "setup.h"
 #include "ui_files.h"
 
+#include <port/controls.h>
 #include <port/menu_sounds.h>
 #include <port/presets.h>
 #include <port/update_notice.h>
@@ -935,8 +936,8 @@ std::string setup_prompts_rml() {
     std::string out;
     const SetupFlow &setup = *menu.setup;
     if (setup.model().list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
-        out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
+        out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
@@ -978,8 +979,8 @@ std::string prompts_rml() {
         return out;
     }
     if (menu.model->list_open()) {
-        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "CHOOSE");
-        out += prompt_rml({"Return"}, {"Pad a"}, "PICK");
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
+        out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
         out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         return out;
     }
@@ -1017,7 +1018,7 @@ std::string version_rml() {
     const char *newer = port_update_newer();
     if (newer[0] != 0) {
         out += "<br/><span class=\"update-out\">";
-        escaped(out, std::string(newer) + " IS OUT");
+        escaped(out, "NEW: " + std::string(newer));
         out += "</span>";
     }
     return out;
@@ -1274,6 +1275,24 @@ bool open(const char *section_id) {
             log_cheat_rows();
         }
     }
+    return true;
+}
+
+bool open_controller_bindings() {
+    if (!open("bindings")) {
+        return false;
+    }
+    int section = menu.model->section();
+    for (int row = 0; row < menu.rows->row_count(section); row++) {
+        if (menu.rows->shape(section, row).kind == RowKind::binding) {
+            menu.model->open_at_slot(section, row, PORT_CONTROLS_KEY_BINDS); // (the first controller slot)
+            break;
+        }
+    }
+    menu.scroll_wanted = true;
+    block_held(); // (the press that chose BUTTON does not also act here)
+    port_log("[menu] the game's BUTTON entry: Key Bindings, row %d, controller slot (vblank %u)\n",
+             menu.model->row(), port_vblank_count);
     return true;
 }
 
@@ -1623,7 +1642,7 @@ void draw(int w, int h, float size) {
         return;
     }
     if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
-        open_setup(true, nullptr); // (Display's Run Setup Again)
+        open_setup(true, nullptr); // (Display's Run Setup)
     }
     pad_repeat();
     if (!menu.open) {

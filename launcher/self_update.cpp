@@ -125,7 +125,7 @@ void UpdateRun::run(const std::string &tag) {
     stage("Checking the download");
     if (launcher::file_sha256(to).value_or("") != checked.sha256) {
         remove_quietly(to);
-        finish({}, "The download is not the release's file (its checksum differs). Nothing was changed.");
+        finish({}, "The download's checksum does not match. Nothing was changed.");
         return;
     }
     finish(to, {});
@@ -138,7 +138,7 @@ UpdateRun::View UpdateRun::view() const {
 
 std::string UpdateRun::install(std::span<const std::string> args) {
     if (view().state != State::ready)
-        return "The update is not ready.";
+        return "the update is not ready";
     if (thread_.joinable())
         thread_.join();
     std::string why = installation_.replace_and_start(update_, args);
