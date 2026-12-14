@@ -49,8 +49,12 @@ bool in_saves();
 // "welcome", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
 bool has_setup_page(const char *page);
 const char *setup_page_ids();
-// the open section's rows scrolled to their end at the next picture (--ui-shot TAB:end)
+// the open section's rows scrolled to their end at the next picture (--ui-shot TAB:end); on the Guide, the focused
+// topic's page
 void show_end();
+// the focus on the open section's row of that number, or on the Guide the topic of that id ("weight"): --ui-shot
+// TAB:ROW; false when there is no such row or it cannot have the focus
+bool focus_row(const char *which);
 // "display", ...: whether there is such a section (--ui-open, --ui-shot)
 bool has_section(const char *section_id);
 // the list of the sections' ids, for usage and errors ("display, graphics, ...")

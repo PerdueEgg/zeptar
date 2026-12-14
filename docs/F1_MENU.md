@@ -120,7 +120,8 @@ Tower's own look. One window over a dark shade, centred:
   that fades out to the right (the pause menu's lit lens, `row-glow`); a choice or number shows `<` value `>` arrows.
 - **Right**: the help column, at every window shape: the row's label, its whole help, and a note (why the row is dimmed now, a key
   another action shares). A dimmed row is skipped by the cursor; the pointer over it shows its help and why.
-  Key Bindings and the Guide have no help column (their notes are over the rows).
+  Key Bindings has no help column (its notes are over the rows); the Guide puts its topic's page there, wider
+  ("The Guide" below).
 - **Bottom**: the keys for what can be done now, as pictures (below).
 
 The window is 576 x 336 dp, in whole 16-dp tiles. The dp is fitted to the picture as holyland's and verdite1's menus
@@ -134,14 +135,37 @@ Problem**, and **Cheats** once unlocked (below). They are the
 same settings tables as the developers' menu (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY` (the
 renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab: Display ends with
 Run Setup (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mouse settings and notes on the controller and
-the keys in the game's menus (named from the bindings as they are now); Gameplay ends with the Interface rows (Pause While Open, on by default; Menu Size); the Guide is the
-extended stats' guide (`stats_guide()`); Updates is the version, a newer release and Update / Skip This Version
+the keys in the game's menus (named from the bindings as they are now); Gameplay ends with the Interface rows (Pause While Open, on by default; Menu Size); the Guide is how the
+game works, with the true numbers (`port/ui/guide.h`, "The Guide" below); Updates is the version, a newer release and Update / Skip This Version
 ([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "NEW: V0.2.0"
 under the build while one is known; Report a Problem is Create Report and Include Quick Save
 ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
 `--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates,
 report`, and `cheats` while it is shown; the older `menu` opens
 Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
+
+### The Guide
+
+A reference page, not settings: what the stats panels show and how the game works out its figures, from the decomp
+(docs/STATS.md, "The game's formulas"). None of the other ports has one; it follows their help column. One source,
+`port/ui/guide.cpp`, feeds both this section and the developers' menu's Guide tab (`stats_guide_tab`).
+
+- **Topics down the rows** (a narrow 96 dp column), short Title Case names: Stats Panels, Attributes, Combat Stats,
+  Damage, Elements, Gear Effects, Ailments, Gauges, Durability, Weight, Soul Pods. The focused topic's **page** takes
+  the help column's place, wider (from 216 dp to the window's right edge).
+- **A page**: the topic's title in the game's font (orange, underlined), a one-line summary (light tan), then short
+  parts under subheadings (the game's font, tan), each bullets or a small table (a tan label column, grey values, a
+  thin rule between rows). Important numbers stand out in a light tan, sparingly. The headings' sizes follow Menu
+  Size with the reading text (em units), so 100% to 200% keep their proportions. The attribute, element and damage
+  kind names come off the disc (the elements and kinds in Title Case); keys are the key and button pictures of the
+  binds in use (the controller's after a controller press), so they follow Key Bindings.
+- **Moving**: Up and Down move through the topics, the page following at once (the pointer too). On a page longer
+  than its column, Confirm (or Right) gives the page the keys: its rule turns orange, the prompts say SCROLL / BACK,
+  Up and Down scroll it three lines at a time; Back, Left or Confirm gives the keys back. The mouse wheel over the
+  page and the controller's right stick scroll it at any time. Q / E and L1 / R1 change section as anywhere.
+- **The words** follow the UI copy rules (short sentences, standard terms, no colon-then-list). The markup each topic
+  is written in (summary, subheading, bullet, table row, `{A0}` names, `{K:stats}` keys, `*marks*`) is described in
+  `port/ui/guide.h`; `st_guide_test` checks every topic against it.
 
 ### Cheats
 
@@ -361,7 +385,8 @@ controls, so a key let go in a menu is not left held for the game.
 | `port/ui/menu_tables.cpp` | The tables of rows and tabs both menus show; `row_blocked` (why a row cannot apply now) |
 | `port/ui/menu_rows.h` | `Row`, `Choice`, `Tab`, `menu_draw_rows`, `menu_apply`, `settings_tabs`: how a tab is described |
 | `port/ui/player_menu.h`, `.cpp` | The player menu: RmlUi's set-up, the page written as RML from the rows, keys, pad and mouse |
-| `port/ui/player_rows.h`, `.cpp` | Its sections and rows over the shared tables, the controls, the key bindings and the guide; its one-sentence help |
+| `port/ui/player_rows.h`, `.cpp` | Its sections and rows over the shared tables, the controls, the key bindings and the Guide's topics; its one-sentence help |
+| `port/ui/guide.h`, `.cpp` | The Guide's topics in their markup, and their page as RML (the player menu) or blocks (the developers' tab) |
 | `port/ui/key_caps.h`, `.cpp` | How a key, mouse button or controller button is drawn: which picture, its label, its width |
 | `port/ui/pad_glyphs.h`, `.cpp` | The controller's looks: the setting, Auto's choice by controller type, each Kenney family's code points |
 | `port/ui/pad_glyph_fonts.h`, `.cpp` | Kenney's fonts in Dear ImGui's atlas, for the automap's key lines |
@@ -407,7 +432,7 @@ shows the cursor while open (hiding it again on close if it was hidden).
 | Option | Does |
 | --- | --- |
 | `--ui-open TAB` | a menu open at the start on TAB: a player menu section (display, graphics, framerate, audio, controls, bindings, gameplay, map, guide; menu opens gameplay), else a developers' menu tab (`tools`, or `dev-TAB` for one both have: `dev-display`) |
-| `--ui-shot TAB@VBLANK[,...]` | (`hint@VBLANK`: the player menu's hint shown, its picture once it has faded in) the menu opened on TAB at that vblank; the window's picture (the menu over the game, at the window's resolution) written 4 pictures later as `DIR/ui_TAB_VBLANK.png`; closed after the last. `TAB:end@VBLANK`: the tab scrolled to its end (`DIR/ui_TAB_end_VBLANK.png`) |
+| `--ui-shot TAB@VBLANK[,...]` | (`hint@VBLANK`: the player menu's hint shown, its picture once it has faded in) the menu opened on TAB at that vblank; the window's picture (the menu over the game, at the window's resolution) written 4 pictures later as `DIR/ui_TAB_VBLANK.png`; closed after the last. `TAB:end@VBLANK`: the tab scrolled to its end (`DIR/ui_TAB_end_VBLANK.png`); `TAB:ROW@VBLANK`: the focus on that row, a number or on the Guide a topic's id (`guide:weight`, `DIR/ui_guide_weight_VBLANK.png`; `guide:weight:end`: that topic's page at its end) |
 | `--ui-shot-dir DIR` | where (default `.`) |
 | `--automap-shot full@VBLANK\|mini@VBLANK[,...]` | the automap's full map or minimap, written as `DIR/amap_KIND_VBLANK.png` ([AUTOMAP.md](AUTOMAP.md)) |
 | `--ui-set VBLANK:KEY=VALUE[,...]` | a setting changed at that vblank exactly as the menu changes it (applied, the window, saved) |
@@ -427,7 +452,10 @@ art), `player_menu_shot_4x3` (Graphics, Key Bindings and the old id `menu` at 96
 `player_menu_bindings` (`tools/kbm/player_menu_bindings.txt`: a key slot takes a key, a controller slot ignores a key
 and takes a button, Delete while waiting empties, F1 gives up and leaves the menu open, Delete empties a slot, a wait
 with no press gives up after its 300 vblanks; nothing saved), `state_player_menu_sounds` (the menu's four sounds between two
-save states change nothing in the game), `player_menu_input` (`tools/kbm/player_menu_events.txt`: keys and
+save states change nothing in the game), `player_menu_guide` (`tools/kbm/player_menu_guide.txt`: Down through the topics, Return gives the Damage page the
+keys, Down scrolls it, logged as `[menu] guide page damage scrolled to N of M`, Escape gives them back), `st_guide_test`
+(`port/ui/tests/test_guide.cpp`: every topic well formed, short Title Case titles, nothing of the markup left on the
+page), `player_menu_input` (`tools/kbm/player_menu_events.txt`: keys and
 the mouse move the focus, change section, open and close a list and close the menu, changing nothing; each press logs
 `[menu] player menu: SECTION, row N (LABEL)`), `player_menu_slider` (`tools/kbm/player_menu_slider.txt`,
 `cmake/player_menu_slider_check.cmake`, with a settings file of its own: Sound Effects' bar pressed at 50%, dragged off

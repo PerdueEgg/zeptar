@@ -7,8 +7,8 @@
 #include <cstring>
 #include <iterator>
 
+#include "guide.h"
 #include "menu_rows.h"
-#include "stats_view.h"
 
 #include <SDL3/SDL.h>
 
@@ -34,7 +34,7 @@ enum class Source {
     gameplay, // the shared Gameplay tab, then This Menu's rows under their heading
     controls, // the mouse and the controller
     bindings, // the keys and buttons of each action
-    guide,    // the extended stats' guide
+    guide,    // the Guide's topics (port/ui/guide.h), each page beside the list
     updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
     report,   // Create Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
@@ -478,11 +478,8 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::note, "Reports are kept in the reports folder of Zeptar's data folder.");
             break;
         case Source::guide:
-            for (const StatsGuideTopic &topic : stats_guide()) {
-                words(RowKind::heading, topic.title);
-                for (const std::string &text : topic.lines) {
-                    words(RowKind::note, text);
-                }
+            for (int topic = 0; topic < guide_topic_count(); topic++) {
+                section.lines.push_back(Line{RowKind::topic, guide_topic_title(topic), "", nullptr, nullptr, topic});
             }
             break;
         }
@@ -765,9 +762,15 @@ std::string PlayerRows::value_text(int section, int row) const {
     case RowKind::note:
     case RowKind::action:
     case RowKind::binding:
+    case RowKind::topic:
         break;
     }
     return "";
+}
+
+int PlayerRows::guide_topic(int section, int row) const {
+    const Line &l = line(section, row);
+    return l.kind == RowKind::topic ? l.action : -1;
 }
 
 std::string PlayerRows::choice_label(int section, int row, int choice) const {
@@ -843,6 +846,10 @@ std::string PlayerRows::help_note(int section, int row) const {
 bool PlayerRows::has_help(int section) const {
     const char *id = section_id(section);
     return std::strcmp(id, "bindings") != 0 && std::strcmp(id, "guide") != 0;
+}
+
+bool PlayerRows::is_guide(int section) const {
+    return std::strcmp(section_id(section), "guide") == 0;
 }
 
 float PlayerRows::number_fraction(int section, int row) const {
