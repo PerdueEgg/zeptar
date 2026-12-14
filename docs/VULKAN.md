@@ -87,7 +87,9 @@ pools. The load is small (a few dozen draws a picture), so this costs nothing me
 
 **Pipelines** are made when first used, per program, render pass, samples, blend and depth state, through one
 pipeline cache. **Vulkan 1.1 cannot resolve depth**, so the occlusion pass reads a copy of the depth made by a small
-shader (one sample of each pixel, as GL's depth blit).
+shader (one sample of each pixel, as GL's depth blit). The occlusion's distances are one image of several mip levels:
+`vkd_image_create_levels` gives a `VkdImage` per level (its own view and layout, drawn into and moved alone) and one
+view of every level for the pass that reads them all.
 
 ## 4. Validation
 
