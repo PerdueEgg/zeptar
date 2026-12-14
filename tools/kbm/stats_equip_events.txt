@@ -1,11 +1,11 @@
 # The extended stats' panel test (CMakeLists.txt, stats_panel; docs/STATS.md): from area 0's start (--skip-frontend),
-# Tab opens the menu, S and F the EQUIP screen, S x4 the right hand's row, F its list, D pages through it.
+# Tab opens the menu, S and E the EQUIP screen, S x4 the right hand's row, E its list, D pages through it.
 400 key down Tab
 404 key up Tab
 450 key down S
 454 key up S
-500 key down F
-504 key up F
+500 key down E
+504 key up E
 560 key down S
 564 key up S
 580 key down S
@@ -14,8 +14,8 @@
 604 key up S
 620 key down S
 624 key up S
-680 key down F
-684 key up F
+680 key down E
+684 key up E
 760 key down D
 764 key up D
 840 key down D

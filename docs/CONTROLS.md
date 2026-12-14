@@ -7,6 +7,7 @@ menu's Controls tab) list, rebind and save all of it.
 | File | What |
 | --- | --- |
 | `port/include/port/controls.h` | The API: actions, bindings, mouse settings, save, listen, block; the platform, renderer and game-side entry points |
+| `port/include/port/control_schemes.h`, `port/platform/control_schemes.c` | The three control schemes' default bindings (Keyboard and Mouse, Keyboard Only, Controller) and the old defaults the migration knows; `st_control_schemes_test` |
 | `port/platform/controls.c` | The binding table, `[controls]`, SDL events to pad bits, mouse capture, mouse look's accumulator, the lead, `--kbm-events` (SDL3 builds; stubs in `platform_none.c`) |
 | `game/st_controls.c` | Game side: the `player_update_look` hook (mouse look), the game's button assignment, `pad_state.held`, menu open (`lighting.paused == 1`), `--kbm-log` |
 | `game/render/st_render_world.c` | `port_controls_camera_captured()` as the tick's camera is recorded (the lead's bookkeeping) |
@@ -20,36 +21,125 @@ menu's Controls tab) list, rebind and save all of it.
 
 ## 1. Default controls
 
+The defaults follow the Verdite ports' shared standard (team poll, 2026-12-13: **E is the interact key**, 65% to
+35% over F). There are three control schemes (`port/include/port/control_schemes.h`, `port/platform/control_schemes.c`):
+
+- **Keyboard and Mouse** (the default): KF4 Holyland's keyboard-and-mouse defaults (its `port/sdk/controls.c`,
+  `default_bindings`) with E in place of its F. The mouse turns and looks, so there are no turn keys but the arrows
+  (Holyland's arrows are its d-pad, and the arrows are the menus' cursor too). Where the games differ, Shadow Tower's
+  own (the list below the table).
+- **Keyboard Only**, for a player without a mouse: Q and E turn, R and V look up and down, F examines. No other port
+  has a keyboard-only layout (Holyland, Verdite1 and Citadel are all keyboard and mouse), so this is Zeptar's own layout
+  from before the standard, which already played without a mouse; F stays the interact key there because E turns,
+  and F was every port's interact key before the poll. No mouse buttons, and picking it turns mouse look off (a
+  touchpad brushed does not turn the view).
+- **Controller**: the PS1 pad's own layout (`platform_sdl.c`'s pad map), as Holyland's default controller layout is
+  the PS2's own ("Original"); the right stick looks up and down in play, as Holyland's does. Only the port's own
+  actions are bindings here.
+
+An action's first two slots are keys and mouse buttons, the last two controller buttons. The two keyboard schemes
+give the key slots, the controller scheme the controller slots, so **picking a scheme** (the first-start setup's
+Controls page, "Playing With"; the F1 menu's Key Bindings, "Keyboard and Mouse Defaults", "Keyboard Only Defaults",
+"Controller Defaults") rewrites only its own slots and keeps the others. A key the player binds by hand afterwards
+stays until a scheme is picked again. `scheme` in `[controls]` remembers the one picked last.
+
 Shadow Tower has no run, so there is no run key. In the table, "In play" means the player is walking: `player_update_look`
 ran in the last 9 vblanks and no menu or pause screen is open. Out of play means menus, the pause screen, the
-front end, dialogue and door scenes.
+front end, dialogue and door scenes. The controller column is the button that does it (Xbox names; a PlayStation
+pad's in brackets), fixed except where it says "binding".
 
-| Action (`[controls]` key) | Keys / buttons | In play | Out of play |
-| --- | --- | --- | --- |
-| `forward` | W, Up | walk forward (the game's FORWARD button, UP) | UP |
-| `back` | S, Down | walk back (DOWN) | DOWN |
-| `strafe_left` / `strafe_right` | A / D | step sideways (L1 / R1) | LEFT / RIGHT |
-| `turn_left` / `turn_right` | Q, Left / E, Right | turn (LEFT / RIGHT) | LEFT / RIGHT |
-| `look_up` / `look_down` | R, PageUp / V, PageDown | look (L2 / R2) | L2 / R2 |
-| `look_center` | Home | level the view (L2 and R2 together, the game's own levelling) | nothing |
-| `right_hand` | Space, Mouse Left | right hand: attack (TRIANGLE) | TRIANGLE (Mouse Left: CROSS) |
-| `left_hand` | Left Ctrl, Mouse Right | left hand (SQUARE) | SQUARE (Mouse Right: CIRCLE) |
-| `cast_right` / `cast_left` | 1, Mouse X2 / 2, Mouse X1 | a hand's magic: CIRCLE, then the hand | nothing |
-| `swap_right` / `swap_left` | G, Wheel Up / T, Wheel Down | swap the hand with its reserve: CROSS, then the hand | nothing |
-| `interact` | F, Mouse Middle | examine, take, use, talk (CROSS) | CROSS: confirm |
-| `quick_items` | X | the quick items (CIRCLE) | CIRCLE: cancel |
-| `menu` | Tab | the menu (SELECT) | CIRCLE: back |
-| `pause` | Return | pause (START) | START |
-| `pad_l1` / `pad_r1` | Z / C | L1 / R1 as they are (a menu's pages) | L1 / R1 |
-| `cancel` | Escape | CIRCLE as it is | CIRCLE |
-| `release_mouse` | F8 | let the mouse go, or take it back | same |
-| `stats` | I | nothing in a wide picture; in 4:3 show or hide the extended stats' panels ([STATS.md](STATS.md)) | same (the game sees nothing) |
-| `map` | M | the automap's full map, with the automap on ([AUTOMAP.md](AUTOMAP.md)); M, Escape or B close it | nothing |
-| `fast_forward` | `` ` `` (backtick), Pad rightstick (R3) | the game at 5 times its speed while held | same |
-| (mouse) | moving | turn and look | nothing |
+| Action (`[controls]` key) | Keyboard and Mouse | Keyboard Only | Controller | In play | Out of play |
+| --- | --- | --- | --- | --- | --- |
+| `forward` | W, Up | W, Up | D-pad up, left stick up | walk forward (the game's FORWARD button, UP) | UP |
+| `back` | S, Down | S, Down | D-pad down, left stick down | walk back (DOWN) | DOWN |
+| `strafe_left` | A | A | LB (L1) | step left (L1) | LEFT |
+| `strafe_right` | D | D | RB (R1) | step right (R1) | RIGHT |
+| `turn_left` | Left | Q, Left | D-pad left, left stick left | turn (LEFT) | LEFT |
+| `turn_right` | Right | E, Right | D-pad right, left stick right | turn (RIGHT) | RIGHT |
+| `look_up` | PageUp, I | R, PageUp | LT (L2), right stick up | look up (L2) | L2 |
+| `look_down` | PageDown, K | V, PageDown | RT (R2), right stick down | look down (R2) | R2 |
+| `look_center` | Home | Home | LT + RT | level the view (L2 and R2 together, the game's own levelling) | nothing |
+| `right_hand` | Space, Mouse Left | Space | Y (Triangle) | right hand: attack (TRIANGLE) | TRIANGLE (Mouse Left: CROSS) |
+| `left_hand` | Left Ctrl, Mouse Right | Left Ctrl | X (Square) | left hand (SQUARE) | SQUARE (Mouse Right: CIRCLE) |
+| `cast_right` | 1, Mouse X2 | 1 | B, then Y | the right hand's magic: CIRCLE, then the hand | nothing |
+| `cast_left` | 2, Mouse X1 | 2 | B, then X | the left hand's magic: CIRCLE, then the hand | nothing |
+| `swap_right` | R, Wheel Up | G | A, then Y | swap the right hand with its reserve: CROSS, then the hand | nothing |
+| `swap_left` | T, Wheel Down | T | A, then X | swap the left hand with its reserve | nothing |
+| `interact` | E, Mouse Middle | F | A (Cross) | examine, take, use, talk (CROSS) | CROSS: confirm |
+| `quick_items` | X | X | B (Circle) | the quick items (CIRCLE) | CIRCLE: cancel |
+| `menu` | Tab, Escape | Tab, Escape | Back (Select) | the menu (SELECT) | CIRCLE: back |
+| `pause` | Return | Return | Start | pause (START) | START |
+| `pad_l1` | Z | Z | LB (L1) | L1 as it is (a menu's previous page) | L1 |
+| `pad_r1` | C | C | RB (R1) | R1 as it is (a menu's next page) | R1 |
+| `cancel` | Backspace | Backspace | B (Circle) | CIRCLE as it is | CIRCLE |
+| `release_mouse` | F8 | F8 | - | let the mouse go, or take it back | same |
+| `stats` | F6 | F6 | - | nothing in a wide picture; in 4:3 show or hide the extended stats' panels ([STATS.md](STATS.md)) | same (the game sees nothing) |
+| `map` | M | M | - | the automap's full map, with the automap on ([AUTOMAP.md](AUTOMAP.md)); the Map key, Escape or B close it | nothing |
+| `fast_forward` | `` ` `` | `` ` `` | right stick pressed (R3; binding) | the game at 5 times its speed while held | same |
+| (mouse) | moving | - | - | turn and look | nothing |
 
-- **The game's own button configuration.** In play, the game's actions press whatever button the in-game button
-  configuration gives them (`pad_state.buttons`). W still walks after the player swaps buttons in the options.
+L3 + R3 opens the F1 menu on a controller. `st_control_schemes_test` checks the two keyboard columns against
+`control_schemes.c`, that no key is on two actions inside a scheme, and that each scheme fills only its own slots.
+
+**Where Zeptar departs from Holyland's keyboard and mouse**, and why (the games differ):
+
+| Holyland | Zeptar | Why |
+| --- | --- | --- |
+| Q, the right button: magic (its one spell) | 1 / 2 and the side buttons (Mouse X2 / X1): each hand's magic; the right button: the left hand | Shadow Tower has two magic slots at once, one a hand; the left hand (a shield, a second weapon) has no place in KF4, and the right button is the PC's off-hand button |
+| 1 / R: the other weapon, 2 / T: the other spell (its hands mod) | R / T and the wheel: swap the right / left hand with its reserve | the same idea on Shadow Tower's reserves; 1 and 2 are the magic |
+| 3 / G, 4: the next and previous hotkey | - | Shadow Tower has no hotkeys; its quick items are on X |
+| Backspace: SELECT (the shortcut item) | X: the quick items; Backspace: CIRCLE (cancel) | the quick items are Shadow Tower's shortcut; X as before. Escape moved to the menu as Holyland's, so CIRCLE kept a key of its own |
+| Escape, Tab: CIRCLE (the menu in play) | Escape, Tab: the menu (SELECT in play, CIRCLE back in menus) | the same keys and the same use: Shadow Tower's menu button is SELECT |
+| Left Shift: run | - | Shadow Tower has no run |
+| Mouse 4 / 5: L1 / R1 | Mouse X1 / X2: the left / right hand's magic | step left / right are on A / D and Z / C already; the side buttons were Zeptar's magic |
+| I, K, J, L: the right stick (look; J / L turn with twin-stick) | I / K: look up / down; J / L unbound | no turn keys with the mouse |
+| V, X, Left Ctrl: the cinematic camera, fly up / down | Left Ctrl: the left hand; X: the quick items | no cinematic camera in Zeptar |
+| F2 / F4, F5 / F7, F3, F9, F10, F12 | F2 / F4 save and load, F9 / F10 teleport, F11 full screen | Zeptar's own host keys ([SAVE_STATES.md](SAVE_STATES.md)); F6 is the stats panel in both |
+| - | Home: level the view; F8: free the mouse; the backtick: fast forward | Zeptar's own actions |
+
+**The controller against Holyland's.** Holyland's default controller layout is the PS2's own (Original, twin-stick
+off): its face buttons are KF4's (Square attacks, Triangle casts, Cross uses, Circle the menu), its d-pad the hands mod's
+in play. Zeptar keeps the PS1's own layout the same way: Cross (A) examines as in Holyland, Start pauses, LB / RB step,
+LT / RT look, the left stick walks and turns, the right stick looks; Triangle and Square are Shadow Tower's two hands,
+Circle its magic and quick items and Select its menu, and the d-pad walks as on the PS1 (no hands mod: Shadow Tower's
+swaps and casts are button pairs). Moving the face buttons would leave the game's own button pictures wrong. A player
+who wants other buttons sets them in Key Bindings' controller slots (the game's own BUTTON page now opens there:
+below).
+
+### The game's BUTTON page
+
+The game's options page (pause menu, OPTIONS) has a BUTTON entry, its row 5, which opens the PS1's button
+configuration (`menu_options_run`, mode 2: twelve actions on the pad's buttons, `pad_state.buttons`, kept in the
+save). In normal play that page would be a second mapping under Key Bindings, so the port takes it over without a
+change to the decomp:
+
+- **The entry opens F1.** `port_controls_button_page` (`port/platform/controls.c`, called by `platform_pad_buttons`
+  on pad 1's buttons each vblank) knows the options page is up from its `KF_PORT_HOOK(menu_screen, PORT_MENU_OPTIONS)`
+  (drawn in the last 10 vblanks) and its cursor from `st_menu_mouse_query`. While the cursor is on BUTTON it takes
+  CROSS out of what the game reads, so the game never enters its page; a new CROSS press there (E, A / Cross, a
+  click on the row) opens the player menu on Key Bindings, the focus on the first action's first controller slot
+  (`menu_open_controller_bindings`, `player_menu::open_controller_bindings`). Back or F1 closes it and the game is
+  where it was, on the options page with BUTTON lit.
+- **No double presses.** What is held as the menu opens acts there only once pressed again (`block_held`, as the save
+  screens), and what is held as it closes reaches the game only once let go (`menu_pad_filter`). CROSS held on
+  BUTTON opens it once.
+- **The game's assignment stays at its defaults.** Each vblank in ST.EXE the same function puts `pad_state.buttons`
+  back to `pad_set_default_buttons`' (and the action mask) when they differ (`st_controls_default_buttons`), logged
+  once a change: `[controls] the game's button configuration put back to its defaults`. So a save (or a save state)
+  made after a player moved the buttons in the game's page loads with the PS1's defaults, and the bindings are the
+  only mapping; the next save writes the defaults. The page cannot be reached, so nothing sets them again.
+- **Replays keep the game's page.** With `--input`, `--timing` or `--state-out` (the PCSX-Redux comparisons, the
+  state tests) nothing is taken over: CROSS reaches the game, BUTTON opens the PS1's page and its buttons stay as the
+  game sets them, as `port_saves_active` leaves the memory card screen to the game.
+- Test: `button_page` (`tools/kbm/button_page.txt`): the pause menu, OPTIONS, down to BUTTON, E: the log says the
+  F1 menu opened on Key Bindings' controller slot and never `menu_button_config`; Escape closes it, the options page
+  is still up on row 5, and a second E opens it again. `button_page_fallback`: with no player menu (headless, no
+  `--ui-open`) the game's own page opens as on the PS1, and a button given there is put back at once.
+- **No player menu.** Should the player menu not start, BUTTON opens the game's own page, but whatever it changes is
+  put back to the defaults at once (above). Not set up yet (all twelve 0, before the game's start) counts as default.
+
+- **The game's own button configuration.** In play, the game's actions press the button the game's assignment
+  gives them (`pad_state.buttons`), which the port holds at the PS1's defaults (above); in a replay it is the game's.
 - **Out of play.** The mouse's left and right buttons are always CROSS (confirm) and CIRCLE (back), whatever they are
   bound to. In the game's menus the left button confirms only the entry under the pointer, or backs out when it is
   clicked clear of everything, and the pointer is free (section 4, "Mouse in menus").
@@ -69,13 +159,14 @@ front end, dialogue and door scenes.
   most), and a swap also waits for the hands' action to end (a swing) and for the game to hold neither CROSS nor
   the hand, giving up after 90 vblanks (1.5 seconds). Press swap during an attack, and the swap comes when the
   swing is over.
-- **Why G, T and the wheel.** They were free: no default binding, host key (F1, F2, F4 to F11) or Alt+Enter
-  uses them. G and T sit next to F (interact) and R (look up) under the left hand's index finger, G for the hand
-  swapped more often. The wheel was unbound, and weapon switching on the wheel is the PC habit; up is the right
-  hand, down the left. Out of play the swap keys press nothing; in the menus the wheel scrolls (section 4).
+- **Why R, T and the wheel.** Holyland swaps its weapon on R and its spell on T; Zeptar's swaps are the hands'
+  (R the right hand, swapped more often, T the left), next to E (interact) under the left hand's index finger.
+  Weapon switching on the wheel is the PC habit; up is the right hand, down the left. Keyboard Only has R for looking
+  up, so its swaps are G and T (Zeptar's keys before the standard). Out of play the swap keys press nothing; in the
+  menus the wheel scrolls (section 4).
 - **The quick items.** While the quick items are open (`VIEWER_STATE_QUICK_ITEM`) the swap keys and the wheel
-  choose an item: they press the hand's button, as the hands do there (G and the wheel up the next item, T and the
-  wheel down the one before). Before, they pressed CROSS first, which used the item under the frame and closed
+  choose an item: they press the hand's button, as the hands do there (R, or G in Keyboard Only, and the wheel up the next
+  item, T and the wheel down the one before). Before, they pressed CROSS first, which used the item under the frame and closed
   the quick items.
 - **Menus are found from the game's state.** Every screen that is not play gets the menu mapping, with no list of
   screens: a nested menu loop (the main menu and its pages, the pause screen, the memory card screens, game over,
@@ -83,10 +174,10 @@ front end, dialogue and door scenes.
   scripted scenes and warps (`VIEWER_STATE_SCRIPTED`), the pick-up view and the front end (another program). The
   main menu and the pause screen also set `lighting.paused` to 1, so they count as menus from their first frame.
   W/S/A/D and the arrows are the d-pad there.
-- **Two-page screens.** The area list (Space, TRIANGLE, in the main menu: location, Cunes, items, creatures, time,
+- **Two-page screens.** The area list (Space: TRIANGLE, in the main menu: location, Cunes, items, creatures, time,
   then the list of areas) and a creature's entry in the creature book have two pages, flipped by L1 and R1, and
-  read no LEFT or RIGHT; the arrow they draw points at the other page. There the left and right keys (A, D, Q, E,
-  the arrows: whatever gives LEFT or RIGHT) press L1 and R1 instead, so A/D flip the pages and W/S scroll the area
+  read no LEFT or RIGHT; the arrow they draw points at the other page. There the left and right keys (A, D, the arrows,
+  Keyboard Only's Q and E: whatever gives LEFT or RIGHT) press L1 and R1 instead, so A/D flip the pages and W/S scroll the area
   list. The screens are marked in the decomp by `KF_PORT_HOOK(menu_page_flip)` where their loop reads L1 and R1
   (retail-empty); the keyboard uses the page mapping while that hook ran in the last 6 vblanks. The equip info
   screen also flips pages with L1/R1 but moves its cursor with LEFT/RIGHT, so it keeps Z/C for its pages. A gamepad
@@ -96,16 +187,20 @@ front end, dialogue and door scenes.
   menu does not act in play. Movement keys (walk, strafe, turn, look) are the exception when play starts: held
   through the pick-up view or a door, they move the player as soon as play resumes. A click in play does not confirm in the menu it opened. W held across a load or a
   door keeps walking, since it is UP either way.
-- **Unchanged.** Gamepads work as before (SDL's standard layout as the PS1 pad, the left stick as the d-pad), and
-  their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F9/F10 (save,
+- **Controllers.** Gamepads use SDL's standard layout as the PS1 pad, the left stick as the d-pad and, in play, the
+  right stick up / down as L2 / R2 (look up / down, past half its throw, as KF4 Holyland's right stick looks; in
+  the menus it presses nothing, where L2 / R2 page). Their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F9/F10 (save,
   load, teleport), and F11 and Alt+Enter (full screen). Alt+Enter never presses
   START, and Alt+Tab never opens the menu.
 - **Fast forward** (`fast_forward`: the backtick `` ` ``, left of 1, or a controller's right stick pressed, R3). Held,
   the game runs at 5 times its speed (or as fast as the machine can, when that is less), showing a picture per refresh
   of the display (or per `frame_cap` period), and pacing starts again from the moment it is let go. A picture every
   vblank would hold the game to the display's rate (the swap waits for it). L3 with R3 opens the player menu, as before.
-- **The Controls tab** highlights a key or button bound to more than one action (each press does both, e.g.
-  interact = E with turn_right = E), with a tooltip naming the other actions.
+- **Key Bindings** highlights a key or button bound to more than one action (each press does both, e.g. a player's
+  own E for interact kept beside Keyboard Only's E for turn_right), and its note names the other actions. No scheme's
+  defaults put one key on two actions (`st_control_schemes_test`).
+- **Escape** is the menu key, as Holyland's (in play it opens the main menu, in menus it goes back). Before the
+  standard it was CIRCLE as it is, which in play opened the quick items; CIRCLE's own key is now Backspace.
 
 ### Combinations and holds the game reads
 
@@ -115,13 +210,13 @@ The decomp's `src/game/input/pad.c` (`pad_read`) makes the combinations; the res
 | What | Retail | Keyboard and mouse | Dedicated key |
 | --- | --- | --- | --- |
 | The main menu (`PAD_COMBO_MENU`, `player_update`) | CIRCLE twice, or SELECT | Tab (SELECT) | already: `menu` |
-| Swap a hand with its reserve (`PAD_COMBO_SWAP_*`) | CROSS, then the hand | G / T, the wheel | `swap_right`, `swap_left` (new) |
+| Swap a hand with its reserve (`PAD_COMBO_SWAP_*`) | CROSS, then the hand | R / T (Keyboard Only G / T), the wheel | `swap_right`, `swap_left` (new) |
 | A hand's magic (`PAD_COMBO_CAST_*`) | CIRCLE, then the hand | 1 / 2, Mouse X2 / X1 | already: `cast_right`, `cast_left` |
 | Level the view (`player_update_look`) | L2 and R2 together | Home | already: `look_center` |
 | Guard, the weapon gauge (`player_hands.c`) | hold the hand: the shield stays up, the gauge refills only when let go | hold Left Ctrl / Space | none needed |
-| Scripted sequences, messages and warps (`objects_update.c`) | hold CROSS standing in or facing them | hold F | none needed |
-| Quick items (`player_update`, `VIEWER_STATE_QUICK_ITEM`) | CIRCLE opens (once the window has closed), the hands choose, CROSS uses, CIRCLE closes | X, Space / Left Ctrl, F, X | suggestion: a key per quick slot |
-| Arrange items as icons (`menu_main.c`) | hold R1 while choosing ARRANGE ITEMS (else the list) | hold C, then F | suggestion |
+| Scripted sequences, messages and warps (`objects_update.c`) | hold CROSS standing in or facing them | hold E (Keyboard Only F) | none needed |
+| Quick items (`player_update`, `VIEWER_STATE_QUICK_ITEM`) | CIRCLE opens (once the window has closed), the hands choose, CROSS uses, CIRCLE closes | X, Space / Left Ctrl, E (F), X | suggestion: a key per quick slot |
+| Arrange items as icons (`menu_main.c`) | hold R1 while choosing ARRANGE ITEMS (else the list) | hold C, then E (F) | suggestion |
 | Scroll a list by pages (arrange items, the creature book) | hold SQUARE with UP / DOWN | hold Left Ctrl with W / S | suggestion: the wheel in menus |
 | The equipment's values (EQUIP INFO) | hold TRIANGLE | hold Space | none needed |
 | The pause screen | START | Return | already: `pause` |
@@ -142,6 +237,7 @@ mouse_invert_y = 0
 mouse_look = 1              # turn and look with the mouse
 mouse_lead = 1              # the picture turns with the mouse at once (section 3)
 menu_mouse = 1              # the mouse in the game's menus (section 4)
+scheme = keyboard_mouse     # the scheme picked last: keyboard_mouse, keyboard, controller (section 1)
 forward = W, Up             # up to 4 per action, comma-separated
 right_hand = Space, Mouse Left
 ...
@@ -156,6 +252,15 @@ right_hand = Space, Mouse Left
 - **Slots.** The first two of an action's four slots take the file's keys and mouse buttons first, the last two a
   controller's buttons, as the player menu's Key Bindings shows them.
 - **Empty or unknown.** An empty value unbinds the action. An unknown name is logged and skipped.
+- **Every binding is written**, the defaults too, so a file keeps the keys it had when a later build's defaults
+  change.
+- **Settings from before the standard** (a `[controls]` section without `scheme`, written before 2026-12-13): an
+  action whose line is still its old default (`port_scheme_old_binds`: `interact = F, Mouse Middle`, `turn_right =
+  E, Right`, `swap_right = G, Wheel Up`, `look_up = R, PageUp`, `look_down = V, PageDown`, `turn_left = Q, Left`,
+  `menu = Tab`, `cancel = Escape`, `stats = I`, ...) gets the new default; a line the player changed is kept as it
+  is. With a window the file is then written again, with `scheme = keyboard_mouse` (logged: `[controls] ... is from
+  before the standard binds: N old defaults moved to the new ones`). A player who wants the old keys back picks
+  Keyboard Only (Zeptar's old layout without the mouse buttons) or rebinds in Key Bindings.
 - **Command line.** The command line wins over the file: `--mouse-sensitivity S`, `--mouse-invert-y 0|1`,
   `--mouse-look 0|1`, `--mouse-lead 0|1`, `--menu-mouse 0|1`.
 
@@ -167,7 +272,9 @@ right_hand = Space, Mouse Left
 | `port_controls_binding(a, slot)`, `_set_binding(a, slot, name)` | Get or set a slot (0..3) by name. `""` or NULL clears it. Returns -1 for an unknown name |
 | `port_controls_listen(a, slot)`, `_listen_kind(a, slot, kind)`, `_listening()`, `_listen_left_ms()` | Rebind: the next key, mouse button, wheel notch or controller button goes into the slot (`_listen_kind`: only keys and the mouse, `PORT_LISTEN_KEYS`, or only controller buttons, `PORT_LISTEN_PAD`; the other kind does nothing). Escape or F1 gives up, Delete empties the slot, and the wait ends by itself after 5 s (`PORT_CONTROLS_LISTEN_MS`; 300 vblanks with `--kbm-events`). The game sees nothing of that press |
 | `port_controls_mouse_sensitivity()` / `_set_...`, `_mouse_invert_y`, `_mouse_look`, `_mouse_lead`, `_menu_mouse` | The mouse settings |
-| `port_controls_reset_defaults()` | Section 1's defaults |
+| `port_controls_reset_defaults()` | Section 1's defaults: Keyboard and Mouse's keys, the Controller's buttons, the mouse settings |
+| `port_controls_scheme()`, `_apply_scheme(s)` | The scheme picked last; picking one (its own slots rewritten, mouse look on for Keyboard and Mouse, off for Keyboard Only) |
+| `port_controls_first_key(a)` | The first key or mouse button of an action, for the prompts that name it (the automap's close key, the menus' notes) |
 | `port_controls_save()` | Rewrite the file's `[controls]` section and keep the rest of the file, in its layout (`render.c`'s one writer) |
 | `port_controls_set_blocked(1/0)` | The overlay opened or closed: the mouse is let go, the game gets nothing from the keyboard and mouse, and keys held when it closes are ignored until let go |
 
@@ -346,8 +453,8 @@ Motion in the first 3 vblanks after it goes free is SDL's own and ignored. The F
 | Use item (`menu_use_item_draw`) | up to 5 rows, x 23..299, y 69 + 26i | `cursor` (scroll kept) | jump | CROSS (uses) | UP / DOWN x3 (scrolls at the ends) |
 | Soul Pod points (`menu_attribute_points_draw`) | 2 columns of 7, x 40..156 / 164..280, y 66 + 20i | `state.stats.selected` | jump | CROSS (one point a click) | UP / DOWN |
 | Area list (`menu_area_info_draw`) | no cursor; the page arrows, the list's up / down arrows | page, `state.map.scroll` | - | R1 / L1, UP / DOWN | first page: down R1; list: UP / DOWN x3 |
-| Options (`menu_options_draw`) | 6 rows, y 78 + 20i; ON x 186..236, OFF 236..292; the volume slider | `cursor` | jump | row 5 CROSS; ON LEFT, OFF RIGHT; the slider takes the value under the pointer at once (dragging works) | UP / DOWN |
-| Button configuration (`menu_button_config_draw`) | 2 columns of 6, y 79 + 18i; STANDARD SET, DONE | `cursor` 0..13 | jump | CROSS | UP / DOWN |
+| Options (`menu_options_draw`) | 6 rows, y 78 + 20i; ON x 186..236, OFF 236..292; the volume slider | `cursor` | jump | row 5 (BUTTON) opens Key Bindings in F1; ON LEFT, OFF RIGHT; the slider takes the value under the pointer at once (dragging works) | UP / DOWN |
+| Button configuration (`menu_button_config_draw`; reached only in replays or with no player menu) | 2 columns of 6, y 79 + 18i; STANDARD SET, DONE | `cursor` 0..13 | jump | CROSS | UP / DOWN |
 | End game, save prompt (`menu_end_game_draw`, `menu_save_prompt_draw`) | YES / NO halves | `cursor`, `main_row` | jump | CROSS | LEFT / RIGHT |
 | Game over (`menu_game_over_draw`) | NEW GAME / LOAD GAME, x 80..240 | `state.word` | jump | CROSS | UP / DOWN |
 | Equip: slot list, magic list (`menu_equip_draw`) | 5 rows, x 24..296, y 44 + 36i (the magic list's filled rows) | `cursor` (scroll kept) | jump | CROSS | UP / DOWN x3 (scrolls at the ends) |
@@ -370,10 +477,10 @@ been driven by a
 disc test (they need items, Cunes, a shop visit, a memory card or a game over).
 
 Where the mouse does nothing new, and why:
-- **The button configuration waiting for a button** (after CROSS on an action): the game binds the next button
+- **The button configuration waiting for a button** (after CROSS on an action; replays or no player menu only): the game binds the next button
   pressed, whatever it is. The mouse presses nothing there, not even CIRCLE; press the button on the keyboard or
   the pad.
-- **The quick items** are part of play: the mouse turns the view there. The wheel (and G / T) choose (section 1);
+- **The quick items** are part of play: the mouse turns the view there. The wheel (and R / T) choose (section 1);
   hover and clicks are play's (the left button is the right hand, which also chooses the next item).
 - **Screens without the hook**: the pause screen (START), the memory card screens' messages (they wait for any
   button, with no picture of their own), dialogue and the front end (the title's NEW GAME / CONTINUE menu is
@@ -419,7 +526,7 @@ The controls' host state (what is held, the movement waiting) is not in a save s
 - ctest `kbm_headless` (`cmake/kbm_check.cmake`, events in `tools/kbm/kbm_events.txt`):
   - W walks (UP held, x grows 3360 in 20 ticks);
   - 100 counts right turns 170 units at the next tick, and 50 counts up looks 85 up;
-  - Q turns with the game's easing (10, 20, 30, 40 a tick);
+  - the Left arrow turns with the game's easing (10, 20, 30, 40 a tick);
   - the left button is TRIANGLE, and A is L1 (a step left);
   - three one-count moves turn 5 units (the carry);
   - a second run gives the identical log;
@@ -433,9 +540,16 @@ The controls' host state (what is held, the movement waiting) is not in a save s
   area list open.
 - `kbm_swap` (`cmake/kbm_swap_check.cmake`, events in `tools/kbm/swap_events.txt`): a LONG SWORD put in the right
   reserve, a SMALL SHIELD in the left hand and a BUCKLER in its reserve (`--auto-key-test`'s `equip` steps), then
-  G swaps the right hand, the wheel up swaps it back, T and the wheel down do the same for the left; G pressed 6
-  vblanks after an attack swaps when the swing and the window are over, with no CROSS before; G in the main menu
+  R swaps the right hand, the wheel up swaps it back, T and the wheel down do the same for the left; R pressed 6
+  vblanks after an attack swaps when the swing and the window are over, with no CROSS before; R in the main menu
   presses nothing.
+- `st_control_schemes_test` (no disc): each keyboard scheme's defaults are section 1's table, no key or button is on
+  two actions inside a scheme, the keyboard schemes give only keys and mouse buttons (Keyboard Only none of the
+  mouse's) in at most two slots, the controller scheme only controller buttons, and the standard's points (E
+  interacts with the mouse, Q / E turn and F interacts without it, magic on 1 / 2).
+- `controls_old_defaults` / `controls_scheme_kept` (`tools/state_tests/controls_old.ini`, `controls_scheme.ini`,
+  `--print-settings 1`): a file from before the standard gets the new defaults where it had the old ones and keeps the
+  player's own keys; a file with `scheme` is read as it is.
 - `kbm_input_look` (comparison build): an `--input` script's `look` lines turn the view.
 - `kbm_menu_mouse` (events in `tools/kbm/menu_mouse_events.txt`, the pointer in a 1280x720 window; `--kbm-log`
   prints `[mouse] vblank V screen S cursor C scroll S target T kind K at X Y` each time they change, each press

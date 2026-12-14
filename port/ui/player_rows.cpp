@@ -14,6 +14,7 @@
 
 extern "C" {
 #include "../platform/save_slots.h"
+#include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
@@ -237,9 +238,58 @@ const OwnRow menu_mouse = {
     RowKind::toggle, [] { return port_controls_menu_mouse(); },
     [](int v) { port_controls_set_menu_mouse(v); saved(); },
 };
-const OwnRow reset_controls = {
-    "Reset to Defaults", "Puts every key, button and mouse setting back to the default.", RowKind::action,
-    nullptr, nullptr, 0, 1, 1, nullptr, [] { port_controls_reset_defaults(); saved(); },
+// the control schemes (port/include/port/control_schemes.h): each puts its default keys or buttons back
+void pick_scheme(int scheme) {
+    port_controls_apply_scheme(scheme);
+    saved();
+}
+const OwnRow scheme_keyboard_mouse = {
+    "Keyboard and Mouse Defaults",
+    "Puts the default keys and mouse buttons back: the mouse turns and looks, E examines. Controller buttons are "
+    "kept.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD_MOUSE); },
+};
+const OwnRow scheme_keyboard = {
+    "Keyboard Only Defaults",
+    "Keys for playing without a mouse: Q and E turn, R and V look up and down, F examines. Mouse look goes off. "
+    "Controller buttons are kept.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD); },
+};
+const OwnRow scheme_controller = {
+    "Controller Defaults", "Puts the default controller buttons back. Keys are kept.", RowKind::action, nullptr,
+    nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_CONTROLLER); },
+};
+const OwnRow scheme_now = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return std::string("Picked last: ") + port_scheme_title(port_controls_scheme()) +
+               ". Picking one puts its default keys or buttons back.";
+    },
+};
+// the keys the game's menus take, as bound now
+std::string key_or_dash(int action) {
+    const char *name = port_controls_first_key(action);
+    return name[0] ? name : "-";
+}
+// every key of the action ("Tab or Escape"), mouse buttons and the wheel left out
+std::string keys_of(int action) {
+    std::string out;
+    for (int slot = 0; slot < PORT_CONTROLS_KEY_BINDS; slot++) {
+        std::string name = port_controls_binding(action, slot);
+        if (name.empty() || name.rfind("Mouse ", 0) == 0 || name.rfind("Wheel ", 0) == 0) {
+            continue;
+        }
+        out += (out.empty() ? "" : " or ") + name;
+    }
+    return out.empty() ? "-" : out;
+}
+const OwnRow fixed_keys = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return "In the game's menus, " + key_or_dash(PORT_ACT_FORWARD) + ", " + key_or_dash(PORT_ACT_BACK) + ", " +
+               key_or_dash(PORT_ACT_STRAFE_LEFT) + ", " + key_or_dash(PORT_ACT_STRAFE_RIGHT) +
+               " and the arrows move, " + key_or_dash(PORT_ACT_INTERACT) + " or a click confirms, " +
+               keys_of(PORT_ACT_MENU) + " or " + keys_of(PORT_ACT_CANCEL) + " goes back and " +
+               key_or_dash(PORT_ACT_RIGHT_HAND) + " is TRIANGLE.";
+    },
 };
 bool setup_requested = false;
 const OwnRow run_setup = {
@@ -396,18 +446,22 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             if (const menu::Tab *tab = shared_tab(spec.id)) {
                 add_setting_rows(tab->rows, tab->row_count); // (Button Pictures)
             }
-            words(RowKind::note, "A controller works as the PS1's pad; the left stick is the d-pad.");
-            words(RowKind::note, "The game's own option page sets what its buttons do.");
-            words(RowKind::heading, "Fixed Keys");
-            words(RowKind::note, "In the game's menus, W, S, A, D and the arrows move, F or a click confirms, Escape "
-                                 "or Tab goes back and Space is TRIANGLE.");
+            words(RowKind::note, "A controller works as the PS1's pad; the left stick is the d-pad, the right stick "
+                                 "looks up and down.");
+            words(RowKind::note, "Key Bindings sets what its buttons do; the game's own BUTTON option opens it there.");
+            words(RowKind::heading, "Keys in Menus");
+            own(fixed_keys);
             break;
         case Source::bindings: {
             words(RowKind::note, "Each action has two keys, then two controller buttons.");
             words(RowKind::note, "Enter waits 5 seconds for the press. Delete clears a slot. F1 or Escape stops "
                                  "the wait.");
             words(RowKind::note, "A red key also does another action. A controller button keeps its own job too.");
-            own(reset_controls);
+            words(RowKind::heading, "Defaults");
+            own(scheme_now);
+            for (const OwnRow *row : {&scheme_keyboard_mouse, &scheme_keyboard, &scheme_controller}) {
+                own(*row);
+            }
             size_t group = 0;
             for (int a = 0; a < port_controls_action_count(); a++) {
                 if (group < std::size(binding_groups) && binding_groups[group].first == a) {

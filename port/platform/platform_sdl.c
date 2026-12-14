@@ -366,7 +366,8 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (headless) {
-        return held | (lead != 0 ? menu_pad_filter(lead) : 0); /* (padlead as a controller's, below) */
+        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead as a controller's, below) */
+        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
     }
     held |= lead;
     if (gamepads[port] != NULL) {
@@ -388,6 +389,16 @@ unsigned int platform_pad_buttons(int port) {
         /* the left stick as the d-pad (the game is digital) */
         held |= lx < -dead ? PAD_LEFT : lx > dead ? PAD_RIGHT : 0;
         held |= ly < -dead ? PAD_UP : ly > dead ? PAD_DOWN : 0;
+        /* in play the right stick up / down looks up / down (L2 / R2) past half its throw, as KF4 Holyland's right
+         * stick looks on its default layout (the PS2's); in the menus it presses nothing (L2 / R2 page there) */
+        if (port_controls_in_play()) {
+            int ry = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY);
+
+            held |= ry < -dead ? PAD_L2 : ry > dead ? PAD_R2 : 0;
+        }
+    }
+    if (port == 0) {
+        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
     }
     return menu_pad_filter(held); /* nothing while the F1 menu is open */
 }

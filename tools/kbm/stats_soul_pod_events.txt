@@ -1,16 +1,16 @@
-# The extended stats' Soul Pod test (stats_soul_pod): the menu, USE ITEM (F), the Soul Pod given (F, F: used),
-# then the attribute screen: F x2 into the first attribute, S down, F once more.
+# The extended stats' Soul Pod test (stats_soul_pod): the menu, USE ITEM (E), the Soul Pod given (E, E: used),
+# then the attribute screen: E x2 into the first attribute, S down, E once more.
 400 key down Tab
 404 key up Tab
-450 key down F
-454 key up F
-540 key down F
-544 key up F
-620 key down F
-624 key up F
-700 key down F
-704 key up F
+450 key down E
+454 key up E
+540 key down E
+544 key up E
+620 key down E
+624 key up E
+700 key down E
+704 key up E
 760 key down S
 764 key up S
-820 key down F
-824 key up F
+820 key down E
+824 key up E

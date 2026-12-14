@@ -84,6 +84,8 @@ public:
 
     // The menu opens on that section, on its first row that can be used, with no list open
     void open_at(int section);
+    // the same, then the focus on that row (when it can be used) and that slot chosen (a binding's column)
+    void open_at_slot(int section, int row, int slot);
     MenuResult press(MenuInput input);
     // The rows changed without an input (a row went dim): the focus kept to a usable row
     void rows_changed() {

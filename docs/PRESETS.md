@@ -21,7 +21,7 @@ preset was picked (`preset = remake`) for F1 to show; it sets nothing by itself.
 | Page | What it asks |
 | --- | --- |
 | Welcome | the three presets as cards; **Current Settings** (when there was a settings file); **Skip** (first start) or **Cancel** (run again) |
-| Controls | Playing With (keyboard and mouse, or controller: only which rows show); the mouse's sensitivity, look and invert, or a note on the controller |
+| Controls | Playing With: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and examine keys as bound (Keyboard Only), or Button Pictures and a note on the controller (Controller). Cancel puts the bindings back too |
 | Display | Fullscreen, PS1 Look, Aspect Ratio, Interpolate, MSAA (the F1 rows themselves) |
 | Ready | Finish |
 

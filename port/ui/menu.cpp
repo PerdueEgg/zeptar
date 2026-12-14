@@ -1327,6 +1327,16 @@ extern "C" int menu_event(const void *sdl_event) {
     return is_input_event(e->type) ? 1 : 0;
 }
 
+extern "C" int menu_open_controller_bindings(void) {
+    if (!ready || !player_menu::started() || player_menu::in_setup() || player_menu::in_saves()) {
+        return 0;
+    }
+    set_open(false);
+    bool done = player_menu::open_controller_bindings();
+    sync_input();
+    return done ? 1 : 0;
+}
+
 extern "C" unsigned int menu_pad_filter(unsigned int held) {
     static bool map_was_open;
     if (is_open || player_menu::is_open()) {

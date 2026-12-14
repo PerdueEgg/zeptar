@@ -28,6 +28,7 @@
 #include "setup.h"
 #include "ui_files.h"
 
+#include <port/controls.h>
 #include <port/menu_sounds.h>
 #include <port/presets.h>
 #include <port/update_notice.h>
@@ -1274,6 +1275,24 @@ bool open(const char *section_id) {
             log_cheat_rows();
         }
     }
+    return true;
+}
+
+bool open_controller_bindings() {
+    if (!open("bindings")) {
+        return false;
+    }
+    int section = menu.model->section();
+    for (int row = 0; row < menu.rows->row_count(section); row++) {
+        if (menu.rows->shape(section, row).kind == RowKind::binding) {
+            menu.model->open_at_slot(section, row, PORT_CONTROLS_KEY_BINDS); // (the first controller slot)
+            break;
+        }
+    }
+    menu.scroll_wanted = true;
+    block_held(); // (the press that chose BUTTON does not also act here)
+    port_log("[menu] the game's BUTTON entry: Key Bindings, row %d, controller slot (vblank %u)\n",
+             menu.model->row(), port_vblank_count);
     return true;
 }
 

@@ -1,4 +1,4 @@
-# The extended stats' creature book test (stats_book): the menu, CREATURE BOOK (S x3, F), its first entry (F).
+# The extended stats' creature book test (stats_book): the menu, CREATURE BOOK (S x3, E), its first entry (E).
 400 key down Tab
 404 key up Tab
 450 key down S
@@ -7,9 +7,9 @@
 494 key up S
 530 key down S
 534 key up S
-580 key down F
-584 key up F
-700 key down F
-704 key up F
-760 key down F
-764 key up F
+580 key down E
+584 key up E
+700 key down E
+704 key up E
+760 key down E
+764 key up E

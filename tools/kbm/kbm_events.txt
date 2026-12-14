@@ -6,8 +6,8 @@
 360 key up W
 400 motion 100 0
 420 motion 0 -50
-440 key down Q
-470 key up Q
+440 key down Left
+470 key up Left
 500 button down Mouse Left
 504 button up Mouse Left
 520 key down A

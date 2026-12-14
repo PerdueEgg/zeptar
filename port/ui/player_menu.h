@@ -32,6 +32,9 @@ bool started();
 bool is_open();
 // opens on the section of that id ("display"; nullptr: where it was), or closes; false: no such section
 bool open(const char *section_id);
+// Key Bindings on its first action's first controller slot (the game's BUTTON entry, taken over: controls.h); what is
+// held as it opens acts only once pressed again
+bool open_controller_bindings();
 void close();
 // The first-start setup (port/ui/setup.h) in the menu's window: opened on its Welcome (or on that page: "display";
 // nullptr the Welcome). again: from F1's Run Setup Again (Cancel offered). false: no such page, or no menu

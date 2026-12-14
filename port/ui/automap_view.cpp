@@ -1314,6 +1314,15 @@ bool any_layer(const PortAutomapPlan *p, int kind) {
     return false;
 }
 
+// "M / Esc: close": the Map key as bound now (Key Bindings), and Escape, which always closes the full map
+std::string close_keys() {
+    const char *map_key = port_controls_first_key(PORT_ACT_MAP);
+    if (map_key[0] == 0 || std::strcmp(map_key, "Escape") == 0) {
+        return "Esc: close";
+    }
+    return std::string(map_key) + " / Esc: close";
+}
+
 // the keys' lines' look, logged when it changes (the tests): the controller's in a look (pad_glyphs.h), or the keys
 void log_prompts(bool on_pad, player_menu::PadLook look) {
     static int last = -1;
@@ -1445,9 +1454,10 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         player_menu::draw_pad_prompt(dl, ImVec2(at.x, y), ts * 0.85f, palette.dim, look, {"Pad b"}, "close");
         return;
     }
+    std::string close = close_keys();
     const char *help[] = {"Wheel: zoom    Drag: move", "Right click: fit", "PgUp / PgDn: levels    Home: yours",
                           "Point at a marker for details", "Click a way out: that area's map",
-                          "Backspace: back    Tab: the Tower", "M / Esc: close"};
+                          "Backspace: back    Tab: the Tower", close.c_str()};
     for (const char *h : help) {
         y += line(ImVec2(at.x, y), ts * 0.85f, palette.dim, h);
         y += ts * 1.15f;
@@ -2143,8 +2153,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
                                          ts * 0.85f, palette.dim, player_menu::pad_look_now(), {"Pad b"}, "close");
         } else {
             text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.12f + under_title + ts * 1.5f), ts * 0.85f, palette.dim,
-                 browsing >= 0 ? "Backspace: back    Home: your map    M / Esc: close"
-                               : "Tab: the Tower    M / Esc: close");
+                 (std::string(browsing >= 0 ? "Backspace: back    Home: your map    " : "Tab: the Tower    ") + close_keys()).c_str());
         }
         return;
     }

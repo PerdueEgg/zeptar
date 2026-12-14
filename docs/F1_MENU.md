@@ -134,7 +134,7 @@ Problem**, and **Cheats** once unlocked (below). They are the
 same settings tables as the developers' menu (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY` (the
 renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab: Display ends with
 Run Setup Again (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mouse settings and notes on the controller and
-the fixed keys; Gameplay ends with This Menu's rows (Pause While Open, on by default; Menu Size); the Guide is the
+the keys in the game's menus (named from the bindings as they are now); Gameplay ends with This Menu's rows (Pause While Open, on by default; Menu Size); the Guide is the
 extended stats' guide (`stats_guide()`); Updates is the version, a newer release and Update / Skip This Version
 ([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "V0.2.0 IS
 OUT" under the build while one is known; Report a Problem is Make a Report and Include My Quick Save
@@ -258,11 +258,15 @@ Each action has four slots: two keys or mouse buttons, then two controller butto
 for the press, the slot counting down (`port_controls_listen_kind`): a key slot takes a key, a mouse button or the
 wheel, a controller slot a controller button, and a press of the other kind does nothing (a controller's B / Circle
 gives up a key slot's wait). F1 or Escape gives up, Delete empties the slot, and the wait ends by itself after
-5 s (`PORT_CONTROLS_LISTEN_MS`; in `--kbm-events` runs 300 vblanks). Delete (Square) on a slot empties it; Reset to
-Defaults puts every binding and mouse setting back. A key that another action also has is drawn red, and its row's
+5 s (`PORT_CONTROLS_LISTEN_MS`; in `--kbm-events` runs 300 vblanks). Delete (Square) on a slot empties it. Above the
+actions, under Defaults, the three control schemes ([CONTROLS.md](CONTROLS.md) section 1): Keyboard and Mouse Defaults
+and Keyboard Only Defaults put that scheme's keys back (the key slots; mouse look on, or off for Keyboard Only),
+Controller Defaults the controller's buttons (the controller slots); the other slots are kept, and a note names the
+scheme picked last. A key that another action also has is drawn red, and its row's
 note says which. A controller button bound here keeps its own PS1 button too (`platform_sdl.c`'s pad map), except for
 an action of the port's own (the map, the stats, letting the mouse go), as in the developers' menu; the game's own
-option page moves the PS1 buttons.
+BUTTON option is taken over: it opens Key Bindings here, on the first action's first controller slot ([CONTROLS.md](CONTROLS.md),
+"The game's BUTTON page").
 
 ### Its look
 

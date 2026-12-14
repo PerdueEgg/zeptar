@@ -8,6 +8,8 @@
 #include "menu_rows.h"
 
 extern "C" {
+#include <port/control_schemes.h>
+#include <port/controls.h>
 #include <port/presets.h>
 int render_get_option(const char *key, char *out, int size);
 int render_set_option(const char *key, const char *value);
@@ -39,6 +41,7 @@ const SetupRowRef controls_rows[] = {
     {"controls", "Invert Look Up and Down", keyboard, SetupOwn::none},
     {"controls", "Button Pictures", pad, SetupOwn::none},
     own(SetupOwn::pad_note, pad),
+    own(SetupOwn::keys_note, keys_only),
     own(SetupOwn::next),
 };
 
@@ -64,7 +67,8 @@ struct Page {
 const Page pages[] = {
     {"welcome", "Welcome", "Pick how you want to play. Every setting can be changed later in F1.",
      PAGE_ROWS(welcome_rows)},
-    {"controls", "Controls", "Keyboard, mouse and controller all work. This only picks which settings show.",
+    {"controls", "Controls",
+     "Keyboard, mouse and controller all work at once. Pick what you play with for its default keys.",
      PAGE_ROWS(controls_rows)},
     {"display", "Display", "Changes show at once behind this window.", PAGE_ROWS(display_rows)},
     {"ready", "Ready", "F1, or L3 + R3 on a controller, opens the options at any time.", PAGE_ROWS(ready_rows)},
@@ -89,9 +93,12 @@ const OwnText own_texts[] = {
      "Goes on with every setting as it is now."},
     {SetupOwn::skip, "Skip", "", "Starts playing with the settings as they are. F1 changes them at any time."},
     {SetupOwn::cancel, "Cancel", "", "Puts your settings back as they were and closes the setup."},
-    {SetupOwn::device, "Playing With", "", "Only picks which settings this page shows. Every device works."},
-    {SetupOwn::pad_note, "A controller works as the PS1's pad, the left stick as its d-pad. The game's own option "
-                         "page sets what its buttons do.", "", ""},
+    {SetupOwn::device, "Playing With", "",
+     "Puts that way of playing's default keys or buttons in Key Bindings (keys you change later are kept). Every "
+     "device works whichever you pick."},
+    {SetupOwn::pad_note, "A controller works as the PS1's pad, the left stick as its d-pad, the right stick looks up "
+                         "and down. Key Bindings in F1 sets what its buttons do (the game's BUTTON option opens it).",
+     "", ""},
     {SetupOwn::next, "Next", "", "On to the next page."},
     {SetupOwn::finish, "Finish", "", "Closes the setup and goes on playing."},
 };
@@ -105,7 +112,29 @@ const OwnText *own_text(SetupOwn own) {
     return nullptr;
 }
 
-const char *const devices[] = {"Keyboard and Mouse", "Controller"};
+// the choices, in the control schemes' order (PORT_SCHEME_*)
+const SetupDevice devices[] = {SetupDevice::keyboard, SetupDevice::keys_only, SetupDevice::pad};
+constexpr int device_count = int(std::size(devices));
+
+int device_index(SetupDevice device) {
+    for (int i = 0; i < device_count; i++) {
+        if (devices[i] == device) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+// Keyboard Only's note, from the keys bound now
+std::string keys_note() {
+    auto key = [](int action) {
+        const char *name = port_controls_first_key(action);
+        return std::string(name[0] ? name : "-");
+    };
+    return key(PORT_ACT_TURN_LEFT) + " and " + key(PORT_ACT_TURN_RIGHT) + " turn, " + key(PORT_ACT_LOOK_UP) +
+           " and " + key(PORT_ACT_LOOK_DOWN) + " look up and down, " + key(PORT_ACT_INTERACT) +
+           " examines and confirms, " + key(PORT_ACT_RIGHT_HAND) + " attacks. Key Bindings has the rest.";
+}
 
 bool is_card(SetupOwn own) {
     return own == SetupOwn::card_classic || own == SetupOwn::card_visuals || own == SetupOwn::card_remake;
@@ -187,10 +216,11 @@ RowShape SetupFlow::shape(int page, int row) const {
     switch (r->own) {
     case SetupOwn::intro:
     case SetupOwn::pad_note:
+    case SetupOwn::keys_note:
         out.kind = RowKind::note;
         break;
     case SetupOwn::device:
-        out = RowShape{RowKind::choice, true, 2, device_ == pad ? 1 : 0};
+        out = RowShape{RowKind::choice, true, device_count, device_index(device_)};
         break;
     default:
         out = RowShape{RowKind::action, true, 0, 0};
@@ -204,8 +234,11 @@ void SetupFlow::choose(int page, int row, int choice) {
     int s = 0, at = 0;
     if (found(r, s, at)) {
         rows_.choose(s, at, choice);
-    } else if (r != nullptr && r->own == SetupOwn::device) {
-        device_ = choice == 1 ? pad : keyboard;
+    } else if (r != nullptr && r->own == SetupOwn::device && choice >= 0 && choice < device_count &&
+               devices[choice] != device_) {
+        device_ = devices[choice];
+        port_controls_apply_scheme(choice); // (the choices are the schemes, in order)
+        port_controls_save();
     }
 }
 
@@ -255,6 +288,9 @@ std::string SetupFlow::label(int page, int row) const {
     if (r != nullptr && r->own == SetupOwn::intro) {
         return pages[page].intro;
     }
+    if (r != nullptr && r->own == SetupOwn::keys_note) {
+        return keys_note();
+    }
     const OwnText *text = r != nullptr ? own_text(r->own) : nullptr;
     return text != nullptr ? text->label : "";
 }
@@ -265,7 +301,7 @@ std::string SetupFlow::value_text(int page, int row) const {
     if (found(r, s, at)) {
         return rows_.value_text(s, at);
     }
-    return r != nullptr && r->own == SetupOwn::device ? devices[device_ == pad ? 1 : 0] : "";
+    return r != nullptr && r->own == SetupOwn::device ? port_scheme_title(device_index(device_)) : "";
 }
 
 std::string SetupFlow::choice_label(int page, int row, int choice) const {
@@ -274,7 +310,9 @@ std::string SetupFlow::choice_label(int page, int row, int choice) const {
     if (found(r, s, at)) {
         return rows_.choice_label(s, at, choice);
     }
-    return r != nullptr && r->own == SetupOwn::device && choice >= 0 && choice < 2 ? devices[choice] : "";
+    return r != nullptr && r->own == SetupOwn::device && choice >= 0 && choice < device_count
+               ? port_scheme_title(choice)
+               : "";
 }
 
 std::string SetupFlow::help(int page, int row) const {
@@ -359,6 +397,14 @@ void SetupFlow::remember() {
         keys_was_.emplace_back(port_preset_key(i), option(port_preset_key(i)));
     }
     keys_was_.emplace_back("preset", option("preset"));
+    binds_was_.clear();
+    for (int a = 0; a < port_controls_action_count(); a++) {
+        for (int slot = 0; slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+            binds_was_.emplace_back(port_controls_binding(a, slot));
+        }
+    }
+    scheme_was_ = port_controls_scheme();
+    mouse_look_was_ = port_controls_mouse_look();
     for (const Page &page : pages) {
         for (int i = 0; i < page.count; i++) {
             int s = 0, at = 0;
@@ -379,6 +425,15 @@ void SetupFlow::put_back() {
         rows_.set_row_value(at.first, at.second, value); // (applied and saved, as in the menu)
     }
     menu::menu_apply("preset", option("preset").c_str()); // (the keys put back applied and saved)
+    if (port_controls_scheme() != scheme_was_) { // (a scheme was picked: its keys put back too)
+        port_controls_apply_scheme(scheme_was_);
+    }
+    for (size_t i = 0; i < binds_was_.size(); i++) {
+        int a = int(i) / PORT_CONTROLS_MAX_BINDS, slot = int(i) % PORT_CONTROLS_MAX_BINDS;
+        port_controls_set_binding(a, slot, binds_was_[i].c_str());
+    }
+    port_controls_set_mouse_look(mouse_look_was_);
+    port_controls_save();
     port_log("[menu] setup: cancelled, the settings put back\n");
 }
 
@@ -393,7 +448,10 @@ void SetupFlow::apply(int preset) {
 void SetupFlow::open(SetupStart start, bool had_settings, bool pad_used) {
     start_ = start;
     had_settings_ = had_settings;
-    device_ = pad_used ? pad : keyboard;
+    device_ = pad_used                                           ? pad
+              : port_controls_scheme() == PORT_SCHEME_KEYBOARD   ? keys_only
+              : port_controls_scheme() == PORT_SCHEME_CONTROLLER ? pad
+                                                                 : keyboard;
     reached_ = 0;
     pending_ = SetupOwn::none;
     cue_ = MenuCue::none;

@@ -1,5 +1,5 @@
 # The extended stats' ring grid test (stats_ring_magic): EQUIP INFO, its attribute page (C), Right to the right
-# ring, F its spell grid, Right to the next element. EQUIP INFO loads its slot pictures as it opens, drawing between
+# ring, E its spell grid, Right to the next element. EQUIP INFO loads its slot pictures as it opens, drawing between
 # them: C lands while it is still loading and is taken by those draws (they read the page buttons too). The slot
 # grid's own loop, which takes Right, has started by 800 (about 750 with menus drawn every vblank, 790 at the tick
 # rate).
@@ -13,13 +13,13 @@
 534 key up S
 570 key down S
 574 key up S
-610 key down F
-614 key up F
+610 key down E
+614 key up E
 720 key down C
 724 key up C
 800 key down Right
 804 key up Right
-840 key down F
-844 key up F
+840 key down E
+844 key up E
 920 key down Right
 924 key up Right

@@ -23,8 +23,10 @@
 #include <SDL3/SDL.h>
 
 #include <port/automap.h>
+#include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/host.h>
+#include <port/menu.h>
 #include <port/replay.h>
 #include <port/stats.h>
 
@@ -103,41 +105,42 @@ static const struct {
     int game;           /* in play: the game's button of this PAD_ACTION_* (GAME_NONE: `play` below) */
     unsigned int play;  /* in play, when not the game's (the pad's own buttons) */
     unsigned int menu;  /* out of play */
-    const char *defaults;
 } actions[PORT_ACT_COUNT] = {
-    [PORT_ACT_FORWARD] = { "forward", "Walk forward", GAME_FORWARD, 0, PAD_UP, "W, Up" },
-    [PORT_ACT_BACK] = { "back", "Walk back", GAME_BACK, 0, PAD_DOWN, "S, Down" },
-    [PORT_ACT_STRAFE_LEFT] = { "strafe_left", "Step left", GAME_MOVE_LEFT, 0, PAD_LEFT, "A" },
-    [PORT_ACT_STRAFE_RIGHT] = { "strafe_right", "Step right", GAME_MOVE_RIGHT, 0, PAD_RIGHT, "D" },
-    [PORT_ACT_TURN_LEFT] = { "turn_left", "Turn left", GAME_TURN_LEFT, 0, PAD_LEFT, "Q, Left" },
-    [PORT_ACT_TURN_RIGHT] = { "turn_right", "Turn right", GAME_TURN_RIGHT, 0, PAD_RIGHT, "E, Right" },
-    [PORT_ACT_LOOK_UP] = { "look_up", "Look up", GAME_LOOK_UP, 0, PAD_L2, "R, PageUp" },
-    [PORT_ACT_LOOK_DOWN] = { "look_down", "Look down", GAME_LOOK_DOWN, 0, PAD_R2, "V, PageDown" },
-    [PORT_ACT_LOOK_CENTER] = { "look_center", "Level the view", GAME_NONE, 0, 0, "Home" },
-    [PORT_ACT_RIGHT_HAND] = { "right_hand", "Right hand (attack)", GAME_RIGHT_HAND, 0, PAD_TRIANGLE,
-        "Space, Mouse Left" },
-    [PORT_ACT_LEFT_HAND] = { "left_hand", "Left hand", GAME_LEFT_HAND, 0, PAD_SQUARE, "Left Ctrl, Mouse Right" },
-    [PORT_ACT_CAST_RIGHT] = { "cast_right", "Right hand's magic", GAME_NONE, 0, 0, "1, Mouse X2" },
-    [PORT_ACT_CAST_LEFT] = { "cast_left", "Left hand's magic", GAME_NONE, 0, 0, "2, Mouse X1" },
-    [PORT_ACT_SWAP_RIGHT] = { "swap_right", "Swap right hand with reserve", GAME_NONE, 0, 0, "G, Wheel Up" },
-    [PORT_ACT_SWAP_LEFT] = { "swap_left", "Swap left hand with reserve", GAME_NONE, 0, 0, "T, Wheel Down" },
-    [PORT_ACT_INTERACT] = { "interact", "Examine, take, use; confirm", GAME_EVENT, 0, PAD_CROSS,
-        "F, Mouse Middle" },
-    [PORT_ACT_QUICK_ITEMS] = { "quick_items", "Quick items; cancel", GAME_MAGIC_MENU, 0, PAD_CIRCLE, "X" },
-    [PORT_ACT_MENU] = { "menu", "Menu (in menus: back)", GAME_NONE, PAD_SELECT, PAD_CIRCLE, "Tab" },
-    [PORT_ACT_PAUSE] = { "pause", "Pause (START)", GAME_NONE, PAD_START, PAD_START, "Return" },
-    [PORT_ACT_PAD_L1] = { "pad_l1", "L1 (a menu's previous page)", GAME_NONE, PAD_L1, PAD_L1, "Z" },
-    [PORT_ACT_PAD_R1] = { "pad_r1", "R1 (a menu's next page)", GAME_NONE, PAD_R1, PAD_R1, "C" },
-    [PORT_ACT_CANCEL] = { "cancel", "CIRCLE (cancel)", GAME_NONE, PAD_CIRCLE, PAD_CIRCLE, "Escape" },
-    [PORT_ACT_RELEASE_MOUSE] = { "release_mouse", "Let the mouse go / take it back", GAME_NONE, 0, 0, "F8" },
-    [PORT_ACT_STATS] = { "stats", "Stats panels in 4:3 (show / hide)", GAME_NONE, 0, 0, "I" },
-    [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Map tab)", GAME_NONE, 0, 0, "M" },
-    [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0, "`, Pad rightstick" },
+    [PORT_ACT_FORWARD] = { "forward", "Walk forward", GAME_FORWARD, 0, PAD_UP },
+    [PORT_ACT_BACK] = { "back", "Walk back", GAME_BACK, 0, PAD_DOWN },
+    [PORT_ACT_STRAFE_LEFT] = { "strafe_left", "Step left", GAME_MOVE_LEFT, 0, PAD_LEFT },
+    [PORT_ACT_STRAFE_RIGHT] = { "strafe_right", "Step right", GAME_MOVE_RIGHT, 0, PAD_RIGHT },
+    [PORT_ACT_TURN_LEFT] = { "turn_left", "Turn left", GAME_TURN_LEFT, 0, PAD_LEFT },
+    [PORT_ACT_TURN_RIGHT] = { "turn_right", "Turn right", GAME_TURN_RIGHT, 0, PAD_RIGHT },
+    [PORT_ACT_LOOK_UP] = { "look_up", "Look up", GAME_LOOK_UP, 0, PAD_L2 },
+    [PORT_ACT_LOOK_DOWN] = { "look_down", "Look down", GAME_LOOK_DOWN, 0, PAD_R2 },
+    [PORT_ACT_LOOK_CENTER] = { "look_center", "Level the view", GAME_NONE, 0, 0 },
+    [PORT_ACT_RIGHT_HAND] = { "right_hand", "Right hand (attack)", GAME_RIGHT_HAND, 0, PAD_TRIANGLE },
+    [PORT_ACT_LEFT_HAND] = { "left_hand", "Left hand", GAME_LEFT_HAND, 0, PAD_SQUARE },
+    [PORT_ACT_CAST_RIGHT] = { "cast_right", "Right hand's magic", GAME_NONE, 0, 0 },
+    [PORT_ACT_CAST_LEFT] = { "cast_left", "Left hand's magic", GAME_NONE, 0, 0 },
+    [PORT_ACT_SWAP_RIGHT] = { "swap_right", "Swap right hand with reserve", GAME_NONE, 0, 0 },
+    [PORT_ACT_SWAP_LEFT] = { "swap_left", "Swap left hand with reserve", GAME_NONE, 0, 0 },
+    [PORT_ACT_INTERACT] = { "interact", "Examine, take, use; confirm", GAME_EVENT, 0, PAD_CROSS },
+    [PORT_ACT_QUICK_ITEMS] = { "quick_items", "Quick items; cancel", GAME_MAGIC_MENU, 0, PAD_CIRCLE },
+    [PORT_ACT_MENU] = { "menu", "Menu (in menus: back)", GAME_NONE, PAD_SELECT, PAD_CIRCLE },
+    [PORT_ACT_PAUSE] = { "pause", "Pause (START)", GAME_NONE, PAD_START, PAD_START },
+    [PORT_ACT_PAD_L1] = { "pad_l1", "L1 (a menu's previous page)", GAME_NONE, PAD_L1, PAD_L1 },
+    [PORT_ACT_PAD_R1] = { "pad_r1", "R1 (a menu's next page)", GAME_NONE, PAD_R1, PAD_R1 },
+    [PORT_ACT_CANCEL] = { "cancel", "CIRCLE (cancel)", GAME_NONE, PAD_CIRCLE, PAD_CIRCLE },
+    [PORT_ACT_RELEASE_MOUSE] = { "release_mouse", "Let the mouse go / take it back", GAME_NONE, 0, 0 },
+    [PORT_ACT_STATS] = { "stats", "Stats panels in 4:3 (show / hide)", GAME_NONE, 0, 0 },
+    [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Map tab)", GAME_NONE, 0, 0 },
+    [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0 },
 };
 
 #define DEFAULT_SENSITIVITY 1.0
 
 static int binds[PORT_ACT_COUNT][PORT_CONTROLS_MAX_BINDS];
+static int scheme = PORT_SCHEME_KEYBOARD_MOUSE; /* the scheme picked last (port/include/port/control_schemes.h) */
+static int scheme_seen;                          /* the settings file has `scheme` (written since the standard) */
+static unsigned char old_default[PORT_ACT_COUNT]; /* the file's line for the action is its default from before the
+                                                     standard (port_scheme_old_binds) */
 static double sensitivity = DEFAULT_SENSITIVITY;
 static int invert_y;
 static int mouse_look = 1;
@@ -403,12 +406,67 @@ int port_controls_set_binding(int action, int slot, const char *name) {
     return 0;
 }
 
+/* the action's defaults: the Keyboard and Mouse scheme's keys, the Controller scheme's buttons */
+static void default_binds(int action) {
+    char text[256];
+
+    snprintf(text, sizeof text, "%s, %s", port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, action),
+        port_scheme_binds(PORT_SCHEME_CONTROLLER, action));
+    parse_binds(action, text);
+}
+
+int port_controls_scheme(void) {
+    return scheme;
+}
+
+void port_controls_apply_scheme(int s) {
+    int a, slot;
+
+    if (s < 0 || s >= PORT_SCHEME_COUNT) {
+        return;
+    }
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        int kept[PORT_CONTROLS_MAX_BINDS];
+
+        memcpy(kept, binds[a], sizeof kept);
+        parse_binds(a, port_scheme_binds(s, a));
+        for (slot = 0; slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+            /* the scheme's own slots from it: the key slots for the keyboard's, the controller slots for the
+             * controller's; the others as they were */
+            if ((slot >= PORT_CONTROLS_KEY_BINDS) != (s == PORT_SCHEME_CONTROLLER)) {
+                binds[a][slot] = kept[slot];
+            }
+        }
+    }
+    if (s == PORT_SCHEME_KEYBOARD_MOUSE) {
+        mouse_look = 1;
+    } else if (s == PORT_SCHEME_KEYBOARD) {
+        mouse_look = 0; /* (no mouse: a touchpad brushed does not turn the view) */
+    }
+    scheme = s;
+    port_log("[controls] scheme %s\n", port_scheme_id(s));
+}
+
+const char *port_controls_first_key(int action) {
+    int slot;
+
+    for (slot = 0; action >= 0 && action < PORT_ACT_COUNT && slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+        int code = binds[action][slot];
+
+        if (code != CODE_NONE && code < CODE_PAD) {
+            return code_name(code);
+        }
+    }
+    return "";
+}
+
 void port_controls_reset_defaults(void) {
     int a;
 
     for (a = 0; a < PORT_ACT_COUNT; a++) {
-        parse_binds(a, actions[a].defaults);
+        default_binds(a);
     }
+    scheme = PORT_SCHEME_KEYBOARD_MOUSE;
     sensitivity = DEFAULT_SENSITIVITY;
     invert_y = 0;
     mouse_look = 1;
@@ -585,6 +643,49 @@ static int mouse_live(void) {
 static int in_play(void) {
     return look_seen && port_program_current == 3 && port_vblank_count - last_look_vblank <= PLAY_VBLANKS &&
            !st_controls_menu_open();
+}
+
+int port_controls_in_play(void) {
+    return in_play();
+}
+
+/* ---- the game's BUTTON page, taken over (controls.h) ---------------------------------------------------------- */
+
+#define OPTIONS_BUTTON_ROW 5 /* menu_options_run: row 5 of page 1 opens the button configuration */
+
+int port_controls_owns_buttons(void) {
+    return port_options.input == NULL && port_options.timing == NULL && port_options.state_out == NULL;
+}
+
+unsigned int port_controls_button_page(unsigned int bits) {
+    static int cross_was; /* CROSS held at the last call (only a new press opens the menu) */
+    int cross = (bits & PAD_CROSS) != 0, was = cross_was;
+    StMenuMouse q;
+
+    cross_was = cross;
+    if (!port_controls_owns_buttons() || port_program_current != 3) {
+        return bits;
+    }
+    if (st_controls_default_buttons()) {
+        port_log("[controls] the game's button configuration put back to its defaults (Key Bindings is the mapping)\n");
+    }
+    if (!menu_screen_seen || menu_screen != PORT_MENU_OPTIONS || port_vblank_count - menu_screen_vblank > MENU_VBLANKS ||
+        in_play() || menu_holds_input()) {
+        return bits;
+    }
+    memset(&q, 0, sizeof q);
+    st_menu_mouse_query(PORT_MENU_OPTIONS, -1000, -1000, &q);
+    if (q.cursor != OPTIONS_BUTTON_ROW || !cross) {
+        return bits;
+    }
+    if (!was) {
+        if (!menu_open_controller_bindings()) {
+            return bits; /* (no player menu: the game's own page) */
+        }
+        port_log("[controls] BUTTON chosen in the game's options: the F1 menu's controller bindings (vblank %u)\n",
+            port_vblank_count);
+    }
+    return bits & ~(unsigned int)PAD_CROSS; /* (the game never sees CROSS on BUTTON) */
 }
 
 /* ---- events -------------------------------------------------------------------------------------- */
@@ -1446,7 +1547,7 @@ int port_controls_is_key(const char *key) {
     int a;
 
     if (strcmp(key, "mouse_sensitivity") == 0 || strcmp(key, "mouse_invert_y") == 0 || strcmp(key, "mouse_look") == 0
-        || strcmp(key, "mouse_lead") == 0 || strcmp(key, "menu_mouse") == 0) {
+        || strcmp(key, "mouse_lead") == 0 || strcmp(key, "menu_mouse") == 0 || strcmp(key, "scheme") == 0) {
         return 1;
     }
     for (a = 0; a < PORT_ACT_COUNT; a++) {
@@ -1481,9 +1582,22 @@ static void set_key(const char *path, const char *key, const char *value) {
         menu_mouse = atoi(value) != 0;
         return;
     }
+    if (strcmp(key, "scheme") == 0) {
+        int s = port_scheme_of(value);
+
+        scheme = s >= 0 ? s : PORT_SCHEME_KEYBOARD_MOUSE;
+        scheme_seen = 1;
+        return;
+    }
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         if (strcmp(key, actions[a].id) == 0) {
+            int read[PORT_CONTROLS_MAX_BINDS];
+
             parse_binds(a, value);
+            memcpy(read, binds[a], sizeof read);
+            parse_binds(a, port_scheme_old_binds(a)); /* (the old default, to compare) */
+            old_default[a] = memcmp(read, binds[a], sizeof read) == 0;
+            memcpy(binds[a], read, sizeof read);
             return;
         }
     }
@@ -1544,7 +1658,7 @@ void port_controls_write_section(void *file) {
                "# comma-separated: SDL's key names (W, Up, Space, Left Ctrl, PageUp, Return, Escape, F8, ...),\n"
                "# Mouse Left, Mouse Right, Mouse Middle, Mouse X1, Mouse X2, Wheel Up, Wheel Down, a controller's\n"
                "# Pad a, Pad b, Pad x, Pad y, Pad back, Pad start, Pad leftshoulder, Pad rightstick, ...; empty: none.\n"
-               "# In play the game's actions press the buttons of the game's own button configuration.\n"
+               "# The game's own button configuration stays at its defaults: its BUTTON option opens Key Bindings.\n"
                "# mouse_sensitivity: 1.0 turns 0.15 degrees a mouse count (0.05 .. 20)\n"
                "mouse_sensitivity = %.3f\n"
                "mouse_invert_y = %d\n"
@@ -1554,8 +1668,11 @@ void port_controls_write_section(void *file) {
                "mouse_lead = %d\n"
                "# the mouse in the game's menus: the pointer is free, hover moves the cursor, a click confirms,\n"
                "# a click clear of everything backs out, the wheel scrolls\n"
-               "menu_mouse = %d\n",
-        PORT_CONTROLS_MAX_BINDS, sensitivity, invert_y, mouse_look, mouse_lead, menu_mouse);
+               "menu_mouse = %d\n"
+               "# the control scheme picked last (keyboard_mouse, keyboard, controller): picking one again in the\n"
+               "# setup or Key Bindings puts its default keys or buttons back; the lines below are what is bound now\n"
+               "scheme = %s\n",
+        PORT_CONTROLS_MAX_BINDS, sensitivity, invert_y, mouse_look, mouse_lead, menu_mouse, port_scheme_id(scheme));
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         int n = 0;
 
@@ -1755,10 +1872,30 @@ void port_controls_init(void) {
     int a, has_section = 0;
 
     for (a = 0; a < PORT_ACT_COUNT; a++) {
-        parse_binds(a, actions[a].defaults);
+        default_binds(a);
     }
     if (path != NULL) {
         has_section = read_settings(path);
+    }
+    /* a file from before the standard (no `scheme`): an action still on its old default gets the new one; a key
+     * or button the player chose is kept (docs/CONTROLS.md, "Settings from before the standard") */
+    if (has_section && !scheme_seen) {
+        int changed = 0;
+
+        for (a = 0; a < PORT_ACT_COUNT; a++) {
+            if (old_default[a]) {
+                int was[PORT_CONTROLS_MAX_BINDS];
+
+                memcpy(was, binds[a], sizeof was);
+                default_binds(a);
+                changed += memcmp(was, binds[a], sizeof was) != 0;
+            }
+        }
+        port_log("[controls] %s is from before the standard binds: %d old defaults moved to the new ones\n", path,
+            changed);
+        if (!port_options.headless && render_settings_write_controls() == 0) {
+            port_log("[controls] wrote the new defaults to %s\n", path);
+        }
     }
     if (cl_sensitivity > 0.0) {
         port_controls_set_mouse_sensitivity(cl_sensitivity);

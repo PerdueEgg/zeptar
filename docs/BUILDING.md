@@ -92,16 +92,19 @@ and the state comparison name.
 
 Controls: the keyboard and mouse, and a gamepad in SDL's standard layout as the PS1 pad (left stick as the
 d-pad), all at once. The full table, rebinding (`settings.ini`'s `[controls]` section) and mouse look are in
-[CONTROLS.md](CONTROLS.md). The defaults:
+[CONTROLS.md](CONTROLS.md), with the Keyboard Only scheme (Q / E turn, F examines) for playing without a mouse. The
+defaults (Keyboard and Mouse, the Verdite ports' standard):
 
 | Does | Keyboard / mouse | Gamepad |
 | --- | --- | --- |
 | walk, step sideways | W S, A D | d-pad, left stick; L1 / R1 |
-| turn, look | Q E or Left Right, R V or PageUp PageDown; the mouse | d-pad; L2 / R2 |
+| turn, look | the mouse; Left Right, PageUp PageDown or I K | d-pad; L2 / R2, the right stick |
 | right hand (attack), left hand | Space or left button, Left Ctrl or right button | triangle, square |
 | a hand's magic | 1 / 2, the side buttons | circle, then the hand |
-| examine, take, confirm | F, middle button | cross |
-| quick items / cancel, the menu, pause | X or Escape, Tab, Return | circle, select, start |
+| swap a hand with its reserve | R / T, the wheel | cross, then the hand |
+| examine, take, confirm | E, middle button | cross |
+| quick items / cancel, the menu, pause | X or Backspace, Tab or Escape, Return | circle, select, start |
+| stats panels (4:3), the map | F6, M | |
 | let the mouse go / take it back | F8 (or click) | |
 
 F11 or Alt+Enter toggles full screen; F12 switches between the native and oracle renderers (temporary, for debugging; not saved); holding the backtick (`` ` ``) or a controller's R3 (both can be rebound) runs the game at 5 times its speed. F1 (or a controller's L3 + R3)

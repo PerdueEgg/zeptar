@@ -340,7 +340,7 @@ back to where it was made.
 Areas no warp leads to (1, 3, 4, 40: reached by seamless passages or lifts) get their own objects'
 positions instead, save and healing points first: 768 units in front of the object, facing it (on the
 object itself its collision holds the player still; area 1's first point is now one step from its save
-point, F saves). A point whose cell has no map block (area 4's doors stand on their block's edge, their
+point, E saves). A point whose cell has no map block (area 4's doors stand on their block's edge, their
 offset 2560 past it, over nothing: the player fell to his death) is brought back inside the object's own
 block. Known limits:
 
