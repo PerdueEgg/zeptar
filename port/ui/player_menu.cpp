@@ -149,6 +149,10 @@ constexpr float fit_dp_w = 600.0f, fit_dp_h = 360.0f;
 constexpr float text_dp = 6.25f, text_line_dp = 12.0f;
 constexpr uint64_t pointer_freed_ms = 100;
 constexpr uint64_t pad_delay_ms = 350, pad_repeat_ms = 85;
+// The preview (PreviewWatch): the menu (its window and the shade behind it) fades to preview_opacity while a setting
+// the picture shows is changed, over preview_out_ms, and back over preview_in_ms
+constexpr float preview_opacity = 0.0f;
+constexpr uint64_t preview_out_ms = 150, preview_in_ms = 120;
 // the Guide's page: a key's scroll, in lines of its text; the right stick's at full tilt, in lines a second
 constexpr float guide_key_lines = 3.0f, guide_stick_lines = 24.0f;
 // The clicks on the ZEPTAR name that show the Cheats section, as holyland's on its logo (port/ui/player_ui.cpp,
@@ -212,6 +216,15 @@ struct Menu {
     bool hint_done = false;
     unsigned int hint_from = 0, hint_until = 0;
     std::string hint_rml;
+    // the preview (PreviewWatch): faded out; how much of the menu shows now (0..1), as last given to the page, and
+    // when it last moved (0: from the next picture on); the presses so far (press), so a watch sees one
+    bool previewing = false;
+    float shown = 1.0f, shown_set = 1.0f;
+    uint64_t shown_ms = 0;
+    unsigned presses = 0;
+    // an input aimed at the focused row's value (Left / Right, its arrows, its bar) since the watch began: one that
+    // changed nothing (the value at its end) leaves the preview as it is
+    bool value_aimed = false;
 };
 Menu menu;
 
@@ -323,7 +336,13 @@ bool blocked_event(const SDL_Event &e) {
 
 bool guide_press(MenuInput input);
 
+void aim_at_value(int row);
+
 void press(MenuInput input) {
+    menu.presses++;
+    if (input == MenuInput::left || input == MenuInput::right) {
+        aim_at_value(-1);
+    }
     menu.hover_row = -1;
     if (!menu.in_saves && !menu.in_setup && guide_press(input)) {
         log_focus();
@@ -512,6 +531,7 @@ void PointerEvents::ProcessEvent(Rml::Event &event) {
         float dp = menu.context->GetDensityIndependentPixelRatio();
         menu.bar_x0 = bar->GetAbsoluteOffset(Rml::BoxArea::Border).x + 6.5f * dp;
         menu.bar_x1 = menu.bar_x0 + 83.0f * dp;
+        aim_at_value(row);
         m.press_number(row, bar_fraction(event.GetParameter<float>("mouse_x", 0.0f)));
     } else if (on_name(target)) {
         if (!menu.in_setup) {
@@ -530,6 +550,7 @@ void PointerEvents::ProcessEvent(Rml::Event &event) {
     } else if (find_attribute(target, "data-choice", value)) {
         m.click_choice(value);
     } else if (find_attribute(target, "data-step", value) && find_attribute(target, "data-row", row)) {
+        aim_at_value(row);
         m.click_step(row, value);
     } else if (menu.in_setup) {
         // (a card, Next or Finish: the setup goes on, or is done)
@@ -551,6 +572,9 @@ void mouse_moved(int x, int y) {
     bool moved = x != menu.mouse_x || y != menu.mouse_y;
     menu.mouse_x = x;
     menu.mouse_y = y;
+    // (the row under the pointer before the move: the page laid out again since, as a list closed, under it)
+    int rest_row = -1;
+    bool on_rest_row = find_attribute(menu.context->GetHoverElement(), "data-row", rest_row);
     menu.context->ProcessMouseMove(x, y, 0);
     // (just after the menu opens, the motion is SDL's as it frees the pointer, not the player's)
     if (!moved || (!menu.headless && SDL_GetTicks() - menu.opened_ms < pointer_freed_ms)) {
@@ -568,8 +592,14 @@ void mouse_moved(int x, int y) {
         return; // (a held bar keeps the focus)
     }
     int row = 0;
+    bool on_row = find_attribute(menu.context->GetHoverElement(), "data-row", row);
+    if (menu.previewing && on_row && on_rest_row && row == rest_row) {
+        // (faded out: a move within the row under the pointer keeps the focus on the row being changed, though the
+        // pointer came onto it at rest, as a list closed by a click on its choice drew the rows up under it)
+        return;
+    }
     menu.hover_row = -1;
-    if (find_attribute(menu.context->GetHoverElement(), "data-row", row)) {
+    if (on_row) {
         model().point_at_row(row);
         menu.hover_row = row;
     }
@@ -1380,6 +1410,192 @@ void size_window(float w, float h) {
     }
 }
 
+// ---- The preview -------------------------------------------------------------------------------------------------
+// A setting the picture behind the menu shows (menu::PREVIEW: the display's, the graphics', the minimap's) changed by
+// an input fades the menu out, so the change can be seen as it is made; the next press of a key, a button or the
+// mouse that changes none of them brings the menu back, and so does a mouse move, but only one that moves the focus
+// (another row, another choice in an open list), not one within the row. The setup and the save screens do not fade.
+struct PreviewFocus {
+    int section = -1, row = -1, list_choice = -1, hover_row = -1;
+    bool operator==(const PreviewFocus &o) const {
+        return section == o.section && row == o.row && list_choice == o.list_choice && hover_row == o.hover_row;
+    }
+};
+
+bool can_preview() {
+    return menu.open && !menu.in_setup && !menu.in_saves;
+}
+
+// an input aimed at a row's value (-1: the focused row's): noted when the row previews (PreviewWatch)
+void aim_at_value(int row) {
+    if (!can_preview()) {
+        return;
+    }
+    int section = menu.model->section();
+    if (row < 0) {
+        row = menu.model->list_open() ? -1 : menu.model->row();
+    }
+    if (row >= 0 && menu.rows->previews(section, row)) {
+        menu.value_aimed = true;
+    }
+}
+
+PreviewFocus preview_focus() {
+    if (!can_preview()) {
+        return {};
+    }
+    const MenuModel &m = *menu.model;
+    // (the pointer's row counts only when it is not the focus's: a dimmed row, whose help it shows)
+    return {m.section(), m.row(), m.list_open() ? m.list_choice() : -1,
+            menu.hover_row != m.row() ? menu.hover_row : -1};
+}
+
+// the values shown by the open section's rows that preview, one a line (a held bar's as it is held)
+std::string preview_values() {
+    std::string out;
+    if (!can_preview()) {
+        return out;
+    }
+    int section = menu.model->section();
+    for (int row = 0; row < menu.rows->row_count(section); row++) {
+        if (menu.rows->previews(section, row)) {
+            out += menu.rows->value_text(section, row);
+            out += '\n';
+        }
+    }
+    return out;
+}
+
+void set_previewing(bool on) {
+    if (on != menu.previewing) {
+        menu.previewing = on;
+        port_log("[menu] preview: %s\n", on ? "faded out" : "back");
+    }
+}
+
+// Around an input: what it changed, once it is done
+class PreviewWatch {
+public:
+    PreviewWatch() : focus_(preview_focus()), values_(preview_values()), presses_(menu.presses) {
+        menu.value_aimed = false;
+    }
+    // pressed: the input was a press (a key, a button, a click or the wheel), not a move or a release
+    void done(bool pressed) const {
+        if (!can_preview()) {
+            set_previewing(false);
+            return;
+        }
+        PreviewFocus focus = preview_focus();
+        if (focus.section == focus_.section && preview_values() != values_) {
+            set_previewing(true);
+        } else if (menu.value_aimed && focus == focus_) {
+            // (Left at a value's start, Right at its end: nothing changed, the preview kept)
+        } else if (focus.section == focus_.section && focus.row == focus_.row &&
+                   (focus.list_choice >= 0 || focus_.list_choice >= 0)) {
+            // (the row's list opened again, moved through, chosen from or closed: the same control, the preview kept,
+            // the list shown with the row: show_menu)
+        } else if (pressed || menu.presses != presses_ || !(focus == focus_)) {
+            set_previewing(false);
+        }
+    }
+
+private:
+    PreviewFocus focus_;
+    std::string values_;
+    unsigned presses_;
+};
+
+bool is_press(Uint32 type) {
+    return type == SDL_EVENT_KEY_DOWN || type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_WHEEL ||
+           type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+}
+
+// The spot (menu.rml #spot) over the focused row's place on the screen, and as much beyond it as its soft edges
+// take: under the window, outside the rows' box, which would clip them (not under its open list, which has its own
+// background). false: no row has the focus
+constexpr float spot_left_dp = 16.0f, spot_right_dp = 40.0f, spot_y_dp = 8.0f;
+
+bool place_spot(Rml::Element *spot) {
+    int row = menu.model->row();
+    Rml::Element *element = row >= 0 ? menu.document->GetElementById("row-" + std::to_string(row)) : nullptr;
+    if (element == nullptr) {
+        return false;
+    }
+    float dp = menu.context->GetDensityIndependentPixelRatio();
+    Rml::Vector2f at = element->GetAbsoluteOffset(Rml::BoxArea::Border);
+    Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
+    char style[160];
+    std::snprintf(style, sizeof style, "left: %.1fpx; top: %.1fpx; width: %.1fpx; height: %.1fpx;",
+                  double(at.x - spot_left_dp * dp), double(at.y - spot_y_dp * dp),
+                  double(size.x + (spot_left_dp + spot_right_dp) * dp), double(size.y + 2.0f * spot_y_dp * dp));
+    spot->SetAttribute("style", style);
+    return true;
+}
+
+// How much of the menu shows (1: all of it). Below 1, every part of it fades but the focused row, the control the
+// player is changing: its glow gives way to the spot (place_spot: a soft backing and a soft glow, game_art.cpp's
+// spot-*), which comes up as the window goes. Given each picture while below 1 (the rows are written again as their
+// values change, and may scroll); at 1 the style sheet's own again.
+void show_menu(float shown) {
+    menu.shown = shown;
+    if (shown >= 1.0f && menu.shown_set >= 1.0f) {
+        return;
+    }
+    menu.shown_set = shown;
+    bool full = shown >= 1.0f;
+    char opacity[16], wash[48], spot_opacity[16];
+    std::snprintf(opacity, sizeof opacity, "%.3f", double(shown));
+    std::snprintf(wash, sizeof wash, "rgba(0, 0, 0, %d)", int(std::lround(216.0f * shown)));
+    std::snprintf(spot_opacity, sizeof spot_opacity, "%.3f", double(1.0f - shown));
+    auto fade = [&](Rml::Element *element, const char *property, const char *value) {
+        if (element == nullptr) {
+            return;
+        }
+        if (full) {
+            element->RemoveProperty(property);
+        } else {
+            element->SetProperty(property, value);
+        }
+    };
+    for (const char *id : {"shade", "window-art", "side", "top", "help", "prompts", "dialog"}) {
+        fade(menu.document->GetElementById(id), "opacity", opacity);
+    }
+    fade(menu.document->GetElementById("window"), "background-color", wash);
+    if (Rml::Element *rows = menu.document->GetElementById("rows")) {
+        for (int i = 0; i < rows->GetNumChildren(); i++) {
+            Rml::Element *child = rows->GetChild(i);
+            if (child->GetTagName() == "list") {
+                fade(child, "opacity", "1"); // (the focused row's open list: the control's too)
+            } else if (!child->IsClassSet("focused")) {
+                fade(child, "opacity", opacity);
+            } else {
+                Rml::ElementList glow;
+                child->GetElementsByTagName(glow, "glow");
+                for (Rml::Element *part : glow) {
+                    fade(part, "opacity", opacity);
+                }
+            }
+        }
+    }
+    if (Rml::Element *spot = menu.document->GetElementById("spot")) {
+        fade(spot, "opacity", !full && place_spot(spot) ? spot_opacity : "0");
+    }
+    menu.document->SetClass("previewing", !full); // (the rows' scroll bar hidden)
+}
+
+// each picture: the menu's opacity a step nearer the preview's (faded out), or full
+void fade_preview() {
+    uint64_t now = SDL_GetTicks();
+    float ms = menu.shown_ms != 0 ? float(now - menu.shown_ms) : 0.0f;
+    menu.shown_ms = now;
+    if (menu.headless) { // (the pictures come faster than real time: at once, so a picture of it repeats)
+        show_menu(menu.previewing ? preview_opacity : 1.0f);
+        return;
+    }
+    show_menu(menu.previewing ? std::max(preview_opacity, menu.shown - ms / float(preview_out_ms))
+                              : std::min(1.0f, menu.shown + ms / float(preview_in_ms)));
+}
+
 } // namespace
 
 // ---- The menu's side (player_menu.h) ---------------------------------------------------------------------------
@@ -1565,6 +1781,9 @@ void close() {
         port_log("[menu] the save screen closes (vblank %u)\n", port_vblank_count);
     }
     menu.open = false;
+    menu.previewing = false; // (opened again in full; the hint drawn in full)
+    menu.shown_ms = 0;
+    show_menu(1.0f);
     menu.end_wanted = false;
     menu.guide_reading = false;
     menu.model->release_number(); // (a held bar: its value kept)
@@ -1689,10 +1908,19 @@ const char *section_ids() {
 
 bool event_now(const SDL_Event &e);
 
+bool event_open(const SDL_Event &e);
+
 bool event(const SDL_Event &e) {
     if (!menu.open) {
         return false;
     }
+    PreviewWatch watch;
+    bool taken = event_open(e);
+    watch.done(is_press(e.type));
+    return taken;
+}
+
+bool event_open(const SDL_Event &e) {
     if (!menu.in_saves) {
         return event_now(e);
     }
@@ -1873,13 +2101,19 @@ void draw(int w, int h, float size) {
     if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
         open_setup(true, nullptr); // (Display's Run Setup)
     }
-    pad_repeat();
+    {
+        PreviewWatch watch;
+        pad_repeat();
+        watch.done(false);
+    }
     if (!menu.open) {
         return; // (a held Back closed it)
     }
     guide_stick();
     size_context(w, h, size);
     write_page();
+    menu.context->Update();
+    fade_preview(); // (after the layout: the spot goes where the focused row is now)
     menu.context->Update();
     scroll_to_focus();
     render();

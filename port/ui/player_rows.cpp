@@ -739,6 +739,11 @@ std::string PlayerRows::label(int section, int row) const {
     return l.text.empty() ? l.label : l.text;
 }
 
+bool PlayerRows::previews(int section, int row) const {
+    const Line &l = line(section, row);
+    return l.setting != nullptr && l.setting->key != nullptr && (l.setting->needs & menu::PREVIEW);
+}
+
 std::string PlayerRows::value_text(int section, int row) const {
     const Line &l = line(section, row);
     char text[64];

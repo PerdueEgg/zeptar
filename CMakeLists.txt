@@ -1287,6 +1287,11 @@ if(ST_SDL3)
     st_disc_test(player_menu_slider COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_slider -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_slider.txt
         -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_slider_check.cmake)
+    # the preview: a change to a setting the picture shows fades the menu out until a press that changes none, or a
+    # mouse move onto another row (tools/kbm/player_menu_preview.txt, cmake/player_menu_preview_check.cmake)
+    st_disc_test(player_menu_preview COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_preview -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_preview.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_preview_check.cmake)
     # the first-start setup (docs/PRESETS.md): each preset's card picked with the keys, the file written against the
     # docs' table; Skip writes nothing of it
     st_disc_test(setup_presets COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}

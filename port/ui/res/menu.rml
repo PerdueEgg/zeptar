@@ -10,6 +10,8 @@
 	<!-- while the menu is closed: only the keys that open it, until the player has found it (show_hint) -->
 	<div id="hint"></div>
 	<div id="shade"></div>
+	<!-- the preview's: under the row being changed while the rest fades out (player_menu.cpp place_spot) -->
+	<div id="spot"><cap class="left"/><mid/><cap class="right"/><glow/></div>
 	<div id="window">
 		<!-- ui_draw_window's frame at the window's size (game-art:window:WxH) -->
 		<img id="window-art"/>

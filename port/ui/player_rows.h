@@ -104,6 +104,8 @@ public:
     bool is_guide(int section) const override;
     int guide_topic(int section, int row) const override;
     float number_fraction(int section, int row) const override;
+    // a setting the picture behind the menu shows (menu::PREVIEW): the menu fades out while it changes
+    bool previews(int section, int row) const;
     // a binding's slot: the key or button's name as the settings file has it ("W", "Mouse Left", "Pad a"), or empty
     std::string slot_name(int section, int row, int slot) const override;
     // a binding's slots 0 and 1 take keys and mouse buttons, 2 and 3 controller buttons
