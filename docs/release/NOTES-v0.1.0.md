@@ -13,7 +13,7 @@ with its `.bin`, a `.bin` or an `.iso`.
 - It has not been tested on many PCs yet. Expect bugs, and settings, keys and menu text that change before 1.0.
 - Your settings and saves are kept across updates. F2 quick saves still load after an update; exact save states load
   only in the build that made them.
-- Please report problems: **F1 > Report a Problem**.
+- Please report problems: **F1 > Report a Problem > Create Report**.
 
 ## Install
 
@@ -39,8 +39,9 @@ The launcher asks for your disc image on the first start, then the game opens Se
 - Options menu (F1) in the game's own style, with sliders, key pictures and help text.
 
 **Controls**
-- Keyboard and mouse with mouse look and rebindable keys; the mouse works in the game's menus.
-- Controllers with PlayStation, Xbox or Switch button pictures, chosen from the controller in use.
+- Three control schemes: Keyboard and Mouse (mouse look, E to interact), Keyboard Only, Controller; every key can be
+  rebound, and the mouse works in the game's menus.
+- Controllers: the right stick looks up and down; PlayStation, Xbox or Switch button pictures, chosen from the controller in use.
 - Hold to fast-forward (5x).
 
 **Saves**
@@ -63,8 +64,7 @@ The launcher asks for your disc image on the first start, then the game opens Se
 
 - Default graphics settings are not yet tested on many GPUs, including integrated graphics. If the game runs slowly,
   lower MSAA or the resolution in F1, or switch Graphics API to OpenGL.
-- The PS1 look needs more testing in menus, movies, the map and the stats panels.
-- Default keys and menu text are still being revised.
+- Menu text and the docs are still being revised.
 - The extended stats panels are long.
 - The map shows some debug details (object kinds, ids).
 - Overlays draw at full resolution when the internal resolution is low.

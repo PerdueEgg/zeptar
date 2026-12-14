@@ -33,30 +33,35 @@ API). The Windows programs are not code-signed, so SmartScreen may warn about an
      filtering). No gameplay changes.
    - **Remake**: Classic + Visuals, plus the map and minimap, stats panels, fixes for the game's stat bugs and the
      quality-of-life options.
-3. Check **Controls** and **Display**, then **Finish**.
+3. On **Controls**, choose the input device: **Keyboard and Mouse**, **Keyboard Only** or **Controller**. Then check
+   **Display** and choose **Finish**.
 
-Change any setting later in the options menu (**F1**), which can also run Setup again. Later starts go straight into
+Change any setting later in the options menu (**F1**); **F1 > Display > Run Setup** runs Setup again. Later starts go straight into
 the game. Preset details: [docs/PRESETS.md](docs/PRESETS.md).
 
 ## Controls
 
-Keyboard, mouse and controller work at the same time. Rebind keys in **F1 > Key Bindings**.
+Keyboard, mouse and controller work at the same time. Rebind keys or switch the control scheme in
+**F1 > Key Bindings**. The defaults for **Keyboard and Mouse**:
 
 | Action | Keyboard and mouse | Controller |
 | --- | --- | --- |
-| Move, strafe | W S, A D | D-pad or left stick; L1 / R1 |
-| Turn, look up / down | Q E or mouse; R V | D-pad; L2 / R2 |
-| Right hand (attack), left hand | Space or left button, Left Ctrl or right button | Triangle, Square |
-| Magic | 1 / 2 | Circle, then the hand |
-| Interact, confirm | F | Cross |
-| Cancel, game menu, pause | Escape, Tab, Return | Circle, Select, Start |
+| Move, strafe | W S, A D | D-pad or left stick; LB / RB (L1 / R1) |
+| Turn, look up / down | Mouse; Left Right, PageUp PageDown | D-pad; right stick or LT / RT (L2 / R2) |
+| Right hand (attack), left hand | Left mouse button or Space, right mouse button or Left Ctrl | Y, X (Triangle, Square) |
+| Magic (right, left hand) | 1, 2 | B, then the hand |
+| Swap weapon (right, left hand) | R, T or the mouse wheel | A, then the hand |
+| Interact, confirm | E or middle mouse button | A (Cross) |
+| Quick items, cancel | X, Backspace | B (Circle) |
+| Game menu, pause | Tab or Escape, Return | Back (Select), Start |
 | Options | F1 | L3 + R3 |
 | Quick save, quick load | F2, F4 | |
-| Map, stats panels (when on) | M, I | |
+| Map, stats panels (when on) | M, F6 | |
 | Fast forward (hold) | `` ` `` | R3 |
 | Fullscreen | F11 or Alt+Enter | |
 
-Full list and mouse settings: [docs/CONTROLS.md](docs/CONTROLS.md).
+**Keyboard Only** turns with Q / E, looks with R / V and interacts with F. Full list and mouse settings:
+[docs/CONTROLS.md](docs/CONTROLS.md).
 
 ## Saves and settings
 
@@ -76,7 +81,7 @@ project's key are installed. `ZEPTAR_UPDATE_CHECK=0` turns the check off.
 
 ## Report a problem
 
-In the game: **F1 > Report a Problem > Make a Report**. It saves a zip (log, settings, system details) and opens a
+In the game: **F1 > Report a Problem > Create Report**. It saves a zip (log, settings, system details) and opens a
 GitHub issue form in your browser. Attach the zip and describe what happened. Nothing is sent automatically.
 
 If the game closes with an error, the launcher shows the end of the log. You can also
@@ -86,8 +91,7 @@ If the game closes with an error, the launcher shows the end of the log. You can
 
 - Default graphics settings are not yet tested on many GPUs, including integrated graphics. If the game runs slowly,
   lower MSAA or the resolution in F1, or switch Graphics API to OpenGL.
-- The PS1 look needs more testing in menus, movies, the map and the stats panels.
-- Default keys and menu text are still being revised.
+- Menu text and the docs are still being revised.
 - The map shows some debug details (object kinds, ids).
 - Overlays draw at full resolution when the internal resolution is low.
 - Versus mode (VS MODE on the title screen) is not available yet.

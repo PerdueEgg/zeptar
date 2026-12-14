@@ -11,20 +11,24 @@ FIRST START
   1. Start zeptar-launcher (Zeptar in the Start menu after the installer; the AppImage runs it directly).
   2. Choose your disc image: drop the .cue on the window, click to browse, or type the path. It is read in place,
      never copied.
-  3. The game opens Setup. Choose a preset (Classic, Classic + Visuals or Remake), check Controls and Display, then
-     Finish. Later starts go straight into the game.
+  3. The game opens Setup. Choose a preset (Classic, Classic + Visuals or Remake), an input device (Keyboard and
+     Mouse, Keyboard Only or Controller), check Display, then choose Finish. Later starts go straight into the game.
 
-KEYS
-  F1                 Options (all settings; Key Bindings to rebind; can run Setup again)
-  W A S D, Q E       Move and strafe, turn (or use the mouse)
-  Space, Left Ctrl   Right hand (attack), left hand (or the mouse buttons)
-  F                  Interact, confirm
-  Escape, Tab        Cancel, game menu
+KEYS (Keyboard and Mouse; change the scheme or rebind in F1 > Key Bindings)
+  F1                 Options (all settings; Display > Run Setup runs Setup again)
+  W A S D, mouse     Move and strafe, turn and look (or the arrow keys, PageUp, PageDown)
+  Mouse buttons      Right hand (attack), left hand (or Space, Left Ctrl)
+  1, 2               Magic, right or left hand
+  R, T               Swap weapon, right or left hand (or the mouse wheel)
+  E                  Interact, confirm
+  Tab or Escape      Game menu
+  X, Backspace       Quick items, cancel
   F2, F4             Quick save, quick load
-  M, I               Map, stats panels (when turned on in F1)
+  M, F6              Map, stats panels (when turned on in F1)
   `  (hold)          Fast forward
   F11, Alt+Enter     Fullscreen
-  A controller works too: Cross confirms, Start pauses, L3 + R3 opens Options.
+  Keyboard Only scheme: Q E turn, R V look up and down, F interacts.
+  A controller works too: Cross (A) confirms, Start pauses, L3 + R3 opens Options.
   Full list: https://github.com/verdite-project/zeptar/blob/main/docs/CONTROLS.md
 
 SAVES AND SETTINGS
@@ -38,7 +42,7 @@ UPDATES
   shows it. Updating keeps your settings and saves. Only releases signed with the project's key are installed.
 
 REPORTING A PROBLEM
-  F1 > Report a Problem > Make a Report saves a zip and opens a GitHub issue form. Attach the zip and describe what
+  F1 > Report a Problem > Create Report saves a zip and opens a GitHub issue form. Attach the zip and describe what
   happened. If the game closes with an error, the launcher shows the end of the log.
 
 RUNNING THE GAME WITHOUT THE LAUNCHER
