@@ -31,6 +31,8 @@ enum class RowKind {
     number,  // a value in steps
     action,  // a button: does something
     binding, // an action's keys and buttons, in slots: one chosen at a time, listened for or cleared
+    topic,   // a Guide topic: its page shows beside the list while it has the focus (Confirm is the page's own:
+             // player_menu.cpp)
 };
 
 // What the model knows of a row, asked again before each move (a change can disable rows)

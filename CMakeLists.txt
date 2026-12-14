@@ -640,7 +640,8 @@ if(ST_SDL3)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
+        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp
+        port/ui/guide.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     # the build, as the sidebar's foot shows it (git describe at configure time: the commit, -dirty with changes)
     execute_process(COMMAND git describe --always --dirty --abbrev=7 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         OUTPUT_VARIABLE ST_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -820,6 +821,12 @@ if(ST_SDL3)
     set_target_properties(st_menu_rows_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_menu_rows_test PRIVATE -Wall -Wextra)
     add_test(NAME st_menu_rows_test COMMAND st_menu_rows_test)
+    # the Guide's topics (port/ui/guide.h): well formed, short Title Case titles, nothing of the markup left on the page
+    add_executable(st_guide_test port/ui/tests/test_guide.cpp port/ui/guide.cpp)
+    target_include_directories(st_guide_test PRIVATE port/include port/ui)
+    set_target_properties(st_guide_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(st_guide_test PRIVATE -Wall -Wextra)
+    add_test(NAME st_guide_test COMMAND st_guide_test)
     # the problem report's parts (port/report/tests/test_report.cpp): redaction, the issue link, a log's start and
     # end, a zip read back, a bundle's redaction; the update notice's logic on made-up update.json files
     add_executable(st_report_test port/report/tests/test_report.cpp port/report/report_text.cpp
@@ -1266,6 +1273,14 @@ if(ST_SDL3)
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_events.txt)
     set_tests_properties(player_menu_input PROPERTIES PASS_REGULAR_EXPRESSION
         "display, row 2 .*graphics, row 1 .*framerate, row 1 .*framerate, row 3 .Frame Cap., its list open.*framerate, row 3 .Frame Cap.\n.*display, row 1 .*display, row 6 .Aspect Ratio., its list open.*display, row 6 .Aspect Ratio.\n.*closed\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|\\[menu\\] [a-z_]+ = ")
+    # the Guide (tools/kbm/player_menu_guide.txt): Down moves through the topics, Return gives a long page the keys and
+    # Down scrolls it, Escape gives them back, Down moves on, Escape closes
+    st_disc_test(player_menu_guide COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 600 --renderer native --window 1280x720 --render-settings none --ui-open guide
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_guide.txt)
+    set_tests_properties(player_menu_guide PROPERTIES PASS_REGULAR_EXPRESSION
+        "guide, row 3 .Damage.\n.*guide, row 3 .Damage., its page scrolling\n.*guide page damage scrolled to [1-9][0-9]* of [1-9][0-9]*\n.*guide page damage scrolled to .*guide page damage scrolled to .*guide, row 3 .Damage.\n.*guide, row 4 .Elements.\n.*closed\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|\\[menu\\] [a-z_]+ = ")
     # the sliders and the mouse: a press on a bar sets it, a drag follows the pointer anywhere, the release saves once
     # (tools/kbm/player_menu_slider.txt, cmake/player_menu_slider_check.cmake)
@@ -1995,9 +2010,11 @@ if(ST_SDL3)
         ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_stats/data_fix")
     # the F1 Guide tab drawn (its text takes the attribute and element names off the disc)
     st_disc_test(stats_guide COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
-        --renderer native --window 1280x720 --max-vblanks 600 --ui-shot guide@500
+        --renderer native --window 1280x720 --max-vblanks 640 --ui-shot guide@500,guide:ailments@540,guide:damage:end@580
         --ui-shot-dir ${CMAKE_BINARY_DIR}/test_stats/guide)
-    set_tests_properties(stats_guide PROPERTIES PASS_REGULAR_EXPRESSION "ui_guide_000500.png"
+    set_tests_properties(stats_guide PROPERTIES PASS_REGULAR_EXPRESSION
+        "ui_guide_000500.png.*guide, row [0-9]+ .Ailments.*ui_guide_ailments_000540.png.*ui_guide_damage_end_000580.png"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|no row"
         ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_stats/data")
     # the creature book: a kind met (killed) and seen only, the second where its record differs from the book's
     st_disc_test(stats_book COMMAND zeptar ${stats_run} --ui-shot-dir ${CMAKE_BINARY_DIR}/test_stats/book

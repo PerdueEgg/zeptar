@@ -32,9 +32,11 @@
 #include "imgui.h"
 #include "imgui_internal.h" // (FindWindowByName: one panel under the other)
 
+#include "guide.h"
 #include "stats_view.h"
 
 extern "C" {
+#include <port/controls.h>
 #include <port/names.h>
 #include <port/stats.h>
 #include "../stats/stats_model.h"
@@ -2008,141 +2010,64 @@ void stats_view_draw(int w, int h, float ui_scale) {
     }
 }
 
-// ---- the F1 Guide tab ---------------------------------------------------------------------------------------------
-// How the game works, from the decomp (docs/STATS.md, "The game's formulas"). Our words; {A0}..{A13} are the
-// attributes' short names, {E0}..{E5} the elements' and {D0}..{D2} the weapon damage kinds', off the disc.
-namespace {
-
-std::string guide_expand(const char *text) {
-    std::string out;
-    for (const char *p = text; *p != 0; p++) {
-        int n = 0, len = 0;
-        if (p[0] == '{' && (p[1] == 'A' || p[1] == 'E' || p[1] == 'D') && std::sscanf(p + 2, "%d}%n", &n, &len) == 1 &&
-            len > 0) {
-            out += p[1] == 'A' ? attribute_short(n % 14) : p[1] == 'E' ? element_name(n % 6) : damage_kind_name(n % 3);
-            p += 1 + len;
-            continue;
-        }
-        out += *p;
-    }
-    return out;
-}
-
-struct GuideTopic {
-    const char *title;
-    const char *const *lines;
-    int count;
-};
-
-const char *const guide_attributes[] = {
-    "Max HP = {A0} x 5 + {A1} + {A2} + {A3} + {A4} + {A5} + {A6}. Max MP = {A7} x 5 + {A8} + {A9} + {A10} + "
-    "{A11} + {A12} + {A13}.",
-    "Physical base = max HP / 80; magic base = max MP / 80. Both feed most figures below.",
-    "{D0} / {D1} / {D2} attack = physical base + the gear's bonus to that attribute / 2. Points you place in "
-    "{A4}, {A5}, {A6} add only max HP.",
-    "Defense = physical base + ({A2} - the shield's {A2}) / 4. Magic defense = magic base + ({A9} - the shield's "
-    "{A9}) / 4. A raised shield adds its own defenses.",
-    "Element defense = ({A11} for {E0}/{E1}, {A12} for {E2}/{E3}, {A13} for {E4}/{E5}) / 4 + the armor's "
-    "element, all / 7.",
-    "Impact resistance = {A3} / 16 + 50. Recovery = {A10} / 16 + 50. Attack speed figure = {A1} / 8 + 100; magic "
-    "speed figure = {A8} / 8 + 100.",
-    "{A1} also makes swings and bow draws faster: +1% per 16.",
-};
-const char *const guide_damage[] = {
-    "Your hit on a creature: for each of the 9 damage kinds ({D0}, {D1}, {D2}, then the elements) with level L "
-    "against its weight R: L x 50000 / (R x (1000 - L)), summed.",
-    "Then x the swing's gauge / 5120 (full gauge: x1), x3 for a spell, x1.5 with an attack boost, x2 for a "
-    "dead-center close hit, and the double damage roll.",
-    "A spell's element level = magic base + the spell's power + its attribute / 6 ({A11} for {E0} and {E1}, "
-    "{A12} for {E2} and {E3}, {A13} for {E4} and {E5}).",
-    "A hit on you: each of {D0}/{D1}/{D2} with level L against your defense K: L x 32500 / (K x (650 - L)); each "
-    "element against magic defense + that element's defense the same way (at least 1, {E2} can be 0).",
-    "Wards: {E0} and {E3} damage / 4; {E2} none.",
-};
-const char *const guide_elements[] = {
-    "A creature's weight per damage kind decides what hurts it: damage goes as 1 / weight, 50 is usual. The "
-    "creature book's panel lists Weak (40 or less) and Strong (63 or more).",
-    "Your element defenses: see Attributes. A raised shield of an element adds half its amount to that defense.",
-    "A weapon's element: only a {E5} weapon's counts, and it hits as {E0} (magic base + its amount / 2, + 1/4 "
-    "of matching gear); other weapon elements add nothing. The Weapon Elements fix makes each count as itself.",
-};
-const char *const guide_durability[] = {
-    "Weapon: each hit adds wear: 3 if it took under 1/4 of the creature's max HP, 2 under 1/2, 1 under all of it. "
-    "Every 7 wear costs 1 durability.",
-    "Armor: a hit of 1/20 of your max HP or more adds (damage x 10 / max HP + 1) x 2 wear; every 5 costs 1 "
-    "durability of a worn piece. With the shield raised the shield takes most of it. Acid doubles it.",
-    "Rings: 1 durability a cast; a ring at 0 casts nothing.",
-    "Repair (shop): price x 2/3 x the durability missing, paid in HP. Broken (0): twice that.",
-};
-const char *const guide_weight[] = {
-    "Weight limit = max HP / 12 + 120 (the menus show weights x 100 / 454).",
-    "Over the limit you walk slower (top speed - the excess / 5, down to standing still) and lose weight / 10 - "
-    "limit / 10 HP every second, which can kill.",
-};
-const char *const guide_regen[] = {
-    "HP and MP come back only from gear with regeneration: 1 point every 100 / (the bonus sum) ticks, rounded "
-    "down (20 ticks a second), and only while below half. Past a sum of 50 that is every tick, 20 a second: more "
-    "regeneration gear adds nothing.",
-    "Drain gear returns a share of the damage you deal.",
-};
-const char *const guide_ailments[] = {
-    "Paralysis, darkness, slow and curse: resisted about (physical base / 20 + {A13} x 3 / 80 + {E5} defense x 60 / "
-    "255)% of the time. Poison the same with {A12} and {E2} defense.",
-    "Lengths (at recovery 53, no gear): paralysis 7.5 s, slow 30 s, darkness 60 s, poison 60 s, curse 10 min. "
-    "Each recovery point above 53 takes about 0.85% off (not curse); gear that shortens ailments scales them too.",
-    "Slow and curse lower your figures while they last.",
-};
-const char *const guide_gauges[] = {
-    "A swing's power is its gauge: a full gauge (5120) deals full damage; swinging early deals less.",
-    "Magic: casting needs a full gauge. After a cast it waits 0.75 s, then refills in 1.8 s: about 2.5 s at "
-    "any {A8} (the Focus and Speed Gauges fix lets {A8} shorten it).",
-};
-const char *const guide_double[] = {
-    "Gear with double damage gives 5% a point of its bonus sum; a hit that rolls under it does x2.",
-};
-const char *const guide_soul[] = {
-    "Killing a creature adds its kill bonuses (the book's second page) to your attributes at once.",
-    "A Soul Pod gives points to place: each point applies as soon as you place it and cannot be undone.",
-    "Each point raises max HP or MP by 1 ({A0} and {A7}: 5) and whatever that attribute feeds (Attributes).",
-};
-
-const GuideTopic guide_topics[] = {
-    {"Attributes", guide_attributes, IM_ARRAYSIZE(guide_attributes)},
-    {"Damage", guide_damage, IM_ARRAYSIZE(guide_damage)},
-    {"Elements", guide_elements, IM_ARRAYSIZE(guide_elements)},
-    {"Durability and Repair", guide_durability, IM_ARRAYSIZE(guide_durability)},
-    {"Weight", guide_weight, IM_ARRAYSIZE(guide_weight)},
-    {"Regeneration", guide_regen, IM_ARRAYSIZE(guide_regen)},
-    {"Ailments", guide_ailments, IM_ARRAYSIZE(guide_ailments)},
-    {"Gauges and Recast", guide_gauges, IM_ARRAYSIZE(guide_gauges)},
-    {"Double Damage", guide_double, IM_ARRAYSIZE(guide_double)},
-    {"Soul Pods and Kills", guide_soul, IM_ARRAYSIZE(guide_soul)},
-};
-
-} // namespace
-
-std::vector<StatsGuideTopic> stats_guide() {
-    std::vector<StatsGuideTopic> out;
-    for (const GuideTopic &t : guide_topics) {
-        StatsGuideTopic topic{t.title, {}};
-        for (int i = 0; i < t.count; i++) {
-            topic.lines.push_back(guide_expand(t.lines[i]));
-        }
-        out.push_back(std::move(topic));
-    }
-    return out;
+// ---- the developers' menu's Guide tab ------------------------------------------------------------------------------
+// The Guide's words are port/ui/guide.cpp's (the player menu's Guide shows the same); its names are the disc's
+void stats_guide_use_disc_names() {
+    guide_set_names(GuideNames{[](int i) { return attribute_short(i % 14); }, [](int i) { return element_name(i % 6); },
+                               [](int i) { return damage_kind_name(i % 3); }});
 }
 
 void stats_guide_tab() {
-    for (const GuideTopic &t : guide_topics) {
-        if (ImGui::CollapsingHeader(t.title, &t == guide_topics ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
-            ImGui::Indent();
-            for (int i = 0; i < t.count; i++) {
-                ImGui::Bullet();
-                ImGui::TextWrapped("%s", guide_expand(t.lines[i]).c_str());
-            }
-            ImGui::Unindent();
+    stats_guide_use_disc_names();
+    auto binding = [](int action) { return port_controls_binding(action, 0); };
+    for (int t = 0; t < guide_topic_count(); t++) {
+        if (!ImGui::CollapsingHeader(guide_topic_title(t), t == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+            continue;
         }
+        ImGui::PushID(t);
+        ImGui::Indent();
+        int table = 0;
+        for (const GuideBlock &b : guide_blocks(t)) {
+            switch (b.kind) {
+            case GuideBlockKind::summary:
+                ImGui::TextWrapped("%s", guide_plain(b.text, binding).c_str());
+                break;
+            case GuideBlockKind::heading:
+                ImGui::Spacing();
+                ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.25f, 1.0f), "%s", guide_plain(b.text, binding).c_str());
+                break;
+            case GuideBlockKind::text:
+                ImGui::TextWrapped("%s", guide_plain(b.text, binding).c_str());
+                break;
+            case GuideBlockKind::bullet:
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", guide_plain(b.text, binding).c_str());
+                break;
+            case GuideBlockKind::table: {
+                int columns = b.rows.empty() ? 1 : int(b.rows[0].size());
+                ImGui::PushID(table++);
+                if (ImGui::BeginTable("t", columns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+                    for (size_t r = 0; r < b.rows.size(); r++) {
+                        ImGui::TableNextRow();
+                        for (int c = 0; c < columns && size_t(c) < b.rows[r].size(); c++) {
+                            ImGui::TableSetColumnIndex(c);
+                            std::string cell = guide_plain(b.rows[r][size_t(c)], binding);
+                            if (b.header && r == 0) {
+                                ImGui::TextDisabled("%s", cell.c_str());
+                            } else {
+                                ImGui::TextWrapped("%s", cell.c_str());
+                            }
+                        }
+                    }
+                    ImGui::EndTable();
+                }
+                ImGui::PopID();
+                break;
+            }
+            }
+        }
+        ImGui::Unindent();
+        ImGui::PopID();
     }
 }
 

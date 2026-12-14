@@ -113,6 +113,7 @@ bool MenuModel::step_row(int delta) {
         return moved;
     }
     case RowKind::action:
+    case RowKind::topic:
     case RowKind::heading:
     case RowKind::note:
         break;
@@ -143,6 +144,7 @@ bool MenuModel::confirm_row() {
         rows_.listen(section_, row_, slot_);
         return true;
     case RowKind::number:
+    case RowKind::topic:
     case RowKind::heading:
     case RowKind::note:
         break;
@@ -236,7 +238,10 @@ void MenuModel::click_row(int row) {
         cue(MenuCue::back);
         return;
     }
-    if (usable(row)) {
+    if (usable(row) && rows_.shape(section_, row).kind == RowKind::topic) {
+        cue(row != row_ ? MenuCue::move : MenuCue::none); // (a Guide topic: a click only chooses it)
+        row_ = row;
+    } else if (usable(row)) {
         row_ = row;
         cue(confirm_row() ? MenuCue::confirm : MenuCue::refused);
     } else if (row >= 0 && row < rows_.row_count(section_)) {

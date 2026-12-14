@@ -34,13 +34,9 @@ bool stats_view_has_shots();
 // a picture due now: its file name stem ("stats_VBLANK"), else nullptr; then done
 const char *stats_view_shot_due();
 void stats_view_shot_done();
-// the developers' menu's Guide tab: how the game works, with the true numbers
+// the developers' menu's Guide tab: how the game works, with the true numbers (port/ui/guide.h's topics)
 void stats_guide_tab();
-// the same words for the player menu's Guide (port/ui/player_rows.cpp): each topic's title and its lines
-struct StatsGuideTopic {
-    const char *title;
-    std::vector<std::string> lines;
-};
-std::vector<StatsGuideTopic> stats_guide();
+// the Guide's names ({A}, {E}, {D}: guide.h) the disc's, once it is read (the player menu's Guide calls it too)
+void stats_guide_use_disc_names();
 
 #endif
