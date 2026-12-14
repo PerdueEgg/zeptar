@@ -265,7 +265,8 @@ Controller Defaults the controller's buttons (the controller slots); the other s
 scheme picked last. A key that another action also has is drawn red, and its row's
 note says which. A controller button bound here keeps its own PS1 button too (`platform_sdl.c`'s pad map), except for
 an action of the port's own (the map, the stats, letting the mouse go), as in the developers' menu; the game's own
-option page moves the PS1 buttons.
+BUTTON option is taken over: it opens Key Bindings here, on the first action's first controller slot ([CONTROLS.md](CONTROLS.md),
+"The game's BUTTON page").
 
 ### Its look
 

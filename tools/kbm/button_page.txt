@@ -1,0 +1,37 @@
+# The game's own BUTTON option taken over (button_page; docs/CONTROLS.md, "The game's BUTTON page").
+# --ui-open starts the F1 menu headless; Escape closes it. From area 0's start (--skip-frontend) Tab opens the
+# game's main menu; S five times to OPTIONS (row 5), E (CROSS) opens it; S five times to BUTTON (row 5), E: the F1
+# menu opens on Key Bindings' controller slot, never the game's button page. Escape closes it (the Escape still held
+# is not the game's); the options page is still on BUTTON, and E opens Key Bindings again.
+300 key down Escape
+304 key up Escape
+340 key down Tab
+344 key up Tab
+400 key down S
+404 key up S
+416 key down S
+420 key up S
+432 key down S
+436 key up S
+448 key down S
+452 key up S
+464 key down S
+468 key up S
+500 key down E
+504 key up E
+556 key down S
+560 key up S
+572 key down S
+576 key up S
+588 key down S
+592 key up S
+604 key down S
+608 key up S
+620 key down S
+624 key up S
+656 key down E
+660 key up E
+732 key down Escape
+736 key up Escape
+808 key down E
+812 key up E

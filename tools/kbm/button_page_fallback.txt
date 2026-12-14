@@ -1,0 +1,33 @@
+# The game's own BUTTON page where no F1 menu runs (button_page_fallback: headless, no --ui-open): the game's page
+# opens as on the PS1, but whatever it changes is put back to the game's defaults at once (Key Bindings is the
+# only mapping). As button_page: Tab, OPTIONS, BUTTON; E picks the first action, Tab (CIRCLE) would give it CIRCLE.
+340 key down Tab
+344 key up Tab
+400 key down S
+404 key up S
+416 key down S
+420 key up S
+432 key down S
+436 key up S
+448 key down S
+452 key up S
+464 key down S
+468 key up S
+500 key down E
+504 key up E
+556 key down S
+560 key up S
+572 key down S
+576 key up S
+588 key down S
+592 key up S
+604 key down S
+608 key up S
+620 key down S
+624 key up S
+656 key down E
+660 key up E
+720 key down E
+724 key up E
+760 key down Tab
+764 key up Tab

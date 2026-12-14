@@ -102,11 +102,44 @@ off): its face buttons are KF4's (Square attacks, Triangle casts, Cross uses, Ci
 in play. Zeptar keeps the PS1's own layout the same way: Cross (A) examines as in Holyland, Start pauses, LB / RB step,
 LT / RT look, the left stick walks and turns, the right stick looks; Triangle and Square are Shadow Tower's two hands,
 Circle its magic and quick items and Select its menu, and the d-pad walks as on the PS1 (no hands mod: Shadow Tower's
-swaps and casts are button pairs). Moving the face buttons would leave the game's own button pictures and its BUTTON
-configuration page wrong; that page moves them in play.
+swaps and casts are button pairs). Moving the face buttons would leave the game's own button pictures wrong. A player
+who wants other buttons sets them in Key Bindings' controller slots (the game's own BUTTON page now opens there:
+below).
 
-- **The game's own button configuration.** In play, the game's actions press whatever button the in-game button
-  configuration gives them (`pad_state.buttons`). W still walks after the player swaps buttons in the options.
+### The game's BUTTON page
+
+The game's options page (pause menu, OPTIONS) has a BUTTON entry, its row 5, which opens the PS1's button
+configuration (`menu_options_run`, mode 2: twelve actions on the pad's buttons, `pad_state.buttons`, kept in the
+save). In normal play that page would be a second mapping under Key Bindings, so the port takes it over without a
+change to the decomp:
+
+- **The entry opens F1.** `port_controls_button_page` (`port/platform/controls.c`, called by `platform_pad_buttons`
+  on pad 1's buttons each vblank) knows the options page is up from its `KF_PORT_HOOK(menu_screen, PORT_MENU_OPTIONS)`
+  (drawn in the last 10 vblanks) and its cursor from `st_menu_mouse_query`. While the cursor is on BUTTON it takes
+  CROSS out of what the game reads, so the game never enters its page; a new CROSS press there (E, A / Cross, a
+  click on the row) opens the player menu on Key Bindings, the focus on the first action's first controller slot
+  (`menu_open_controller_bindings`, `player_menu::open_controller_bindings`). Back or F1 closes it and the game is
+  where it was, on the options page with BUTTON lit.
+- **No double presses.** What is held as the menu opens acts there only once pressed again (`block_held`, as the save
+  screens), and what is held as it closes reaches the game only once let go (`menu_pad_filter`). CROSS held on
+  BUTTON opens it once.
+- **The game's assignment stays at its defaults.** Each vblank in ST.EXE the same function puts `pad_state.buttons`
+  back to `pad_set_default_buttons`' (and the action mask) when they differ (`st_controls_default_buttons`), logged
+  once a change: `[controls] the game's button configuration put back to its defaults`. So a save (or a save state)
+  made after a player moved the buttons in the game's page loads with the PS1's defaults, and the bindings are the
+  only mapping; the next save writes the defaults. The page cannot be reached, so nothing sets them again.
+- **Replays keep the game's page.** With `--input`, `--timing` or `--state-out` (the PCSX-Redux comparisons, the
+  state tests) nothing is taken over: CROSS reaches the game, BUTTON opens the PS1's page and its buttons stay as the
+  game sets them, as `port_saves_active` leaves the memory card screen to the game.
+- Test: `button_page` (`tools/kbm/button_page.txt`): the pause menu, OPTIONS, down to BUTTON, E: the log says the
+  F1 menu opened on Key Bindings' controller slot and never `menu_button_config`; Escape closes it, the options page
+  is still up on row 5, and a second E opens it again. `button_page_fallback`: with no player menu (headless, no
+  `--ui-open`) the game's own page opens as on the PS1, and a button given there is put back at once.
+- **No player menu.** Should the player menu not start, BUTTON opens the game's own page, but whatever it changes is
+  put back to the defaults at once (above). Not set up yet (all twelve 0, before the game's start) counts as default.
+
+- **The game's own button configuration.** In play, the game's actions press the button the game's assignment
+  gives them (`pad_state.buttons`), which the port holds at the PS1's defaults (above); in a replay it is the game's.
 - **Out of play.** The mouse's left and right buttons are always CROSS (confirm) and CIRCLE (back), whatever they are
   bound to. In the game's menus the left button confirms only the entry under the pointer, or backs out when it is
   clicked clear of everything, and the pointer is free (section 4, "Mouse in menus").
@@ -420,8 +453,8 @@ Motion in the first 3 vblanks after it goes free is SDL's own and ignored. The F
 | Use item (`menu_use_item_draw`) | up to 5 rows, x 23..299, y 69 + 26i | `cursor` (scroll kept) | jump | CROSS (uses) | UP / DOWN x3 (scrolls at the ends) |
 | Soul Pod points (`menu_attribute_points_draw`) | 2 columns of 7, x 40..156 / 164..280, y 66 + 20i | `state.stats.selected` | jump | CROSS (one point a click) | UP / DOWN |
 | Area list (`menu_area_info_draw`) | no cursor; the page arrows, the list's up / down arrows | page, `state.map.scroll` | - | R1 / L1, UP / DOWN | first page: down R1; list: UP / DOWN x3 |
-| Options (`menu_options_draw`) | 6 rows, y 78 + 20i; ON x 186..236, OFF 236..292; the volume slider | `cursor` | jump | row 5 CROSS; ON LEFT, OFF RIGHT; the slider takes the value under the pointer at once (dragging works) | UP / DOWN |
-| Button configuration (`menu_button_config_draw`) | 2 columns of 6, y 79 + 18i; STANDARD SET, DONE | `cursor` 0..13 | jump | CROSS | UP / DOWN |
+| Options (`menu_options_draw`) | 6 rows, y 78 + 20i; ON x 186..236, OFF 236..292; the volume slider | `cursor` | jump | row 5 (BUTTON) opens Key Bindings in F1; ON LEFT, OFF RIGHT; the slider takes the value under the pointer at once (dragging works) | UP / DOWN |
+| Button configuration (`menu_button_config_draw`; reached only in replays or with no player menu) | 2 columns of 6, y 79 + 18i; STANDARD SET, DONE | `cursor` 0..13 | jump | CROSS | UP / DOWN |
 | End game, save prompt (`menu_end_game_draw`, `menu_save_prompt_draw`) | YES / NO halves | `cursor`, `main_row` | jump | CROSS | LEFT / RIGHT |
 | Game over (`menu_game_over_draw`) | NEW GAME / LOAD GAME, x 80..240 | `state.word` | jump | CROSS | UP / DOWN |
 | Equip: slot list, magic list (`menu_equip_draw`) | 5 rows, x 24..296, y 44 + 36i (the magic list's filled rows) | `cursor` (scroll kept) | jump | CROSS | UP / DOWN x3 (scrolls at the ends) |
@@ -444,7 +477,7 @@ been driven by a
 disc test (they need items, Cunes, a shop visit, a memory card or a game over).
 
 Where the mouse does nothing new, and why:
-- **The button configuration waiting for a button** (after CROSS on an action): the game binds the next button
+- **The button configuration waiting for a button** (after CROSS on an action; replays or no player menu only): the game binds the next button
   pressed, whatever it is. The mouse presses nothing there, not even CIRCLE; press the button on the keyboard or
   the pad.
 - **The quick items** are part of play: the mouse turns the view there. The wheel (and R / T) choose (section 1);

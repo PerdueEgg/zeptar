@@ -1239,6 +1239,20 @@ if(ST_SDL3)
     set_tests_properties(player_menu_bindings PROPERTIES PASS_REGULAR_EXPRESSION
         "bindings, row 9 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 9 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
         FAIL_REGULAR_EXPRESSION "RmlUi:|slot [0-9] = J")
+    # the game's BUTTON option opens Key Bindings on the controller slot, never the game's own page; Escape returns to
+    # the options page still on BUTTON, and E opens it again (tools/kbm/button_page.txt; docs/CONTROLS.md)
+    st_disc_test(button_page COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 900 --renderer native --window 1280x720 --render-settings none --ui-open bindings
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/button_page.txt)
+    set_tests_properties(button_page PROPERTIES PASS_REGULAR_EXPRESSION
+        "the game's BUTTON entry: Key Bindings, row [0-9]+, controller slot.*\n.*BUTTON chosen in the game's options.*closed.*the game's BUTTON entry.*\n.*BUTTON chosen in the game's options"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|button_config")
+    # with no F1 menu the game's own page opens, but a change there is put back to the defaults at once
+    st_disc_test(button_page_fallback COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 840 --renderer oracle --render-settings none
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/button_page_fallback.txt)
+    set_tests_properties(button_page_fallback PROPERTIES PASS_REGULAR_EXPRESSION
+        "button configuration put back to its defaults" FAIL_REGULAR_EXPRESSION "BUTTON chosen|BUTTON entry")
     # the mouse at rest does not take the focus from the keys as the rows scroll under it; moving, it does
     # (tools/kbm/player_menu_mouse_rest.txt)
     st_disc_test(player_menu_mouse_rest COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
