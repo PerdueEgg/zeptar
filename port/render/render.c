@@ -1039,7 +1039,7 @@ const char *render_usage(void) {
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
-           "                    depth cue alone on grey textures (lighting), its textures alone, unlit (albedo), or\n"
+           "                    depth cue alone on gray textures (lighting), its textures alone, unlit (albedo), or\n"
            "                    the ambient occlusion alone (occlusion, with --ssao)\n"
            "  --smooth-shading 0|1  native, modern: curved flat-lit world faces lit per corner (default " SMOOTH_SHADING_DEFAULT_NAME ")\n"
            "  --texture-deband 0|1  native, modern, filters sharp/nearest: dark texel steps smoothed (default " TEXTURE_DEBAND_DEFAULT_NAME ")\n"
