@@ -55,6 +55,12 @@ void port_busy_wait(void) {
     port_vblank();
 }
 
+void port_hook_creature_model_wait(const void *file) {
+    if (file == NULL) {
+        port_busy_wait();
+    }
+}
+
 /* VSync(0) waits for the next vertical blank, VSync(n > 1) for the n-th since
  * the last VSync; VSync(-1) gives the vertical blanks so far, VSync(1) the
  * horizontal ones since the last (none here). */

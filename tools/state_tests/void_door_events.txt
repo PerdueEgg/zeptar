@@ -1,0 +1,7 @@
+# The Void door's test (cmake/void_hall_check.cmake, docs/GAMEPLAY.md): up to the door, open it, walk in.
+450 key down W
+560 key up W
+620 key down E
+628 key up E
+900 key down W
+1300 key up W

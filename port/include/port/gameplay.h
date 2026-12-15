@@ -25,9 +25,13 @@ int port_two_handed_note_enabled(void);
 void port_hook_menu_load(void);
 /* KF_PORT_HOOK(void_hall_loaded, &hall, &knight_scene, &lizard_beaten) (src/maps/302_void/map.c, end of
  * map_restore_progress) and KF_PORT_HOOK(void_hall_back, &hall) (map_update_events, after the hall moves
- * forward): the Void hall's two fixes, always on (game/st_void_hall.c) */
+ * forward): the Void hall's two fixes and its door's, always on (game/st_void_hall.c) */
 void port_hook_void_hall_loaded(int *hall, int *knight_scene, int *lizard_beaten);
 void port_hook_void_hall_back(int *hall);
+/* KF_PORT_HOOK(creature_model_wait, file) (src/maps/common/creature_scenes.c, creature_finish_fade_in): a creature
+ * about to talk waits for its model. While file is NULL one vertical blank passes, in which the CD loads it
+ * (port/sdk/etc.c) */
+void port_hook_creature_model_wait(const void *file);
 /* render_settings.auto_key (port/render/render.c: set_option, settings.ini, --auto-key) */
 int port_auto_key_enabled(void);
 /* render_settings.mute_footsteps (render.c: settings.ini, --mute-footsteps; docs/AUDIO.md "Mute Footsteps") */
@@ -54,9 +58,11 @@ int port_auto_key_last(void);
  *                          loaded as a new game loads the right hand's (the swap keys' test, docs/CONTROLS.md)
  *   V:gone:AREA:ENTRY      table A entry ENTRY of AREA counted killed (game_progress.creatures_gone), as leaving
  *                          the area after killing it records (the Void hall's test, docs/GAMEPLAY.md)
+ *   V:removed:AREA:ENTRY   table B entry ENTRY of AREA counted removed (game_progress.objects_removed)
+ *   V:flag:N               event flag N (0..31, game_progress.event_flags) set
  */
 enum { PORT_AUTO_KEY_WARP, PORT_AUTO_KEY_GIVE, PORT_AUTO_KEY_DROP, PORT_AUTO_KEY_USE, PORT_AUTO_KEY_REPORT,
-    PORT_AUTO_KEY_EQUIP, PORT_AUTO_KEY_GONE };
+    PORT_AUTO_KEY_EQUIP, PORT_AUTO_KEY_GONE, PORT_AUTO_KEY_REMOVED, PORT_AUTO_KEY_FLAG };
 typedef struct {
     unsigned int vblank;
     int op;

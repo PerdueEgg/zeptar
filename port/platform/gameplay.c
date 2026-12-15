@@ -42,6 +42,15 @@ static int parse_step(const char *text, PortAutoKeyStep *s) {
         return sscanf(text, ":%d:%d", &s->arg[0], &s->arg[1]) == 2 && s->arg[0] >= 0 && s->arg[0] < 48 &&
                 s->arg[1] >= 0 && s->arg[1] < 64 ? 0 : -1;
     }
+    if (strcmp(op, "removed") == 0) {
+        s->op = PORT_AUTO_KEY_REMOVED;
+        return sscanf(text, ":%d:%d", &s->arg[0], &s->arg[1]) == 2 && s->arg[0] >= 0 && s->arg[0] < 48 &&
+                s->arg[1] >= 0 && s->arg[1] < 240 ? 0 : -1;
+    }
+    if (strcmp(op, "flag") == 0) {
+        s->op = PORT_AUTO_KEY_FLAG;
+        return sscanf(text, ":%d", &s->arg[0]) == 1 && s->arg[0] >= 0 && s->arg[0] < 32 ? 0 : -1;
+    }
     if (strcmp(op, "report") == 0) {
         s->op = PORT_AUTO_KEY_REPORT;
         return 0;
@@ -76,7 +85,8 @@ const char *port_auto_key_usage(void) {
            "  --auto-key-test STEP[,...]  tests: in play, at or after vblank V and in order: V:warp:AREA:X:Y:Z:YAW,\n"
            "                    V:give:ITEM, V:drop:ITEM, V:use:ITEM (as the item menu), V:report (the area's locks),\n"
            "                    V:equip:SLOT:ITEM (a hand or reserve: slot 3, 4, 16, 17), V:gone:AREA:ENTRY (a\n"
-           "                    creature counted killed)\n";
+           "                    creature counted killed), V:removed:AREA:ENTRY (an object counted removed), V:flag:N\n"
+           "                    (event flag N set)\n";
 }
 
 int port_auto_key_test_take(unsigned int vblank, PortAutoKeyStep *out) {

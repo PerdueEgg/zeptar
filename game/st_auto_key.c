@@ -203,6 +203,14 @@ void st_auto_key_frame(void) {
             game_progress.creatures_gone[s.arg[0]][s.arg[1] / 32] |= 1u << (s.arg[1] % 32);
             port_log("[autokey] test: area %d creature %d counted killed\n", s.arg[0], s.arg[1]);
             break;
+        case PORT_AUTO_KEY_REMOVED:
+            game_progress.objects_removed[s.arg[0]][s.arg[1] / 32] |= 1u << (s.arg[1] % 32);
+            port_log("[autokey] test: area %d object %d counted removed\n", s.arg[0], s.arg[1]);
+            break;
+        case PORT_AUTO_KEY_FLAG:
+            game_progress.event_flags.word |= 1u << s.arg[0];
+            port_log("[autokey] test: event flag %d set\n", s.arg[0]);
+            break;
         }
     }
 }

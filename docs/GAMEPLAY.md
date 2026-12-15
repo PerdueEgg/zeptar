@@ -95,7 +95,8 @@ or without the key, the door stays locked.
 `V:warp:AREA:X:Y:Z:YAW`, `V:give:ITEM` (`item_add`), `V:drop:ITEM`, `V:use:ITEM` (`item_use`, as the item menu),
 `V:report` (the viewer, the keys held and the area's key-locked doors, gates and mechanisms, logged as
 `[autokey] report:` lines) and `V:equip:SLOT:ITEM` (a hand or reserve, `EQUIP_SLOT_*` 3, 4, 16 or 17, holds the
-item, 65535 for none, its model loaded with `player_load_equipment_model`: the swap keys' test, docs/CONTROLS.md).
+item, 65535 for none, its model loaded with `player_load_equipment_model`: the swap keys' test, docs/CONTROLS.md),
+`V:removed:AREA:ENTRY` (an object counted removed in the save) and `V:flag:N` (event flag N, 0 to 31, set).
 
 ## No blackout between areas
 
@@ -310,6 +311,25 @@ both to nothing; `include/kf/lib/port_hook.h`). `game/st_void_hall.c`:
 
 An exact quick state (same build) restores the overlay's words with the rest of memory and needs neither.
 
+### The door to the hall
+
+The door (table B entry 0) and the six bosses' orbs (entries 1..6) stand at the end of the way to the hall. A
+player on the PS1 found a black doorway with one orb and no door, and could not go on
+(https://noahsbarks.com/guide/shadow-tower-softlock/). Counting the door and the other five orbs removed in the save
+(`game_progress.objects_removed`, `area_restore_snapshot`'s type 0xffff) gives the same picture and the same dead
+end. How that save came to be so is not known: beating Desire last, as that player did, does not do it here.
+
+Nothing in the game removes these seven, so `void_hall_loaded` puts back any that the save counts removed
+(`restore_door`), on every load of the area. The next save then has them right.
+
+### A speech while the model loads
+
+A creature about to speak waits for its model (`creature_finish_fade_in`). On the PS1 the CD's interrupts load it
+meanwhile; here nothing did, and the game hung. Turning back just as the demon king was let in did it. Now each
+pass of the wait with no model lets one vertical blank pass (`KF_PORT_HOOK(creature_model_wait, file)`,
+`port/sdk/etc.c`). Closing ARRANGE ITEMS waits for the CD in the same way (`menu_arrange_list_close`,
+`KF_BUSY_WAIT`).
+
 ### Tests
 
 `ctest -R void_hall` (`cmake/void_hall_check.cmake`, with the disc): a new game warped (`--auto-key-test`, the
@@ -318,3 +338,7 @@ counted killed first (`V:gone:30:0`, `V:gone:30:3`), the hall is rebuilt (hall w
 hall's end twice holds the word at 0. With neither killed the player ends on the square. Headless with a quick save
 made in the hall after the lizard (the image path, `--quick-image-only`), walking forward brought the king at the
 second hall length; walking back first, the word stayed at 0, and three lengths forward brought him.
+
+The same test also loads the area with the door and five orbs counted removed (`V:removed:30:N`, with the bosses'
+flags set by `V:flag:N`): they are put back, the door opens and the player walks into the hall. And it turns back as
+the king is let in, which hung before.
