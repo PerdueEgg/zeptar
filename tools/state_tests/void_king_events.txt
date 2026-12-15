@@ -1,0 +1,7 @@
+# The demon king's speech (cmake/void_hall_check.cmake, docs/GAMEPLAY.md): forward until he is let in (the hall's
+# second end, vblank 1001), turning back as it comes, so that the player is over the hall's end again and the king
+# speaks with his model still loading.
+600 key down W
+998 key up W
+998 key down S
+1148 key up S

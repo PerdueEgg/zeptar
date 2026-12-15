@@ -1,5 +1,5 @@
 /*
- * The Void's last hall (area 30, FDAT_302.BIN, src/maps/302_void/): two fixes, always on (docs/GAMEPLAY.md, "The
+ * The Void (area 30, FDAT_302.BIN, src/maps/302_void/): its last hall's two fixes and its door's, always on (docs/GAMEPLAY.md, "The
  * Void's hall"), since without them the game cannot be finished.
  *
  * The game's own paths (decomp names; the overlay's words are static in its header.c):
@@ -33,6 +33,10 @@
  *    way after the lizard's speech drives it below 0 (-28 has been seen) and must walk as many hall lengths back
  *    before the king can come, with nothing to tell them. It is held at 0: however far the player wanders,
  *    turning round takes at most 3 hall lengths.
+ * 3. restore_door, on every load of the area: the door into the hall (table B entry 0) and its six orbs (1..6)
+ *    are put back if the save counts them removed (game_progress.objects_removed, which area_restore_snapshot
+ *    turns into type 0xffff). Nothing in the game removes them, so such a save is damaged; on the PS1 it leaves
+ *    a black doorway that nothing opens, for good. Only the type is lost: the rest of the entry is the file's.
  */
 #include <kf/lib/types.h>
 #include <kf/lib/null.h>
@@ -56,6 +60,10 @@
 #define LIZARD 3
 #define SQUARE 9 /* table B: map_warp_player's square */
 #define DONE 0xff
+#define REMOVED 0xffff /* AreaObject.type: no object (area_restore_snapshot) */
+
+/* table B entries 0..6 in FDAT member 303, by entry: the door, then the orbs of the six bosses */
+static const u16 door_types[] = {52, 189, 190, 191, 192, 193, 194};
 
 static int in_hall(void) {
     int dx = viewer.position.vx - HALL_X;
@@ -65,11 +73,25 @@ static int in_hall(void) {
            dx < HALL_REACH && dy > -HALL_REACH && dy < HALL_REACH;
 }
 
+static void restore_door(void) {
+    unsigned int i;
+
+    for (i = 0; i < sizeof(door_types) / sizeof(door_types[0]); i++) {
+        AreaObject *object = &vis_table_b.entries[i];
+
+        if (object->type == REMOVED) {
+            object->type = door_types[i];
+            port_log("[void] door: object %u was counted removed, put back\n", i);
+        }
+    }
+}
+
 void port_hook_void_hall_loaded(int *hall, int *knight_scene, int *lizard_beaten) {
     Creature *knight = &vis_table_a.entries[KNIGHT];
     Creature *lizard = &vis_table_a.entries[LIZARD];
     AreaObject *square = &vis_table_b.entries[SQUARE];
 
+    restore_door();
     if (!in_hall()) {
         return;
     }

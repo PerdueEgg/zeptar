@@ -1872,7 +1872,8 @@ st_disc_test(auto_key
         -DDIR=${CMAKE_BINARY_DIR}/test_auto_key -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/auto_key_check.cmake)
 # the Void's hall (docs/GAMEPLAY.md): area 30's last hall loaded with the player in it (a new game, the game's warp):
 # rebuilt from the killed list with the knight and lizard beaten (hall word 1), the hall word held at 0 walking back;
-# started over from its square with the knight alive
+# started over from its square with the knight alive; its door put back when the save counts it removed; the demon king
+# speaking while his model loads
 st_disc_test(void_hall
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_void_hall -DSRC=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/void_hall_check.cmake)
