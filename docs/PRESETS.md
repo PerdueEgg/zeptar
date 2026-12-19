@@ -9,7 +9,8 @@ shape). Code: `port/ui/setup.h` (the pages and their flow), `port/render/presets
 - **Classic**: Shadow Tower as it was on the PS1. The PS1 look, 4:3, the game's own frame rate, and nothing that
   changes how it plays.
 - **Classic + Visuals**: the same game with every picture upgrade: the native renderer at the window's resolution,
-  widescreen, the high frame rate, no wobble, MSAA, filtered textures, smoother lighting. Nothing that changes play.
+  widescreen, the high frame rate, no wobble, MSAA, filtered textures, smoother lighting. Nothing that changes play but a
+  controller's sticks, which are twin-stick ([CONTROLS.md](CONTROLS.md) section 5).
 - **Remake**: Classic + Visuals, plus the map and minimap, the stats panels, the fixes for the game's stat bugs and
   every convenience (keys used for you, potions first, no loading screens in the menus, and so on).
 
@@ -21,7 +22,7 @@ preset was picked (`preset = remake`) for F1 to show; it sets nothing by itself.
 | Page | What it asks |
 | --- | --- |
 | Presets | the three presets as cards; **Current Settings** (when there was a settings file); **Skip** (first start) or **Cancel** (run again) |
-| Controls | Input Device: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and examine keys as bound (Keyboard Only), or Button Prompts and a note on the controller (Controller). Cancel puts the bindings back too |
+| Controls | Input Device: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and examine keys as bound (Keyboard Only), or Stick Controls, Button Prompts and a note on the controller (Controller). Cancel puts the bindings back too |
 | Display | Fullscreen, PS1 Look, Aspect Ratio, Interpolate, MSAA (the F1 rows themselves) |
 | Finish | Finish |
 
@@ -139,6 +140,10 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `fix_magic_attack_display` | Gameplay > Magic Attack Display | b | 0 | 0 | 1 | Display only, but a stat fix. |
 | `menu_pause` | Gameplay > Pause While Open | c | - | - | - | Personal. |
 | `ui_scale` | Gameplay > Menu Size | c | - | - | - | Personal. |
+| `stick_controls` | Controls > Stick Controls | b | tank | twin | twin | Both are analog. Classic keeps the PS1's layout; the others take the modern one (the owner's choice, though it changes how a controller plays in Classic + Visuals). |
+| `stick_turn_speed` | Controls > Stick Turn Speed | c | - | - | - | Personal. |
+| `stick_invert_x` | Controls > Invert Right Stick X | c | - | - | - | Personal. |
+| `stick_invert_y` | Controls > Invert Right Stick Y | c | - | - | - | Personal. |
 | `pad_glyphs` | Controls > Button Prompts | c | - | - | - | Personal (the controller in hand). |
 | `automap` | Map > Automap | b | 0 | 0 | 1 | |
 | `automap_minimap` | Map > Minimap | b | 1 | 1 | 1 | Shown only with the automap on: on in every preset, so turning the automap on later brings the minimap. |

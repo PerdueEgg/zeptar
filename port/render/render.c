@@ -158,6 +158,10 @@ RenderSettings render_settings = {
     CRT_CURVATURE_DEFAULT, /* crt_curvature */
     CRT_GLOW_DEFAULT, /* crt_glow */
     PAD_GLYPHS_AUTO, /* pad_glyphs: the controller's own look */
+    PORT_STICKS_TANK, /* stick_controls: the PS1's layout, analog */
+    PORT_STICK_VIEW_SPEED_MIN, /* stick_turn_speed: the game's own */
+    0,             /* stick_invert_x: off */
+    0,             /* stick_invert_y: off */
 };
 
 /* the CRT filter's names: crt's (RENDER_CRT_*) and crt_mask's kind (RCRT_MASK_*) */
@@ -177,6 +181,7 @@ static int name_index(const char *value, const char *const *names, int n, int *o
 }
 
 static const char *const pad_glyphs_names[] = { "auto", "game", "playstation", "xbox", "switch" };
+static const char *const stick_controls_names[] = { "tank", "twin" }; /* PORT_STICKS_* */
 
 static const RenderBackend *backend;
 /* M2h: the per-picture log (--picture-log FILE) and the in-between pictures' dumps (--dump-pictures DIR, of
@@ -503,6 +508,20 @@ static int set_option(const char *key, const char *value) {
             }
         }
         return -1;
+    } else if (strcmp(key, "stick_controls") == 0) {
+        return name_index(value, stick_controls_names, 2, &render_settings.stick_controls);
+    } else if (strcmp(key, "stick_turn_speed") == 0) {
+        char *end;
+        long n = strtol(value, &end, 10);
+
+        if (end == value || *end != 0 || n < PORT_STICK_VIEW_SPEED_MIN || n > PORT_STICK_VIEW_SPEED_MAX) {
+            return -1;
+        }
+        render_settings.stick_turn_speed = (int)n;
+    } else if (strcmp(key, "stick_invert_x") == 0) {
+        return on_off(value, &render_settings.stick_invert_x);
+    } else if (strcmp(key, "stick_invert_y") == 0) {
+        return on_off(value, &render_settings.stick_invert_y);
     } else if (strcmp(key, "status_display") == 0) {
         return on_off(value, &render_settings.status_display);
     } else if (strcmp(key, "smooth_texture_anim") == 0) {
@@ -578,6 +597,8 @@ static const char *const option_names[] = {
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
     "pad_glyphs",
+    /* the controller's sticks (port/include/port/sticks.h) */
+    "stick_controls", "stick_turn_speed", "stick_invert_x", "stick_invert_y",
     /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
      * the default, settings_write) */
     "current_slot",
@@ -638,6 +659,17 @@ int render_set_option(const char *key, const char *value) {
 /* the potions' place on the item use page (game/st_use_item.c) */
 int port_potions_first_enabled(void) {
     return render_settings.potions_first;
+}
+
+/* the controller's sticks (game/st_controls.c): how the game plays, not the PS1 look's business */
+PortStickOptions port_stick_options(void) {
+    PortStickOptions options;
+
+    options.layout = (PortStickLayout)render_settings.stick_controls;
+    options.view_speed_percent = render_settings.stick_turn_speed;
+    options.invert_x = render_settings.stick_invert_x;
+    options.invert_y = render_settings.stick_invert_y;
+    return options;
 }
 
 /* the equip screen's two-handed note (port/ui/stats_view.cpp) */
@@ -777,6 +809,14 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
     } else if (strcmp(key, "pad_glyphs") == 0) {
         snprintf(out, (size_t)size, "%s", pad_glyphs_names[s->pad_glyphs]);
+    } else if (strcmp(key, "stick_controls") == 0) {
+        snprintf(out, (size_t)size, "%s", stick_controls_names[s->stick_controls]);
+    } else if (strcmp(key, "stick_turn_speed") == 0) {
+        snprintf(out, (size_t)size, "%d", s->stick_turn_speed);
+    } else if (strcmp(key, "stick_invert_x") == 0) {
+        snprintf(out, (size_t)size, "%d", s->stick_invert_x);
+    } else if (strcmp(key, "stick_invert_y") == 0) {
+        snprintf(out, (size_t)size, "%d", s->stick_invert_y);
     } else if (strcmp(key, "status_display") == 0) {
         snprintf(out, (size_t)size, "%d", s->status_display);
     } else if (strcmp(key, "current_slot") == 0) {
@@ -865,6 +905,8 @@ static const struct {
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
     { "--pad-glyphs", "pad_glyphs" },
+    { "--stick-controls", "stick_controls" }, { "--stick-turn-speed", "stick_turn_speed" },
+    { "--stick-invert-x", "stick_invert_x" }, { "--stick-invert-y", "stick_invert_y" },
     { "--gpu", "gpu" },
     { "--volume", "volume" }, { "--music-volume", "music_volume" }, { "--sfx-volume", "sfx_volume" },
     { "--video-volume", "video_volume" }, { "--mute-footsteps", "mute_footsteps" },
@@ -1231,6 +1273,13 @@ static const char settings_template[] =
     "# automap): auto (the controller in use: a PlayStation's the game's own art, a Switch's the Switch's, any other\n"
     "# the Xbox's), game (the game's own PlayStation art), playstation, xbox, switch (Kenney's pictures)\n"
     "pad_glyphs = auto\n"
+    "# a controller's sticks in play (docs/CONTROLS.md), both analog: tank (the left stick walks and turns, the right\n"
+    "# looks up and down) or twin (the left walks and steps sideways, the right turns and looks); twin's turn and\n"
+    "# look speed in percent of the game's (100 .. 300); the right stick's left / right and up / down swapped (1)\n"
+    "stick_controls = tank\n"
+    "stick_turn_speed = 100\n"
+    "stick_invert_x = 0\n"
+    "stick_invert_y = 0\n"
     "# the automap (docs/AUTOMAP.md): on (1) or off; the corner minimap, its corner (0 top right, 1 bottom right,\n"
     "# 2 top left, 3 bottom left), size (percent of the picture's height), zoom (blocks from its centre to its edge)\n"
     "# and opacity; the area's name above it, in the game's font (1); the full map's opacity; the game holds still\n"

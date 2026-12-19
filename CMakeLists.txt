@@ -590,6 +590,7 @@ add_library(st_platform STATIC
     port/platform/osd.c
     port/platform/keys.c
     port/platform/quicksave.c
+    port/platform/sticks.c
     port/platform/save_slots.c
     port/platform/save_file.c
     port/platform/saves.c
@@ -821,6 +822,14 @@ add_executable(st_control_schemes_test port/platform/tests/test_control_schemes.
 target_include_directories(st_control_schemes_test PRIVATE port/include)
 target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
 add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
+# the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
+add_executable(st_sticks_test port/platform/tests/test_sticks.c port/platform/sticks.c)
+target_include_directories(st_sticks_test PRIVATE port/include)
+target_compile_options(st_sticks_test PRIVATE -Wall -Wextra)
+if(NOT WIN32)
+    target_link_libraries(st_sticks_test PRIVATE m)
+endif()
+add_test(NAME st_sticks_test COMMAND st_sticks_test)
 # the extended stats' model (port/stats, docs/STATS.md): hand-worked figures for each formula, the slot rules, the
 # retail quirks; the equivalence with the game's own functions is the disc test stats_equiv below
 # The player menu's parts that need no window (port/ui/tests/test_player_menu.cpp): its rows' navigation, the
@@ -1268,6 +1277,16 @@ if(ST_SDL3)
     set_tests_properties(player_menu_bindings PROPERTIES PASS_REGULAR_EXPRESSION
         "bindings, row 9 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 9 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
         FAIL_REGULAR_EXPRESSION "RmlUi:|slot [0-9] = J")
+    # the sticks rest while the F1 menu is open and the game runs on behind it (tools/kbm/sticks_menu_events.txt): the
+    # stick pushed from 300 turns nothing until the menu closes at 320, and nothing again from 360
+    configure_file(tools/kbm/sticks_menu_settings.ini ${CMAKE_BINARY_DIR}/test_sticks/sticks_menu_settings.ini COPYONLY)
+    st_disc_test(sticks_f1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 440 --renderer native --window 1280x720 --kbm-log --ui-open bindings
+        --render-settings ${CMAKE_BINARY_DIR}/test_sticks/sticks_menu_settings.ini
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/sticks_menu_events.txt)
+    set_tests_properties(sticks_f1 PROPERTIES PASS_REGULAR_EXPRESSION
+        "vblank 317 look yaw 3072 .*vblank 323 look yaw 2992 .*vblank 359 look yaw 2512 .*vblank 398 look yaw 2512 "
+        FAIL_REGULAR_EXPRESSION "RmlUi:")
     # the game's BUTTON option opens Key Bindings on the controller slot, never the game's own page; Escape returns to
     # the options page still on BUTTON, and E opens it again (tools/kbm/button_page.txt; docs/CONTROLS.md)
     st_disc_test(button_page COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
@@ -1333,7 +1352,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .41 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .42 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -1858,6 +1877,13 @@ set_tests_properties(state_audio_movie PROPERTIES FIXTURES_REQUIRED state_audio_
 st_disc_test(kbm_headless
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/kbm_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_check.cmake)
+# a controller's analog sticks in both layouts (docs/CONTROLS.md, "The sticks"): the view and the position exactly
+foreach(layout tank twin)
+    st_disc_test(sticks_${layout}
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_sticks
+            -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/sticks_events.txt -DLAYOUT=${layout}
+            -P ${CMAKE_SOURCE_DIR}/cmake/sticks_check.cmake)
+endforeach()
 # the frame cap and the mouse lead (docs/M2_HIGHFPS.md section 6): headless at real time, cap 240, a steady mouse
 # turn; no picture steps back (the ghost pictures of 12-13: the lead dropped at t = 1)
 st_disc_test(cap_lead

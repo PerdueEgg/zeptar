@@ -353,6 +353,62 @@ void platform_pump(void) {
     }
 }
 
+/* ---- the analog sticks (port/include/port/sticks.h, docs/CONTROLS.md "The sticks") ---- */
+
+#define STICK_DPAD_THROW 16000  /* the left stick pushed this far is the d-pad, out of play */
+#define STICK_DPAD_LATELY 6     /* vblanks a press may take to reach the game's tick (two ticks) */
+
+static unsigned int stick_dpad;        /* what the left stick pressed last, and when */
+static unsigned int stick_dpad_vblank;
+
+/* an axis of the gamepad at `port`, or of --kbm-events' `axis` lines for pad 1 */
+static int pad_axis(int port, SDL_GamepadAxis axis) {
+    int synthetic = port == 0 ? port_controls_synthetic_axis(axis) : 0;
+
+    return synthetic != 0 || gamepads[port] == NULL ? synthetic : SDL_GetGamepadAxis(gamepads[port], axis);
+}
+
+/* the left stick as the d-pad. Pad 1's is the game's analog one in play, and one still pushed as play stops presses
+ * nothing until it is let go: a menu opened while walking does not move its cursor */
+static unsigned int left_stick_dpad(int port) {
+    static int wait_release;
+    int x = pad_axis(port, SDL_GAMEPAD_AXIS_LEFTX), y = pad_axis(port, SDL_GAMEPAD_AXIS_LEFTY);
+    unsigned int bits = (x < -STICK_DPAD_THROW ? PAD_LEFT : x > STICK_DPAD_THROW ? PAD_RIGHT : 0u) |
+                        (y < -STICK_DPAD_THROW ? PAD_UP : y > STICK_DPAD_THROW ? PAD_DOWN : 0u);
+
+    if (port != 0) {
+        return bits;
+    }
+    if (port_controls_in_play() && port_controls_owns_buttons()) {
+        wait_release = bits != 0;
+        return 0;
+    }
+    wait_release = wait_release && bits != 0;
+    if (wait_release || bits == 0) {
+        return 0;
+    }
+    stick_dpad = bits;
+    stick_dpad_vblank = port_vblank_count;
+    return bits;
+}
+
+PortSticks platform_pad_sticks(void) {
+    PortSticks sticks = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    if (!sdl_up || menu_holds_input() || !port_controls_owns_buttons()) {
+        return sticks;
+    }
+    sticks.left_x = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_LEFTX));
+    sticks.left_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_LEFTY));
+    sticks.right_x = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTX));
+    sticks.right_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTY));
+    return sticks;
+}
+
+unsigned int platform_stick_dpad_lately(void) {
+    return stick_dpad != 0 && port_vblank_count - stick_dpad_vblank <= STICK_DPAD_LATELY ? stick_dpad : 0;
+}
+
 unsigned int platform_pad_buttons(int port) {
     unsigned int held = 0, lead = 0;
     size_t i;
@@ -369,14 +425,14 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (headless) {
-        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead as a controller's, below) */
+        lead |= left_stick_dpad(port);
+        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead and `axis` as a controller's, below) */
         return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
     }
-    held |= lead;
+    held |= lead | left_stick_dpad(port);
     if (gamepads[port] != NULL) {
         SDL_Gamepad *g = gamepads[port];
-        int lx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
-        const int dead = 16000;
+        const int dead = 16000; /* (the triggers') */
 
         for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
             if (SDL_GetGamepadButton(g, gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
@@ -388,16 +444,6 @@ unsigned int platform_pad_buttons(int port) {
         }
         if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > dead) {
             held |= PAD_R2;
-        }
-        /* the left stick as the d-pad (the game is digital) */
-        held |= lx < -dead ? PAD_LEFT : lx > dead ? PAD_RIGHT : 0;
-        held |= ly < -dead ? PAD_UP : ly > dead ? PAD_DOWN : 0;
-        /* in play the right stick up / down looks up / down (L2 / R2) past half its throw, as KF4 Holyland's right
-         * stick looks on its default layout (the PS2's); in the menus it presses nothing (L2 / R2 page there) */
-        if (port_controls_in_play()) {
-            int ry = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY);
-
-            held |= ry < -dead ? PAD_L2 : ry > dead ? PAD_R2 : 0;
         }
     }
     if (port == 0) {

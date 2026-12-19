@@ -7,7 +7,7 @@
  *                       differ (two magic slots on 1 and 2, the left hand, the swaps)
  *   Keyboard Only       for a player without a mouse: Q and E turn, R and V look, F examines; no mouse buttons
  *   Controller          the controller's buttons: the PS1's own layout (platform_sdl.c's pad map, as Holyland keeps
- *                       the PS2's), the right stick looks up and down; only the port's own actions are bound here
+ *                       the PS2's), the sticks are analog (port/sticks.h); only the port's own actions are bound here
  *
  * An action's first PORT_CONTROLS_KEY_BINDS slots hold keys and mouse buttons, the rest controller buttons
  * (port/include/port/controls.h). The two keyboard schemes give the key slots, the controller scheme the controller

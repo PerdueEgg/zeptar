@@ -41,6 +41,8 @@ static const struct {
     { "shield_size", { "100", "100", "100" } },
     { "shield_ghost", { "0", "0", "0" } },
     { "extrapolate_camera", { "0", "0", "0" } },
+    /* a controller's sticks: the PS1's layout (analog), or a modern one */
+    { "stick_controls", { "tank", "twin", "twin" } },
     /* conveniences and changes to play: Remake only */
     { "status_display", { "0", "0", "1" } },
     { "skip_area_blackout", { "0", "0", "1" } },

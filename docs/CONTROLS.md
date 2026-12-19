@@ -14,6 +14,8 @@ menu's Controls tab) list, rebind and save all of it.
 | `port/render/render.c`, `render_interp.c` | The mouse lead on the interpolated camera (`render_camera_turn`) |
 | decomp `src/game/player/player_motion.c` | `KF_PORT_HOOK(player_update_look)`, retail-empty (decomp PR #32) |
 | decomp `src/game/menu/options.c`, `creature_book_draw.c` | `KF_PORT_HOOK(menu_page_flip)`, retail-empty: the two-page screens (decomp branch `acranon/port-hooks-menu-pages`) |
+| `port/include/port/sticks.h`, `port/platform/sticks.c` | A controller's analog sticks (section 5): the deadzones, curves and speeds, arithmetic alone; `st_sticks_test` |
+| decomp `src/game/player/player_motion.c` | `KF_PORT_HOOK(player_turn_speed)`, `(player_look_speed)`, `(player_walk_velocity)`, retail-empty: where the sticks set a speed (`game/st_controls.c`; decomp branch `acranon/port-hooks-sticks`) |
 | `port/ui/menu_controls.cpp` | The F1 menu's Controls tab: rebinding, keys bound to two actions highlighted, the "Mouse in menus" switch |
 | `game/st_menu_mouse.c` | The mouse in menus, game side: each screen's entries, cursor, steps and wheel (section 4) |
 | decomp `src/game/menu/*_draw.c`, `src/game/save/card_screen_draw.c` | `KF_PORT_HOOK(menu_screen, PORT_MENU_*)`, retail-empty: the screen being drawn (decomp PR #36, branch `acranon/port-hooks-menu-mouse`) |
@@ -34,7 +36,7 @@ The defaults follow the Verdite ports' shared standard (team poll, 2026-12-13: *
   and F was every port's interact key before the poll. No mouse buttons, and picking it turns mouse look off (a
   touchpad brushed does not turn the view).
 - **Controller**: the PS1 pad's own layout (`platform_sdl.c`'s pad map), as Holyland's default controller layout is
-  the PS2's own ("Original"); the right stick looks up and down in play, as Holyland's does. Only the port's own
+  the PS2's own ("Original"). In play both sticks are analog, in one of two layouts (section 5). Only the port's own
   actions are bindings here.
 
 An action's first two slots are keys and mouse buttons, the last two controller buttons. The two keyboard schemes
@@ -52,10 +54,10 @@ pad's in brackets), fixed except where it says "binding".
 | --- | --- | --- | --- | --- | --- |
 | `forward` | W, Up | W, Up | D-pad up, left stick up | walk forward (the game's FORWARD button, UP) | UP |
 | `back` | S, Down | S, Down | D-pad down, left stick down | walk back (DOWN) | DOWN |
-| `strafe_left` | A | A | LB (L1) | step left (L1) | LEFT |
-| `strafe_right` | D | D | RB (R1) | step right (R1) | RIGHT |
-| `turn_left` | Left | Q, Left | D-pad left, left stick left | turn (LEFT) | LEFT |
-| `turn_right` | Right | E, Right | D-pad right, left stick right | turn (RIGHT) | RIGHT |
+| `strafe_left` | A | A | LB (L1), left stick left (twin) | step left (L1) | LEFT |
+| `strafe_right` | D | D | RB (R1), left stick right (twin) | step right (R1) | RIGHT |
+| `turn_left` | Left | Q, Left | D-pad left, left stick left (tank), right stick left (twin) | turn (LEFT) | LEFT |
+| `turn_right` | Right | E, Right | D-pad right, left stick right (tank), right stick right (twin) | turn (RIGHT) | RIGHT |
 | `look_up` | PageUp, I | R, PageUp | LT (L2), right stick up | look up (L2) | L2 |
 | `look_down` | PageDown, K | V, PageDown | RT (R2), right stick down | look down (R2) | R2 |
 | `look_center` | Home | Home | LT + RT | level the view (L2 and R2 together, the game's own levelling) | nothing |
@@ -100,9 +102,10 @@ L3 + R3 opens the F1 menu on a controller. `st_control_schemes_test` checks the 
 **The controller against Holyland's.** Holyland's default controller layout is the PS2's own (Original, twin-stick
 off): its face buttons are KF4's (Square attacks, Triangle casts, Cross uses, Circle the menu), its d-pad the hands mod's
 in play. Zeptar keeps the PS1's own layout the same way: Cross (A) examines as in Holyland, Start pauses, LB / RB step,
-LT / RT look, the left stick walks and turns, the right stick looks; Triangle and Square are Shadow Tower's two hands,
+LT / RT look; Triangle and Square are Shadow Tower's two hands,
 Circle its magic and quick items and Select its menu, and the d-pad walks as on the PS1 (no hands mod: Shadow Tower's
-swaps and casts are button pairs). Moving the face buttons would leave the game's own button pictures wrong. A player
+swaps and casts are button pairs). The sticks are section 5's: Classic keeps the PS1's layout, analog, and the other
+presets take Holyland's and Verdite1's twin-stick. Moving the face buttons would leave the game's own button pictures wrong. A player
 who wants other buttons sets them in Key Bindings' controller slots (the game's own BUTTON page now opens there:
 below).
 
@@ -187,9 +190,8 @@ change to the decomp:
   menu does not act in play. Movement keys (walk, strafe, turn, look) are the exception when play starts: held
   through the pick-up view or a door, they move the player as soon as play resumes. A click in play does not confirm in the menu it opened. W held across a load or a
   door keeps walking, since it is UP either way.
-- **Controllers.** Gamepads use SDL's standard layout as the PS1 pad, the left stick as the d-pad and, in play, the
-  right stick up / down as L2 / R2 (look up / down, past half its throw, as KF4 Holyland's right stick looks; in
-  the menus it presses nothing, where L2 / R2 page). Their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F9/F10 (save,
+- **Controllers.** Gamepads use SDL's standard layout as the PS1 pad, the left stick as the d-pad out of
+  play; in play both sticks are analog (section 5). In the menus the right stick presses nothing. Their buttons are ORed with the keyboard's. These keys also stay as they were: F2/F4/F9/F10 (save,
   load, teleport), and F11 and Alt+Enter (full screen). Alt+Enter never presses
   START, and Alt+Tab never opens the menu.
 - **Fast forward** (`fast_forward`: the backtick `` ` ``, left of 1, or a controller's right stick pressed, R3). Held,
@@ -495,30 +497,74 @@ Where the mouse does nothing new, and why:
   each frame) can drop a click that lands between the loop's read and the draw, as it can drop a pad press; click
   again.
 
-## 5. Determinism
+## 5. The sticks
+
+In play a controller's sticks are analog. `stick_controls` (F1 > Controls > Stick Controls; `--stick-controls`) picks
+the layout:
+
+| | `tank` (the default; Classic) | `twin` (Classic + Visuals, Remake) |
+| --- | --- | --- |
+| Left stick | walks and turns | walks and steps sideways |
+| Right stick | looks up and down; sideways does nothing | turns and looks |
+
+| Setting | Values | What |
+| --- | --- | --- |
+| `stick_turn_speed` | 100 .. 300 (100) | `twin`: the right stick's top speeds, in percent of the game's |
+| `stick_invert_x` | 0, 1 (0) | `twin`: pushing the right stick left turns right |
+| `stick_invert_y` | 0, 1 (0) | pushing the right stick up looks down |
+
+They are general keys of `settings.ini`, not `[controls]`'.
+
+- **The game's speeds.** A full push asks for the top speed a held button reaches this tick (`viewer.walk_speed_max`,
+  `yaw_speed_max`, 32 for the look), so weight, slowness and paralysis count as ever; less of a push asks for less.
+  The game turns at 32 a tick walking and 40 standing, told apart by the forward and back buttons, so the stick's
+  walking is counted too.
+- **The shape**, Holyland's and Verdite1's values: a round deadzone of 0.15, then straight for walking and to the power
+  1.35 for the view. Tank's left stick has a deadzone of 0.3 on each axis and a turn to the power 2, so a thumb a
+  little off straight ahead walks straight. The fraction of a unit a turn leaves over is kept for the next tick.
+- **Easing.** Twin-stick's view has the stick's speed at once and stops when it is let go, as Holyland's. Tank's speeds
+  up and slows down by the game's own step, as Verdite1's 3D. Walking has the stick's speed at once in both; let go,
+  the game slows the player as it always has.
+- **Diagonals.** `player_update_walk` scales each part of the velocity by its own share, which keeps two held buttons at
+  the top speed but would bend a part-diagonal push towards the nearer axis. `port_stick_walk` gives it the velocity
+  that comes out where the stick points.
+- **With the buttons.** An axis the stick is not pushed along stays the buttons': the d-pad, L1 / R1, L2 / R2, the keys
+  and the mouse all work beside the sticks.
+- **Out of play** the left stick is the d-pad, past half its throw. One still pushed as play stops presses nothing until
+  it is let go, so a menu opened while walking does not move its cursor. While the F1 menu is open the sticks rest.
+- **How.** Three hooks run once the game's buttons have moved a speed and before it is used: `player_turn_speed`,
+  `player_look_speed` and `player_walk_velocity`. `game/st_controls.c` gives each to `port/platform/sticks.c` and
+  writes back what it returns.
+- **Not taken over**: Holyland's Attack Tracking (enemies turn faster to match a raised turn speed), its modern button
+  layouts, and Verdite1's look acceleration.
+
+## 6. Determinism
 
 What reaches the game can only be:
 - pad 1's 16 buttons at each vblank (`port_controls_pad_buttons`, ORed with the gamepads' in
   `platform_pad_buttons`, read by LIBPAD's `port_pad_vblank`);
-- whole yaw and pitch units at each `player_update_look`.
+- whole yaw and pitch units at each `player_update_look`;
+- the controller's sticks, as the three speeds of section 5.
 
-Both can be written in an `--input` script (comparison build):
+The first two can be written in an `--input` script (comparison build):
 - `<frame> press <BUTTON> <frames>` lines;
 - `<frame> look <yaw> <pitch>` lines (the port's own). These are given at the first `player_update_look` at or
   after the frame, summed. Where they have been given is part of a save state.
 
-With `--input` the keyboard, mouse and gamepads are ignored, as before. With no keyboard or mouse input the hook
+With `--input` the keyboard, mouse and gamepads are ignored, as before; the sticks also rest with `--timing` and
+`--state-out`. An `--input` script has no line for a stick. With no keyboard or mouse input the hook
 adds nothing, so every state comparison matches.
 
 The controls' host state (what is held, the movement waiting) is not in a save state. A state load drops it all
 (`port_controls_state_loaded`).
 
-## 6. Tests and tools
+## 7. Tests and tools
 
 - `--kbm-events FILE` pushes synthetic SDL events into SDL's own queue at given vblanks, headless too, so they take
   the real event path. The lines are `<vblank> key down|up NAME`, `button down|up Mouse Left`, `pad down|up Pad y`
   (a controller's button), `motion DX DY`, `move X Y` (the pointer to a point of the window, as it moves free in a
-  menu), `wheel up|down` and `focus lost|gained`. Headless, `move` points are in a window of `--kbm-window WxH`
+  menu), `wheel up|down`, `focus lost|gained` and `axis leftx|lefty|rightx|righty VALUE` (a controller's axis,
+  -32768 .. 32767, until its next line). Headless, `move` points are in a window of `--kbm-window WxH`
   (default 1280x720).
 - `--kbm-log` prints one line per `player_update_look`: the vblank, the view's yaw and signed pitch, the position,
   `pad_state.held`, and the mouse's turn this tick. Each time the hands or their reserves change it also prints
@@ -531,6 +577,11 @@ The controls' host state (what is held, the movement waiting) is not in a save s
   - three one-count moves turn 5 units (the carry);
   - a second run gives the identical log;
   - at a simulated 240 Hz the lead's picture at the mouse's vblank is already at 105.0 degrees (90 without).
+- `st_sticks_test` (no disc): the sticks' deadzones, top speeds, easing and release, the carried fraction, and the
+  direction and speed walked all round the stick once the game has evened out the diagonal.
+- `sticks_tank`, `sticks_twin` (`cmake/sticks_check.cmake`, events in `tools/kbm/sticks_events.txt`): each layout's walk,
+  step, turn and look to the unit, the look's limit, and the main menu opened with the stick pushed. `sticks_f1`
+  (`tools/kbm/sticks_menu_events.txt`): the stick turns nothing while the F1 menu is open over a running game.
 - `state_kbm` and `state_kbm_highfps`: save-state round trips across the same events (the loaded run replays them
   from the state's vblank).
 - `kbm_menus` (events in `tools/kbm/menu_events.txt`; `--kbm-log` also prints the keyboard's pad bits and the
@@ -570,7 +621,7 @@ The controls' host state (what is held, the movement waiting) is not in a save s
 - `st_render_test` `test_menu_mouse_map`: window points in the screen's coordinates at 4:3, 16:9 (and a 4:3
   picture pillarboxed in it), a 16:9 picture letterboxed in a 4:3 window, a tall window, 21:9, and 640-wide pages.
 
-## 7. Notes for later
+## 8. Notes for later
 
 - Recording a session to an `--input` script (presses and looks) would make playtest bugs replayable. Everything
   needed is in place: the pad bits per vblank and the hook's take per tick.
