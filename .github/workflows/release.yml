@@ -1,20 +1,28 @@
 # Builds the packages (docs/PACKAGING.md): the AppImage in a container, the Windows zip with llvm-mingw as CI's windows
 # job builds, the Windows installer from the zip. Game data never enters CI: the packages hold the game's code and the
 # launcher asks the player for their own disc. Only a pushed vMAJOR.MINOR.PATCH tag (scripts/release.sh) opens a
-# draft release; run by hand it builds the packages as artifacts and publishes nothing.
+# draft release; run by hand it builds the packages as artifacts and publishes nothing. A preview (scripts/prerelease.sh,
+# docs/PACKAGING.md "Previews") builds the same packages into the rolling, password-protected `preview` prerelease.
 name: release
 
 on:
   push:
-    tags: ['v*']
+    # preview-<commit>: scripts/prerelease.sh's request for a preview, from any branch (the preview job deletes it)
+    tags: ['v*', 'preview-*']
   workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Publish the build as the rolling "preview" prerelease (scripts/prerelease.sh)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   # The tag is the version. A tag that is not MAJOR.MINOR.PATCH could never be announced, so it is refused here; a run
-  # by hand is the newest tag's number (0.0.0 before the first).
+  # by hand or a preview is the newest release tag's number (0.0.0 before the first), so a tester is offered the next
+  # release.
   version:
     runs-on: ubuntu-latest
     outputs:
@@ -25,7 +33,7 @@ jobs:
           fetch-depth: 0
       - id: version
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [[ "$GITHUB_REF_NAME" == v* ]]; then
             version="${GITHUB_REF_NAME#v}"
             echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH"; exit 1; }
             test -s deploy/release-key.pub || { echo "no deploy/release-key.pub: no launcher could install this release"; exit 1; }
@@ -143,3 +151,58 @@ jobs:
             - **Linux:** make the `.AppImage` executable and run it.
 
             The launcher asks for your disc on the first start, then the game starts on its own setup. Later starts go straight into the game. When a new version is out the launcher offers it at the next start; the AppImage, the installer and the zip update themselves in one step.
+
+  # The preview: one prerelease under the tag `preview`, a build handed to testers, replaced whole on every run, so
+  # there is never more than one and its download links never change (as Holyland's). Each package is zipped with the
+  # PREVIEW_PASSWORD secret (AES-256). A prerelease is never GitHub's "latest", so the launcher's update check never
+  # announces it, and `preview` is no version (scripts/version.sh reads vMAJOR.MINOR.PATCH alone).
+  # preview-cleanup.yml deletes it when a release is published.
+  preview:
+    needs: [linux, windows, windows-installer]
+    if: startsWith(github.ref, 'refs/tags/preview-') || (github.event_name == 'workflow_dispatch' && inputs.preview)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PREVIEW_PASSWORD: ${{ secrets.PREVIEW_PASSWORD }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Zip each package with the password
+        run: |
+          test -n "$PREVIEW_PASSWORD" || { echo "the PREVIEW_PASSWORD secret is not set"; exit 1; }
+          command -v 7z >/dev/null || { sudo apt-get update && sudo apt-get install -y p7zip-full; }
+          sha="${GITHUB_SHA::9}"
+          mkdir -p out stage/linux stage/setup stage/win
+          cp dist/*.AppImage "stage/linux/Zeptar-preview-$sha-x86_64.AppImage"
+          chmod +x stage/linux/*.AppImage
+          cp dist/*setup.exe "stage/setup/Zeptar-preview-$sha-win-x64-setup.exe"
+          unzip -q dist/*-win-x64.zip -d stage/win
+          # the AppImage and the installer are compressed already: stored, not squeezed again
+          (cd stage/linux && 7z a -tzip -mx=0 -mem=AES256 "-p$PREVIEW_PASSWORD" ../../out/Zeptar-preview-linux-x86_64.zip . >/dev/null)
+          (cd stage/setup && 7z a -tzip -mx=0 -mem=AES256 "-p$PREVIEW_PASSWORD" ../../out/Zeptar-preview-win-x64-setup.zip . >/dev/null)
+          (cd stage/win && 7z a -tzip -mx=5 -mmt=on -mem=AES256 "-p$PREVIEW_PASSWORD" ../../out/Zeptar-preview-win-x64.zip . >/dev/null)
+          for f in out/*.zip; do 7z t "-p$PREVIEW_PASSWORD" "$f" >/dev/null; done
+          ls -la out
+      - name: Replace the preview prerelease
+        run: |
+          cat > notes.md <<'NOTES'
+          **Preview builds are password protected.** Join the [Verdite Project Discord](https://discord.gg/R4EKCs8RWH) for access.
+
+          **Always back up your saves before installing a preview build!** They are in `%APPDATA%\zeptar\saves` on Windows and `~/.local/share/zeptar/saves` on Linux.
+
+          **Zeptar ships no game data.** The first start asks for your own disc image of Shadow Tower for North America (`SLUS-00863`): a `.cue` with its `.bin`, a `.bin` or an `.iso`.
+
+          - **Windows:** the `...-setup.zip` holds the installer (no administrator needed); the `win-x64.zip` holds the game to unpack anywhere and start with `zeptar-launcher.exe`.
+          - **Linux:** unzip the AppImage, make it executable and run it.
+
+          In the game, F1 > Report a Problem > Create Report files an issue with the game's log and your PC's details.
+          NOTES
+          gh release delete preview --cleanup-tag --yes 2>/dev/null || true
+          gh release create preview out/*.zip --target "$GITHUB_SHA" --prerelease \
+            --title "Zeptar preview (${GITHUB_SHA::9})" --notes-file notes.md
+      - name: The request's tag goes
+        if: always() && startsWith(github.ref, 'refs/tags/preview-')
+        run: gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$GITHUB_REF_NAME" || true
