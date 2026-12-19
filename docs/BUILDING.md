@@ -85,6 +85,10 @@ and the state comparison name.
 | `--saves-pick VBLANK:WHAT[,...]` | a choice on the Load or Save screen at that vblank: `new`, `back`, `quick`, `newest`, `qN`, `sN` (tests) |
 | `--quick-image-only` | quick loads use the save image even when this build's exact state is beside it |
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1) of AREA once in play |
+| `--invincible` | no HP lost and no death, this run only ([GAMEPLAY.md](GAMEPLAY.md), "Cheats") |
+| `--enemies-ignore` | creatures never notice the player, this run only |
+| `--give LIST` | once in play: `equipment`, `items`, `stats`, `repair`, `restore` or `all`, comma separated |
+| `--cheat-test STEP[,...]` | the cheats' tests' steps in play |
 | `--press VBLANK:KEY[,...]` | press a save, load or teleport key (F2 F4 F9 F10, `S-F9`) at that vblank (tests) |
 | `--ui-open TAB`, `--ui-shot TAB@VBLANK[,...]`, `--ui-shot-dir DIR`, `--ui-set VBLANK:KEY=VALUE[,...]` | the F1 menu open, its pictures headless, a setting changed as it does ([F1_MENU.md](F1_MENU.md)) |
 | `--automap`, `--automap-cheats`, `--automap-shot full@VBLANK\|mini@VBLANK[,...]`, `--automap-shot-dir DIR`, `--automap-level N` | the automap on, its cheats, its pictures headless ([AUTOMAP.md](AUTOMAP.md)) |

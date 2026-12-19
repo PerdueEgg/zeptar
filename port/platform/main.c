@@ -16,6 +16,7 @@
 #include <port/disc.h>
 #include <port/disc_check.h>
 #include <port/gameplay.h>
+#include <port/cheats.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
 #include <port/host.h>
@@ -100,6 +101,7 @@ static void usage(void) {
     fputs(port_save_slot_usage(), stderr);
     fputs(port_saves_usage(), stderr);
     fputs(port_auto_key_usage(), stderr);
+    fputs(port_cheat_usage(), stderr);
     fputs(port_stats_usage(), stderr);
     fputs(port_fx_usage(), stderr);
     fputs(port_keys_usage(), stderr);
@@ -390,6 +392,8 @@ int main(int argc, char **argv) {
             /* port/platform/saves.c: --saves, --saves-pick */
         } else if (port_auto_key_parse_option(argc, argv, &i)) {
             /* port/platform/gameplay.c: --auto-key-test */
+        } else if (port_cheat_parse_option(argc, argv, &i)) {
+            /* port/platform/cheats.c: --invincible, --enemies-ignore, --give, --cheat-test */
         } else if (port_fx_parse_option(argc, argv, &i)) {
             /* port/platform/fx_test.c: --fx-test */
         } else if (port_stats_parse_option(argc, argv, &i)) {

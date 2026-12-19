@@ -2101,6 +2101,10 @@ void draw(int w, int h, float size) {
     if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
         open_setup(true, nullptr); // (Display's Run Setup)
     }
+    if (take_close_request()) {
+        close(); // (Cheats' Teleport)
+        return;
+    }
     {
         PreviewWatch watch;
         pad_repeat();

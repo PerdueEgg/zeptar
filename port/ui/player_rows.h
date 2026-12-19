@@ -161,6 +161,8 @@ private:
 
 // Display's Run Setup was pressed (since the last call): the menu opens the setup
 bool take_setup_request();
+// Cheats' Teleport was pressed (since the last call): the menu closes, for play to go on
+bool take_close_request();
 
 // The sections' ids in order ("display, graphics, ..."), and whether one is a section; known before the menu starts
 // (the command line's --ui-open and --ui-shot)

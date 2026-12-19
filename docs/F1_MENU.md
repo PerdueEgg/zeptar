@@ -182,10 +182,18 @@ the sidebar:
 - **The mouse only**: holyland has no key or button for it, nor does this.
 - **Unlocking turns nothing on**: Cheats holds the rows as they were (all off by default). Hiding it again leaves
   them as they are.
-- **What it holds** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures, Secrets and Hints
-  (the guide's hand-written hints), and the extended stats' Spoilers (its last level names creatures' weaknesses
-  before you meet them). No other section shows them. The developers' menu (Shift+F1) shows them where they always
-  were (Map, Gameplay), with its Tools tab (teleport, save states), which the player menu never had.
+- **What it holds**, in order ([GAMEPLAY.md](GAMEPLAY.md), "Cheats", says what each does in the game):
+  - **Player**: Invincible and Enemies Ignore You, off at every start, never saved.
+  - **Automap** and **Extended Stats** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures,
+    Secrets and Hints (the guide's hand-written hints), and the extended stats' Spoilers (its last level names
+    creatures' weaknesses before you meet them). No other section shows them. The developers' menu (Shift+F1) shows
+    them where they always were (Map, Gameplay).
+  - **Teleport**: Area (every area with an overlay, by its name on the disc, with its number where several share one),
+    Place (its arrival points: from which area, the start, or by an exit) and Teleport, which closes the menu and goes
+    there: the Tools tab's and F10's teleport (`port/include/port/quicksave.h`), with a list of its own. Dimmed until a
+    game has been started or loaded.
+  - **Give**: All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything. They are
+    applied when play resumes; the help column says so, then what was done.
 
 The help column shows the focused row's label, its whole help from the shared tables (what the developers' menu
 shows; a row of the player menu's own has its own), and a note: why the row is dimmed now, that it takes effect at the
@@ -488,7 +496,8 @@ exactly one save for each slider, the file holding both values, the focus on Sou
 `vulkan_gpu_switch` (the player menu open across API switches),
 `menu_shot_native` (two tabs over play at 1280x720, native), `menu_shot_oracle` (800x600, the oracle),
 `player_menu_cheats` (`tools/kbm/player_menu_cheats.txt`: no cheat row in any section, five clicks on the name, then
-every cheat row in Cheats), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
+every cheat row in Cheats), `player_menu_cheats_use` (`tools/kbm/player_menu_cheats_use.txt`: Invincible turned on, a
+teleport to another area, All Equipment given once the menu closes), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
 `menu_settings` (`cmake/menu_settings.cmake`: a copy of `tools/state_tests/menu_settings.ini`, which has general keys
 after its `[controls]` section as earlier builds wrote them, read as it is (`--print-settings 1`), then `--ui-set` over it
 (each family of general keys, then `controls.forward` and `controls.mouse_sensitivity` as the Controls tab sets them):
