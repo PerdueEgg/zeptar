@@ -60,7 +60,9 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
 6. **The display loop** (`display_loop`, with a window): while the host waits for the next simulated
    vblank it presents at each display refresh (vsync on), or each `frame_cap` period, or as fast as it
    draws; each picture's time is when it starts, and `render_finish` waits for the GPU (and the swap)
-   before the next. The first picture of a vblank is drawn (unless a frame cap slower than the vblanks puts its slot
+   before the next. A vblank that starts a whole vblank late draws none, so that the game catches up (`skip_picture`,
+   with interpolation off too; until 12-19 the game ran slow and its sound starved below 60 pictures a second, test
+   `slow_picture`; 10 pictures a second are always shown). Otherwise the first picture of a vblank is drawn (unless a frame cap slower than the vblanks puts its slot
    past the next vblank: then none in this one; until 12-13 it waited for that slot, so at a cap of 30 the vblanks,
    the game and its sound ran at 30 a second, test `cap_30`), and a later one whenever it can
    **start** before the next vblank is due, even if it ends after it: the game's vblank then runs up to
@@ -144,6 +146,8 @@ section 10), `render_highfps_ps1_off` (the PS1 look with interpolation off: none
   lead; no picture's yaw steps back).
 - Save-state round trips with interpolation on at a simulated 240 Hz: `state_area0_highfps`,
   `state_combat_highfps` (with extrapolation), `state_combat_ps1_highfps` (the PS1 look).
+- `slow_picture`: pictures of 25 ms (`--slow-picture MS`, tests only: each picture takes that much longer) leave the
+  game at about 59.8 vblanks a second.
 - `cap_30`, `cap_30_ps1`: a frame cap of 30 gives 30 pictures and about 59.8 vblanks a second, also in the PS1 look.
 
 ## 6. Measurements

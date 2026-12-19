@@ -1931,6 +1931,13 @@ st_disc_test(cap_30 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio 
 set_tests_properties(cap_30 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
 # and in the PS1 look
+# pictures slower than the vblanks (25 ms each, a slow GPU): the game's vblanks still about 59.8 a second, never as late as
+# the 50 ms of sound the device holds (below 60 pictures a second the game ran slow and its sound starved)
+st_disc_test(slow_picture COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
+    --renderer native --realtime --vsync 0 --frame-cap 240 --interpolate 1 --window 640x360 --slow-picture 25 --max-vblanks 400)
+set_tests_properties(slow_picture PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    "display loop: [0-9]+ pictures in [0-9]+ vblanks .[23][0-9]\\.[0-9] a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+
 st_disc_test(cap_30_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
     --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --ps1-look --window 640x360 --max-vblanks 400)
 set_tests_properties(cap_30_ps1 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION

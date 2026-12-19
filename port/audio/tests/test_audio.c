@@ -296,6 +296,57 @@ static DeviceReport device_run(int new_policy, double pace_hz, double device_ppm
     return rep;
 }
 
+/* The device under pictures that take picture_ms each, on one thread with the game (port/platform's display_loop): the
+ * underruns in 60 s. `skip`: a vblank that starts a whole vblank late draws none; else every vblank draws one. */
+static int slow_picture_run(double picture_ms, int skip) {
+    const double vblank = 1.0 / 59.826, period = 0.010;
+    AudioRate rate;
+    double queue = 0, ratio = 1.0, next_pull = period, origin = 0, free_at = 0;
+    unsigned long long frac = 0;
+    unsigned int v, paced = 0;
+    int underruns = 0;
+
+    audio_rate_init(&rate, SPU_RATE);
+    for (v = 0; v < 60 * 60; v++) {
+        double own = origin + paced * vblank, now = free_at > own ? free_at : own;
+        int silence, drop;
+        unsigned int n;
+
+        if (now > own + 6 * vblank) { /* (pace(): starts counting again) */
+            origin = now;
+            paced = 0;
+            own = now;
+        }
+        for (; next_pull <= now; next_pull += period) {
+            double want = 441.0 * ratio;
+
+            underruns += queue + 1e-9 < want && next_pull > 1.0;
+            queue = queue + 1e-9 < want ? 0 : queue - want;
+        }
+        frac += AUDIO_VBLANK_NUM;
+        n = (unsigned int)(frac / AUDIO_VBLANK_DEN);
+        frac %= AUDIO_VBLANK_DEN;
+        ratio = audio_rate_update(&rate, (int)queue, (int)n, &silence, &drop);
+        queue += silence + (drop ? 0 : (int)n);
+        free_at = skip && now > own + vblank ? now : now + picture_ms / 1000.0;
+        paced++;
+    }
+    return underruns;
+}
+
+static void test_slow_pictures(void) {
+    static const double ms[] = { 10, 14, 18, 20, 25, 33 };
+    size_t i;
+
+    for (i = 0; i < sizeof ms / sizeof ms[0]; i++) {
+        int before = slow_picture_run(ms[i], 0), now = slow_picture_run(ms[i], 1);
+
+        printf("device, pictures of %.0f ms: %d underruns in 60 s (a picture every vblank: %d)\n", ms[i], now, before);
+        CHECK(now == 0, "pictures of %.0f ms: %d underruns", ms[i], now);
+        CHECK(ms[i] < 17 || before > 20, "pictures of %.0f ms every vblank should starve it (%d)", ms[i], before);
+    }
+}
+
 static void test_device(void) {
     static const double ppm[] = { 0, 1000, -1000, 300 };
     DeviceReport old_rep = device_run(0, 60000.0 / 1001.0, 0, 0, 300);
@@ -875,6 +926,7 @@ int main(void) {
     test_channels();
     test_xa();
     test_device();
+    test_slow_pictures();
     test_feed_buffer();
     test_feed_overlap();
     test_menu_load();

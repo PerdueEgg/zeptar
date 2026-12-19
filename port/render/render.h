@@ -65,6 +65,7 @@ typedef struct {
     int extrapolate_camera; /* the camera is extrapolated one tick ahead (no latency on turns; 0, default) */
     int display_hz;       /* headless (tests): pictures at this fixed simulated display rate (0: one per frame
                              shown, as before) */
+    int slow_picture_ms;  /* tests (--slow-picture): every picture takes this much longer, as on a slow GPU */
     int realtime;         /* headless (timing harness): paced at real time like a window, pictures capped by
                              frame_cap (no vsync offscreen), each finished on the GPU */
     /* the F1 menu's own keys (port/ui/menu.cpp, docs/F1_MENU.md), kept in the same settings file */
