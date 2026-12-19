@@ -39,6 +39,7 @@ const SetupRowRef controls_rows[] = {
     {"controls", "Mouse Sensitivity", keyboard, SetupOwn::none},
     {"controls", "Mouse Look", keyboard, SetupOwn::none},
     {"controls", "Invert Mouse Y", keyboard, SetupOwn::none},
+    {"controls", "Stick Controls", pad, SetupOwn::none},
     {"controls", "Button Prompts", pad, SetupOwn::none},
     own(SetupOwn::pad_note, pad),
     own(SetupOwn::keys_note, keys_only),
@@ -82,7 +83,7 @@ struct OwnText {
 const OwnText own_texts[] = {
     {SetupOwn::card_classic, "Classic", "As the PS1 intended.", "4:3 at default frame rate. No QoL. No conveniences."},
     {SetupOwn::card_visuals, "Classic + Visuals", "Modern visuals, original gameplay.",
-     "Visuals only, no QoL or gameplay changes."},
+     "Visuals and twin-stick controls, no QoL or gameplay changes."},
     {SetupOwn::card_remake, "Remake", "Modern visuals and every QoL feature.",
      "Classic + Visuals with a host of QoL features. Including maps, extra stats, fixed gameplay bugs, autokeys, "
      "etc."},
@@ -92,7 +93,7 @@ const OwnText own_texts[] = {
     {SetupOwn::cancel, "Cancel", "", "Restores your previous settings and closes setup."},
     {SetupOwn::device, "Input Device", "",
      "Loads the default bindings for this device. Every device works whichever you choose."},
-    {SetupOwn::pad_note, "Works like the PS1 controller. Left stick acts as the d-pad, right stick looks up and down. "
+    {SetupOwn::pad_note, "Buttons work as on the PS1 controller. "
                          "Remap buttons in F1 > Key Bindings.",
      "", ""},
     {SetupOwn::next, "Next", "", "Go to the next page."},

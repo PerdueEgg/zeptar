@@ -92,7 +92,8 @@ live; none needs a restart.
 | | Spoilers | `stats_spoilers` (new) | 0, 1, 2 | yes |
 | | Panel Position | `stats_side` (new) | auto, left, right | yes |
 | | Panel Text Size | `stats_scale` (new) | 50..200 % | yes |
-| Controls | Button Prompts (new) | `pad_glyphs` | auto, game, playstation, xbox, switch | yes: the next picture (see "Controller pictures") |
+| Controls | Stick Controls, Stick Turn Speed, Invert Right Stick X, Invert Right Stick Y (new) | `stick_controls`, `stick_turn_speed`, `stick_invert_x`, `stick_invert_y` | tank, twin; 100..300 %; 0, 1 | yes: the next tick ([CONTROLS.md](CONTROLS.md) section 5) |
+| | Button Prompts (new) | `pad_glyphs` | auto, game, playstation, xbox, switch | yes: the next picture (see "Controller pictures") |
 | Map | Automap, Pause While Open, Full Map Opacity, Fog Reach, Trail, Recent Trail Length, Minimap, Position, Size, Range, Opacity, Area Name (new: the area's name above the minimap) | `automap`, `automap_*` | see [AUTOMAP.md](AUTOMAP.md) | yes |
 | Tools | Save / Load (F2 / F4) | | the save slot's number and its newest quick save's time | the keys' own functions (`port_quick_request_save` / `_load`) |
 | | Teleport: Area, Place, Teleport (F9 / F10) | | every area's arrival points | `port_teleport_select` + `port_teleport_go` |

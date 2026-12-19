@@ -32,7 +32,7 @@ API). The Windows programs are not code-signed, so SmartScreen may warn about an
 2. The game opens **Setup**. Choose a preset:
    - **Classic**: the PS1 look, 4:3 and frame rate. No gameplay changes.
    - **Classic + Visuals**: every graphics upgrade (native resolution, widescreen, high frame rate, MSAA, texture
-     filtering). No gameplay changes.
+     filtering) and twin-stick controller controls. No gameplay changes.
    - **Remake**: Classic + Visuals, plus the map and minimap, stats panels, fixes for the game's stat bugs and the
      quality-of-life options.
 3. On **Controls**, choose the input device: **Keyboard and Mouse**, **Keyboard Only** or **Controller**. Then check
@@ -48,8 +48,8 @@ Keyboard, mouse and controller work at the same time. Rebind keys or switch the 
 
 | Action | Keyboard and mouse | Controller |
 | --- | --- | --- |
-| Move, strafe | W S, A D | D-pad or left stick; LB / RB (L1 / R1) |
-| Turn, look up / down | Mouse; Left Right, PageUp PageDown | D-pad; right stick or LT / RT (L2 / R2) |
+| Move, strafe | W S, A D | D-pad or left stick (tank: walk; twin-stick: walk and strafe); LB / RB (L1 / R1) |
+| Turn, look up / down | Mouse; Left Right, PageUp PageDown | D-pad; right stick (tank: look, the left stick turns; twin-stick: both); LT / RT (L2 / R2) |
 | Right hand (attack), left hand | Left mouse button or Space, right mouse button or Left Ctrl | Y, X (Triangle, Square) |
 | Magic (right, left hand) | 1, 2 | B, then the hand |
 | Swap weapon (right, left hand) | R, T or the mouse wheel | A, then the hand |

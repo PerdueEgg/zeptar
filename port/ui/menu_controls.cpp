@@ -155,7 +155,7 @@ void bindings() {
     }
     ImGui::TextColored(colour_dim, "Picked last: %s.", port_scheme_title(port_controls_scheme()));
     ImGui::Spacing();
-    ImGui::TextColored(colour_dim, "A controller works as the PS1's pad (the left stick is the d-pad, the right stick looks).");
+    ImGui::TextColored(colour_dim, "A controller's buttons are the PS1 pad's; out of play the left stick is the d-pad.");
     ImGui::TextColored(colour_dim, "Fast forward runs the game at 5x speed while it is held.");
     ImGui::TextColored(colour_dim, "In menus: the walk and step keys and the arrows are the d-pad, %s or a click confirms, %s or %s goes back, %s is TRIANGLE.",
         port_controls_first_key(PORT_ACT_INTERACT), port_controls_first_key(PORT_ACT_MENU),

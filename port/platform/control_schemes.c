@@ -79,7 +79,7 @@ static const char *const keyboard[PORT_ACT_COUNT] = {
 
 /* Controller: the game's buttons are the PS1 pad's (platform_sdl.c: Cross examines, Triangle / Square the hands,
  * Circle the magic and quick items, Select the menu, Start pauses, L1 / R1 step, L2 / R2 look, the d-pad and the
- * left stick walk and turn, the right stick looks); here only the port's own actions */
+ * left stick walk, and the sticks turn and look: port/sticks.h); here only the port's own actions */
 static const char *const controller[PORT_ACT_COUNT] = {
     [PORT_ACT_FAST_FORWARD] = "Pad rightstick",
 };
