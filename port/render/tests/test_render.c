@@ -577,6 +577,156 @@ static void test_hud_gauges(void) {
     CHECK(x == 90.0f, "not a HUD record: the latest tick's (%g)", (double)x);
 }
 
+/* M2g, the walk's match of the HUD's records (render_2d.c hud_match): the damage numbers, whose four records (32-35)
+ * the game rewrites and draws once per number, so the hook's copy holds the last number only. The rows are made as
+ * world_render_frame and hud_set_number make them; every digit of every row must get the records' anchor, whatever
+ * the last number is (the owner's 2026-12 report: at 16:9 "165" with "67" above it came apart) */
+#define HUD_TEST_PACKETS 24
+
+static void hud_test_record(unsigned char *r, int flags, int u, int v, int w, int h, int x, int y) {
+    memset(r, 0, 20);
+    r[0] = (unsigned char)flags;
+    r[1] = 1;
+    r[2] = (unsigned char)u;
+    r[3] = (unsigned char)v;
+    r[4] = (unsigned char)w;
+    r[5] = (unsigned char)h;
+    r[6] = (unsigned char)x;
+    r[7] = (unsigned char)(x >> 8);
+    r[8] = (unsigned char)y;
+    r[10] = r[12] = 255; /* HUD_SPRITE_SIZE: a sprite */
+    r[14] = 0xe2;
+    r[15] = 0x7f;
+}
+
+static r_u32 hud_test_packets[HUD_TEST_PACKETS][5];
+static int hud_test_count;
+
+/* a record's SPRT, as hud_draw_sprite makes it */
+static void hud_test_draw(const unsigned char *r) {
+    r_u32 *p = hud_test_packets[hud_test_count++];
+
+    p[0] = 4u << 24;
+    p[1] = 0x66606060u;
+    p[2] = (r_u32)(r[6] | r[7] << 8) | (r_u32)(r[8] | r[9] << 8) << 16;
+    p[3] = (r_u32)r[2] | (r_u32)r[3] << 8 | (r_u32)(r[14] | r[15] << 8) << 16;
+    p[4] = (r_u32)r[4] | (r_u32)r[5] << 16;
+}
+
+/* the packets linked in a table and walked with `recs` as the tick's copy; the 2D chunk, or NULL */
+static const RChunk *hud_test_walk(const unsigned char *recs) {
+    const RFrame *f;
+    int i, here = 0;
+
+    for (i = 0; i < hud_test_count; i++) {
+        r_u32 link = i + 1 < hud_test_count ? (r_u32)((size_t)hud_test_packets[i + 1] & 0xffffff) : 0xffffffu;
+
+        hud_test_packets[i][0] = 4u << 24 | link;
+    }
+    render_records_init();
+    port_hook_frame_begin();
+    render_rec_hud(recs, 46);
+    port_hook_frame_draw();
+    render_rec_ot(hud_test_packets[0], &here);
+    f = render_latest();
+    return f != NULL && f->chunk_count > 0 ? (const RChunk *)(const void *)(f->arena + f->offsets[0]) : NULL;
+}
+
+static const R2DItem *hud_test_item(const RChunk *c, int k) {
+    const unsigned char *base = (const unsigned char *)render_chunk_payload(c);
+    const R2DHeader *h = (const R2DHeader *)(const void *)base;
+    const unsigned char *at = base + sizeof *h;
+
+    if (k >= (int)h->count) {
+        return NULL;
+    }
+    while (k-- > 0) {
+        at += sizeof(R2DItem) + (size_t)((const R2DItem *)(const void *)at)->nwords * 4u;
+    }
+    return (const R2DItem *)(const void *)at;
+}
+
+/* the damage numbers `values`, the first in the bottom row: how many digits were drawn, and how many of them
+ * matched their record and took its anchor */
+static int damage_case(const int *values, int n, int *anchored) {
+    static unsigned char recs[46 * 20];
+    int want[HUD_TEST_PACKETS], row, k;
+    const RChunk *c;
+
+    memset(recs, 0, sizeof recs);
+    for (k = 0; k < 4; k++) {
+        hud_test_record(recs + (32 + k) * 20, 1, 96, 176, 8, 16, 10 + 8 * k, 144);
+    }
+    recs[36 * 20] = 0xff;
+    hud_test_count = 0;
+    for (row = 0; row < n; row++) {
+        int div = 1000, shown = 0;
+
+        for (k = 0; k < 4; k++, div /= 10) {
+            unsigned char *r = recs + (32 + k) * 20;
+
+            shown |= values[row] / div > 0 || k == 3;
+            r[0] = (unsigned char)shown;
+            r[2] = (unsigned char)(96 + values[row] / div % 10 * 8);
+            r[8] = (unsigned char)(144 + 16 * (4 - row));
+            if (shown) {
+                want[hud_test_count] = 32 + k + 1;
+                hud_test_draw(r);
+            }
+        }
+    }
+    *anchored = 0;
+    c = hud_test_walk(recs);
+    for (k = 0; c != NULL && k < hud_test_count; k++) {
+        const R2DItem *it = hud_test_item(c, k);
+
+        *anchored += it != NULL && it->anchor == R_ANCHOR_LEFT && it->hud == want[k];
+    }
+    return hud_test_count;
+}
+
+static void test_hud_damage(void) {
+    static const int cases[][5] = {
+        { 165, -1 }, { 165, 67, -1 }, { 165, 167, -1 }, { 67, 165, -1 }, { 9999, 1, -1 }, { 0, 9999, -1 },
+        { 12, 345, 6789, 0, 58 },
+    };
+    unsigned char recs[46 * 20];
+    const RChunk *c;
+    const R2DItem *it;
+    size_t i;
+    int n, drawn, anchored;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        for (n = 0; n < 5 && cases[i][n] >= 0; n++) {
+        }
+        drawn = damage_case(cases[i], n, &anchored);
+        CHECK(drawn > 0 && anchored == drawn, "damage numbers %d, %d, ... (%d shown): %d of %d digits at the left edge",
+            cases[i][0], cases[i][1], n, anchored, drawn);
+    }
+    /* what only looks like one stays the centred screen's: beside the columns, between the rows, no digit; and an HP
+     * digit's record still matches its own glyph alone */
+    memset(recs, 0, sizeof recs);
+    hud_test_record(recs + 14 * 20, 1, 96 + 16, 240, 16, 16, 61, 16);
+    hud_test_record(recs + 32 * 20, 1, 96, 176, 8, 16, 10, 144);
+    hud_test_count = 0;
+    hud_test_draw(recs + 14 * 20);
+    hud_test_draw(recs + 32 * 20);
+    for (i = 2; i < 6; i++) {
+        hud_test_draw(i == 5 ? recs + 14 * 20 : recs + 32 * 20);
+    }
+    hud_test_packets[2][2] += 4;
+    hud_test_packets[3][2] += 8u << 16;
+    hud_test_packets[4][3] += 80;
+    hud_test_packets[5][3] += 16;
+    c = hud_test_walk(recs);
+    for (n = 0; n < hud_test_count; n++) {
+        it = c != NULL ? hud_test_item(c, n) : NULL;
+        CHECK(it != NULL && it->anchor == (n < 2 ? R_ANCHOR_LEFT : R_ANCHOR_AUTO), "HUD match %d: anchor %d", n,
+            it != NULL ? it->anchor : -1);
+    }
+    render_records_reset();
+}
+
 #include "test_interp.inc"
 
 /* the H the GTE uses for the game's 300 at a field of view */
@@ -2629,6 +2779,7 @@ int main(int argc, char **argv) {
     test_area_blackout();
     test_status_icons();
     test_hud_gauges();
+    test_hud_damage();
     test_interp();
     test_texanim();
 #ifdef ST_HAVE_GL

@@ -115,6 +115,22 @@ static const r_u8 hud_anchor[46] = {
     R_ANCHOR_RIGHT, R_ANCHOR_AUTO,
 };
 
+/* Records 32-35 are the only ones drawn more than once a tick: world_render_frame (src/game/world/world_frame.c)
+ * rewrites them for each damage number shown (its row's y, its digits' u, the leading zeros hidden) and draws them, so
+ * the hook's copy holds the last number only. For these a primitive is matched on what every number shares: the
+ * column, any of the five rows, the glyph's size, row and CLUT, and any of the ten digits (hud_set_number), shown in
+ * the last number or not. */
+#define HUD_DAMAGE_FIRST 32
+#define HUD_DAMAGE_LAST 35
+
+static int hud_damage_row(int y) {
+    return y >= 144 && y <= 144 + 4 * 16 && (y - 144) % 16 == 0;
+}
+
+static int hud_damage_digit(int u) {
+    return u >= 96 && u <= 96 + 9 * 8 && (u - 96) % 8 == 0;
+}
+
 static int hud_s16(const unsigned char *r, int at) {
     return (short)(r[at] | r[at + 1] << 8);
 }
@@ -148,14 +164,15 @@ static int hud_match(const r_u32 *w, int n, const unsigned char *recs, int count
         const unsigned char *r = recs + i * 20;
         int rx = hud_s16(r, 6), ry = hud_s16(r, 8), rw = hud_s16(r, 10), rh = hud_s16(r, 12);
         int rclut = r[14] | r[15] << 8;
-        /* the damage numbers' records move down a row per number drawn: the copy has the last row */
-        int y_ok = y == ry || (i >= 32 && i <= 35 && y >= 144 && y <= 208 && (y - 144) % 16 == 0);
+        int damage = i >= HUD_DAMAGE_FIRST && i <= HUD_DAMAGE_LAST;
+        int y_ok = damage ? hud_damage_row(y) : y == ry;
+        int u_ok = damage ? hud_damage_digit(u) : u == r[2];
 
         if (hud_anchor[i] == R_ANCHOR_AUTO || r[0] == 0xff || x != rx || !y_ok) {
             continue;
         }
-        if (kind == 1 && (r[0] & 1) && (rw & 0xffff) == 0xff && u == r[2] && v == r[3] && sw == r[4] && sh == r[5] &&
-                clut == rclut) {
+        if (kind == 1 && (damage || (r[0] & 1)) && (rw & 0xffff) == 0xff && u_ok && v == r[3] && sw == r[4] &&
+                sh == r[5] && clut == rclut) {
             *record = i;
             return hud_anchor[i];
         }
