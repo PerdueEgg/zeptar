@@ -34,6 +34,8 @@ typedef struct {
 
 /* the setting is on and the renderer can draw a doorway (native, not the PS1 look, a backend that has it) */
 int port_seam_available(void);
+/* render_settings.geometry_fixes, and not the PS1 look (game/render/st_render_fix.c) */
+int port_geometry_fixes(void);
 /* how far the world is drawn with the player's draw distance, from the game's own depth cue range */
 int port_seam_sight(int near, int far);
 /* the other area's game, asked for now and made at the next vblank: a copy of this one that goes on from here

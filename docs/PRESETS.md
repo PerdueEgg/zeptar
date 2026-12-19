@@ -124,6 +124,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `draw_distance` | Graphics > Draw Distance | a\* | 1 | 1 | 1 | Borderline. The fog is the tower's atmosphere, and the M2 decision was retail fog by default. |
 | `fov` | Graphics > Field of View | a\* | 56 | 56 | 56 | Borderline. Wider changes what you see around you; 56 is the PS1's. |
 | `smooth_shading` | Graphics > Smooth Shading | a | 0 | 1 | 1 | |
+| `geometry_fixes` | Graphics > Geometry Fixes | b | 0 | 0 | 1 | The models mended: the picture, and the floor of a stair it evens out ([GEOMETRY_FIXES.md](GEOMETRY_FIXES.md)). |
 | `texture_deband` | Graphics > Texture Debanding | a | 0 | 1 | 1 | |
 | `dither` | Graphics > Dither | a | 0 | 1 | 1 | The 10-bit picture's dither (no banding), not the PS1's. |
 | `ssao` | Graphics > Ambient Occlusion | a\* | 0 | 0 | 0 | Borderline: a style, not a fix. Off by default. |

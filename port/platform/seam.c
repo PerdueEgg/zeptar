@@ -57,6 +57,10 @@ int port_seam_available(void) {
     return render_settings.seamless_doors > 0 && render_seam_ready() && port_memory_fixed() && port_fiber_fixed();
 }
 
+int port_geometry_fixes(void) {
+    return render_settings.geometry_fixes > 0 && !render_settings.ps1_look;
+}
+
 int port_seam_sight(int near, int far) {
     return near + (int)((float)(far - near) * render_settings.draw_distance);
 }

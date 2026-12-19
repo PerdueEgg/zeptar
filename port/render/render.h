@@ -110,6 +110,8 @@ typedef struct {
                              the game runs every vblank either way */
     int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
                              default: the Remake preset turns it on) */
+    int geometry_fixes;   /* native, modern: faces the models lack are added, textures and a stairway mended
+                             (docs/GEOMETRY_FIXES.md; 0, default: the Remake preset turns it on) */
     int skip_area_blackout; /* native, modern: the world shows through the 2 seconds of black the area entry fade
                              draws before an area's title (1, default; display only); 0 or the PS1 look: retail's */
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by
