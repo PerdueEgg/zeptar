@@ -9,6 +9,7 @@
 #include <LIBSND.H>
 #include <audio.h>
 #include <port/controls.h>
+#include <port/cinematic.h>
 #include <port/host.h>
 #include <port/savestate.h>
 #include <port/overlays.h>
@@ -20,6 +21,7 @@
 void st_quick_vblank(void); /* game/st_quicksave.c */
 
 void port_vblank(void) {
+    st_cinematic_restore(); /* the picture is drawn: the player's own view back, before anything reads it */
     port_state_vblank(); /* tools/frame-compare (comparison build) */
     port_vblank_count++;
     port_input_vblank(port_vblank_count); /* the comparison's --poke writes */

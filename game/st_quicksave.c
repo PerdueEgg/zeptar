@@ -40,6 +40,7 @@
 #include <game/world/lighting.h>
 #include <game/world/vis.h>
 #include <game/world/world_ids.h>
+#include <port/cinematic.h>
 #include <port/host.h>
 #include <port/overlays.h>
 #include <port/quicksave.h>
@@ -225,6 +226,7 @@ void st_quick_vblank(void) {
 
 int st_quick_frame(void) {
     int kind = port_quick_wanted();
+    int flying;
     const char *why;
     PortQuickInfo info;
 
@@ -236,9 +238,11 @@ int st_quick_frame(void) {
         port_quick_refuse(why);
         return 0;
     }
+    flying = st_cinematic_harm_pause(); /* (the player's own health is what is saved, or replaced) */
     switch (kind) {
     case PORT_QUICK_SAVE:
         quick_save();
+        st_cinematic_harm_resume(flying);
         return 0;
     case PORT_QUICK_LOAD:
         if (port_quick_load_exact()) {
@@ -252,6 +256,7 @@ int st_quick_frame(void) {
         }
         memcpy(&image, src, sizeof(image));
     }
+        port_cinematic_reset("a quick save was loaded");
         quick_load_image();
         info_now(&info);
         port_quick_done(&info);

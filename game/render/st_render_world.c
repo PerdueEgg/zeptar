@@ -25,6 +25,7 @@
 #include <port/render_record.h>
 #include <port/render_world.h>
 #include <port/render_hooks.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include "st_render_mesh.h"
 
@@ -52,7 +53,7 @@ static const u16 *vis_ids(void) {
 }
 
 /* the potentially visible set of this tick (port_hook_world_draw_pvs) */
-static r_u16 pvs_ids[VIS_MAX];
+static r_u16 pvs_ids[512]; /* (512: the cinematic camera's, the whole area) */
 static int pvs_count;
 
 /* per area part: the mesh index in this tick's record (valid while mesh_tick matches) */
@@ -71,6 +72,11 @@ void port_hook_world_draw_pvs(void) {
     /* the drawers write their packets from here (the 2D walk skips them) */
     render_rec_3d_begin(SCRATCHPAD->prim, 0);
 
+    /* the cinematic camera goes into the viewer here, until the vblank (game/st_cinematic.c); -1: no flight */
+    pvs_count = st_cinematic_view_begin(pvs_ids);
+    if (pvs_count >= 0) {
+        return;
+    }
     if (n > VIS_MAX) {
         n = VIS_MAX;
     }
@@ -110,7 +116,7 @@ static void copy_matrix(short to[3][3], const short from[3][3]) {
     }
 }
 
-void port_hook_world_draw(const void *trans_arg) {
+static void record_world(const void *trans_arg) {
     ScratchPad *sp = SCRATCHPAD;
     const VECTOR *trans = trans_arg;
     const u8 *model = sp->model;
@@ -339,4 +345,9 @@ void port_hook_world_draw(const void *trans_arg) {
             at += st_render_align8(fb);
         }
     }
+}
+
+void port_hook_world_draw(const void *trans) {
+    record_world(trans);
+    st_cinematic_world_drawn();
 }

@@ -1,0 +1,22 @@
+# The cinematic camera by its keys (cinematic_keys, cmake/cinematic_check.cmake), from area 0's start: V starts the
+# flight, W flies forward with the mouse turning on the way, Left Shift faster, X rises, E (examine) does nothing, the
+# menu opens and closes, V ends it; then W walks the player again.
+300 key down V
+304 key up V
+320 key down W
+400 key down Left Shift
+440 motion 400 60
+520 key up W
+524 key up Left Shift
+540 key down X
+600 key up X
+610 key down E
+614 key up E
+640 key down Tab
+644 key up Tab
+740 key down Tab
+744 key up Tab
+800 key down V
+804 key up V
+840 key down W
+880 key up W

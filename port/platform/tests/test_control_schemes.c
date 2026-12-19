@@ -26,6 +26,7 @@ static const char *const action_ids[PORT_ACT_COUNT] = {
     "forward", "back", "strafe_left", "strafe_right", "turn_left", "turn_right", "look_up", "look_down",
     "look_center", "right_hand", "left_hand", "cast_right", "cast_left", "swap_right", "swap_left", "interact",
     "quick_items", "menu", "pause", "pad_l1", "pad_r1", "cancel", "release_mouse", "stats", "map", "fast_forward",
+    "cinematic_camera", "fly_up", "fly_down", "fly_fast",
 };
 
 static int action_of(const char *id) {
@@ -76,6 +77,15 @@ static int same_name(const char *a, const char *b) {
     return *a == *b;
 }
 
+/* a key of the cinematic camera's flight may be another action's that waits while it flies (the game gets only the menu
+ * and the pause then), not one that flies the camera */
+static int may_share(int a, int b) {
+    int flight_a = a > PORT_ACT_CINEMATIC, flight_b = b > PORT_ACT_CINEMATIC, other = flight_a ? b : a;
+
+    return flight_a != flight_b && other > PORT_ACT_LOOK_DOWN && other != PORT_ACT_MENU && other != PORT_ACT_PAUSE &&
+           other != PORT_ACT_CINEMATIC;
+}
+
 /* no name on two actions of the scheme; each action within its slots and of its kind */
 static void test_scheme(int scheme) {
     int a, b, i, j;
@@ -103,7 +113,7 @@ static void test_scheme(int scheme) {
                 int m = split(port_scheme_binds(scheme, b), other);
 
                 for (j = 0; j < m; j++) {
-                    if (same_name(names[i], other[j])) {
+                    if (same_name(names[i], other[j]) && !may_share(a, b)) {
                         fprintf(stderr, "%s: %s on both %s and %s\n", port_scheme_id(scheme), names[i],
                             action_ids[a], action_ids[b]);
                         failures++;

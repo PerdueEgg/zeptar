@@ -40,6 +40,9 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
    from the interpolated rotation. At `t` = 1 the camera is the latest record's exactly
    (`exact`): the world then takes retail's integer path, so a picture at a tick is bit-identical to
    M2g's (the test checks it).
+   While the cinematic camera flies ([F1_MENU.md](F1_MENU.md)) both records hold its exact place, angles and speeds
+   (`RFrame.flight`), and the picture's camera follows a cubic Hermite curve through them (`render_interp_flight`,
+   `port_cinematic_between`), so its speed does not change at a tick either; the mouse lead is off.
 3. **The world** (`render_world.c`) is the latest record's blocks drawn through the picture's camera.
    The extra blocks (draw distance, widescreen) are chosen per picture from the interpolated camera, out
    of the latest and the previous record's blocks, so blocks do not pop at the edges while turning.
@@ -83,6 +86,7 @@ A snap draws the latest tick as it is (no blend) for the thing that snapped:
 | Case | Rule |
 | --- | --- |
 | Warp, teleport, camera cut | the eye moved more than 4000 units (`R_SNAP_CAMERA_DIST`) or the view turned more than a quarter turn (`R_SNAP_CAMERA_TURN`, cos of the half angle under 0.7071) between the ticks: the camera and every model snap |
+| The cinematic camera's flight ends | the record before is of the flight, this one is not: the camera and every model snap |
 | Area change, loading picture | either record has no world chunk: no interpolation (the arrival's first tick is drawn as it is) |
 | State load (F-load, `--load-state`) | the records are reset; the first tick after the load has no previous record: drawn as it is, interpolation resumes from the next |
 | A part jumps | more than 3000 units in world space (`R_SNAP_PART_DIST`, a creature respawned in place): that part at the latest pose through the picture's camera |

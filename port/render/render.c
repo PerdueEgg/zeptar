@@ -1849,6 +1849,7 @@ int render_options_done(void) {
     apply_tick_rate();
     render_records_init();
     render_frame_close_hook = close_hook;
+    render_frame_open_hook = st_cinematic_harm_end; /* (nothing unless the cinematic camera flies) */
     return 0;
 }
 
@@ -2152,6 +2153,7 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
                 render_interp_lead(&pic_interp, yaw, pitch);
             }
         }
+        render_interp_flight(&pic_interp, cur, prev);
         ctx.ip = &pic_interp;
         pic_ctx = ctx;
         pic_ctx_valid = 1;

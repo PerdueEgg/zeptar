@@ -223,6 +223,10 @@ void render_rec_entry_fade_dark(int level);
  * between the ticks. Called by the world hook every tick. */
 void render_rec_texanim(const void *slots, int count, int area);
 
+/* The cinematic camera (port/include/port/cinematic.h): the open record's picture is seen from a flight, with the
+ * camera as finely as the flight keeps it. Its pictures have no 2D and no hands. Off at frame_begin. */
+void render_rec_flight(const void *motion /* PortCinematicMotion */);
+
 /* LIBGPU's observations (port/sdk/gpu.c). The drawing environment (PutDrawEnv: its area, offset,
  * the E1h word it sets and the background clear) and the display area: */
 void render_note_draw_env(int clip_x, int clip_y, int clip_w, int clip_h, int ofs_x, int ofs_y, unsigned int e1,

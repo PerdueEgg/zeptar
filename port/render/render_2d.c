@@ -634,6 +634,9 @@ void render_2d_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *prev
     if (chunk->size < sizeof *h) {
         return;
     }
+    if (ctx->cur != NULL && ctx->cur->flight.flight != 0) {
+        return; /* the cinematic camera: no HUD, text, fade or tint in the picture */
+    }
     if (h->count > cap) {
         const unsigned char **p = realloc(items, h->count * sizeof *p);
 

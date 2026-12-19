@@ -33,6 +33,7 @@ int platform_speed(void);
 /* pad `port` (0 or 1): the buttons held, active high, in LIBPAD's bit order (bit 0 SELECT, 3
  * START, 4 UP .. 7 LEFT, 8 L2, 9 R2, 10 L1, 11 R1, 12 TRIANGLE, 13 CIRCLE, 14 CROSS, 15 SQUARE) */
 unsigned int platform_pad_buttons(int port);
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y); /* (platform_sdl.c: the cinematic camera) */
 /* whether a controller is present at `port` (port 0 always is: the keyboard) */
 int platform_pad_connected(int port);
 

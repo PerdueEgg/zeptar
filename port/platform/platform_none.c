@@ -88,8 +88,10 @@ void menu_saves_close(void) {
 
 /* the PC controls without SDL3 (port/include/port/controls.h): no keyboard or mouse; mouse look only from an
  * --input script's `look` lines */
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/replay.h>
+#include <string.h>
 
 void port_controls_init(void) {
 }
@@ -120,6 +122,18 @@ void port_controls_take_look(int *yaw, int *pitch) {
     if (port_options.input != 0) {
         port_input_take_look(port_vblank_count, yaw, pitch);
     }
+}
+
+/* (the cinematic camera: cinematic.h) */
+void port_controls_take_fly(PortFlyInput *in) {
+    int yaw = 0, pitch = 0;
+
+    memset(in, 0, sizeof *in);
+    if (port_options.input != 0) {
+        port_input_take_look(port_vblank_count, &yaw, &pitch);
+    }
+    in->look_yaw = yaw;
+    in->look_pitch = pitch;
 }
 
 void port_controls_applied(int yaw, int pitch, int view_yaw, int view_pitch) {
