@@ -353,6 +353,29 @@ void platform_pump(void) {
     }
 }
 
+/* the first controller for the cinematic camera: left x, y and right x, y, -1 .. 1 from a dead zone out, and the
+ * d-pad (+ right, + down) */
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y) {
+    static const SDL_GamepadAxis axes[4] = { SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX,
+        SDL_GAMEPAD_AXIS_RIGHTY };
+    const float dead = 0.2f;
+    SDL_Gamepad *g = gamepads[0];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        float v = g != NULL && !headless ? (float)SDL_GetGamepadAxis(g, axes[i]) / 32767.0f : 0.0f;
+        float size = v < 0.0f ? -v : v;
+
+        size = size <= dead ? 0.0f : size >= 1.0f ? 1.0f : (size - dead) / (1.0f - dead);
+        stick[i] = v < 0.0f ? -size : size;
+    }
+    *dpad_x = *dpad_y = 0;
+    if (g != NULL && !headless) {
+        *dpad_x = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        *dpad_y = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    }
+}
+
 unsigned int platform_pad_buttons(int port) {
     unsigned int held = 0, lead = 0;
     size_t i;
@@ -370,7 +393,7 @@ unsigned int platform_pad_buttons(int port) {
     }
     if (headless) {
         held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead as a controller's, below) */
-        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
+        return port == 0 ? port_controls_button_page(port_controls_flight_pad(held)) : held; /* (the game's BUTTON page: controls.h) */
     }
     held |= lead;
     if (gamepads[port] != NULL) {
@@ -401,7 +424,7 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (port == 0) {
-        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
+        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
     }
     return menu_pad_filter(held); /* nothing while the F1 menu is open */
 }

@@ -24,6 +24,7 @@
 #include <port/overlays.h>
 #include <port/gameplay.h>
 #include <port/cheats.h>
+#include <port/cinematic.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
 #include <port/replay.h>
@@ -44,6 +45,8 @@ int port_program_current = -1; /* PSX.EXE's index of the program running (game/s
 int st_quick_frame(void); /* game/st_quicksave.c */
 
 static void counted_frame_hook(void) {
+    int flying, put_back;
+
 #ifndef PORT_STATE_COMPARE
     port_frame_hook_calls++;
 #endif
@@ -54,8 +57,13 @@ static void counted_frame_hook(void) {
     if (st_quick_frame()) {
         return;
     }
-    if (st_cheats_frame()) { /* the cheats (game/st_cheats.c); none on or asked for: nothing */
-        return;              /* (the player was put back on firm ground) */
+    /* the cheats (game/st_cheats.c); none on or asked for: nothing. On the player's own health and equipment, not those
+     * the cinematic camera lends them in flight (game/st_cinematic.c), or Repair and Restore would be undone */
+    flying = st_cinematic_harm_pause();
+    put_back = st_cheats_frame();
+    st_cinematic_harm_resume(flying);
+    if (put_back) {
+        return; /* (the player was put back on firm ground) */
     }
     st_auto_key_frame(); /* --auto-key-test's steps (game/st_auto_key.c); none: nothing */
     st_stats_frame();    /* --stats-test's steps and durations (game/st_stats.c); none: nothing */

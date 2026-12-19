@@ -419,6 +419,7 @@ add_library(st_sdk STATIC
     game/st_automap.c
     game/st_status_hud.c
     game/st_controls.c
+    game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
     game/st_cheats.c
@@ -512,6 +513,7 @@ add_library(st_render OBJECT
     port/render/render_mesh.c
     port/render/render_frame.c
     port/render/render_interp.c
+    port/platform/cinematic_math.c
     port/render/render_texanim.c
     port/render/render_pipeline.c)
 if(ST_SDL3)
@@ -616,6 +618,7 @@ add_library(st_platform STATIC
     port/platform/saves.c
     port/platform/gameplay.c
     port/platform/cheats.c
+    port/platform/cinematic.c
     port/platform/fx_test.c
     port/stats/stats_options.c
     port/stats/stats_creatures.c
@@ -843,6 +846,15 @@ add_executable(st_control_schemes_test port/platform/tests/test_control_schemes.
 target_include_directories(st_control_schemes_test PRIVATE port/include)
 target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
 add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
+# the cinematic camera's arithmetic (port/platform/cinematic_math.c, docs/CONTROLS.md): the easing the same at any step,
+# the directions, the speed kept through the ticks between two pictures
+add_executable(st_cinematic_test port/platform/tests/test_cinematic.c port/platform/cinematic_math.c)
+target_include_directories(st_cinematic_test PRIVATE port/include)
+target_compile_options(st_cinematic_test PRIVATE -Wall -Wextra)
+if(NOT WIN32)
+    target_link_libraries(st_cinematic_test PRIVATE m)
+endif()
+add_test(NAME st_cinematic_test COMMAND st_cinematic_test)
 # the extended stats' model (port/stats, docs/STATS.md): hand-worked figures for each formula, the slot rules, the
 # retail quirks; the equivalence with the game's own functions is the disc test stats_equiv below
 # The player menu's parts that need no window (port/ui/tests/test_player_menu.cpp): its rows' navigation, the
@@ -1887,6 +1899,18 @@ set_tests_properties(state_audio_movie PROPERTIES FIXTURES_REQUIRED state_audio_
 st_disc_test(kbm_headless
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/kbm_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_check.cmake)
+# the cinematic camera (docs/F1_MENU.md "Cinematic Camera"): by its keys, through walls to a far room, a quick save in
+# flight; in the comparison build the whole state off, on and after a flight
+set(cinematic_tests keys wall quick_save)
+if(ST_STATE_COMPARE)
+    list(APPEND cinematic_tests state)
+endif()
+foreach(t IN LISTS cinematic_tests)
+    st_disc_test(cinematic_${t}
+        COMMAND ${CMAKE_COMMAND} -DWHAT=${t} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+            -DDIR=${CMAKE_BINARY_DIR}/test_cinematic_${t} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/cinematic_events.txt
+            -P ${CMAKE_SOURCE_DIR}/cmake/cinematic_check.cmake)
+endforeach()
 # the frame cap and the mouse lead (docs/M2_HIGHFPS.md section 6): headless at real time, cap 240, a steady mouse
 # turn; no picture steps back (the ghost pictures of 12-13: the lead dropped at t = 1)
 st_disc_test(cap_lead

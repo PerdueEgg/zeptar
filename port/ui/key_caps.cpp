@@ -67,6 +67,7 @@ const Pad pad_buttons[] = {
     {"back", "", "SELECT", 0},
     {"start", "", "START", 0},
     {"guide", "", "HOME", 0},
+    {"misc1", "", "MUTE", 0}, // (a PlayStation pad's mute button, an Xbox pad's share button)
 };
 
 std::string upper(std::string_view text) {

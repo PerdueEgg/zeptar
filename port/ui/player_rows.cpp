@@ -18,6 +18,7 @@ extern "C" {
 #include <port/automap.h>
 #include <port/cheats.h>
 #include <port/control_schemes.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
@@ -113,6 +114,10 @@ const struct {
     {PORT_ACT_STATS, "Stats Panels"},
     {PORT_ACT_MAP, "Map"},
     {PORT_ACT_FAST_FORWARD, "Fast Forward (Hold)"},
+    {PORT_ACT_CINEMATIC, "Toggle Flight"},
+    {PORT_ACT_FLY_UP, "Fly Up"},
+    {PORT_ACT_FLY_DOWN, "Fly Down"},
+    {PORT_ACT_FLY_FAST, "Fly Fast (Hold)"},
 };
 
 const char *action_label(int action) {
@@ -133,6 +138,7 @@ const struct {
     {PORT_ACT_RIGHT_HAND, "Combat"},
     {PORT_ACT_INTERACT, "Menus"},
     {PORT_ACT_RELEASE_MOUSE, "Other"},
+    {PORT_ACT_CINEMATIC, "Cinematic Camera"}, // (last: only listed with the cheat on, row_count)
 };
 
 const menu::Tab *shared_tab(const char *id) {
@@ -497,6 +503,62 @@ constexpr int key_slots = 2;
 
 } // namespace
 
+// ---- The Cinematic Camera cheat (port/include/port/cinematic.h): the run's only, nothing saved ----------------------
+namespace {
+
+bool cinematic_on() {
+    return port_cinematic_enabled() != 0;
+}
+
+void describe_seconds(int hundredths, char *out, size_t size) {
+    std::snprintf(out, size, "%d.%02d s", hundredths / 100, hundredths % 100);
+}
+
+const OwnRow cinematic_camera = {
+    "Cinematic Camera", "Flies a free camera through walls with the HUD hidden. Your character stays put and takes no "
+    "damage. Off again at the next start.",
+    RowKind::toggle, port_cinematic_enabled, port_cinematic_set_enabled,
+};
+const OwnRow flight_speed = {
+    "Flight Speed", "Camera speed. Fly Fast is four times as fast.", RowKind::number, port_cinematic_speed,
+    port_cinematic_set_speed, PORT_CINEMATIC_SPEED_MIN, PORT_CINEMATIC_SPEED_MAX, 100, nullptr, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow move_smoothing = {
+    "Move Smoothing", "Time the camera takes to speed up and slow down.", RowKind::number,
+    port_cinematic_move_smoothing, port_cinematic_set_move_smoothing, 5, 200, 5, describe_seconds, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow look_smoothing = {
+    "Look Smoothing", "Time the camera takes to follow the mouse or right stick.", RowKind::number,
+    port_cinematic_look_smoothing, port_cinematic_set_look_smoothing, 5, 200, 5, describe_seconds, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow *const cinematic_rows[] = {&cinematic_camera, &flight_speed, &move_smoothing, &look_smoothing};
+
+// the keys that fly the camera, as they are bound now
+std::string cinematic_keys() {
+    return keys_of(PORT_ACT_CINEMATIC) + " starts and ends the flight. " + keys_of(PORT_ACT_FLY_UP) + " and " +
+           keys_of(PORT_ACT_FLY_DOWN) + " go up and down, " + keys_of(PORT_ACT_FLY_FAST) + " goes faster.";
+}
+
+// the actions the player still has while the camera flies
+bool used_in_flight(int action) {
+    return action <= PORT_ACT_LOOK_DOWN || action == PORT_ACT_MENU || action == PORT_ACT_PAUSE ||
+           port_controls_action_cinematic(action);
+}
+
+// a key on both actions does two things at once (a key of the flight's may be another's that waits meanwhile)
+bool key_clash(int a, int b) {
+    if (!cinematic_on() && (port_controls_action_cinematic(a) || port_controls_action_cinematic(b))) {
+        return false;
+    }
+    return !(port_controls_action_flight_only(a) && !used_in_flight(b)) &&
+           !(port_controls_action_flight_only(b) && !used_in_flight(a));
+}
+
+} // namespace
+
 PlayerRows::PlayerRows(bool headless) : headless_(headless) {
     headless_rows = headless;
     for (const SectionSpec &spec : section_specs) {
@@ -547,6 +609,10 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::heading, "Give");
             for (const OwnRow *row : {&give_equipment, &give_items, &give_stats, &give_repair, &give_restore,
                                       &give_all}) {
+                own(*row);
+            }
+            words(RowKind::heading, "Cinematic Camera");
+            for (const OwnRow *row : cinematic_rows) {
                 own(*row);
             }
             break;
@@ -699,7 +765,15 @@ void PlayerRows::set_row_value(int section, int row, const std::string &value) {
 }
 
 int PlayerRows::row_count(int section) const {
-    return section >= 0 && size_t(section) < sections_.size() ? int(sections_[size_t(section)].lines.size()) : 0;
+    if (section < 0 || size_t(section) >= sections_.size()) {
+        return 0;
+    }
+    const std::vector<Line> &lines = sections_[size_t(section)].lines;
+    int count = int(lines.size());
+    if (!lines.empty() && lines.back().action == PORT_ACT_FLY_FAST && !cinematic_on()) {
+        count -= PORT_ACT_FLY_FAST - PORT_ACT_CINEMATIC + 2; // (Key Bindings' last group and its heading: cheat only)
+    }
+    return count;
 }
 
 RowShape PlayerRows::shape(int section, int row) const {
@@ -960,6 +1034,9 @@ std::string PlayerRows::help_note(int section, int row) const {
     if (l.own != nullptr && l.own->note != nullptr) {
         return l.own->note();
     }
+    if (l.own == &cinematic_camera && cinematic_on()) {
+        return cinematic_keys();
+    }
     if (l.own == &open_saves_folder) {
         char name[128], folder[1000];
         port_save_slot_name(port_save_slot(), name, sizeof name);
@@ -1043,7 +1120,7 @@ bool PlayerRows::slot_shared(int section, int row, int slot) const {
     }
     for (int a = 0; a < port_controls_action_count(); a++) {
         for (int s = 0; s < PORT_CONTROLS_MAX_BINDS && a != l.action; s++) {
-            if (std::strcmp(port_controls_binding(a, s), name) == 0) {
+            if (std::strcmp(port_controls_binding(a, s), name) == 0 && key_clash(a, l.action)) {
                 return true;
             }
         }

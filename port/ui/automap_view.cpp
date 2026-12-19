@@ -36,6 +36,7 @@
 extern "C" {
 extern unsigned int port_vblank_count;
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/names.h>
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -2443,7 +2444,7 @@ void automap_view_draw(float w, float h) {
     ImVec2 g0(0.0f, 0.0f), g1(w, h);
     if (full) {
         draw_full(player, g0, g1);
-    } else if (port_automap.minimap && player.in_play && player.has_map) {
+    } else if (port_automap.minimap && player.in_play && player.has_map && !port_cinematic_flying()) {
         draw_minimap(player, g0, g1);
     }
 }

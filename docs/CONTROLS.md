@@ -76,10 +76,20 @@ pad's in brackets), fixed except where it says "binding".
 | `stats` | F6 | F6 | - | nothing in a wide picture; in 4:3 show or hide the extended stats' panels ([STATS.md](STATS.md)) | same (the game sees nothing) |
 | `map` | M | M | - | the automap's full map, with the automap on ([AUTOMAP.md](AUTOMAP.md)); the Map key, Escape or B close it | nothing |
 | `fast_forward` | `` ` `` | `` ` `` | right stick pressed (R3; binding) | the game at 5 times its speed while held | same |
+| `cinematic_camera` | V | B | misc1 (mute, share; binding) | with the Cinematic Camera cheat on, start and end the flight ([F1_MENU.md](F1_MENU.md)) | nothing |
+| `fly_up` | X | X | RB (R1; binding) | rise, only while the camera flies | nothing |
+| `fly_down` | Left Ctrl | Left Ctrl | LB (L1; binding) | sink, only while the camera flies | nothing |
+| `fly_fast` | Left Shift | Left Shift | A (Cross; binding) | four times the speed, only while the camera flies | nothing |
 | (mouse) | moving | - | - | turn and look | nothing |
 
 L3 + R3 opens the F1 menu on a controller. `st_control_schemes_test` checks the two keyboard columns against
 `control_schemes.c`, that no key is on two actions inside a scheme, and that each scheme fills only its own slots.
+
+**While the cinematic camera flies** the game gets only the menu and the pause: walking, stepping, turning, looking
+and the mouse move the camera, and every other key waits. So the three `fly_*` actions may share a key with an action
+that waits then (X is also the quick items, Left Ctrl the left hand), and Key Bindings marks such a pair as no clash.
+With the cheat off none of the four does anything and their keys are the other actions'. Keyboard Only has the flight
+on B, as V looks down there.
 
 **Where Zeptar departs from Holyland's keyboard and mouse**, and why (the games differ):
 
@@ -90,10 +100,10 @@ L3 + R3 opens the F1 menu on a controller. `st_control_schemes_test` checks the 
 | 3 / G, 4: the next and previous hotkey | - | Shadow Tower has no hotkeys; its quick items are on X |
 | Backspace: SELECT (the shortcut item) | X: the quick items; Backspace: CIRCLE (cancel) | the quick items are Shadow Tower's shortcut; X as before. Escape moved to the menu as Holyland's, so CIRCLE kept a key of its own |
 | Escape, Tab: CIRCLE (the menu in play) | Escape, Tab: the menu (SELECT in play, CIRCLE back in menus) | the same keys and the same use: Shadow Tower's menu button is SELECT |
-| Left Shift: run | - | Shadow Tower has no run |
+| Left Shift: run | Left Shift: fast flight, with the cinematic camera only | Shadow Tower has no run |
 | Mouse 4 / 5: L1 / R1 | Mouse X1 / X2: the left / right hand's magic | step left / right are on A / D and Z / C already; the side buttons were Zeptar's magic |
 | I, K, J, L: the right stick (look; J / L turn with twin-stick) | I / K: look up / down; J / L unbound | no turn keys with the mouse |
-| V, X, Left Ctrl: the cinematic camera, fly up / down | Left Ctrl: the left hand; X: the quick items | no cinematic camera in Zeptar |
+| V, X, Left Ctrl: the cinematic camera, fly up / down | the same while it flies; otherwise Left Ctrl: the left hand, X: the quick items | the hand and the quick items wait during a flight |
 | F2 / F4, F5 / F7, F3, F9, F10, F12 | F2 / F4 save and load, F9 / F10 teleport, F11 full screen | Zeptar's own host keys ([SAVE_STATES.md](SAVE_STATES.md)); F6 is the stats panel in both |
 | - | Home: level the view; F8: free the mouse; the backtick: fast forward | Zeptar's own actions |
 
@@ -547,6 +557,8 @@ The controls' host state (what is held, the movement waiting) is not in a save s
   two actions inside a scheme, the keyboard schemes give only keys and mouse buttons (Keyboard Only none of the
   mouse's) in at most two slots, the controller scheme only controller buttons, and the standard's points (E
   interacts with the mouse, Q / E turn and F interacts without it, magic on 1 / 2).
+- `cinematic_keys` (`cmake/cinematic_check.cmake`, events in `tools/kbm/cinematic_events.txt`): the flight by its keys
+  ([F1_MENU.md](F1_MENU.md), "Cinematic Camera").
 - `controls_old_defaults` / `controls_scheme_kept` (`tools/state_tests/controls_old.ini`, `controls_scheme.ini`,
   `--print-settings 1`): a file from before the standard gets the new defaults where it had the old ones and keeps the
   player's own keys; a file with `scheme` is read as it is.

@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 
+#include <port/cinematic.h>
 #include <port/render_record.h>
 #include "render_backend.h"
 
@@ -259,10 +260,14 @@ typedef struct {
     /* smooth texture animation: the texture animation slots active in the tick (render_rec_texanim) */
     RTexAnim texanim[R_TEXANIM_MAX];
     int texanim_count;
+    /* the cinematic camera (render_rec_flight): flight.flight 0 when the tick is the player's own view */
+    PortCinematicMotion flight;
 } RFrame;
 
 /* (render.c sets it) called as a record closes: fills its mouse fields */
 extern void (*render_frame_close_hook)(RFrame *f);
+/* called as the game opens a record (gfx_begin_frame) */
+extern void (*render_frame_open_hook)(void);
 
 static inline const RChunk *render_chunk(const RFrame *f, r_u32 i) {
     return (const RChunk *)(const void *)(f->arena + f->offsets[i]);
@@ -383,6 +388,9 @@ void render_camera_turn(RCamera *c, double yaw, double pitch);
  * exact). Without it a picture at t = 1 showed the game's camera, behind the mouse by up to a tick of its
  * movement, and the next picture turned forward again: a picture lagging back, seen with a frame cap */
 void render_interp_lead(RInterp *ip, double yaw, double pitch);
+/* the cinematic camera's flight (port/include/port/cinematic.h), after render_interp_setup: the picture's camera from
+ * the flight's own positions and speeds at the two ticks; a cut where the flight ends */
+void render_interp_flight(RInterp *ip, const RFrame *cur, const RFrame *prev);
 /* a pose between two (s 0..1): translation lerped, rotation slerped with its column scales lerped
  * (elementwise when the matrix is not a rotation times a scale) */
 void render_pose_lerp(const RPose *a, const RPose *b, double s, RPose *out);
