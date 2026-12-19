@@ -121,6 +121,7 @@ RenderSettings render_settings = {
     0,             /* frame_cap: none */
     0,             /* extrapolate_camera: off */
     0,             /* display_hz: headless, one picture per frame shown */
+    0,             /* slow_picture_ms: tests */
     0,             /* realtime: headless, simulated time */
     100,           /* volume (Master) */
     100, 100, 100, /* music_volume, sfx_volume, video_volume */
@@ -956,6 +957,11 @@ int render_parse_option(int argc, char **argv, int *i) {
     if (next == NULL) {
         return 0;
     }
+    if (strcmp(arg, "--slow-picture") == 0) {
+        render_settings.slow_picture_ms = atoi(next); /* (tests; not a settings key) */
+        (*i)++;
+        return 1;
+    }
     for (k = 0; k < sizeof option_keys / sizeof option_keys[0]; k++) {
         if (strcmp(arg, option_keys[k].option) == 0) {
             break;
@@ -1111,6 +1117,7 @@ const char *render_usage(void) {
            "                    (default 1; display only; 0: in the game's steps; docs/M2_HIGHFPS.md)\n"
            "  --display-hz N    headless: pictures at a simulated N Hz display (tests; default 0: one per frame)\n"
            "  --realtime        headless: paced at real time, pictures capped by --frame-cap (timing harness)\n"
+           "  --slow-picture MS  tests: every picture of the display loop takes MS longer, as on a slow GPU\n"
            "  --picture-log FILE  native: one line per picture (times, the factor, the camera, a creature)\n"
            "  --dump-pictures DIR, --dump-pictures-at A:B  native: every picture presented in vblanks A..B\n"
            "  --volume N, --music-volume N, --sfx-volume N, --video-volume N  the sound's volume, 0..100 percent\n"

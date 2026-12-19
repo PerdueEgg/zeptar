@@ -631,6 +631,23 @@ static int high_rate(void) {
     return picture_ready && render_settings.mode == RENDER_NATIVE && render_settings.interpolate;
 }
 
+/* A whole vblank behind at `now` (a picture takes longer than a vblank: a slow GPU, a busy computer): this vblank gets
+ * no picture, so the game catches up. Until 12-19 every vblank drew one: below 60 pictures a second the game ran in
+ * slow motion and its sound starved (scratchy, jumping). A game that cannot keep up at all still shows 10 a second. */
+#define PICTURE_GAP_MAX_NS 100000000ull
+static Uint64 last_picture_ns; /* when the last picture started */
+
+static int skip_picture(Uint64 now) {
+    return now > pace_start + vblank_time_ns(pace_vblanks + 1) && now - last_picture_ns < PICTURE_GAP_MAX_NS;
+}
+
+/* --slow-picture (tests): a slow GPU */
+static void slow_picture(void) {
+    if (render_settings.slow_picture_ms > 0) {
+        SDL_DelayPrecise((Uint64)render_settings.slow_picture_ms * 1000000ull);
+    }
+}
+
 /* M2h, the display loop: while the host waits for the next simulated vblank, a picture per display refresh (vsync),
  * or per frame_cap period, or as many as it draws, each at its real time (the renderer interpolates from the
  * records' timestamps). The first picture of a vblank is always drawn, and a later one whenever it can start
@@ -670,7 +687,10 @@ static void display_loop(unsigned int shown) {
             break;
         }
         if (n == 0 && now > due) {
-            loop_stats.late_vblanks++; /* the game's slice ran past the vblank: one picture, then on */
+            loop_stats.late_vblanks++;
+            if (skip_picture(now)) {
+                break;
+            }
         }
         if (start > now) {
             SDL_DelayPrecise(start - now);
@@ -689,6 +709,7 @@ static void display_loop(unsigned int shown) {
         presented = SDL_GetTicksNS();
         /* wait for the GPU (and with vsync the swap's refresh): the next picture's time is then the display's */
         render_finish();
+        slow_picture();
         finished = end = SDL_GetTicksNS();
         if (headless && render_settings.display_hz > 0) {
             /* --realtime --display-hz N: the swap's wait for the next refresh of a simulated N Hz display */
@@ -718,7 +739,7 @@ static void display_loop(unsigned int shown) {
         if (loop_stats.first_ns == 0) {
             loop_stats.first_ns = start;
         }
-        loop_stats.last_ns = start;
+        loop_stats.last_ns = last_picture_ns = start;
         if (n++ == 0) {
             frame_shown(shown);
         }
@@ -856,12 +877,16 @@ void platform_vblank(void) {
     if (high_rate() && !fast_forward) {
         display_loop(shown);
     } else {
-        picture_ns = SDL_GetTicksNS() + clock_ahead;
-        if (!fast_forward || fast_picture_due()) {
+        Uint64 now = SDL_GetTicksNS();
+
+        picture_ns = now + clock_ahead;
+        if (fast_forward ? fast_picture_due() : !skip_picture(now)) {
+            last_picture_ns = now;
             platform_present();
             if (headless) {
                 render_finish();
             }
+            slow_picture();
         }
         frame_shown(shown);
     }
