@@ -99,12 +99,20 @@ picture is N x 240 lines at that shape.
 - **The HUD** (plan section 2.7): the 46 `hud_sprites` records. The world hook passes the records as
   the tick drew them (`render_rec_hud`); the ordering-table walk matches each primitive against them
   exactly (a sprite: position, UV, size, CLUT; a scaled sprite (FT4): position, UV, CLUT, width and
-  height; a rectangle (F4): position and size; the damage numbers move down a row per number, so any
-  of their rows matches) and takes the record's anchor from `hud_anchor[46]` in `render_2d.c`: the
+  height; a rectangle (F4): position and size) and takes the record's anchor from `hud_anchor[46]` in `render_2d.c`: the
   weapon gauge, HP's label and digits and the left timer column on the left; the magic gauge, MP's,
   the status icons and the right timer column on the right; the damage numbers on the left; the quick
   item row (26-30) and its selection frame stay centred. No decomp hook: the records' fields are
   copied verbatim into the packets (`src/game/ui/hud.c`).
+  **The damage numbers** (32-35) are the exception to the exact match: they are the only records the game
+  rewrites and draws more than once a tick (`world_render_frame`: each number's row, digits and hidden
+  leading zeros), so the copy holds the last number drawn, the topmost. Their primitives match on
+  what every number shares: the column, any of the five rows, the glyph's size, row and CLUT, and any of
+  the ten digits. Until 2026-12-19 the digit itself had to match, so with two or more numbers up only the
+  digits equal to the last number's in the same column went to the left edge and the others stayed with
+  the centred 4:3 screen ("165" under "167": "16        5"). One number alone, 4:3, the PS1 look and the
+  oracle were right. Tests: `st_render_test`'s `test_hud_damage`, the disc test `hud_damage_numbers`
+  (`cmake/damage_numbers_check.cmake`, with `--fx-test V:damage:N`).
 - **Pillarboxed records** (`record_pillar`): drawn into the 4:3 box in the middle of the target
   (`backend->view`: viewport and scissor), between black bars, with `wide` 1:
   - the front end's records (`RFrame.front_end`: movies, the title, the logos, the opening text,

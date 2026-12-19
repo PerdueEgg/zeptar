@@ -1010,6 +1010,10 @@ if(ST_HAVE_DISC)
     set_tests_properties(fx_berserker_flame PROPERTIES PASS_REGULAR_EXPRESSION
         "native effect pixels [1-9][0-9][0-9][0-9]+ in [3-9] pictures")
 endif()
+# the HUD's damage numbers at 16:9: every digit of every row at the left edge (docs/M2_FEATURES.md "The HUD")
+st_disc_test(hud_damage_numbers COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar>
+    -DDIR=${CMAKE_BINARY_DIR}/test_render/damage_numbers -DDISC=${ST_TEST_DISC}
+    -P ${CMAKE_SOURCE_DIR}/cmake/damage_numbers_check.cmake)
 if(ST_STATE_COMPARE)
     # M2c, the world alone (docs/M2_WORLD.md "Comparison"): the native world in the PS1 look against
     # the oracle's world primitives. Area 0 idle; then area 0's first arrival point with the tour's
