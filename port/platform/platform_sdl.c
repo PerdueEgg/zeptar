@@ -12,6 +12,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/menu.h>
@@ -392,7 +393,26 @@ static unsigned int left_stick_dpad(int port) {
     return bits;
 }
 
+/* the first controller for the cinematic camera: left x, y and right x, y, -1 .. 1 (the game's own dead zone), and the
+ * d-pad (+ right, + down) */
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y) {
+    static const SDL_GamepadAxis axes[4] = { SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX,
+        SDL_GAMEPAD_AXIS_RIGHTY };
+    SDL_Gamepad *g = gamepads[0];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        stick[i] = port_stick_position(pad_axis(0, axes[i]));
+    }
+    *dpad_x = *dpad_y = 0;
+    if (g != NULL && !headless) {
+        *dpad_x = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        *dpad_y = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    }
+}
+
 PortSticks platform_pad_sticks(void) {
+    static int wait_release;
     PortSticks sticks = { 0.0f, 0.0f, 0.0f, 0.0f };
 
     if (!sdl_up || menu_holds_input() || !port_controls_owns_buttons()) {
@@ -402,6 +422,18 @@ PortSticks platform_pad_sticks(void) {
     sticks.left_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_LEFTY));
     sticks.right_x = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTX));
     sticks.right_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTY));
+    /* the sticks are the cinematic camera's while it flies, and one still pushed as it lands does not walk the player
+     * on until both are let go (the buttons' rule too: port_controls_flight_pad) */
+    if (port_cinematic_flying()) {
+        wait_release = 1;
+    } else if (sticks.left_x == 0.0f && sticks.left_y == 0.0f && sticks.right_x == 0.0f && sticks.right_y == 0.0f) {
+        wait_release = 0;
+    }
+    if (wait_release) {
+        static const PortSticks rest;
+
+        return rest;
+    }
     return sticks;
 }
 
@@ -427,7 +459,7 @@ unsigned int platform_pad_buttons(int port) {
     if (headless) {
         lead |= left_stick_dpad(port);
         held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead and `axis` as a controller's, below) */
-        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
+        return port == 0 ? port_controls_button_page(port_controls_flight_pad(held)) : held; /* (the game's BUTTON page: controls.h) */
     }
     held |= lead | left_stick_dpad(port);
     if (gamepads[port] != NULL) {
@@ -447,7 +479,7 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (port == 0) {
-        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
+        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
     }
     return menu_pad_filter(held); /* nothing while the F1 menu is open */
 }
@@ -631,6 +663,23 @@ static int high_rate(void) {
     return picture_ready && render_settings.mode == RENDER_NATIVE && render_settings.interpolate;
 }
 
+/* A whole vblank behind at `now` (a picture takes longer than a vblank: a slow GPU, a busy computer): this vblank gets
+ * no picture, so the game catches up. Until 12-19 every vblank drew one: below 60 pictures a second the game ran in
+ * slow motion and its sound starved (scratchy, jumping). A game that cannot keep up at all still shows 10 a second. */
+#define PICTURE_GAP_MAX_NS 100000000ull
+static Uint64 last_picture_ns; /* when the last picture started */
+
+static int skip_picture(Uint64 now) {
+    return now > pace_start + vblank_time_ns(pace_vblanks + 1) && now - last_picture_ns < PICTURE_GAP_MAX_NS;
+}
+
+/* --slow-picture (tests): a slow GPU */
+static void slow_picture(void) {
+    if (render_settings.slow_picture_ms > 0) {
+        SDL_DelayPrecise((Uint64)render_settings.slow_picture_ms * 1000000ull);
+    }
+}
+
 /* M2h, the display loop: while the host waits for the next simulated vblank, a picture per display refresh (vsync),
  * or per frame_cap period, or as many as it draws, each at its real time (the renderer interpolates from the
  * records' timestamps). The first picture of a vblank is always drawn, and a later one whenever it can start
@@ -670,7 +719,10 @@ static void display_loop(unsigned int shown) {
             break;
         }
         if (n == 0 && now > due) {
-            loop_stats.late_vblanks++; /* the game's slice ran past the vblank: one picture, then on */
+            loop_stats.late_vblanks++;
+            if (skip_picture(now)) {
+                break;
+            }
         }
         if (start > now) {
             SDL_DelayPrecise(start - now);
@@ -689,6 +741,7 @@ static void display_loop(unsigned int shown) {
         presented = SDL_GetTicksNS();
         /* wait for the GPU (and with vsync the swap's refresh): the next picture's time is then the display's */
         render_finish();
+        slow_picture();
         finished = end = SDL_GetTicksNS();
         if (headless && render_settings.display_hz > 0) {
             /* --realtime --display-hz N: the swap's wait for the next refresh of a simulated N Hz display */
@@ -718,7 +771,7 @@ static void display_loop(unsigned int shown) {
         if (loop_stats.first_ns == 0) {
             loop_stats.first_ns = start;
         }
-        loop_stats.last_ns = start;
+        loop_stats.last_ns = last_picture_ns = start;
         if (n++ == 0) {
             frame_shown(shown);
         }
@@ -856,12 +909,16 @@ void platform_vblank(void) {
     if (high_rate() && !fast_forward) {
         display_loop(shown);
     } else {
-        picture_ns = SDL_GetTicksNS() + clock_ahead;
-        if (!fast_forward || fast_picture_due()) {
+        Uint64 now = SDL_GetTicksNS();
+
+        picture_ns = now + clock_ahead;
+        if (fast_forward ? fast_picture_due() : !skip_picture(now)) {
+            last_picture_ns = now;
             platform_present();
             if (headless) {
                 render_finish();
             }
+            slow_picture();
         }
         frame_shown(shown);
     }

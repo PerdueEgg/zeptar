@@ -1,0 +1,105 @@
+/*
+ * The cinematic camera (docs/F1_MENU.md "Cinematic Camera", docs/CONTROLS.md): a cheat for filming, off at every
+ * start and never saved. While it is on, its key (PORT_ACT_CINEMATIC) starts and ends a flight: the picture is drawn
+ * from a camera that flies through walls while the player stays where they are, unhurt.
+ *
+ * The host side (port/platform/cinematic.c) holds the flight: the camera in doubles, stepped once a tick, eased, and
+ * the motion between the ticks (PortCinematicMotion), which the renderer draws at any rate (render_interp_flight).
+ * The game side (game/st_cinematic.c) puts the camera into the game's viewer for the drawing alone, takes it out
+ * before the vblank ends, and keeps harm off the player. Safe to include from game code.
+ */
+#ifndef PORT_CINEMATIC_H
+#define PORT_CINEMATIC_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PORT_CINEMATIC_SPEED_MIN 100
+#define PORT_CINEMATIC_SPEED_MAX 6000
+#define PORT_CINEMATIC_FAST 4 /* the Fly Fast key: times the speed */
+
+/* ---- the cheat (the F1 menu's Cheats section) ---- */
+int port_cinematic_enabled(void);
+void port_cinematic_set_enabled(int on); /* off ends a flight at the next tick */
+int port_cinematic_speed(void);          /* world units a second (4096 a map cell) */
+void port_cinematic_set_speed(int units_per_s);
+int port_cinematic_move_smoothing(void); /* hundredths of a second, 5..200 */
+void port_cinematic_set_move_smoothing(int hundredths);
+int port_cinematic_look_smoothing(void);
+void port_cinematic_set_look_smoothing(int hundredths);
+
+/* ---- the flight ---- */
+int port_cinematic_flying(void);
+/* the key: starts a flight at the next tick in play, or ends the one under way; nothing with the cheat off */
+void port_cinematic_toggle(void);
+/* a save state or quick save was loaded: the camera is the player's again */
+void port_cinematic_reset(const char *why);
+
+/* ---- the controls (port/platform/controls.c; platform_none.c) ---- */
+typedef struct {
+    double forward, right, up;   /* -1 .. 1 */
+    double turn, tilt;           /* -1 .. 1: the turn keys and the right stick (+ left, + down) */
+    double look_yaw, look_pitch; /* the mouse's movement since the last tick (4096 a turn; + left, + down) */
+    int fast;
+} PortFlyInput;
+void port_controls_take_fly(PortFlyInput *in);
+
+/* ---- the game side ---- */
+typedef struct {
+    int eye[3];     /* where the player's own camera is, world units, y down */
+    int yaw, pitch; /* 4096 a turn; the pitch signed, + down */
+    int area;
+    const char *busy; /* why no flight can start or go on now; NULL: in play */
+} PortCinematicPlayer;
+
+/* the camera at a tick, and how it moves there (units and 4096ths a second) */
+typedef struct {
+    unsigned int flight; /* a number per flight (and per jump of --cinematic-test); 0: none */
+    double eye[3], velocity[3];
+    double yaw, pitch, yaw_rate, pitch_rate; /* the yaw not wrapped */
+    double seconds;                          /* the length of the tick that ended here */
+    int whole_eye[3], whole_yaw, whole_pitch; /* what the game's own drawing got */
+} PortCinematicMotion;
+
+/* once a tick in play (the player_update_look hook): takes the key, ends the flight where it must, moves the camera.
+ * 1: flying, the game's look gets nothing */
+int port_cinematic_tick(const PortCinematicPlayer *player);
+/* as the tick's picture is drawn: 1 and the camera while the flight goes on */
+int port_cinematic_view(const PortCinematicPlayer *player, PortCinematicMotion *out);
+
+/* game/st_cinematic.c */
+int st_cinematic_tick(void);       /* from port_hook_player_update_look; 1: flying */
+void st_cinematic_harm_end(void);  /* from port_hook_frame_begin: the tick's game logic is over */
+/* around a quick save in the tick's logic (game/st_quicksave.c): the player's own figures back meanwhile */
+int st_cinematic_harm_pause(void);
+void st_cinematic_harm_resume(int paused);
+/* from port_hook_world_draw_pvs: the camera into the viewer. Returns the number of block ids written to ids (the whole
+ * area's, at most 512), or -1 when not flying */
+int st_cinematic_view_begin(unsigned short *ids);
+void st_cinematic_world_drawn(void); /* from port_hook_world_draw, last: the blocks whose models are drawn */
+void st_cinematic_restore(void);     /* from port_vblank, first: the player's own view back */
+
+/* ---- options: --cinematic-camera, --cinematic-log, --cinematic-test (docs/BUILDING.md) ---- */
+int port_cinematic_parse_option(int argc, char **argv, int *i);
+const char *port_cinematic_usage(void);
+
+/* ---- the arithmetic (tests) ---- */
+/* the share of the way to its target a first-order lag covers in `seconds` with time constant `tau` */
+double port_cinematic_lag(double tau, double seconds);
+/* one step of the flight: m is moved by `seconds` towards what `in` asks */
+typedef struct {
+    double target_yaw, target_pitch;
+} PortCinematicAim;
+void port_cinematic_step(PortCinematicMotion *m, PortCinematicAim *aim, const PortFlyInput *in, double speed,
+    double move_tau, double look_tau, double seconds);
+/* the camera between two ticks of one flight: s 0 at `a`, 1 at `b`, past 1 straight on. Position and view run
+ * through both ticks with their own speeds (cubic Hermite), so neither jerks at a tick */
+void port_cinematic_between(const PortCinematicMotion *a, const PortCinematicMotion *b, double s, double eye[3],
+    double *yaw, double *pitch);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

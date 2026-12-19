@@ -273,6 +273,32 @@ void render_interp_lead(RInterp *ip, double yaw, double pitch) {
     ip->on = 1; /* (at t = 1 too: the models and the world through the turned view, at the latest tick's poses) */
 }
 
+void render_interp_flight(RInterp *ip, const RFrame *cur, const RFrame *prev) {
+    const PortCinematicMotion *a, *b;
+    double yaw, pitch;
+
+    if (!ip->cur.valid || prev == NULL || (cur->flight.flight == 0 && prev->flight.flight == 0)) {
+        return;
+    }
+    a = &prev->flight;
+    b = &cur->flight;
+    if (b->flight == 0 || (a->flight != 0 && a->flight != b->flight)) {
+        ip->snap = 1; /* the flight ended (or a test placed the camera): a cut, no glide back to the player */
+        ip->on = 0;
+        ip->view = ip->cur;
+        return;
+    }
+    if (a->flight == 0 || ip->snap || !ip->prev.valid) {
+        return; /* (the first tick starts where the player's camera was) */
+    }
+    ip->view = ip->cur;
+    port_cinematic_between(a, b, (double)ip->tcam, ip->view.eye, &yaw, &pitch);
+    /* the game's camera turned from its whole angles to the flight's own */
+    render_camera_turn(&ip->view, yaw - (double)b->whole_yaw, pitch - (double)b->whole_pitch);
+    ip->view.exact = 0;
+    ip->on = 1;
+}
+
 void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, float t, float tcam) {
     double d2 = 0.0;
     int i;

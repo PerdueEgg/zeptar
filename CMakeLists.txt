@@ -149,6 +149,18 @@ endfunction()
 #   port_memcpy_int (port/sdk/libc.c), and MEMORY.H leaves its own memcpy out of that unit.
 set(ST_UNIT_PORT_DEFINES_st.xa PORT_UNIT_DECLARES_MEMCPY "memcpy=port_memcpy_int")
 
+# Functions the port stands in front of (the Invincible cheat, game/st_cheats.c): in the source that defines one it is
+# compiled as st_<name>, and the port's <name>, which every other source's calls reach, calls it. With the cheat off
+# that is all it does. The header is included first, so the sources after it in the unit see the plain prototypes.
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_status.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_status.c player_kill player_check_fall_death)
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_equipment.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_equipment.c player_add_hp)
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_damage.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_damage.c player_hit player_hit_in_radius)
+set(ST_SOURCE_PORT_HEADER_src/game/effect/effect_update.c game/effect/effect.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/effect/effect_update.c effect_update)
+
 # Each unit is compiled as one translation unit, like kf's build/gen/tu/: a wrapper that includes its
 # sources in link order. A unit's `defines` are its wrapper's.
 set(ST_TU_DIR ${CMAKE_BINARY_DIR}/gen/tu)
@@ -164,7 +176,15 @@ function(st_unit_wrapper unit out)
         endif()
     endforeach()
     foreach(src IN LISTS ST_UNIT_${unit}_SOURCES)
-        string(APPEND text "#include \"${ST_SRC}/${src}\"\n")
+        set(undefs)
+        if(DEFINED ST_SOURCE_PORT_RENAMES_${src})
+            string(APPEND text "#include <${ST_SOURCE_PORT_HEADER_${src}}>\n")
+            foreach(name IN LISTS ST_SOURCE_PORT_RENAMES_${src})
+                string(APPEND text "#define ${name} st_${name}\n")
+                string(APPEND undefs "#undef ${name}\n")
+            endforeach()
+        endif()
+        string(APPEND text "#include \"${ST_SRC}/${src}\"\n${undefs}")
     endforeach()
     file(CONFIGURE OUTPUT ${path} CONTENT "${text}" @ONLY)
     set(${out} ${path} PARENT_SCOPE)
@@ -399,8 +419,10 @@ add_library(st_sdk STATIC
     game/st_automap.c
     game/st_status_hud.c
     game/st_controls.c
+    game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
+    game/st_cheats.c
     game/st_use_item.c
     game/st_fx_test.c
     game/st_void_hall.c
@@ -491,6 +513,7 @@ add_library(st_render OBJECT
     port/render/render_mesh.c
     port/render/render_frame.c
     port/render/render_interp.c
+    port/platform/cinematic_math.c
     port/render/render_texanim.c
     port/render/render_pipeline.c)
 if(ST_SDL3)
@@ -595,6 +618,8 @@ add_library(st_platform STATIC
     port/platform/save_file.c
     port/platform/saves.c
     port/platform/gameplay.c
+    port/platform/cheats.c
+    port/platform/cinematic.c
     port/platform/fx_test.c
     port/stats/stats_options.c
     port/stats/stats_creatures.c
@@ -822,6 +847,15 @@ add_executable(st_control_schemes_test port/platform/tests/test_control_schemes.
 target_include_directories(st_control_schemes_test PRIVATE port/include)
 target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
 add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
+# the cinematic camera's arithmetic (port/platform/cinematic_math.c, docs/CONTROLS.md): the easing the same at any step,
+# the directions, the speed kept through the ticks between two pictures
+add_executable(st_cinematic_test port/platform/tests/test_cinematic.c port/platform/cinematic_math.c)
+target_include_directories(st_cinematic_test PRIVATE port/include)
+target_compile_options(st_cinematic_test PRIVATE -Wall -Wextra)
+if(NOT WIN32)
+    target_link_libraries(st_cinematic_test PRIVATE m)
+endif()
+add_test(NAME st_cinematic_test COMMAND st_cinematic_test)
 # the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
 add_executable(st_sticks_test port/platform/tests/test_sticks.c port/platform/sticks.c)
 target_include_directories(st_sticks_test PRIVATE port/include)
@@ -1348,8 +1382,15 @@ if(ST_SDL3)
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
+    # the Cheats section used: Invincible on, a teleport (the menu closes), All Equipment (given once play resumes)
+    st_disc_test(player_menu_cheats_use COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 1100 --renderer native --window 1280x720 --render-settings none --ui-open map
+        --ui-set 300:cheats_shown=1 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats_use.txt)
+    set_tests_properties(player_menu_cheats_use PROPERTIES PASS_REGULAR_EXPRESSION
+        "invincible on\n.*cheats, row [0-9]+ .Teleport.*FDAT_022.BIN .area 2. loaded.*Teleported: area 2 .*cheats, row [0-9]+ .All Equipment.*264 pieces of equipment added[.]\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish
     st_disc_test(setup_at_launch COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --max-vblanks 320
@@ -1881,6 +1922,22 @@ set_tests_properties(state_audio_movie PROPERTIES FIXTURES_REQUIRED state_audio_
 st_disc_test(kbm_headless
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/kbm_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_check.cmake)
+# the cinematic camera (docs/F1_MENU.md "Cinematic Camera"): by its keys, through walls to a far room, a quick save in
+# flight; in the comparison build the whole state off, on and after a flight
+set(cinematic_tests keys sticks wall quick_save)
+if(ST_STATE_COMPARE)
+    list(APPEND cinematic_tests state)
+endif()
+foreach(t IN LISTS cinematic_tests)
+    set(events cinematic_events.txt)
+    if(t STREQUAL "sticks")
+        set(events cinematic_sticks_events.txt)
+    endif()
+    st_disc_test(cinematic_${t}
+        COMMAND ${CMAKE_COMMAND} -DWHAT=${t} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+            -DDIR=${CMAKE_BINARY_DIR}/test_cinematic_${t} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/${events}
+            -P ${CMAKE_SOURCE_DIR}/cmake/cinematic_check.cmake)
+endforeach()
 # a controller's analog sticks in both layouts (docs/CONTROLS.md, "The sticks"): the view and the position exactly
 foreach(layout tank twin)
     st_disc_test(sticks_${layout}
@@ -1908,10 +1965,23 @@ st_disc_test(cap_30 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio 
 set_tests_properties(cap_30 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
 # and in the PS1 look
+# pictures slower than the vblanks (25 ms each, a slow GPU): the game's vblanks still about 59.8 a second, never as late as
+# the 50 ms of sound the device holds (below 60 pictures a second the game ran slow and its sound starved)
+st_disc_test(slow_picture COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
+    --renderer native --realtime --vsync 0 --frame-cap 240 --interpolate 1 --window 640x360 --slow-picture 25 --max-vblanks 400)
+set_tests_properties(slow_picture PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    "display loop: [0-9]+ pictures in [0-9]+ vblanks .[23][0-9]\\.[0-9] a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+
 st_disc_test(cap_30_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
     --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --ps1-look --window 640x360 --max-vblanks 400)
 set_tests_properties(cap_30_ps1 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+# the cheats against control runs without them (cmake/cheats_check.cmake, docs/GAMEPLAY.md "Cheats")
+foreach(mode invincible ignore give)
+    st_disc_test(cheat_${mode}
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DMODE=${mode}
+            -DDIR=${CMAKE_BINARY_DIR}/test_cheats/${mode} -P ${CMAKE_SOURCE_DIR}/cmake/cheats_check.cmake)
+endforeach()
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also
 # with the PS1 look; nothing with auto_key 0 or without the key

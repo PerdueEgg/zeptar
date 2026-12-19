@@ -48,6 +48,7 @@
 #include <port/asan.h>
 #include <port/automap.h>
 #include <port/status_hud.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/images.h>
@@ -650,6 +651,7 @@ static int load(int slot, const char *file, const char *quick_name) {
         port_state_notify("State loaded: %s", name);
     }
     render_records_reset(); /* the native renderer's records are not in a state: the next picture snaps */
+    port_cinematic_reset("a state was loaded");
     port_controls_state_loaded(); /* (nothing held, no mouse movement waiting: docs/CONTROLS.md) */
     menu_load_reset(); /* the host's menu-load flag is not in a state: no load is in progress (port/sdk/menu_load.c) */
     /* the boot movies' skip follows the state's program, not the one the load was made in: a state loaded during

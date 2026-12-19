@@ -51,6 +51,10 @@ enum {
     PORT_ACT_STATS,        /* the extended stats' panels in 4:3: show / hide (docs/STATS.md); no button of the game's */
     PORT_ACT_MAP,          /* the automap's full map: open / close (docs/AUTOMAP.md); no button of the game's */
     PORT_ACT_FAST_FORWARD, /* held: the game runs faster (platform_sdl.c, FAST_FORWARD_SPEED); no button of the game's */
+    PORT_ACT_CINEMATIC,    /* the cinematic camera: fly / land (cinematic.h; only with its cheat on) */
+    PORT_ACT_FLY_UP,       /* while it flies only, as are the next two: what else their keys do then waits */
+    PORT_ACT_FLY_DOWN,
+    PORT_ACT_FLY_FAST,
     PORT_ACT_COUNT
 };
 
@@ -63,7 +67,14 @@ enum {
  * except when it is bound to an action that has none of its own (the map, fast forward, letting the mouse go): then it is
  * only that action's (port_controls_pad_reserved). */
 
+/* pad 1's buttons as the game may have them: while the cinematic camera flies only SELECT and START, and what was
+ * held then nothing until it is let go (platform_sdl.c, last) */
+unsigned int port_controls_flight_pad(unsigned int bits);
 int port_controls_action_count(void);
+/* the action is the cinematic camera's (PORT_ACT_CINEMATIC ..); and it acts only while that flies, so its key may
+ * also be another action's */
+int port_controls_action_cinematic(int action);
+int port_controls_action_flight_only(int action);
 /* the action's settings key in [controls] ("forward", "right_hand", ...) and its label for a menu */
 const char *port_controls_action_id(int action);
 const char *port_controls_action_label(int action);

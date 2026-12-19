@@ -83,6 +83,7 @@ static int fe_since_disp;    /* a front-end record was opened or closed since th
 static int fe_env[4] = { 0, 0, 320, 240 }; /* the last drawing area put */
 
 void (*render_frame_close_hook)(RFrame *f);
+void (*render_frame_open_hook)(void);
 
 static RFrame *frame_new(void) {
     RFrame *f = calloc(1, sizeof *f);
@@ -130,6 +131,7 @@ static void frame_open(int i) {
     f->message_dim = 0;
     f->entry_fade_dark = -1;
     f->texanim_count = 0;
+    f->flight.flight = 0;
     hud_count = 0;
     range_count = 0;
     ranges_sorted = 1;
@@ -358,6 +360,9 @@ void render_rec_draw_prim(const void *pv) {
 void port_hook_frame_begin(void) {
     int i;
 
+    if (render_frame_open_hook != NULL) {
+        render_frame_open_hook();
+    }
     if (ring[0] == NULL) {
         return; /* (a test program without records) */
     }
@@ -460,6 +465,12 @@ void render_rec_hud(const void *records, int count) {
 void render_rec_message_dim(int on) {
     if (building >= 0) {
         ring[building]->message_dim = (r_u8)(on != 0);
+    }
+}
+
+void render_rec_flight(const void *motion) {
+    if (building >= 0) {
+        memcpy(&ring[building]->flight, motion, sizeof ring[building]->flight);
     }
 }
 

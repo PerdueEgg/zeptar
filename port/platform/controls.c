@@ -23,10 +23,12 @@
 #include <SDL3/SDL.h>
 
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/menu.h>
+#include <port/platform.h>
 #include <port/replay.h>
 #include <port/stats.h>
 
@@ -132,6 +134,10 @@ static const struct {
     [PORT_ACT_STATS] = { "stats", "Stats panels in 4:3 (show / hide)", GAME_NONE, 0, 0 },
     [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Map tab)", GAME_NONE, 0, 0 },
     [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0 },
+    [PORT_ACT_CINEMATIC] = { "cinematic_camera", "Cinematic camera: fly / land (cheat)", GAME_NONE, 0, 0 },
+    [PORT_ACT_FLY_UP] = { "fly_up", "Cinematic camera: up", GAME_NONE, 0, 0 },
+    [PORT_ACT_FLY_DOWN] = { "fly_down", "Cinematic camera: down", GAME_NONE, 0, 0 },
+    [PORT_ACT_FLY_FAST] = { "fly_fast", "Cinematic camera: faster (held)", GAME_NONE, 0, 0 },
 };
 
 #define DEFAULT_SENSITIVITY 1.0
@@ -377,6 +383,14 @@ static int parse_binds(int action, const char *text) {
 
 int port_controls_action_count(void) {
     return PORT_ACT_COUNT;
+}
+
+int port_controls_action_cinematic(int action) {
+    return action >= PORT_ACT_CINEMATIC && action <= PORT_ACT_FLY_FAST;
+}
+
+int port_controls_action_flight_only(int action) {
+    return action > PORT_ACT_CINEMATIC && action <= PORT_ACT_FLY_FAST;
 }
 
 const char *port_controls_action_id(int action) {
@@ -743,6 +757,9 @@ static void press(int code) {
     if (bound_to(code, PORT_ACT_MAP) && !swallowed[code] && !blocked) {
         port_automap_set_full_open(1); /* (only in play, with the automap on; it closes in its own view) */
     }
+    if (bound_to(code, PORT_ACT_CINEMATIC) && !swallowed[code] && !blocked && in_play()) {
+        port_cinematic_toggle(); /* (nothing with the cheat off) */
+    }
 }
 
 /* the code of a press event (a key, a mouse button, a controller button down); CODE_NONE for anything else */
@@ -773,6 +790,9 @@ int port_controls_pad_reserved(int sdl_button) {
         return 0;
     }
     for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_controls_action_flight_only(a) || (a == PORT_ACT_CINEMATIC && !port_cinematic_enabled())) {
+            continue; /* (the button is the game's when the camera does not fly: port_controls_flight_pad) */
+        }
         if (actions[a].game == GAME_NONE && actions[a].play == 0 && actions[a].menu == 0 && !is_combo(a) &&
             a != PORT_ACT_LOOK_CENTER && bound_to(code, a)) {
             return 1;
@@ -1004,7 +1024,7 @@ static int code_is_movement(int code) {
 
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
-            if (binds[a][s] == code) {
+            if (binds[a][s] == code && !port_controls_action_flight_only(a)) {
                 if (a > PORT_ACT_LOOK_DOWN) {
                     return 0;
                 }
@@ -1484,6 +1504,67 @@ void port_controls_take_look(int *yaw, int *pitch) {
     pending_pitch -= *pitch;
 }
 
+/* ---- the cinematic camera (port/include/port/cinematic.h) ---- */
+
+static double key_axis(int plus, int minus) {
+    return (double)(action_held(plus) - action_held(minus));
+}
+
+static double axis_sum(double a, double b) {
+    double v = a + b;
+
+    return v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
+}
+
+void port_controls_take_fly(PortFlyInput *in) {
+    float stick[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    int dpad_x = 0, dpad_y = 0;
+    PortStickOptions sticks;
+
+    memset(in, 0, sizeof *in);
+    last_look_vblank = port_vblank_count; /* (still in play) */
+    look_seen = 1;
+    if (port_options.input != NULL) {
+        int yaw = 0, pitch = 0;
+
+        port_input_take_look(port_vblank_count, &yaw, &pitch);
+        in->look_yaw = yaw;
+        in->look_pitch = pitch;
+        return;
+    }
+    in->look_yaw = blocked || !mouse_look ? 0.0 : pending_yaw;
+    in->look_pitch = blocked || !mouse_look ? 0.0 : pending_pitch;
+    pending_yaw = pending_pitch = 0.0;
+    if (blocked || listen_action >= 0) {
+        return;
+    }
+    platform_fly_sticks(stick, &dpad_x, &dpad_y);
+    sticks = port_stick_options(); /* (the player's inverted axes, as on foot) */
+    if (sticks.invert_x && sticks.layout == PORT_STICKS_TWIN) {
+        stick[2] = -stick[2];
+    }
+    if (sticks.invert_y) {
+        stick[3] = -stick[3];
+    }
+    in->forward = axis_sum(key_axis(PORT_ACT_FORWARD, PORT_ACT_BACK), -stick[1] - dpad_y);
+    in->right = axis_sum(key_axis(PORT_ACT_STRAFE_RIGHT, PORT_ACT_STRAFE_LEFT), stick[0]);
+    in->up = key_axis(PORT_ACT_FLY_UP, PORT_ACT_FLY_DOWN);
+    in->turn = axis_sum(key_axis(PORT_ACT_TURN_LEFT, PORT_ACT_TURN_RIGHT), -stick[2] - dpad_x);
+    in->tilt = axis_sum(key_axis(PORT_ACT_LOOK_DOWN, PORT_ACT_LOOK_UP), stick[3]);
+    in->fast = action_held(PORT_ACT_FLY_FAST);
+}
+
+unsigned int port_controls_flight_pad(unsigned int bits) {
+    static unsigned int waiting; /* held as the flight goes: the player does nothing with it until it is let go */
+
+    if (port_cinematic_flying() && in_play()) {
+        waiting = bits & ~(unsigned int)(PAD_SELECT | PAD_START);
+        return bits & (PAD_SELECT | PAD_START); /* the menu and the pause still open */
+    }
+    waiting &= bits;
+    return bits & ~waiting;
+}
+
 void port_controls_applied(int yaw, int pitch, int view_yaw, int vpitch) {
     (void)view_yaw;
     turned_yaw += yaw;
@@ -1511,7 +1592,7 @@ int port_controls_lead(double *yaw, double *pitch) {
     double p;
 
     *yaw = *pitch = 0.0;
-    if (!mouse_lead || !mouse_look || port_options.input != NULL || !mouse_live() || !in_play()) {
+    if (port_cinematic_flying() || !mouse_lead || !mouse_look || port_options.input != NULL || !mouse_live() || !in_play()) {
         return 0;
     }
     p = (double)view_pitch + pending_pitch;

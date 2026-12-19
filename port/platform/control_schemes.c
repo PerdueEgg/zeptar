@@ -11,7 +11,8 @@ static const char *const titles[PORT_SCHEME_COUNT] = {"Keyboard and Mouse", "Key
  * W/S/A/D walk and step, the arrows are its d-pad (Up / Down walk, Left / Right turn: the only turn keys, the mouse
  * turns), Space and the left button attack, the middle button uses, Escape and Tab open the menu (back in menus),
  * Z / C are L1 / R1, PageUp / PageDown and I / K look, Return pauses, R and T swap (its weapon and spell swaps), F6
- * the stats panel, M the map. Shadow Tower's own: the magic of each hand on 1 / 2 and the side buttons (two slots
+ * the stats panel, M the map, V the cinematic camera with X and Left Ctrl up and down and its run key, Left Shift,
+ * fast (the quick items and the left hand wait while it flies). Shadow Tower's own: the magic of each hand on 1 / 2 and the side buttons (two slots
  * at once), the left hand on Left Ctrl and the right button (Holyland's right button casts its one spell), the
  * swaps also on the wheel, the quick items on X, Home levels the view, F8 frees the mouse, the backtick fast
  * forwards; Backspace is CIRCLE (cancel), Escape having moved to the menu as Holyland's. */
@@ -42,12 +43,17 @@ static const char *const keyboard_mouse[PORT_ACT_COUNT] = {
     [PORT_ACT_STATS] = "F6",
     [PORT_ACT_MAP] = "M",
     [PORT_ACT_FAST_FORWARD] = "`",
+    [PORT_ACT_CINEMATIC] = "V",
+    [PORT_ACT_FLY_UP] = "X",
+    [PORT_ACT_FLY_DOWN] = "Left Ctrl",
+    [PORT_ACT_FLY_FAST] = "Left Shift",
 };
 
 /* Keyboard Only: no other port has one (Holyland, Verdite1 and Citadel are keyboard and mouse), so Zeptar's own
  * layout from before the standard, which played without a mouse: Q / E turn, R / V look, F examines (every port's
  * interact key before the poll, next to E), G / T swap; the mouse's buttons left out (a touchpad's tap does
- * nothing); the menu, cancel and stats keys as the Keyboard and Mouse scheme's. */
+ * nothing); the menu, cancel and stats keys as the Keyboard and Mouse scheme's; the cinematic camera on B, V
+ * looking down. */
 static const char *const keyboard[PORT_ACT_COUNT] = {
     [PORT_ACT_FORWARD] = "W, Up",
     [PORT_ACT_BACK] = "S, Down",
@@ -75,6 +81,10 @@ static const char *const keyboard[PORT_ACT_COUNT] = {
     [PORT_ACT_STATS] = "F6",
     [PORT_ACT_MAP] = "M",
     [PORT_ACT_FAST_FORWARD] = "`",
+    [PORT_ACT_CINEMATIC] = "B",
+    [PORT_ACT_FLY_UP] = "X",
+    [PORT_ACT_FLY_DOWN] = "Left Ctrl",
+    [PORT_ACT_FLY_FAST] = "Left Shift",
 };
 
 /* Controller: the game's buttons are the PS1 pad's (platform_sdl.c: Cross examines, Triangle / Square the hands,
@@ -82,6 +92,10 @@ static const char *const keyboard[PORT_ACT_COUNT] = {
  * left stick walk, and the sticks turn and look: port/sticks.h); here only the port's own actions */
 static const char *const controller[PORT_ACT_COUNT] = {
     [PORT_ACT_FAST_FORWARD] = "Pad rightstick",
+    [PORT_ACT_CINEMATIC] = "Pad misc1", /* the mute or share button */
+    [PORT_ACT_FLY_UP] = "Pad rightshoulder",
+    [PORT_ACT_FLY_DOWN] = "Pad leftshoulder",
+    [PORT_ACT_FLY_FAST] = "Pad a",
 };
 
 /* before the standard (keys and controller buttons together) */

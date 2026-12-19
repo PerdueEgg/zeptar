@@ -40,6 +40,9 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
    from the interpolated rotation. At `t` = 1 the camera is the latest record's exactly
    (`exact`): the world then takes retail's integer path, so a picture at a tick is bit-identical to
    M2g's (the test checks it).
+   While the cinematic camera flies ([F1_MENU.md](F1_MENU.md)) both records hold its exact place, angles and speeds
+   (`RFrame.flight`), and the picture's camera follows a cubic Hermite curve through them (`render_interp_flight`,
+   `port_cinematic_between`), so its speed does not change at a tick either; the mouse lead is off.
 3. **The world** (`render_world.c`) is the latest record's blocks drawn through the picture's camera.
    The extra blocks (draw distance, widescreen) are chosen per picture from the interpolated camera, out
    of the latest and the previous record's blocks, so blocks do not pop at the edges while turning.
@@ -57,7 +60,9 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
 6. **The display loop** (`display_loop`, with a window): while the host waits for the next simulated
    vblank it presents at each display refresh (vsync on), or each `frame_cap` period, or as fast as it
    draws; each picture's time is when it starts, and `render_finish` waits for the GPU (and the swap)
-   before the next. The first picture of a vblank is drawn (unless a frame cap slower than the vblanks puts its slot
+   before the next. A vblank that starts a whole vblank late draws none, so that the game catches up (`skip_picture`,
+   with interpolation off too; until 12-19 the game ran slow and its sound starved below 60 pictures a second, test
+   `slow_picture`; 10 pictures a second are always shown). Otherwise the first picture of a vblank is drawn (unless a frame cap slower than the vblanks puts its slot
    past the next vblank: then none in this one; until 12-13 it waited for that slot, so at a cap of 30 the vblanks,
    the game and its sound ran at 30 a second, test `cap_30`), and a later one whenever it can
    **start** before the next vblank is due, even if it ends after it: the game's vblank then runs up to
@@ -83,6 +88,7 @@ A snap draws the latest tick as it is (no blend) for the thing that snapped:
 | Case | Rule |
 | --- | --- |
 | Warp, teleport, camera cut | the eye moved more than 4000 units (`R_SNAP_CAMERA_DIST`) or the view turned more than a quarter turn (`R_SNAP_CAMERA_TURN`, cos of the half angle under 0.7071) between the ticks: the camera and every model snap |
+| The cinematic camera's flight ends | the record before is of the flight, this one is not: the camera and every model snap |
 | Area change, loading picture | either record has no world chunk: no interpolation (the arrival's first tick is drawn as it is) |
 | State load (F-load, `--load-state`) | the records are reset; the first tick after the load has no previous record: drawn as it is, interpolation resumes from the next |
 | A part jumps | more than 3000 units in world space (`R_SNAP_PART_DIST`, a creature respawned in place): that part at the latest pose through the picture's camera |
@@ -140,6 +146,8 @@ section 10), `render_highfps_ps1_off` (the PS1 look with interpolation off: none
   lead; no picture's yaw steps back).
 - Save-state round trips with interpolation on at a simulated 240 Hz: `state_area0_highfps`,
   `state_combat_highfps` (with extrapolation), `state_combat_ps1_highfps` (the PS1 look).
+- `slow_picture`: pictures of 25 ms (`--slow-picture MS`, tests only: each picture takes that much longer) leave the
+  game at about 59.8 vblanks a second.
 - `cap_30`, `cap_30_ps1`: a frame cap of 30 gives 30 pictures and about 59.8 vblanks a second, also in the PS1 look.
 
 ## 6. Measurements
