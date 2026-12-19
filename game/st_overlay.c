@@ -23,6 +23,8 @@
 #include <port/images.h>
 #include <port/overlays.h>
 #include <port/gameplay.h>
+#include <port/cheats.h>
+#include <port/cinematic.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
 #include <port/replay.h>
@@ -31,6 +33,8 @@
 unsigned int port_frame_hook_calls;
 unsigned int port_frame_hook_vblank;
 static AreaHook frame_hook;
+/* the overlay's own creature handlers, behind the Enemies Ignore You cheat (game/st_cheats.c) */
+static AreaHook pick_move_hook, step_script_hook;
 static AreaHooks overlay_hooks;
 int port_overlay_area = -1; /* the area whose overlay is installed (-1: none yet) */
 int port_program_current = -1; /* PSX.EXE's index of the program running (game/st_programs.c) */
@@ -41,6 +45,8 @@ int port_program_current = -1; /* PSX.EXE's index of the program running (game/s
 int st_quick_frame(void); /* game/st_quicksave.c */
 
 static void counted_frame_hook(void) {
+    int flying, put_back;
+
 #ifndef PORT_STATE_COMPARE
     port_frame_hook_calls++;
 #endif
@@ -51,10 +57,26 @@ static void counted_frame_hook(void) {
     if (st_quick_frame()) {
         return;
     }
+    /* the cheats (game/st_cheats.c); none on or asked for: nothing. On the player's own health and equipment, not those
+     * the cinematic camera lends them in flight (game/st_cinematic.c), or Repair and Restore would be undone */
+    flying = st_cinematic_harm_pause();
+    put_back = st_cheats_frame();
+    st_cinematic_harm_resume(flying);
+    if (put_back) {
+        return; /* (the player was put back on firm ground) */
+    }
     st_auto_key_frame(); /* --auto-key-test's steps (game/st_auto_key.c); none: nothing */
     st_stats_frame();    /* --stats-test's steps and durations (game/st_stats.c); none: nothing */
     st_fx_test_frame();  /* --fx-test's steps (game/st_fx_test.c); none: nothing */
     frame_hook();
+}
+
+static void cheats_pick_move(void) {
+    st_cheats_creature(pick_move_hook);
+}
+
+static void cheats_step_script(void) {
+    st_cheats_creature(step_script_hook);
 }
 
 void port_overlay_copied(void *dest, unsigned int bytes) {
@@ -84,6 +106,10 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     overlay_hooks = header->hooks;
     frame_hook = overlay_hooks.frame;
     overlay_hooks.frame = counted_frame_hook;
+    pick_move_hook = overlay_hooks.creature_pick_move;
+    step_script_hook = overlay_hooks.creature_step_script;
+    overlay_hooks.creature_pick_move = cheats_pick_move;
+    overlay_hooks.creature_step_script = cheats_step_script;
     overlay_area_hooks = (u8 *)&overlay_hooks;
 }
 
@@ -93,6 +119,8 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, port_frame_hook_calls);
     PORT_STATE(io, port_frame_hook_vblank);
     PORT_STATE(io, frame_hook);
+    PORT_STATE(io, pick_move_hook);
+    PORT_STATE(io, step_script_hook);
     PORT_STATE(io, overlay_hooks);
     PORT_STATE(io, port_overlay_area);
     PORT_STATE(io, port_program_current);

@@ -37,6 +37,7 @@
 #include "stats_view.h"
 
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/menu.h>
 #include <port/platform.h>
 #include <port/quicksave.h>
@@ -1488,10 +1489,13 @@ extern "C" void menu_draw(unsigned int fbo, int w, int h) {
         automap_view_draw((float)w, (float)h); // (under the menu's windows)
     }
     if (status) {
-        status_view_draw((float)w, (float)h);
+        if (!port_cinematic_flying()) {
+            status_view_draw((float)w, (float)h);
+        }
     }
     if (stats) {
-        stats_view_draw(w, h, scale); // (under the menu's windows)
+        if (!port_cinematic_flying())
+            stats_view_draw(w, h, scale); // (under the menu's windows)
     }
     if (is_open) {
         draw_menu(w, h);

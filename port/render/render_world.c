@@ -1065,6 +1065,8 @@ void render_world_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
     } else if (!render_camera_of(ctx->cur, &cam)) {
         return;
     }
-    modern_world(&o, moved && prev != NULL && world_open(prev, &po) ? &po : NULL, &cam, moved, out,
+    /* (a flight's tick gives the drawers only the nearest blocks: the rest are the record's extra ones) */
+    modern_world(&o, moved && prev != NULL && world_open(prev, &po) ? &po : NULL, &cam,
+        moved || (ctx->cur != NULL && ctx->cur->flight.flight != 0), out,
         ctx->settings->draw_distance, ctx->wide, ctx->settings->smooth_shading);
 }

@@ -12,6 +12,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/menu.h>
@@ -392,7 +393,26 @@ static unsigned int left_stick_dpad(int port) {
     return bits;
 }
 
+/* the first controller for the cinematic camera: left x, y and right x, y, -1 .. 1 (the game's own dead zone), and the
+ * d-pad (+ right, + down) */
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y) {
+    static const SDL_GamepadAxis axes[4] = { SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX,
+        SDL_GAMEPAD_AXIS_RIGHTY };
+    SDL_Gamepad *g = gamepads[0];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        stick[i] = port_stick_position(pad_axis(0, axes[i]));
+    }
+    *dpad_x = *dpad_y = 0;
+    if (g != NULL && !headless) {
+        *dpad_x = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        *dpad_y = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    }
+}
+
 PortSticks platform_pad_sticks(void) {
+    static int wait_release;
     PortSticks sticks = { 0.0f, 0.0f, 0.0f, 0.0f };
 
     if (!sdl_up || menu_holds_input() || !port_controls_owns_buttons()) {
@@ -402,6 +422,18 @@ PortSticks platform_pad_sticks(void) {
     sticks.left_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_LEFTY));
     sticks.right_x = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTX));
     sticks.right_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTY));
+    /* the sticks are the cinematic camera's while it flies, and one still pushed as it lands does not walk the player
+     * on until both are let go (the buttons' rule too: port_controls_flight_pad) */
+    if (port_cinematic_flying()) {
+        wait_release = 1;
+    } else if (sticks.left_x == 0.0f && sticks.left_y == 0.0f && sticks.right_x == 0.0f && sticks.right_y == 0.0f) {
+        wait_release = 0;
+    }
+    if (wait_release) {
+        static const PortSticks rest;
+
+        return rest;
+    }
     return sticks;
 }
 
@@ -427,7 +459,7 @@ unsigned int platform_pad_buttons(int port) {
     if (headless) {
         lead |= left_stick_dpad(port);
         held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead and `axis` as a controller's, below) */
-        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
+        return port == 0 ? port_controls_button_page(port_controls_flight_pad(held)) : held; /* (the game's BUTTON page: controls.h) */
     }
     held |= lead | left_stick_dpad(port);
     if (gamepads[port] != NULL) {
@@ -447,7 +479,7 @@ unsigned int platform_pad_buttons(int port) {
         }
     }
     if (port == 0) {
-        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
+        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
     }
     return menu_pad_filter(held); /* nothing while the F1 menu is open */
 }

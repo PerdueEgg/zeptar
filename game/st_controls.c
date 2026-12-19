@@ -22,6 +22,7 @@
 #include <game/input/pad_buttons.h>
 #include <game/player/equip_slots.h>
 #include <game/world/lighting.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/platform.h>
@@ -40,7 +41,9 @@ static int signed_pitch(int vx) {
 void port_hook_player_update_look(void) {
     int yaw = 0, pitch = 0;
 
-    port_controls_take_look(&yaw, &pitch);
+    if (!st_cinematic_tick()) { /* (flying, the look is the cinematic camera's and the player's view stays) */
+        port_controls_take_look(&yaw, &pitch);
+    }
     if (yaw != 0) {
         viewer.view_rot.vy = (viewer.view_rot.vy + yaw) & 0xfff;
     }

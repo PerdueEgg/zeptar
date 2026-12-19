@@ -183,10 +183,69 @@ the sidebar:
 - **The mouse only**: holyland has no key or button for it, nor does this.
 - **Unlocking turns nothing on**: Cheats holds the rows as they were (all off by default). Hiding it again leaves
   them as they are.
-- **What it holds** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures, Secrets and Hints
-  (the guide's hand-written hints), and the extended stats' Spoilers (its last level names creatures' weaknesses
-  before you meet them). No other section shows them. The developers' menu (Shift+F1) shows them where they always
-  were (Map, Gameplay), with its Tools tab (teleport, save states), which the player menu never had.
+- **What it holds**, in order ([GAMEPLAY.md](GAMEPLAY.md), "Cheats", says what each does in the game):
+  - **Player**: Invincible and Enemies Ignore You, off at every start, never saved.
+  - **Automap** and **Extended Stats** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures,
+    Secrets and Hints (the guide's hand-written hints), and the extended stats' Spoilers (its last level names
+    creatures' weaknesses before you meet them). No other section shows them. The developers' menu (Shift+F1) shows
+    them where they always were (Map, Gameplay).
+  - **Teleport**: Area (every area with an overlay, by its name on the disc, with its number where several share one),
+    Place (its arrival points: from which area, the start, or by an exit) and Teleport, which closes the menu and goes
+    there: the Tools tab's and F10's teleport (`port/include/port/quicksave.h`), with a list of its own. Dimmed until a
+    game has been started or loaded.
+  - **Give**: All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything. They are
+    applied when play resumes; the help column says so, then what was done.
+
+  Then the Cinematic Camera, below.
+
+#### Cinematic Camera
+
+KF4 Holyland's cheat (its `port/platform/cinematic.c`, `game/cinematic.c`): a free camera that flies through walls,
+with the HUD and the hands hidden. Four rows of the player menu's own (`port/ui/player_rows.cpp`), off at each start
+and never saved, the settings neither:
+
+| Row | Range | Default |
+| --- | --- | --- |
+| Cinematic Camera | Off, On | Off |
+| Flight Speed | 100 to 6000 units a second (a map cell is 4096) | 2000 |
+| Move Smoothing | 0.05 s to 2.00 s | 0.35 s |
+| Look Smoothing | 0.05 s to 2.00 s | 0.25 s |
+
+The last three are dimmed while the cheat is off. The keys are bindings ([CONTROLS.md](CONTROLS.md)), in a group at
+the end of Key Bindings that is listed only while the cheat is on: V starts and ends the flight (a controller's mute
+or share button), the walking keys move where the camera looks, the mouse or the right stick looks, X and Left Ctrl
+(RB and LB) rise and sink, Left Shift (A) is four times as fast.
+The controller's sticks are the camera's in flight, in both stick layouts, with the player's inverted axes; a stick still
+pushed as the flight ends walks the player only once it is let go and pushed again (test `cinematic_sticks`).
+
+**The player stays.** Holyland moves its player along and lets them land where the flight ends. Shadow Tower ties
+floors, falls, warps, scripts and the creatures' spawn zones to where the player stands, so here the player never
+moves: the game's viewer holds the camera only while the picture is drawn (`game/st_cinematic.c`), and everything the
+drawing changed goes back at the next vertical blank. The flight's end is a cut back to the player's own eyes.
+A save, quick save or save state made in flight holds the player where they stand. The creatures still act towards
+the player, who takes no damage meanwhile (`harm_off_begin`, `harm_off_end`). The guard ends with the flight: a
+creature beside the player can hit them the moment it is over.
+
+**What ends a flight**: the key, the cheat turned off, an area change or teleport, a loaded save or state, a lift or
+door scene, a shop or dialogue, a fall, a death. The menus and the pause do not; the camera waits where it is. With
+the player out of NORMAL play a flight does not start.
+
+**What is drawn**: every room of the area the player is in, at any distance from them, by the fog around the camera.
+A wall has only its room side, so from outside a room the near walls are open; outside the map it is black. Not drawn:
+
+- other areas (not in memory);
+- creatures of other spawn zones than the player's (the game keeps them asleep and unloaded), so far rooms may be empty;
+- past the retail limits, 12 creatures and 96 objects at once.
+
+The light is the player's place's (the game keeps one for the whole picture). Sounds are heard from the camera.
+Models the flight makes the game load stay loaded, so a creature seen from the air may have faded in already.
+Motion is smooth at any frame rate: the camera is stepped once a tick and drawn along a curve through the ticks'
+places and speeds ([M2_HIGHFPS.md](M2_HIGHFPS.md)), at most one tick behind the keys. The oracle renderer still
+shows the HUD and the hands.
+
+Tests: `st_cinematic_test` (the easing and the in-between pictures), `cinematic_keys`, `cinematic_wall`,
+`cinematic_quick_save`, and in the comparison build `cinematic_state` (`cmake/cinematic_check.cmake`: each says what
+it checks).
 
 The help column shows the focused row's label, its whole help from the shared tables (what the developers' menu
 shows; a row of the player menu's own has its own), and a note: why the row is dimmed now, that it takes effect at the
@@ -489,7 +548,8 @@ exactly one save for each slider, the file holding both values, the focus on Sou
 `vulkan_gpu_switch` (the player menu open across API switches),
 `menu_shot_native` (two tabs over play at 1280x720, native), `menu_shot_oracle` (800x600, the oracle),
 `player_menu_cheats` (`tools/kbm/player_menu_cheats.txt`: no cheat row in any section, five clicks on the name, then
-every cheat row in Cheats), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
+every cheat row in Cheats), `player_menu_cheats_use` (`tools/kbm/player_menu_cheats_use.txt`: Invincible turned on, a
+teleport to another area, All Equipment given once the menu closes), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
 `menu_settings` (`cmake/menu_settings.cmake`: a copy of `tools/state_tests/menu_settings.ini`, which has general keys
 after its `[controls]` section as earlier builds wrote them, read as it is (`--print-settings 1`), then `--ui-set` over it
 (each family of general keys, then `controls.forward` and `controls.mouse_sensitivity` as the Controls tab sets them):
