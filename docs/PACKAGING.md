@@ -41,10 +41,25 @@ contains, else 0.0.0. A developer's build (no `ZEPTAR_VERSION`) never updates it
 
 `release.yml` started by hand builds the three packages as artifacts and publishes nothing.
 
+## Previews
+
+A build for testers, as Holyland's: `scripts/prerelease.sh` on a pushed branch publishes its HEAD as the rolling
+`preview` prerelease, replacing the last one (one preview at a time, links that never change). Each package (the
+AppImage, the Windows zip, the installer) is in a zip locked with the `PREVIEW_PASSWORD` repository secret (AES-256),
+the same password as Holyland's; the release notes say to ask on the Verdite Project Discord for it.
+
+- It asks by pushing the tag `preview-<commit>`, which starts `release.yml` from that commit on any branch, and the
+  job deletes it afterwards. (`gh workflow run release.yml --ref <branch> -f preview=true` also works, once this
+  `release.yml` is on the default branch.)
+- A prerelease is never GitHub's "latest": no launcher is told about a preview. A preview's own version is the last
+  release's tag (0.0.0 before the first), so testers are offered the next release when it is out.
+- `preview-cleanup.yml` deletes the preview when a release is published.
+- Change the password: `gh secret set PREVIEW_PASSWORD`, then a new preview.
+
 ## Not done
 
 - No release has been cut: no key, no tag, and the workflow has not run on the repository.
 - The installer was not built here (no Inno Setup on the machine it was written on); the zip was, and a full update
   from a signed test release was run with it (LAUNCHER.md, "Testing").
 - The AppImage build was not run.
-- Previews (Verdite1's password-protected rolling prerelease), macOS, Android.
+- macOS, Android.
