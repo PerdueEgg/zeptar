@@ -326,7 +326,21 @@ const Choice pad_glyph_looks[] = {{"Auto", "auto"},
                                   {"Xbox", "xbox"},
                                   {"Switch", "switch"}};
 
+// a controller's sticks (port/include/port/sticks.h)
+const Choice stick_layouts[] = {{"Tank (Original)", "tank"}, {"Twin-Stick", "twin"}};
+const Choice stick_turn_speeds[] = {
+    {"1x (Original)", "100"}, {"1.5x", "150"}, {"2x", "200"}, {"2.5x", "250"}, {"3x", "300"}};
+
 const Row controls_rows[] = {
+    {"stick_controls", "Stick Controls",
+     "Tank: the left stick walks and turns, the right stick looks up and down. Twin-Stick: the left stick walks and "
+     "strafes, the right stick turns and looks.",
+     RowKind::choice, stick_layouts, COUNT(stick_layouts)},
+    {"stick_turn_speed", "Stick Turn Speed", "How fast the right stick turns and looks.", RowKind::choice,
+     stick_turn_speeds, COUNT(stick_turn_speeds), 0, 0, 1, "%d", NEEDS_TWIN_STICK},
+    {"stick_invert_x", "Invert Right Stick X", "Pushing the right stick left turns right.", RowKind::toggle, nullptr,
+     0, 0, 0, 1, "%d", NEEDS_TWIN_STICK},
+    {"stick_invert_y", "Invert Right Stick Y", "Pushing the right stick up looks down.", RowKind::toggle},
     {"pad_glyphs", "Button Prompts",
      "Button icons shown in prompts. Auto matches the controller in use; button functions don't change.",
      RowKind::choice, pad_glyph_looks, COUNT(pad_glyph_looks)},
@@ -376,6 +390,9 @@ const char *row_blocked(const Row &row, bool headless) {
     }
     if ((row.needs & NEEDS_CRT_CUSTOM) && !is("crt", "custom")) {
         return "Requires CRT Filter set to Custom.";
+    }
+    if ((row.needs & NEEDS_TWIN_STICK) && !is("stick_controls", "twin")) {
+        return "Requires Stick Controls set to Twin-Stick.";
     }
     return nullptr;
 }

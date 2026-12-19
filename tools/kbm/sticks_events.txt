@@ -1,0 +1,30 @@
+# A controller's sticks (cmake/sticks_check.cmake; docs/CONTROLS.md, "The sticks"): `axis NAME VALUE` holds the axis
+# there until the next line for it. From area 0's start (--skip-frontend: in play from vblank ~197), facing yaw 3072
+# (ahead is +x). The ledge is narrow: a longer sidestep than the one here walks off it.
+# The left stick: full ahead, half back, full left, ahead and right
+300 axis lefty -32768
+342 axis lefty 0
+370 axis lefty 16384
+385 axis lefty 0
+400 axis leftx -32768
+403 axis leftx 0
+450 axis leftx 23170
+450 axis lefty -23170
+465 axis leftx 0
+465 axis lefty 0
+# The right stick: full right, half left, full up into the limit, full down
+500 axis rightx 32767
+515 axis rightx 0
+530 axis rightx -16384
+545 axis rightx 0
+560 axis righty -32768
+640 axis righty 0
+660 axis righty 32767
+672 axis righty 0
+# The main menu opened with the stick pushed back: its cursor stays until the stick is let go and pushed again
+700 axis lefty 32767
+703 key down Tab
+707 key up Tab
+820 axis lefty 0
+830 axis lefty 32767
+834 axis lefty 0

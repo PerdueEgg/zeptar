@@ -183,6 +183,8 @@ int port_controls_synthetic(void);
 int port_controls_lead_button(int button);
 /* a save state was loaded: nothing held, no movement waiting */
 void port_controls_state_loaded(void);
+/* --kbm-events' `axis` lines: the controller axis' position (SDL_GamepadAxis; -32768 .. 32767), 0 without one */
+int port_controls_synthetic_axis(int axis);
 /* options: --kbm-events FILE, --kbm-log, --kbm-window WxH, --mouse-sensitivity S, --mouse-invert-y 0|1,
  * --mouse-look 0|1, --mouse-lead 0|1, --menu-mouse 0|1; 1 when taken */
 int port_controls_parse_option(int argc, char **argv, int *i);
@@ -203,6 +205,14 @@ void port_controls_camera_captured(void);
 
 /* KF_PORT_HOOK(player_update_look) (src/game/player/player_motion.c, the end of player_update_look) */
 void port_hook_player_update_look(void);
+/* KF_PORT_HOOK(player_turn_speed), (player_look_speed) in player_update_look and (player_walk_velocity) in
+ * player_update_walk: the controller's analog sticks (port/include/port/sticks.h) set viewer.yaw_speed, pitch_speed
+ * and walk_velocity before the game uses them; at rest they change nothing */
+void port_hook_player_turn_speed(void);
+void port_hook_player_look_speed(void);
+void port_hook_player_walk_velocity(void);
+/* (game side) a save state was loaded: what the sticks kept of the ticks before is gone */
+void st_controls_forget_sticks(void);
 /* KF_PORT_HOOK(menu_page_flip): a screen whose only sideways input is its two pages (L1, R1) reads them now;
  * (host) the keyboard's left and right then flip the pages */
 void port_hook_menu_page_flip(void);

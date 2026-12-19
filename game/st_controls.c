@@ -9,6 +9,10 @@
  * (viewer.view_rot), so the turn is in the next tick's camera, the hands' aim, saves and save states, as a
  * pad's turn would be. With no mouse movement (and no `look` line in an --input script) the hook adds
  * nothing and writes nothing: the game runs exactly as without it.
+ *
+ * The controller's analog sticks (port/include/port/sticks.h) come in earlier, by the hooks player_turn_speed,
+ * player_look_speed and player_walk_velocity: the speed the game's buttons made is there, not used yet, and a pushed
+ * stick replaces it by its share of the game's own top speed. At rest they write back what they read.
  */
 #include <kf/lib/types.h>
 #include <sys/types.h>
@@ -21,6 +25,8 @@
 #include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
+#include <port/platform.h>
+#include <port/sticks.h>
 
 int port_controls_log;
 
@@ -72,6 +78,67 @@ void port_hook_player_update_look(void) {
                 logged_hands[0], logged_hands[1], logged_hands[2], logged_hands[3]);
         }
     }
+}
+
+/* ---- the analog sticks ---- */
+
+#define PITCH_SPEED_MAX 32 /* player_update_look's: a held L2 or R2 gets this fast, by this much a tick */
+#define PITCH_ACCEL 3
+
+static PortStickAxis stick_turn, stick_look;
+
+void st_controls_forget_sticks(void) {
+    static const PortStickAxis none;
+
+    stick_turn = stick_look = none;
+}
+
+static int action_held(int one, int other) {
+    return (pad_state.held & (pad_state.buttons[one] | pad_state.buttons[other])) != 0;
+}
+
+void port_hook_player_turn_speed(void) {
+    PortSticks sticks = platform_pad_sticks();
+    PortStickOptions options = port_stick_options();
+    unsigned int dpad = platform_stick_dpad_lately();
+    PortViewSpeed now;
+
+    now.speed = viewer.yaw_speed;
+    now.limit = viewer.yaw_speed_max;
+    now.accel = viewer.yaw_speed_max >> 2;
+    now.button_held = action_held(PAD_ACTION_TURN_LEFT, PAD_ACTION_TURN_RIGHT);
+    if (options.layout == PORT_STICKS_TWIN && now.button_held && (dpad & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT))) {
+        /* the left stick pushed sideways since before play started (a door, a message): the d-pad then, a step now */
+        now.speed = now.button_held = 0;
+    }
+    if (port_stick_walks_ahead(&sticks, &options) && !action_held(PAD_ACTION_FORWARD, PAD_ACTION_BACK)) {
+        now.limit = now.limit * 4 / 5; /* (player_update: walking turns at 32, standing at 40) */
+    }
+    viewer.yaw_speed = (s16)port_stick_turn(&stick_turn, &sticks, &options, now);
+}
+
+void port_hook_player_look_speed(void) {
+    PortSticks sticks = platform_pad_sticks();
+    PortStickOptions options = port_stick_options();
+    PortViewSpeed now;
+
+    now.speed = viewer.pitch_speed;
+    now.limit = PITCH_SPEED_MAX;
+    now.accel = PITCH_ACCEL;
+    now.button_held = action_held(PAD_ACTION_LOOK_UP, PAD_ACTION_LOOK_DOWN);
+    viewer.pitch_speed = (s16)port_stick_look(&stick_look, &sticks, &options, now);
+}
+
+void port_hook_player_walk_velocity(void) {
+    PortSticks sticks = platform_pad_sticks();
+    PortStickOptions options = port_stick_options();
+    PortWalk walk;
+
+    walk.right = viewer.walk_velocity.vx;
+    walk.ahead = viewer.walk_velocity.vz;
+    walk = port_stick_walk(&sticks, &options, walk, viewer.walk_speed_max);
+    viewer.walk_velocity.vx = walk.right;
+    viewer.walk_velocity.vz = walk.ahead;
 }
 
 unsigned int st_controls_game_button(int pad_action) {

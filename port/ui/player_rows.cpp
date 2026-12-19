@@ -636,10 +636,10 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::note, "F8 releases the mouse; click the window to capture it again.");
             words(RowKind::heading, "Controller");
             if (const menu::Tab *tab = shared_tab(spec.id)) {
-                add_setting_rows(tab->rows, tab->row_count); // (Button Prompts)
+                add_setting_rows(tab->rows, tab->row_count); // (the sticks, Button Prompts)
             }
-            words(RowKind::note, "Works like the PS1 controller. Left stick acts as the d-pad, right stick looks up "
-                                 "and down.");
+            words(RowKind::note, "Buttons work as on the PS1 controller. In menus the left stick acts as the "
+                                 "d-pad.");
             words(RowKind::note, "Remap buttons in Key Bindings. The game's BUTTON option opens it too.");
             words(RowKind::heading, "Menu Keys");
             own(fixed_keys);

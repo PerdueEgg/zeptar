@@ -256,6 +256,7 @@ typedef struct {
  * both at once. (The owner's 12-13 report: the title opened the slot picker on CROSS's state, then the picker took
  * the same press's event as its own.) */
 static unsigned int lead_buttons;
+static int synth_axes[SDL_GAMEPAD_AXIS_COUNT]; /* `axis` lines: where they left each axis */
 static SDL_Event lead_pending[8];
 static int lead_pending_count;
 
@@ -1518,6 +1519,7 @@ static double axis_sum(double a, double b) {
 void port_controls_take_fly(PortFlyInput *in) {
     float stick[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     int dpad_x = 0, dpad_y = 0;
+    PortStickOptions sticks;
 
     memset(in, 0, sizeof *in);
     last_look_vblank = port_vblank_count; /* (still in play) */
@@ -1537,6 +1539,13 @@ void port_controls_take_fly(PortFlyInput *in) {
         return;
     }
     platform_fly_sticks(stick, &dpad_x, &dpad_y);
+    sticks = port_stick_options(); /* (the player's inverted axes, as on foot) */
+    if (sticks.invert_x && sticks.layout == PORT_STICKS_TWIN) {
+        stick[2] = -stick[2];
+    }
+    if (sticks.invert_y) {
+        stick[3] = -stick[3];
+    }
     in->forward = axis_sum(key_axis(PORT_ACT_FORWARD, PORT_ACT_BACK), -stick[1] - dpad_y);
     in->right = axis_sum(key_axis(PORT_ACT_STRAFE_RIGHT, PORT_ACT_STRAFE_LEFT), stick[0]);
     in->up = key_axis(PORT_ACT_FLY_UP, PORT_ACT_FLY_DOWN);
@@ -1606,6 +1615,7 @@ void port_controls_state_loaded(void) {
         synth_next++;
     }
     was_in_play = -1;
+    st_controls_forget_sticks();
 }
 
 /* ---- the settings file ------------------------------------------------------------------------------- */
@@ -1825,6 +1835,19 @@ static int load_synthetic(const char *path) {
             s.e.gbutton.button = (Uint8)(code - CODE_PAD);
             s.e.gbutton.down = s.e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
             s.lead = strcmp(kind, "padlead") == 0;
+        } else if (strcmp(kind, "axis") == 0 && n == 4) {
+            SDL_GamepadAxis axis = SDL_GetGamepadAxisFromString(a1);
+            char *end = NULL;
+            long value = strtol(rest, &end, 10);
+
+            if (axis == SDL_GAMEPAD_AXIS_INVALID || end == rest) {
+                port_log("[controls] %s: no controller axis %s %s\n", path, a1, rest);
+                fclose(f);
+                return -1;
+            }
+            s.e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+            s.e.gaxis.axis = (Uint8)axis;
+            s.e.gaxis.value = (Sint16)SDL_clamp(value, SDL_JOYSTICK_AXIS_MIN, SDL_JOYSTICK_AXIS_MAX);
         } else if (strcmp(kind, "motion") == 0 && sscanf(line, " %*u %*s %f %f", &x, &y) == 2) {
             s.e.type = SDL_EVENT_MOUSE_MOTION;
             s.e.motion.xrel = x;
@@ -1867,6 +1890,10 @@ int port_controls_lead_button(int button) {
     return button >= 0 && button < 32 && (lead_buttons >> button & 1u) != 0;
 }
 
+int port_controls_synthetic_axis(int axis) {
+    return axis >= 0 && axis < SDL_GAMEPAD_AXIS_COUNT ? synth_axes[axis] : 0;
+}
+
 void port_controls_vblank(void) {
     int k;
 
@@ -1889,6 +1916,9 @@ void port_controls_vblank(void) {
                 continue;
             }
             lead_buttons &= ~(1u << e.gbutton.button);
+        }
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+            synth_axes[e.gaxis.axis] = e.gaxis.value; /* (SDL's state is ahead of its event too) */
         }
         e.common.timestamp = SDL_GetTicksNS();
         if (!SDL_PushEvent(&e)) {
@@ -1935,7 +1965,8 @@ const char *port_controls_usage(void) {
            "                    clear of everything backs out, the wheel scrolls (default 1)\n"
            "  --kbm-events FILE synthetic keyboard and mouse events at given vblanks, headless too (tests):\n"
            "                    <vblank> key down|up NAME, button down|up Mouse Left, motion DX DY,\n"
-           "                    move X Y (the pointer in a menu), wheel up|down, focus lost|gained\n"
+           "                    move X Y (the pointer in a menu), wheel up|down, focus lost|gained,\n"
+           "                    pad down|up Pad a, axis leftx|lefty|rightx|righty -32768..32767\n"
            "  --kbm-window WxH  the window `move` lines are in, headless (default 1280x720)\n"
            "  --kbm-log         a line per player_update_look: the view, the position, the buttons, the mouse's turn\n";
 }

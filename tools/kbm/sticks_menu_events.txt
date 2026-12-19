@@ -1,0 +1,9 @@
+# The F1 menu over a turning player (CMakeLists.txt, sticks_f1; docs/CONTROLS.md, "The sticks"): the right stick full
+# right from 300 to 400; the menu, open from the start with the game running on behind it
+# (sticks_menu_settings.ini), closes at 320 and opens again at 360
+300 axis rightx 32767
+320 key down F1
+322 key up F1
+360 key down F1
+362 key up F1
+400 axis rightx 0

@@ -41,6 +41,16 @@ unsigned int platform_pad_buttons(int port) {
     return 0;
 }
 
+PortSticks platform_pad_sticks(void) {
+    PortSticks rest = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    return rest;
+}
+
+unsigned int platform_stick_dpad_lately(void) {
+    return 0;
+}
+
 int platform_pad_connected(int port) {
     return port == 0;
 }

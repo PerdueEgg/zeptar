@@ -2,6 +2,8 @@
 #   keys        the flight by its keys (tools/kbm/cinematic_events.txt): the camera goes far through the walls and up
 #               while the player stands still, the menu opens on the way, the second V ends it and W walks the player
 #               again; without the cheat the same keys fly nothing
+#   sticks      the flight with a controller (cinematic_sticks_events.txt): the sticks move the camera, not the player,
+#               also while still pushed as it ends; let go and pushed again, they walk the player
 #   wall        in area 6 the camera flown from arrival point 1 to the eyes of point 2, seven cells and many walls
 #               away, draws the same picture, byte for byte, as a flight that starts at point 2: every room is there
 #   quick_save  a quick save made in flight is, byte for byte, the one made without a flight (but the time of day)
@@ -114,6 +116,34 @@ if(WHAT STREQUAL "keys")
         message(FATAL_ERROR "cinematic_check (keys): a flight without the cheat: ${DIR}/off.log")
     endif()
     message("cinematic_keys: ${count} ticks, ${far} units through the walls, ${rise} up, ${checked} pictures smooth")
+elseif(WHAT STREQUAL "sticks")
+    run(sticks text --kbm-events ${EVENTS} --kbm-log --cinematic-camera --cinematic-log --max-vblanks 700)
+    want("${text}" sticks "flight from 262144 267712 258048, area 0" "flight ended: the key")
+    file(STRINGS ${DIR}/sticks.log lines REGEX "^\\[cinematic\\] vblank [0-9]+ eye")
+    set(far 0)
+    foreach(line IN LISTS lines)
+        if(line MATCHES "eye ([0-9]+)")
+            math(EXPR dx "${CMAKE_MATCH_1} - 262144")
+            if(dx GREATER far)
+                set(far ${dx})
+            endif()
+        endif()
+    endforeach()
+    if(far LESS 2048)
+        message(FATAL_ERROR "cinematic_check (sticks): the camera went only ${far} units: ${DIR}/sticks.log")
+    endif()
+    file(STRINGS ${DIR}/sticks.log held REGEX "^\\[kbm\\] vblank (3[1-9]|[45][0-9]|60)[0-9] look")
+    list(LENGTH held count)
+    if(count LESS 50)
+        message(FATAL_ERROR "cinematic_check (sticks): only ${count} ticks: ${DIR}/sticks.log")
+    endif()
+    foreach(line IN LISTS held)
+        if(NOT line MATCHES "look yaw 3072 pitch 0 pos 262144 267712 258048")
+            message(FATAL_ERROR "cinematic_check (sticks): the player turned or moved: ${line}")
+        endif()
+    endforeach()
+    want("${text}" sticks "vblank 6[4-5][0-9] look yaw 3072 pitch 0 pos 26(2[2-9]|[3-6])[0-9]+ 267712 258048")
+    message("cinematic_sticks: the camera ${far} units away, the player still for ${count} ticks")
 elseif(WHAT STREQUAL "wall")
     foreach(v "there:6:1:28672:-4096:-4096" "here:6:2:0:0:0")
         string(REPLACE ":" ";" f "${v}")
