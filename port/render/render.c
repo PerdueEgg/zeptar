@@ -148,7 +148,7 @@ RenderSettings render_settings = {
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
-    0,             /* tick_rate: 20 (render_options_done) */
+    100,           /* game_speed: the PS1's */
     RENDER_GPU_UNSET, /* gpu: vulkan with a window, gl headless (render_options_done) */
     1,             /* smooth_texture_anim: on */
     1,             /* potions_first: on */
@@ -546,13 +546,14 @@ static int set_option(const char *key, const char *value) {
         return on_off(value, &render_settings.mute_footsteps);
     } else if (strcmp(key, "fast_menu_loads") == 0) {
         return on_off(value, &render_settings.fast_menu_loads);
-    } else if (strcmp(key, "tick_rate") == 0) {
-        if (strcmp(value, "12") == 0 || strcmp(value, "15") == 0 || strcmp(value, "20") == 0 ||
-                strcmp(value, "30") == 0) {
-            render_settings.tick_rate = atoi(value);
-        } else {
+    } else if (strcmp(key, "game_speed") == 0) {
+        char *end;
+        long n = strtol(value, &end, 10);
+
+        if (end == value || *end != 0 || n < PORT_GAME_SPEED_MIN || n > PORT_GAME_SPEED_MAX) {
             return -1;
         }
+        render_settings.game_speed = (int)n;
     } else if (strcmp(key, "current_slot") == 0) {
         /* the save slot F2 / F4 save and load in (port/platform/save_slots.c): 1..PORT_SAVE_SLOT_MAX */
         char *end;
@@ -604,7 +605,7 @@ static const char *const option_names[] = {
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
     "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
-    "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "tick_rate", "gpu",
+    "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "game_speed", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
@@ -641,15 +642,12 @@ static int option_index(const char *key) {
     return -1;
 }
 
-/* passes the field of view to the GTE; the oracle and the PS1 look always use the original */
-/* the game's tick rate as whole vblanks of the 60 Hz clock (port/sdk/etc.c); the PS1 look leaves it alone: it is
- * gameplay, not the picture */
-static void apply_tick_rate(void) {
-    if (render_settings.tick_rate > 0) {
-        port_set_tick_vblanks(60 / render_settings.tick_rate);
-    }
+/* the game's speed (port/sdk/etc.c); the PS1 look leaves it alone: it is gameplay, not the picture */
+static void apply_game_speed(void) {
+    port_set_game_speed(render_settings.game_speed);
 }
 
+/* passes the field of view to the GTE; the oracle and the PS1 look always use the original */
 static void apply_fov(void) {
     int original = render_settings.mode != RENDER_NATIVE || render_settings.ps1_look;
 
@@ -668,7 +666,7 @@ int render_set_option(const char *key, const char *value) {
         option_changed[option_index("controller_layout")] = option_changed[option_index("stick_controls")] = 1;
     }
     apply_fov();
-    apply_tick_rate();
+    apply_game_speed();
     return 0;
 }
 
@@ -849,8 +847,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->mute_footsteps);
     } else if (strcmp(key, "fast_menu_loads") == 0) {
         snprintf(out, (size_t)size, "%d", s->fast_menu_loads);
-    } else if (strcmp(key, "tick_rate") == 0) {
-        snprintf(out, (size_t)size, "%d", s->tick_rate);
+    } else if (strcmp(key, "game_speed") == 0) {
+        snprintf(out, (size_t)size, "%d", s->game_speed);
     } else if (strcmp(key, "gpu") == 0) {
         snprintf(out, (size_t)size, "%s", s->gpu == RENDER_GPU_VULKAN ? "vulkan" : "gl");
     } else if (strcmp(key, "setup_version") == 0) {
@@ -918,7 +916,7 @@ static const struct {
     { "--automap-trail-steps", "automap_trail_steps" },
     { "--automap-area-name", "automap_minimap_area_name" },
     { "--auto-key", "auto_key" }, { "--fast-menu-loads", "fast_menu_loads" },
-    { "--skip-area-blackout", "skip_area_blackout" }, { "--tick-rate", "tick_rate" },
+    { "--skip-area-blackout", "skip_area_blackout" }, { "--game-speed", "game_speed" },
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
@@ -1097,8 +1095,8 @@ const char *render_usage(void) {
            "                    title (default 1; display only; 0 or the PS1 look: the PS1's black; docs/GAMEPLAY.md)\n"
            "  --status-display 0|1  native: the status icons as timers by the minimap (icon, bar, seconds left;\n"
            "                    default 1; display only; 0 or the PS1 look: the PS1's icons; docs/AUTOMAP.md)\n"
-           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 20,\n"
-           "                    the PS1's limit; 15 is a typical rate on the console; docs/GAMEPLAY.md)\n"
+           "  --game-speed 60..150  the game's speed in percent: walking, enemies, timers (default 100, the PS1's\n"
+           "                    limit; 75 is a typical speed on the console; docs/GAMEPLAY.md)\n"
            "  --render-filter-2d nearest|bilinear  native: 2D (HUD, text, menus) filtering (default nearest)\n"
            "  --render-filter-picture nearest|bilinear|sharp  native: movies and pictures shown from VRAM (the title,\n"
            "                    the logos, the loading picture) scaled to the window (default sharp)\n"
@@ -1276,9 +1274,9 @@ static const char settings_template[] =
     "stats_spoilers = 1\n"
     "stats_side = auto\n"
     "stats_scale = 100\n"
-    "# the game's ticks a second, and so its speed (walking, turning, enemies, timers; not the music): 12, 15, 20 or\n"
-    "# 30. 20 is the PS1's limit; it fell below wherever a frame took longer than 50 ms, and 15 is a typical rate there\n"
-    "tick_rate = 20\n"
+    "# the game's speed in percent (walking, turning, enemies, timers; not the music), 60 to 150. 100 is the PS1's\n"
+    "# limit; it ran slower in heavy scenes, and 75 is a typical speed there\n"
+    "game_speed = 100\n"
     "# the sound's volume in percent (Master), over the three below\n"
     "volume = 100\n"
     "# the music's volume in percent (the title's, the opening text's)\n"
@@ -1858,8 +1856,10 @@ static void read_settings(const char *path, int write_missing) {
 static void compare_report(void);
 static void pictures_report(void);
 
-/* a record closes: the mouse's turn in its tick (the rendered camera's lead, docs/CONTROLS.md) */
+/* a record closes: its tick's even time, and the mouse's turn in its tick (the rendered camera's lead,
+ * docs/CONTROLS.md) */
 static void close_hook(RFrame *f) {
+    f->late = port_tick_fraction();
     port_controls_camera_turn(&f->mouse_yaw, &f->mouse_pitch);
 }
 
@@ -1929,9 +1929,6 @@ int render_options_done(void) {
     if (render_settings.gpu == RENDER_GPU_UNSET) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
     }
-    if (render_settings.tick_rate == 0) {
-        render_settings.tick_rate = 20; /* (the PS1's limit) */
-    }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;
     }
@@ -1939,7 +1936,7 @@ int render_options_done(void) {
         render_settings.fast_menu_loads = 0; /* a replay of retail: retail's loading screens */
     }
     apply_fov();
-    apply_tick_rate();
+    apply_game_speed();
     render_records_init();
     render_frame_close_hook = close_hook;
     render_frame_open_hook = frame_open_hook;
@@ -2058,6 +2055,22 @@ void render_shutdown(void) {
 
 int render_ready(void) {
     return backend != NULL;
+}
+
+/* the pictures go between the ticks (not headless with one picture per frame shown, whose pictures are the ticks
+ * themselves; not the comparison's) */
+static int between_ticks(const RenderSettings *s) {
+    return s->mode == RENDER_NATIVE && s->interpolate && (!platform_headless() || s->display_hz > 0 || s->realtime);
+}
+
+/* the records a picture at now_ns is drawn from: between the ticks those around its time, else the newest at once */
+static void picture_records(uint64_t now_ns, const RFrame **cur, const RFrame **prev) {
+    if (between_ticks(&render_settings)) {
+        render_records_at(now_ns, cur, prev);
+    } else {
+        *cur = render_latest();
+        *prev = render_previous();
+    }
 }
 
 /* smooth texture animation (render_texanim.c): what the picture being drawn moves */
@@ -2443,10 +2456,13 @@ void render_lighting_bypass(int on) {
 static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_only, uint64_t now_ns, const RFrame *which,
     float wide) {
     RenderSettings s = render_settings;
-    const RFrame *cur = which != NULL ? which : render_latest(), *prev = which != NULL ? NULL : render_previous();
+    const RFrame *cur = which, *prev = NULL;
     int snap = -1, pillar, saved = -1;
     RView v;
 
+    if (which == NULL) {
+        picture_records(now_ns, &cur, &prev);
+    }
     s.ps1_look = ps1_look;
     s.draw_only = draw_only;
     if (lighting_bypass) {
@@ -2759,12 +2775,15 @@ static void crt_values(const RenderSettings *s, int vh, int sw, int sh, double h
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;
-    const RFrame *cur = preview != NULL ? preview : render_latest();
+    const RFrame *cur = preview, *prev;
     RCrt crt;
     double a, hor, t0 = 0.0;
 
     if (backend == NULL || target_w <= 0 || target_h <= 0) {
         return;
+    }
+    if (cur == NULL) {
+        picture_records(now_ns, &cur, &prev);
     }
     stats_init();
     pic_ctx_valid = 0;

@@ -390,6 +390,14 @@ add_test(NAME st_xa_test COMMAND st_xa_test)
 add_executable(st_intro_skip_test port/sdk/tests/test_intro_skip.c port/sdk/intro_skip.c)
 target_compile_options(st_intro_skip_test PRIVATE -Wall -Wextra)
 add_test(NAME st_intro_skip_test COMMAND st_intro_skip_test)
+# the game's speed as whole vblanks (docs/GAMEPLAY.md "Game speed"): every percent exact, the seconds of the timers
+add_executable(st_tick_clock_test port/sdk/tests/test_tick_clock.c port/sdk/tick_clock.c)
+target_include_directories(st_tick_clock_test PRIVATE port/include)
+target_compile_options(st_tick_clock_test PRIVATE -Wall -Wextra)
+if(UNIX)
+    target_link_libraries(st_tick_clock_test PRIVATE m)
+endif()
+add_test(NAME st_tick_clock_test COMMAND st_tick_clock_test)
 add_executable(st_menu_load_test port/sdk/tests/test_menu_load.c port/sdk/menu_load.c)
 target_compile_options(st_menu_load_test PRIVATE -Wall -Wextra)
 add_test(NAME st_menu_load_test COMMAND st_menu_load_test)
@@ -407,6 +415,7 @@ add_library(st_sdk STATIC
     port/sdk/libc.c
     port/sdk/pad.c
     port/sdk/pad_etc.c
+    port/sdk/tick_clock.c
     port/sdk/press.c
     port/sdk/snd.c
     game/st_creature_types.c
@@ -1378,6 +1387,10 @@ if(ST_SDL3)
     st_disc_test(player_menu_slider COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_slider -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_slider.txt
         -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_slider_check.cmake)
+    # Game Speed's bar: Left and Right go between its presets, the mouse sets any percent (tools/kbm/game_speed_menu.txt)
+    st_disc_test(game_speed_menu COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/game_speed_menu -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/game_speed_menu.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/game_speed_menu_check.cmake)
     # the preview: a change to a setting the picture shows fades the menu out until a press that changes none, or a
     # mouse move onto another row (tools/kbm/player_menu_preview.txt, cmake/player_menu_preview_check.cmake)
     st_disc_test(player_menu_preview COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
@@ -2324,11 +2337,19 @@ st_disc_test(kbm_menu_mouse_off COMMAND zeptar --disc ${ST_TEST_DISC} --headless
     --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/menu_mouse_events.txt --kbm-log --menu-mouse 0 --max-vblanks 700)
 set_tests_properties(kbm_menu_mouse_off PROPERTIES PASS_REGULAR_EXPRESSION "vblank 611 pad 4000 menu"
     FAIL_REGULAR_EXPRESSION "press [0-9a-f]+ (step|confirm|wheel|button)|screen main cursor")
-# the tick rate (docs/GAMEPLAY.md): at 15 a second the game's frames in play come 4 vblanks apart
-st_disc_test(tick_rate_15 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend --kbm-log
-    --tick-rate 15 --max-vblanks 260)
-set_tests_properties(tick_rate_15 PROPERTIES PASS_REGULAR_EXPRESSION "vblank 245 look.*vblank 249 look.*vblank 253 look"
+# the game's speed (docs/GAMEPLAY.md): at 75% the game's frames in play come 4 vblanks apart
+st_disc_test(game_speed_75 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend --kbm-log
+    --game-speed 75 --max-vblanks 260)
+set_tests_properties(game_speed_75 PROPERTIES PASS_REGULAR_EXPRESSION "vblank 245 look.*vblank 249 look.*vblank 253 look"
     FAIL_REGULAR_EXPRESSION "vblank (24[678]|25[012]) look")
+# at 125% 2.4 apart, 2 or 3 and exact on average; and the pictures between the ticks even at a simulated 240 Hz, as at
+# 100% (docs/M2_HIGHFPS.md section 11)
+foreach(speed 100 125 137)
+    st_disc_test(game_speed_even_${speed}
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DSPEED=${speed}
+            -DDIR=${CMAKE_BINARY_DIR}/test_game_speed_${speed} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/game_speed_turn.txt
+            -P ${CMAKE_SOURCE_DIR}/cmake/game_speed_check.cmake)
+endforeach()
 # the click as Verdite1's: pressed on EQUIP and let go on OPTIONS confirms nothing, a click far from the rows backs
 # out to play, clicks inside the 8-pixel margin press nothing
 st_disc_test(kbm_menu_mouse_back COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend

@@ -1,0 +1,3 @@
+# A steady turn (CMakeLists.txt, game_speed_even_*; cmake/game_speed_check.cmake): the right arrow held from area 0's
+# start (--skip-frontend: in play from vblank ~197), at the game's top turning speed from a few ticks on.
+300 key down Right

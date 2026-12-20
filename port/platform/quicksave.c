@@ -305,6 +305,9 @@ int port_quick_wanted(void) {
 }
 
 static void refuse_now(const char *why) {
+    if (port_quick_taking) {
+        return;
+    }
     if (active.patient) {
         if (!active.refused_logged) {
             port_log("[quick] waiting: %s\n", why);
@@ -324,6 +327,7 @@ static void fail_now(const char *why) {
 }
 
 int port_quick_vblank_end;
+int port_quick_taking;
 
 static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t max) {
     return save_file_read(path, h, image, max);
@@ -685,6 +689,7 @@ void port_quick_done(const PortQuickInfo *now) {
 
 /* ---- Each vblank, and the command line ------------------------------------------------------- */
 void port_quick_forget(void) {
+    port_quick_taking = 0;
     active.kind = PORT_QUICK_NONE;
     handed.kind = PORT_QUICK_NONE;
     asked_known = 0;
@@ -757,7 +762,8 @@ void port_quick_vblank(void) {
             break;
         }
     }
-    if (active.kind != PORT_QUICK_NONE && !active.patient && host_seconds() - active.since > KEY_PATIENCE + 1.0) {
+    if (active.kind != PORT_QUICK_NONE && !active.patient && !port_quick_taking &&
+        host_seconds() - active.since > KEY_PATIENCE + 1.0) {
         /* (the game never took it: a scene, an area load that went on) */
         port_state_notify("%s: not now, try again in play", kind_names[active.kind]);
         active.kind = PORT_QUICK_NONE;

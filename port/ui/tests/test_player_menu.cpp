@@ -466,6 +466,22 @@ void test_number_drag() {
     CHECK(!model.dragging() && rows.number == 60 && rows.saves == 2);
 }
 
+// Left and Right on a number: its stops (Game Speed's presets), from a value between two the next one that way, held at
+// the ends; without stops whole steps from its start
+void test_number_step() {
+    const int stops[] = {60, 75, 100, 125, 150};
+    auto next = [&](int now, int delta) { return number_step(60, 150, 1, stops, 5, now, delta); };
+    CHECK(next(100, 1) == 125 && next(125, 1) == 150 && next(150, 1) == 150);
+    CHECK(next(100, -1) == 75 && next(75, -1) == 60 && next(60, -1) == 60);
+    CHECK(next(110, 1) == 125 && next(110, -1) == 100 && next(61, -1) == 60 && next(149, 1) == 150);
+    for (int v = 60; v <= 150; v++) { // (the mouse reaches every whole percent)
+        CHECK(number_at(60, 150, float(v - 60) / 90.0f) == v);
+    }
+    CHECK(number_step(0, 100, 5, nullptr, 0, 50, 1) == 55 && number_step(0, 100, 5, nullptr, 0, 50, -1) == 45);
+    CHECK(number_step(0, 100, 5, nullptr, 0, 52, 1) == 55 && number_step(0, 100, 5, nullptr, 0, 52, -1) == 50);
+    CHECK(number_step(0, 100, 5, nullptr, 0, 100, 1) == 100 && number_step(0, 100, 5, nullptr, 0, 0, -1) == 0);
+}
+
 // Each input's sound: the game's menus' cursor, confirm, cancel and refuse sounds
 void test_cues() {
     TestRows rows;
@@ -630,6 +646,7 @@ int main() {
     test_drawn_art();
     test_pointer();
     test_number_drag();
+    test_number_step();
     test_cues();
     test_sound_finish();
     test_image_stream();

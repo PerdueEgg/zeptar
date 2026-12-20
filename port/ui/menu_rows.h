@@ -53,6 +53,8 @@ struct Row {
     const char *format = "%d"; // a slider's
     unsigned needs = 0;
     bool live = false; // a slider's: applies while dragging, not only when let go
+    const int *stops = nullptr; // a slider's: the values Left and Right go between (the mouse: every one, by step)
+    int stop_count = 0;
 };
 
 struct Tab {

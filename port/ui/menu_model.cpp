@@ -297,6 +297,22 @@ int number_at(int lo, int hi, float fraction) {
     return lo + (hundredths * range + 50) / 100;
 }
 
+int number_step(int lo, int hi, int step, const int *stops, int stop_count, int now, int delta) {
+    int next = now;
+    if (stop_count > 0) {
+        int i = delta > 0 ? 0 : stop_count - 1;
+        while (i >= 0 && i < stop_count && (delta > 0 ? stops[i] <= now : stops[i] >= now)) {
+            i += delta > 0 ? 1 : -1;
+        }
+        next = i >= 0 && i < stop_count ? stops[i] : now;
+    } else {
+        // (a value off the grid, from the settings file, lands on it)
+        int by = step > 0 ? step : 1;
+        next = lo + ((now - lo) / by + (delta > 0 ? 1 : ((now - lo) % by != 0 ? 0 : -1))) * by;
+    }
+    return next < lo ? lo : next > hi ? hi : next;
+}
+
 void MenuModel::press_number(int row, float fraction) {
     settle();
     list_open_ = false;
