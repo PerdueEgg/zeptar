@@ -25,10 +25,8 @@
 extern char **environ;
 #endif
 
-#define _Noreturn [[noreturn]] // (host.h is written for C)
 extern "C" {
 #include <port/host.h>
-#undef _Noreturn
 #include "../platform/setup_preview_child.h"
 #include "../render/render.h"
 }
