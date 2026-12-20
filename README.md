@@ -66,7 +66,8 @@ Keyboard, mouse and controller work at the same time. Rebind keys or switch the 
 | **In menus**: confirm, go back | E, Enter, Space or left click; Escape, Backspace, Tab or right click | A, B |
 | Pages, details | Z C, F | LB RB, Y |
 
-Escape (or B) always gets you out: menus, the pause screen, the map and the movies. **F1 > Controls > Controller
+Escape (or B) always gets you out: menus, the pause screen, the map and the movies. Start closes the game menu from any
+page. **F1 > Controls > Controller
 Layout** switches to **Classic**, the PS1's own buttons.
 
 **Keyboard Only** turns with Q / E, looks with R / V and interacts with F. Full list and mouse settings:

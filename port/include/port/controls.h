@@ -209,6 +209,9 @@ int port_controls_in_play(void);
 int port_controls_fast_forward(void);
 /* pad 1's buttons from the keyboard, the mouse and the first controller's buttons, active high (LIBPAD's bit order) */
 unsigned int port_controls_pad_buttons(void);
+/* (port/ui) the controller button (SDL_GamepadButton) was pressed on the Load screen the game's menu opened: 1 when it is
+ * the one that closes that menu, which then closes once the screen has (the caller backs out of it) */
+int port_controls_leave_menu(int button);
 /* --kbm-events: the keyboard and mouse are read headless too */
 int port_controls_synthetic(void);
 /* --kbm-events' `padlead`: the controller button's state is held (as SDL's gamepad state, ahead of its event) */
@@ -263,6 +266,8 @@ int st_controls_menu_open(void);
  * end it), and a hand's action is under way (viewer.action_timers.word != -1: player_update_hands swaps no
  * hand then) */
 int st_controls_combo_open(void);
+/* (game side) closes that window: the next press starts a new one */
+void st_controls_combo_close(void);
 int st_controls_hands_busy(void);
 /* ---- the quick item selector (game/st_quick_items.c; docs/CONTROLS.md "Quick items") ---- */
 /* (host, taken by the game side at each player_update_look) the steps asked since the last (+ next, - previous), and

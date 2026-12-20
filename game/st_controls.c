@@ -184,6 +184,11 @@ int st_controls_combo_open(void) {
     return pad_state.combo_timer != 0;
 }
 
+void st_controls_combo_close(void) {
+    pad_state.combo_timer = 0;
+    pad_state.combo_first = 0;
+}
+
 int st_controls_hands_busy(void) {
     return viewer.action_timers.word != -1;
 }

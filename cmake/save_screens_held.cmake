@@ -63,7 +63,7 @@ function(tap out at button)
 endfunction()
 
 # the seed: slot 1 with a manual save (area 1's save point, Save as new) and a quick save (F2)
-file(WRITE ${DIR}/seed.txt "450 key down E\n454 key up E\n540 key down Return\n544 key up Return\n")
+file(WRITE ${DIR}/seed.txt "480 key down E\n484 key up E\n540 key down Return\n544 key up Return\n")
 run(seed 2 --skip-frontend --teleport 1:1 --press 800:F2 --max-vblanks 900)
 want("${log}" seed "/saves/slot01/saves/s0001.stsave (area 1)" "[quick] saved:")
 
@@ -103,7 +103,7 @@ want("${log}" pause_load "[saves] the Load screen opens" "[saves] the screen is 
 refuse("${log}" pause_load "[saves] Load screen: slot" "[saves] load:")
 
 # save_point: CROSS held at the save point, back
-held(a 450 "Pad a")
+held(a 480 "Pad a")
 tap(b 540 "Pad b")
 file(WRITE ${DIR}/save_point.txt "${a}${b}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/save_point)
@@ -112,8 +112,8 @@ want("${log}" save_point "[saves] the Save screen opens" "[saves] the screen is 
 refuse("${log}" save_point "[saves] save as new" "[saves] saved:")
 
 # overwrite: the Save screen, Down to SAVE 1, CROSS held (the question), Left (WRITE OVER), CROSS held: written over
-held(a 450 "Pad a")
-tap(d 500 "Pad dpdown")
+held(a 480 "Pad a")
+tap(d 525 "Pad dpdown")
 held(b 540 "Pad a")
 tap(l 600 "Pad dpleft")
 held(c 640 "Pad a")
