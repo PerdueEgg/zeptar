@@ -33,6 +33,7 @@ enum : unsigned {
                                // five clicks on its ZEPTAR name show (the developers' menu shows it where it is)
     NEEDS_CRT_CUSTOM = 1u << 7, // the CRT filter's own values: only with CRT Filter set to Custom
     NEEDS_TWIN_STICK = 1u << 9, // only with Stick Controls set to Twin-Stick
+    NEEDS_VULKAN = 1u << 10,    // only in a build with the Vulkan backend (cmake/vulkan.cmake)
     PREVIEW = 1u << 8,          // the picture behind the menu shows it: the player menu fades out while it is
                                 // changed, so the change can be seen (player_menu.cpp, "The preview")
 };

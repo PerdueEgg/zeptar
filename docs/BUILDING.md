@@ -20,8 +20,9 @@ disc is built in.
   only its offscreen driver, enough for `--headless`). `-DST_SDL3_ARCHIVE=<file>` uses a local copy of the archive;
   `-DST_SDL3=OFF` builds without SDL3, headless only.
 - OpenGL 3.3 or OpenGL ES 3.0 for the window.
-- Optional: Vulkan's headers and `glslangValidator` for the Vulkan backend (`gpu = vulkan`,
-  docs/VULKAN.md); without them it is left out. Running it needs a Vulkan 1.1 driver.
+- Vulkan's headers and `glslangValidator` for the Vulkan backend (`gpu = vulkan`, docs/VULKAN.md). On Windows
+  `cmake/vulkan.cmake` fetches them when they are missing; on Linux it is then left out. `-DST_VULKAN=OFF` builds
+  without it. Running it needs a Vulkan 1.1 driver.
 
 ## Steps
 

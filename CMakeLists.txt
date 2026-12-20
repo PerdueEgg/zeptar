@@ -552,18 +552,11 @@ target_compile_options(st_render PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 # port/render/vk: the Vulkan 1.1 backend (docs/VULKAN.md), chosen with gpu = vulkan. It needs SDL3, Vulkan's
 # headers and glslangValidator (the shaders are compiled to SPIR-V and built in); the Vulkan loader is found at
-# run time through SDL, so nothing more is linked. Without them the program is built with GL only.
+# run time through SDL, so nothing more is linked. On Windows cmake/vulkan.cmake fetches them when they are missing;
+# on Linux the program is then built with GL only.
 option(ST_VULKAN "Build the native renderer's Vulkan backend (Vulkan headers and glslangValidator)" ON)
 if(ST_VULKAN AND ST_SDL3)
-    find_package(VulkanHeaders CONFIG QUIET)
-    if(NOT TARGET Vulkan::Headers)
-        find_package(Vulkan QUIET) # (CMake's FindVulkan: Vulkan::Headers where only the headers are found)
-    endif()
-    find_program(ST_GLSLANG glslangValidator)
-    if(NOT TARGET Vulkan::Headers OR NOT ST_GLSLANG)
-        message(STATUS "Vulkan backend: off (needs Vulkan's headers and glslangValidator)")
-        set(ST_VULKAN OFF)
-    endif()
+    include(cmake/vulkan.cmake) # (sets ST_VULKAN to OFF when something is missing)
 else()
     set(ST_VULKAN OFF)
 endif()
@@ -900,6 +893,12 @@ if(ST_SDL3)
     set_target_properties(st_menu_rows_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_menu_rows_test PRIVATE -Wall -Wextra)
     add_test(NAME st_menu_rows_test COMMAND st_menu_rows_test)
+    # both kinds of build: Graphics API is greyed out without the Vulkan backend
+    add_executable(st_menu_rows_vulkan_test port/ui/tests/test_menu_rows.cpp port/ui/menu_tables.cpp)
+    target_include_directories(st_menu_rows_vulkan_test PRIVATE port/include port/ui)
+    set_target_properties(st_menu_rows_vulkan_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_definitions(st_menu_rows_vulkan_test PRIVATE ST_HAVE_VULKAN=1)
+    add_test(NAME st_menu_rows_vulkan_test COMMAND st_menu_rows_vulkan_test)
     # the Guide's topics (port/ui/guide.h): well formed, short Title Case titles, nothing of the markup left on the page
     add_executable(st_guide_test port/ui/tests/test_guide.cpp port/ui/guide.cpp)
     target_include_directories(st_guide_test PRIVATE port/include port/ui)

@@ -37,9 +37,12 @@ Environment:
 
 ## 2. Building
 
-`ST_VULKAN` (on by default) builds the backend when CMake finds Vulkan's headers (the `VulkanHeaders` package, or
-CMake's `FindVulkan`) and `glslangValidator`, and the build has SDL3. Otherwise it is left out, with a status line, and
-the program is GL only (CI's Windows job is). Nothing more is linked: the Vulkan loader is opened at run time through
+`ST_VULKAN` (on by default) builds the backend, in a build with SDL3, with Vulkan's headers (the `VulkanHeaders` package,
+or CMake's `FindVulkan`) and glslang (`glslangValidator`). What is not installed `cmake/vulkan.cmake` fetches on Windows,
+pinned and checked against its SHA-256, as `cmake/sdl3.cmake` does SDL3. On Linux the backend is then left out, with a
+status line, and the program is GL only: F1's *Graphics API* is greyed out with the reason, and OpenGL draws whatever
+`gpu` says. `ST_REQUIRE_VULKAN`, which CI and the packages set, stops the configuration instead: the Windows previews
+up to 2026-12-19 had no Vulkan and nothing but that status line said so. Nothing more is linked: the Vulkan loader is opened at run time through
 SDL (`SDL_Vulkan_GetVkGetInstanceProcAddr`).
 
 The shaders (`port/render/vk/shaders/`) are compiled to SPIR-V for Vulkan 1.1 at build time and built into the
