@@ -108,8 +108,8 @@ typedef struct {
     int fast_menu_loads;  /* a pause-menu page's load is hidden and not paced to real time (1 with a window, 0
                              headless, as retail, unless given; -1 until the options are read; port/sdk/menu_load.c);
                              the game runs every vblank either way */
-    int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 1 with a
-                             window, 0 headless: -1 until render_options_done) */
+    int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
+                             default: the Remake preset turns it on) */
     int skip_area_blackout; /* native, modern: the world shows through the 2 seconds of black the area entry fade
                              draws before an area's title (1, default; display only); 0 or the PS1 look: retail's */
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by

@@ -1852,7 +1852,7 @@ static void test_seam(void) {
         { 160, 206, { 255, 0, 0 }, "this side under it" },
         { 115, 120, { 0, 127, 128 }, "the leaf half there over the other side" },
     };
-    RPrim p[2], far;
+    RPrim p[2], far_wall; /* (far: a macro on Windows) */
     RenderSettings s;
     RUniforms u, bu;
     int i, k, rw, rh, samples;
@@ -1867,7 +1867,7 @@ static void test_seam(void) {
     be->scene_vram(words);
     memset(&s, 0, sizeof s);
     s.draw_only = R_PATH_ALL;
-    far = textured(seam_wall(4000.0f, 128, 128, 128), 2 << 7, 0, 0, 0, 255, 255);
+    far_wall = textured(seam_wall(4000.0f, 128, 128, 128), 2 << 7, 0, 0, 0, 255, 255);
     p[0] = seam_wall(2000.0f, 255, 0, 0);
     p[1] = seam_wall(500.0f, 0, 0, 255);
     p[1].flags |= R_PRIM_WHOLE;
@@ -1899,7 +1899,7 @@ static void test_seam(void) {
     bu.seam.scene = 1;
     bu.seam.out[2] = -1.0f; /* (out of the other room, towards the eye) */
     bu.seam.out[3] = -1000.0f;
-    seam_build(&far, 1, &s, &far_out);
+    seam_build(&far_wall, 1, &s, &far_out);
     seam_build(p, 2, &s, &near_out);
     for (samples = 0; samples <= 4; samples += 4) {
         CHECK(be->begin(feat_slot, 320, 240, black) == 0, "seam: begun");

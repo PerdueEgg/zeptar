@@ -146,7 +146,7 @@ RenderSettings render_settings = {
     1,             /* message_dim: modern */
     1,             /* auto_key: on */
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
-    -1,            /* seamless_doors: 1 with a window, 0 headless (render_options_done) */
+    0,             /* seamless_doors: off (the Remake preset turns it on) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
     100,           /* game_speed: the PS1's */
@@ -1255,8 +1255,8 @@ static const char settings_template[] =
     "# the native renderer, display only); 0: the PS1's blackout. The PS1 look restores the PS1's\n"
     "skip_area_blackout = 1\n"
     "# a door to another area opens onto that area, seen through the doorway and walked into, with no black\n"
-    "# screen (1; the native renderer); 0: the PS1's doors. The PS1 look restores the PS1's\n"
-    "seamless_doors = 1\n"
+    "# screen (1; the native renderer); 0 (default): the PS1's doors. The PS1 look restores the PS1's\n"
+    "seamless_doors = 0\n"
     "# the status icons (ailments, timed effects) as a list by the minimap: icon, a bar of the time left, seconds\n"
     "# (1; the native renderer, display only); 0: the PS1's icons. The PS1 look restores the PS1's\n"
     "status_display = 1\n"
@@ -1937,9 +1937,6 @@ int render_options_done(void) {
     }
     if (render_settings.gpu == RENDER_GPU_UNSET) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
-    }
-    if (render_settings.seamless_doors < 0) {
-        render_settings.seamless_doors = port_options.headless ? 0 : 1;
     }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;
