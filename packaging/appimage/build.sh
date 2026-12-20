@@ -12,7 +12,7 @@ name="Zeptar-$version-x86_64.AppImage"
 
 # The release: the test builds' optimisation without debug info; the C++ runtime and SDL3 linked in, so the programs
 # need only glibc and the libraries every desktop has.
-cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH=/opt/deps \
+cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DST_REQUIRE_VULKAN=ON -DCMAKE_PREFIX_PATH=/opt/deps \
   -DZEPTAR_VERSION="$version" -DCMAKE_EXE_LINKER_FLAGS="-s -static-libstdc++ -static-libgcc -fuse-ld=lld-21"
 cmake --build "$build" --target zeptar zeptar_launcher
 

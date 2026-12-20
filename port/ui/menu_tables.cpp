@@ -19,7 +19,11 @@ namespace {
 
 
 const Choice renderers[] = {{"Native (the PC renderer)", "native"}, {"Oracle (the PS1 reference)", "oracle"}};
+#ifdef ST_HAVE_VULKAN
 const Choice gpus[] = {{"OpenGL", "gl"}, {"Vulkan", "vulkan"}};
+#else // (greyed out; OpenGL draws whatever the settings file says)
+const Choice gpus[] = {{"OpenGL", "gl"}, {"OpenGL", "vulkan"}};
+#endif
 const Choice windows[] = {{"Maximized", "maximized"},
                           {"960 x 720", "960x720"},     {"1280 x 720", "1280x720"},   {"1280 x 960", "1280x960"},
                           {"1600 x 900", "1600x900"},   {"1920 x 1080", "1920x1080"}, {"2560 x 1080", "2560x1080"},
@@ -58,7 +62,7 @@ const Row display_rows[] = {
      RowKind::choice, renderers, COUNT(renderers), 0, 0, 1, "%d", DEV_ONLY},
     {"gpu", "Graphics API",
      "OpenGL 3.3 or Vulkan 1.1. Vulkan may run better on some drivers and falls back to OpenGL if it fails.",
-     RowKind::choice, gpus, COUNT(gpus), 0, 0, 1, "%d", PREVIEW},
+     RowKind::choice, gpus, COUNT(gpus), 0, 0, 1, "%d", PREVIEW | NEEDS_VULKAN},
     {"ps1_look", "PS1 Look",
      "Renders like the PS1 at 320x240 and 4:3, with vertex wobble and dithering. Turns off graphics enhancements; "
      "frame rate is set separately.", RowKind::toggle,
@@ -375,6 +379,11 @@ const Row *menu_option_rows(int *count) {
 }
 
 const char *row_blocked(const Row &row, bool headless) {
+#ifndef ST_HAVE_VULKAN
+    if (row.needs & NEEDS_VULKAN) {
+        return "This build does not include Vulkan. OpenGL is used.";
+    }
+#endif
     if ((row.needs & NEEDS_WINDOW) && headless) {
         return "Requires a window.";
     }

@@ -8,8 +8,8 @@
 #            the comparison build's code. With the Vulkan backend (docs/VULKAN.md): its tests run on Mesa's
 #            CPU driver (lavapipe) with the validation layers
 #   windows: the windows-clang preset with llvm-mingw (the release the port is developed with, clang 22)
-#            and SDL3 as cmake/sdl3.cmake fetches it (hash-checked), built and tested (GL only: no Vulkan
-#            headers or glslangValidator there, so the Vulkan backend is left out)
+#            and SDL3 as cmake/sdl3.cmake fetches it (hash-checked), built and tested. The Vulkan backend is built too, with
+#            what cmake/vulkan.cmake fetches; its tests skip, the runner having no Vulkan driver
 #   compare: the linux-clang-compare preset (ST_STATE_COMPARE), built and tested: the comparison
 #            machinery still compiles
 #
@@ -59,7 +59,7 @@ jobs:
           key: ccache-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.preset }}-
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: cmake --preset ${{ matrix.preset }} -DST_REQUIRE_VULKAN=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           ccache -z
@@ -130,9 +130,10 @@ jobs:
           path: .ccache
           key: ccache-windows-clang-${{ env.LLVM_MINGW }}-${{ github.sha }}
           restore-keys: ccache-windows-clang-${{ env.LLVM_MINGW }}-
-      # SDL3: cmake/sdl3.cmake fetches its pinned MinGW package and checks its SHA-256
+      # SDL3, Vulkan's headers and glslang: cmake/sdl3.cmake and cmake/vulkan.cmake fetch their pinned releases and
+      # check their SHA-256
       - name: Configure
-        run: cmake --preset windows-clang -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: cmake --preset windows-clang -DST_REQUIRE_VULKAN=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           ccache -z
@@ -170,7 +171,7 @@ jobs:
           key: ccache-linux-clang-compare-${{ github.sha }}
           restore-keys: ccache-linux-clang-compare-
       - name: Configure
-        run: cmake --preset linux-clang-compare -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: cmake --preset linux-clang-compare -DST_REQUIRE_VULKAN=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           ccache -z

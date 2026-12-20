@@ -122,6 +122,11 @@ int main() {
     static const char *high_rate[] = {"frame_cap", "extrapolate_camera", "smooth_texture_anim"};
 
     settings = {{"renderer", "native"}, {"ps1_look", "1"}, {"interpolate", "1"}};
+#ifdef ST_HAVE_VULKAN
+    expect("gpu", false, "in a build with Vulkan");
+#else
+    expect("gpu", true, "in a build without Vulkan");
+#endif
     expect("interpolate", false, "in the PS1 look");
     for (const char *k : high_rate) {
         expect(k, false, "in the PS1 look with Interpolate on");
