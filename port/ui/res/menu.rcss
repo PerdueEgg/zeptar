@@ -400,6 +400,7 @@ value {
 	width: 54%;
 	padding-left: 4dp;
 	padding-top: 1dp;
+	white-space: nowrap; /* (a number's last arrow stays on its line at Menu Size 200%) */
 	vertical-align: top;
 	color: #909090;
 }
@@ -416,6 +417,10 @@ row.dim label, row.dim value {
 row.action label {
 	width: 100%;
 	color: #d0a070;
+}
+
+row.action.dim label {
+	color: #484848;
 }
 
 row.action value {

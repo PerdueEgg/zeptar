@@ -31,7 +31,7 @@ const char *const stats_panels[] = {
     "| Show or hide the panels at 4:3 | {K:stats}",
     "At 16:9 and wider, the panels always show in the side margins.",
     "# Settings",
-    "- Gameplay > Extended Stats turns each panel on or off.",
+    "- Interface > Extended Stats turns each panel on or off.",
 };
 
 const char *const attributes[] = {

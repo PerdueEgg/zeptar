@@ -57,6 +57,8 @@ void show_end();
 bool focus_row(const char *which);
 // "display", ...: whether there is such a section (--ui-open, --ui-shot)
 bool has_section(const char *section_id);
+// where an older section id's rows are now ("map": "interface"), else the id itself
+const char *section_now(const char *section_id);
 // the list of the sections' ids, for usage and errors ("display, graphics, ...")
 const char *section_ids();
 

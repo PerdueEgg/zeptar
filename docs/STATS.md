@@ -33,7 +33,7 @@ Status: work in progress on branch `feat/stats` (one draft pull request, milesto
 key shows them (over the right part of the page); it hides them again. In a wider picture they always show in the
 margins beside the 4:3 page.
 
-The F1 menu has them all under Gameplay, "Extended Stats" ([F1_MENU.md](F1_MENU.md)).
+The F1 menu has them all under Interface, "Extended Stats" ([F1_MENU.md](F1_MENU.md)).
 
 Units: weight as the game shows it (the record's weight * 100 / 454, with tenths); times in seconds at the game's
 20 ticks a second.

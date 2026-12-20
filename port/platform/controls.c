@@ -132,7 +132,7 @@ static const struct {
     [PORT_ACT_CANCEL] = { "cancel", "CIRCLE (cancel)", GAME_NONE, PAD_CIRCLE, PAD_CIRCLE },
     [PORT_ACT_RELEASE_MOUSE] = { "release_mouse", "Let the mouse go / take it back", GAME_NONE, 0, 0 },
     [PORT_ACT_STATS] = { "stats", "Stats panels in 4:3 (show / hide)", GAME_NONE, 0, 0 },
-    [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Map tab)", GAME_NONE, 0, 0 },
+    [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Interface tab)", GAME_NONE, 0, 0 },
     [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0 },
     [PORT_ACT_CINEMATIC] = { "cinematic_camera", "Cinematic camera: fly / land (cheat)", GAME_NONE, 0, 0 },
     [PORT_ACT_FLY_UP] = { "fly_up", "Cinematic camera: up", GAME_NONE, 0, 0 },

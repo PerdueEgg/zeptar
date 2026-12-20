@@ -17,7 +17,7 @@ file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR}/data)
 set(ENV{ST_DATA_DIR} ${DIR}/data)
 set(ini ${DIR}/settings.ini)
-file(WRITE ${ini} "# player_menu_preview's\nfilter = bicubic\n")
+file(WRITE ${ini} "# player_menu_preview's\nfilter = bicubic\nfilter_picture = bilinear\n")
 execute_process(COMMAND ${EXE} --disc ${DISC} --headless --no-audio --skip-frontend --max-vblanks 880 --renderer native
         --window 1280x720 --render-settings ${ini} --ui-open graphics --kbm-events ${EVENTS}
     OUTPUT_VARIABLE log ERROR_VARIABLE log)

@@ -51,7 +51,7 @@ const SetupRowRef display_rows[] = {
     {"display", "Fullscreen", any, SetupOwn::none},
     {"display", "PS1 Look", any, SetupOwn::none},
     {"display", "Aspect Ratio", any, SetupOwn::none},
-    {"framerate", "Interpolate", any, SetupOwn::none},
+    {"display", "Interpolate", any, SetupOwn::none},
     {"graphics", "MSAA", any, SetupOwn::none},
     own(SetupOwn::next),
 };

@@ -692,7 +692,8 @@ if(ST_SDL3)
     # The player menu (port/ui/player_menu.h): RmlUi drawn through Dear ImGui, in the game's own art and font
     include(cmake/rmlui.cmake)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
-    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
+    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/general_rows.cpp
+        port/ui/menu_model.cpp port/ui/save_text.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
         port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp
         port/ui/guide.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
@@ -1259,7 +1260,7 @@ if(ST_SDL3)
         "ui_hint_000440.png.*ui_display_000500.png.*ui_controls_000560.png.*ui_bindings_000620.png.*ui_bindings_end_000680.png.*ui_guide_000720.png.*ui_audio_000740.png.*ui_dev-display_000760.png.*setup opens .the first start, page welcome.*ui_setup_000780.png"
         FAIL_REGULAR_EXPRESSION "no player menu|RmlUi:|has no image|no game art|did not load")
     # the same at 4:3 (the window fitted to the width, the help still a column), and an old section id (menu: now in
-    # Gameplay)
+    # General)
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_render/4x3)
     st_disc_test(player_menu_shot_4x3 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 640 --renderer native --window 960x720 --ui-shot graphics@500,bindings@540,menu@580
@@ -1347,7 +1348,7 @@ if(ST_SDL3)
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_events.txt)
     set_tests_properties(player_menu_input PROPERTIES PASS_REGULAR_EXPRESSION
-        "display, row 2 .*graphics, row 1 .*framerate, row 1 .*framerate, row 3 .Frame Cap., its list open.*framerate, row 3 .Frame Cap.\n.*display, row 1 .*display, row 6 .Aspect Ratio., its list open.*display, row 6 .Aspect Ratio.\n.*closed\n"
+        "display, row 5 .*graphics, row 1 .*audio, row 1 .*graphics, row 1 .*graphics, row 2 .Supersampling., its list open.*graphics, row 2 .Supersampling.\n.*display, row 4 .*display, row 6 .Aspect Ratio., its list open.*display, row 6 .Aspect Ratio.\n.*closed\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|\\[menu\\] [a-z_]+ = ")
     # the Guide (tools/kbm/player_menu_guide.txt): Down moves through the topics, Return gives a long page the keys and
     # Down scrolls it, Escape gives them back, Down moves on, Escape closes
@@ -1373,13 +1374,23 @@ if(ST_SDL3)
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
-    # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
+    # ZEPTAR name; then the Cheats section has them all, after Report a Problem
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
+    # Quit to Desktop wants two presses (tools/kbm/player_menu_quit.txt): the run ends at the second, not before
+    st_disc_test(player_menu_quit COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 900 --renderer native --window 1280x720 --render-settings none --ui-open quit
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_quit.txt)
+    set_tests_properties(player_menu_quit PROPERTIES PASS_REGULAR_EXPRESSION
+        "quit: press again.*quit: press again.*player menu: display, .*player menu: quit, .*quit: press again.*quit to desktop\n.*the window was closed, or Quit to Desktop"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|quit to desktop.*player menu: display")
+    # General's save slot: what Quick Save and Quick Load do in the current slot, another and a new one
+    st_disc_test(menu_save_slots COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_menu_save_slots -P ${CMAKE_SOURCE_DIR}/cmake/menu_save_slots.cmake)
     # the Cheats section used: Invincible on, a teleport (the menu closes), All Equipment (given once play resumes)
     st_disc_test(player_menu_cheats_use COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 1100 --renderer native --window 1280x720 --render-settings none --ui-open map
@@ -1607,7 +1618,7 @@ if(ST_SDL3)
         --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats/oracle)
     set_tests_properties(automap_hover_hint PROPERTIES PASS_REGULAR_EXPRESSION
         "1 hints from .*hover: Door[|]TEST HINT: THE FIXTURE'S[|]SECOND LINE[|][(]object #2 in area 12[)].*amap_full_000900.png")
-    # the Map tab with its cheat rows
+    # the Interface section at the map's rows (an older id, map), and at its end
     st_disc_test(automap_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 700 --renderer native --window 1280x960 --automap-cheat secrets,hints --ui-shot map@450,map:end@500
         --ui-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats)

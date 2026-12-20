@@ -5,7 +5,7 @@
 // The settings tabs are tables of Rows (menu_rows.h): each row is a settings-file key, changed live through
 // render_set_option and written into settings.ini at once. The Tools tab has the save states, the quick saves,
 // the teleport, the pictures-a-second readout and the renderer's debug view. The Controls tab is
-// menu_controls.cpp's. The Map tab has the automap's settings; the automap itself (port/ui/automap_view.cpp,
+// menu_controls.cpp's. The Interface tab has the automap's settings; the automap itself (port/ui/automap_view.cpp,
 // docs/AUTOMAP.md) is drawn in this menu's ImGui frame, under its windows, and its full map holds the input and the
 // game as the menu does.
 //
@@ -106,7 +106,7 @@ struct Shot {
     char tab[32];
     unsigned int vblank;
     ShotKind kind;
-    bool end; // --ui-shot TAB:end@VBLANK: the tab scrolled to its end (the Map tab's cheats)
+    bool end; // --ui-shot TAB:end@VBLANK: the tab scrolled to its end (the Interface tab's cheats)
     char row[24]; // --ui-shot TAB:ROW@VBLANK: the focus on that row (a number; on the Guide a topic's id), or ""
 };
 const int MAX_SHOTS = 16;
@@ -177,7 +177,7 @@ int tab_index(const char *id) {
 // --ui-open's and --ui-shot's names: a player menu section ("display"), else a developers' menu tab ("tools", or
 // "dev-display" for the developers' tab of a name the player menu also has)
 int dev_tab_of(const char *id) {
-    return tab_index(std::strncmp(id, "dev-", 4) == 0 ? id + 4 : id);
+    return tab_index(player_menu::section_now(std::strncmp(id, "dev-", 4) == 0 ? id + 4 : id));
 }
 
 bool is_player_section(const char *id) {
@@ -1152,8 +1152,8 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
 extern "C" const char *menu_usage(void) {
     return "the menus (docs/F1_MENU.md): F1 the player menu, Shift+F1 the developers' menu\n"
            "  --ui-open TAB     open a menu at the start on TAB: a player menu section (display, graphics,\n"
-           "                    framerate, audio, controls, bindings, gameplay, map, guide, updates, report,\n"
-           "                    cheats), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
+           "                    audio, controls, bindings, gameplay, interface, general, guide, report, cheats,\n"
+           "                    quit; the older framerate, map, updates and menu open where their rows are now), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
            "                    has: dev-display), or the first-start setup (setup, or setup-PAGE: welcome,\n"
            "                    controls, display, ready)\n"
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
