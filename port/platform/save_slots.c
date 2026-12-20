@@ -300,6 +300,19 @@ int port_save_slot_parse_option(int argc, char **argv, int *i) {
     return 1;
 }
 
+void port_save_slot_make_current(int slot) {
+    char text[16];
+
+    if (slot == current) {
+        return;
+    }
+    snprintf(text, sizeof text, "%d", slot);
+    if (render_set_option("current_slot", text) == 0) {
+        render_settings_save();
+    }
+    port_log("[saves] slot %d is the current slot\n", current);
+}
+
 void port_save_slot_options_done(void) {
     char folder[1000];
 

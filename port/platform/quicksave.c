@@ -54,7 +54,8 @@ typedef SaveFileHeader QuickHeader;
 
 typedef struct {
     int kind;              /* PORT_QUICK_ */
-    int ring;              /* the current save slot's ring (F2, F4): path is set once the member is chosen */
+    int ring;              /* a save slot's ring (F2, F4): path is set once the member is chosen */
+    int slot;              /* that ring's slot (0 the current one); it becomes the current one when it is done */
     char path[1024];       /* the quick save's file ("" a ring's member not chosen yet) */
     int area, place;       /* a teleport */
     int exact;             /* a teleport to `to`, not to an arrival point */
@@ -105,9 +106,27 @@ static void exact_path(char *out, size_t size, const char *quick) {
     save_file_sidecar(out, size, quick, "ststate");
 }
 
-/* the name a message gives the save: "" for the slot's ring (nothing to name: "Saved"), else its file */
+/* the slot of a ring's request */
+static int slot_of(const Request *r) {
+    return r->slot != 0 ? r->slot : port_save_slot();
+}
+
+/* the name a message gives the save: "" for the current slot's ring (nothing to name: "Saved"), another slot's name,
+ * else its file */
 static void describe(char *out, size_t size, const Request *r) {
-    snprintf(out, size, "%s", r->ring ? "" : r->path);
+    if (r->ring && slot_of(r) != port_save_slot()) {
+        port_save_slot_name(r->slot, out, size);
+    } else {
+        snprintf(out, size, "%s", r->ring ? "" : r->path);
+    }
+}
+
+/* a ring's save written or loaded: its slot is the one played now */
+static void slot_done(const Request *r) {
+    if (r->ring) {
+        port_save_slot_make_current(slot_of(r));
+        port_save_slot_played(); /* (slot.ini: last_played) */
+    }
 }
 
 /* "what" or "what: name" */
@@ -144,6 +163,16 @@ void port_quick_request_save(void) {
 
 void port_quick_request_load(void) {
     start(PORT_QUICK_LOAD, 1, NULL);
+}
+
+void port_quick_request_save_in(int slot) {
+    start(PORT_QUICK_SAVE, 1, NULL);
+    active.slot = slot;
+}
+
+void port_quick_request_load_from(int slot, const char *path) {
+    start(PORT_QUICK_LOAD, 1, path);
+    active.slot = slot;
 }
 
 /* ---- The teleport's target (F9, F10) -------------------------------------------------------- */
@@ -300,11 +329,11 @@ static int read_quick(const char *path, QuickHeader *h, uint8_t *image, size_t m
     return save_file_read(path, h, image, max);
 }
 
-/* ---- The ring: the current save slot's last three quick saves ----------------------------------------- */
-static void ring_member(char *out, size_t size, int i, int create) {
+/* ---- The ring: a save slot's last three quick saves --------------------------------------------------- */
+static void ring_member(int slot, char *out, size_t size, int i, int create) {
     char folder[900];
 
-    port_save_slot_folder(folder, sizeof folder, "quick", create);
+    port_save_slot_folder_of(slot, folder, sizeof folder, "quick", create);
     snprintf(out, size, "%s/q%d.stquick", folder, i);
 }
 
@@ -315,7 +344,7 @@ static int newer(const QuickHeader *a, const QuickHeader *b) {
 
 /* the member F4 loads, the newest quick save that reads (-1: none), or with for_save the one F2 writes: the first
  * that holds none that reads, else the oldest */
-static int ring_pick(int for_save) {
+static int ring_pick(int slot, int for_save) {
     QuickHeader h, best;
     int i, pick = -1;
 
@@ -323,7 +352,7 @@ static int ring_pick(int for_save) {
     for (i = 0; i < RING; i++) {
         char path[1024];
 
-        ring_member(path, sizeof path, i, 0);
+        ring_member(slot, path, sizeof path, i, 0);
         if (!read_quick(path, &h, NULL, IMAGE_MAX)) {
             if (for_save) {
                 return i;
@@ -339,12 +368,12 @@ static int ring_pick(int for_save) {
 }
 
 int port_quick_newest(char *out, int size) {
-    int i = ring_pick(0);
+    int i = ring_pick(port_save_slot(), 0);
 
     if (i < 0) {
         return 0;
     }
-    ring_member(out, (size_t)size, i, 0);
+    ring_member(port_save_slot(), out, (size_t)size, i, 0);
     return 1;
 }
 
@@ -355,14 +384,22 @@ static int ring_resolve_load(Request *r) {
     if (!r->ring || r->path[0] != 0) {
         return 1;
     }
-    i = ring_pick(0);
+    i = ring_pick(slot_of(r), 0);
     if (i < 0) {
         notify_nothing(r);
         return 0;
     }
-    ring_member(r->path, sizeof r->path, i, 0);
-    port_log("[quick] slot %d: the newest quick save is q%d\n", port_save_slot(), i);
+    ring_member(slot_of(r), r->path, sizeof r->path, i, 0);
+    port_log("[quick] slot %d: the newest quick save is q%d\n", slot_of(r), i);
     return 1;
+}
+
+/* a quick save asked for in another slot than the current one: only into a slot with no saves (looked at again here:
+ * the menu's answer may be old) */
+static int slot_free(int slot) {
+    static PortSaveEntry one;
+
+    return slot == port_save_slot() || port_saves_list(slot, 1, 1, &one, 1) == 0;
 }
 
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
@@ -371,11 +408,17 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     int ok;
 
     describe(name, sizeof(name), &active);
+    if (active.ring && !slot_free(slot_of(&active))) {
+        port_log("[quick] slot %d holds another playthrough's saves: nothing written\n", active.slot);
+        port_state_notify("Save: %s holds another playthrough", name);
+        active.kind = PORT_QUICK_NONE;
+        return 0;
+    }
     if (active.ring) {
-        int i = ring_pick(1);
+        int i = ring_pick(slot_of(&active), 1);
 
-        ring_member(active.path, sizeof active.path, i, 1);
-        port_log("[quick] slot %d: F2 writes q%d\n", port_save_slot(), i);
+        ring_member(slot_of(&active), active.path, sizeof active.path, i, 1);
+        port_log("[quick] slot %d: F2 writes q%d\n", slot_of(&active), i);
     }
     quick_path(path, sizeof(path), &active);
     save_file_header(&h, SAVE_KIND_QUICK, size, info, port_build_id());
@@ -396,9 +439,7 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     save_thumb_write(thumb); /* and its picture: qN.stthumb */
     port_log("[quick] saved: %s (area %d)\n", path, info->area);
     notify_named("Saved", name);
-    if (active.ring) {
-        port_save_slot_played(); /* (slot.ini: last_played) */
-    }
+    slot_done(&active);
     return 1;
 }
 
@@ -472,8 +513,8 @@ static int load_exact_now(void) {
 }
 
 void port_quick_exact_loaded(void) {
-    if (handed.kind == PORT_QUICK_LOAD && handed.ring) {
-        port_save_slot_played(); /* (slot.ini: last_played) */
+    if (handed.kind == PORT_QUICK_LOAD) {
+        slot_done(&handed);
     }
     handed.kind = PORT_QUICK_NONE;
 }
@@ -554,8 +595,8 @@ static void done_now(const PortQuickInfo *now) {
             port_state_notify("Loaded quick save%s%s", name[0] ? ": " : "", name);
         }
     }
-    if (active.kind == PORT_QUICK_LOAD && active.ring) {
-        port_save_slot_played(); /* (slot.ini: last_played) */
+    if (active.kind == PORT_QUICK_LOAD) {
+        slot_done(&active);
     }
     asked_known = 0;
     active.kind = PORT_QUICK_NONE;
