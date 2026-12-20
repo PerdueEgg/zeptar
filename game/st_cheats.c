@@ -47,6 +47,7 @@
 #include <port/host.h>
 #include <port/names.h>
 #include <port/savestate.h>
+#include "st_seam.h"
 
 int sprintf(char *out, const char *format, ...);
 
@@ -72,6 +73,9 @@ static StWarp ground;      /* where the player last stood */
 static int ground_known;
 
 void player_kill(int unused) {
+    if (st_seam_behind()) {
+        return; /* (a seamless door's other area: nobody is in it) */
+    }
     if (port_cheat_invincible()) {
         kill_refused = 1;
         return;
@@ -80,6 +84,9 @@ void player_kill(int unused) {
 }
 
 void player_check_fall_death(void) {
+    if (st_seam_behind()) {
+        return;
+    }
     if (!port_cheat_invincible()) {
         st_player_check_fall_death();
         return;
@@ -109,6 +116,9 @@ static void hp_back(int hp) {
 void player_hit(u16 *damage, u16 scale, u16 effect, long *from) {
     int hp = viewer.hp;
 
+    if (st_seam_blow(damage, scale, effect, (const VECTOR *)from)) {
+        return; /* (through a seamless door: game/st_seam_fight.c) */
+    }
     if (!port_cheat_invincible() || viewer.state == VIEWER_STATE_DYING) {
         st_player_hit(damage, scale, effect, from);
         return;

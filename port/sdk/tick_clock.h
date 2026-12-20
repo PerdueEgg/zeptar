@@ -17,6 +17,8 @@ void tick_clock_reset(void);
 /* the next tick: how many vblanks after the last one (2 .. 5), `last` the vblank the last wait returned at. Nothing is
  * carried over from a wait that was not a tick's */
 int tick_clock_next(unsigned int last);
+/* what that gave last: the other area's game of a seamless door ticks with the player's, and has no clock of its own */
+int tick_clock_last(void);
 /* that tick's wait returned at vblank `now` (`late`: past the vblank it was due) */
 void tick_clock_arrived(unsigned int now, int late);
 /* how long after vblank `now` the even time of the tick that came at it lies, in vblanks (0 .. under 1); 0 when no tick

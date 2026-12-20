@@ -46,6 +46,7 @@ static const struct {
     { "stick_controls", { "tank", "twin", "twin" } },
     /* conveniences and changes to play: Remake only */
     { "status_display", { "0", "0", "1" } },
+    { "seamless_doors", { "0", "0", "1" } },
     { "skip_area_blackout", { "0", "0", "1" } },
     { "auto_key", { "0", "0", "1" } },
     { "potions_first", { "0", "0", "1" } },

@@ -344,6 +344,21 @@ int port_fiber_on_game(const void *here) {
            (const unsigned char *)here < stack_top();
 }
 
+/* The stack in use and where the game left it (port/platform/savestate.c, sync_live). Run on the host's stack only. */
+void port_fiber_live_state(PortStateIo *io) {
+    unsigned char *bottom = stack_bottom(), *from;
+
+    PORT_STATE(io, game_sp);
+    /* (and what the last calls left below it: the game reads locals it never set) */
+    from = (unsigned char *)game_sp - bottom > 0x10000 ? (unsigned char *)game_sp - 0x10000 : bottom;
+    port_state_bytes(io, from, (port_state_size)(bottom + GAME_STACK_SIZE - from));
+#if PORT_ASAN
+    if (io->loading) {
+        port_asan_unpoison(stack_bottom(), GAME_STACK_SIZE);
+    }
+#endif
+}
+
 /* The whole stack and where the game left it. Run on the host's stack only. */
 void port_fiber_state(PortStateIo *io) {
     PORT_STATE(io, game_sp);

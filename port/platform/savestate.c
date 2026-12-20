@@ -54,6 +54,7 @@
 #include <port/images.h>
 #include <port/platform.h>
 #include <port/savestate.h>
+#include <port/seam.h>
 #include <port/replay.h>
 #include <audio.h>
 
@@ -654,6 +655,7 @@ static int load(int slot, const char *file, const char *quick_name) {
     render_records_reset(); /* the native renderer's records are not in a state: the next picture snaps */
     port_cinematic_reset("a state was loaded");
     port_controls_state_loaded(); /* (nothing held, no mouse movement waiting: docs/CONTROLS.md) */
+    port_seam_loaded(); /* (the scene behind an open door is not in a state) */
     menu_load_reset(); /* the host's menu-load flag is not in a state: no load is in progress (port/sdk/menu_load.c) */
     /* the boot movies' skip follows the state's program, not the one the load was made in: a state loaded during
      * STR.EXE would otherwise keep it on, and it keeps every new START and CROSS press (interact) from the game */
@@ -698,6 +700,7 @@ static void host_vblank(void) {
     port_quick_vblank(); /* quick saves: move a request on (port/platform/quicksave.c) */
     port_setup_preview_vblank(); /* (only the setup's hidden run: port/platform/setup_preview_child.c) */
     service();
+    port_seam_service(); /* a seamless door: the other area's tick (port/platform/seam.c) */
 }
 
 /* The end of each vblank: the host's work runs on the host's stack, so that what the libraries
@@ -711,6 +714,63 @@ void port_state_safe_point(void) {
         return;
     }
     port_fiber_to_host();
+}
+
+/* ---- The two games of a seamless door (port/platform/seam.c), kept in memory, at a safe point on the host's stack ----
+ * What the one in play changes: not the other programs' images, the memory card, the MDEC or the automap (which
+ * follows the player). */
+
+static void sync_live(StateBuffer *b) {
+    PortStateIo *io = &b->io;
+    int i;
+
+    port_state_swapping = 1;
+    port_memory_state(io);
+    for (i = 0; i < port_image_count; i++) {
+        if (strncmp(port_images[i].name, "prg_", 4) != 0) {
+            image_state(io, &port_images[i]);
+        }
+    }
+    port_fiber_live_state(io);
+    port_etc_state(io);
+    port_api_state(io);
+    port_cd_state(io);
+    port_heap_state(io);
+    port_libc_state(io);
+    port_pad_state(io);
+    port_snd_state(io);
+    port_overlay_state(io);
+    port_gpu_state(io);
+    port_gte_state(io);
+    port_spu_state(io);
+    port_xa_state(io);
+    port_audio_state(io);
+#if PORT_ASAN
+    port_block_heap_asan_state(io);
+    if (io->loading) {
+        port_asan_resync();
+    }
+#endif
+    port_state_swapping = 0;
+}
+
+static StateBuffer live[2];
+
+int port_state_live_ready(void) {
+    return unavailable() == NULL && busy() == NULL;
+}
+
+void port_state_live_keep(int which) {
+    live[which].io.bytes = buffer_bytes;
+    live[which].io.loading = 0;
+    live[which].size = 0;
+    sync_live(&live[which]);
+}
+
+void port_state_live_play(int which) {
+    live[which].io.loading = 1;
+    live[which].at = 0;
+    sync_live(&live[which]);
 }
 
 /* The machine as it boots (the game's fiber not yet started, every image as built), kept in memory:
@@ -732,6 +792,7 @@ int port_state_boot_into_game(void) {
     boot.io.loading = 1;
     boot.at = 0;
     sync_all(&boot);
+    port_seam_loaded();
     port_options.start_program = "st"; /* port_programs_run: straight to ST.EXE, as after OPTXT */
     port_options.skip_frontend = 0;
     port_log("[state] the machine reset to its boot state: on to ST.EXE\n");

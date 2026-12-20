@@ -36,6 +36,10 @@ static void exact(int percent, int vblanks) {
         int wait = tick_clock_next(now);
         double even;
 
+        if (tick_clock_last() != wait) {
+            CHECK(0, "%d%%: the last wait", percent);
+            return;
+        }
         now += (unsigned int)wait;
         tick_clock_arrived(now, 0);
         even = (double)k * 300.0 / percent;

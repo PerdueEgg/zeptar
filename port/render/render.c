@@ -146,6 +146,7 @@ RenderSettings render_settings = {
     1,             /* message_dim: modern */
     1,             /* auto_key: on */
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
+    -1,            /* seamless_doors: 1 with a window, 0 headless (render_options_done) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
     100,           /* game_speed: the PS1's */
@@ -496,6 +497,8 @@ static int set_option(const char *key, const char *value) {
             return -1;
         }
         render_settings.fov = (int)n;
+    } else if (strcmp(key, "seamless_doors") == 0) {
+        return on_off(value, &render_settings.seamless_doors);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         return on_off(value, &render_settings.skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -605,7 +608,7 @@ static const char *const option_names[] = {
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
     "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
-    "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "game_speed", "gpu",
+    "fov", "message_dim", "auto_key", "fast_menu_loads", "seamless_doors", "skip_area_blackout", "status_display", "game_speed", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
@@ -815,6 +818,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->crt_glow);
     } else if (strcmp(key, "fov") == 0) {
         snprintf(out, (size_t)size, "%d", s->fov);
+    } else if (strcmp(key, "seamless_doors") == 0) {
+        snprintf(out, (size_t)size, "%d", s->seamless_doors);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         snprintf(out, (size_t)size, "%d", s->skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -916,7 +921,8 @@ static const struct {
     { "--automap-trail-steps", "automap_trail_steps" },
     { "--automap-area-name", "automap_minimap_area_name" },
     { "--auto-key", "auto_key" }, { "--fast-menu-loads", "fast_menu_loads" },
-    { "--skip-area-blackout", "skip_area_blackout" }, { "--game-speed", "game_speed" },
+    { "--skip-area-blackout", "skip_area_blackout" }, { "--seamless-doors", "seamless_doors" },
+    { "--game-speed", "game_speed" },
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
@@ -1248,6 +1254,9 @@ static const char settings_template[] =
     "# gameplay (docs/GAMEPLAY.md): no black screen for 2 seconds before an area's title, the world shows (1;\n"
     "# the native renderer, display only); 0: the PS1's blackout. The PS1 look restores the PS1's\n"
     "skip_area_blackout = 1\n"
+    "# a door to another area opens onto that area, seen through the doorway and walked into, with no black\n"
+    "# screen (1; the native renderer); 0: the PS1's doors. The PS1 look restores the PS1's\n"
+    "seamless_doors = 1\n"
     "# the status icons (ailments, timed effects) as a list by the minimap: icon, a bar of the time left, seconds\n"
     "# (1; the native renderer, display only); 0: the PS1's icons. The PS1 look restores the PS1's\n"
     "status_display = 1\n"
@@ -1929,6 +1938,9 @@ int render_options_done(void) {
     if (render_settings.gpu == RENDER_GPU_UNSET) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
     }
+    if (render_settings.seamless_doors < 0) {
+        render_settings.seamless_doors = port_options.headless ? 0 : 1;
+    }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;
     }
@@ -1964,6 +1976,8 @@ static int oracle_filter(const void *prim, int from_drawprim) {
 /* ---- drawing ----------------------------------------------------------------------------------- */
 
 /* the read-back buffers hold a w x h picture (M2g: 4K, supersampled); 0: they do */
+static r_u32 seam_vram; /* seamless doors: the kept scene whose textures the backend has */
+
 static int ensure_pixels(int w, int h) {
     size_t need = (size_t)w * (size_t)h * 4;
 
@@ -1999,6 +2013,7 @@ int render_init(const RenderBackend *b, int es) {
         return -1;
     }
     backend = b;
+    seam_vram = 0; /* (a new backend has no scene's textures) */
     if (ensure_pixels(640, 480) != 0) {
         return -1;
     }
@@ -2215,12 +2230,50 @@ static RInterp pic_interp;
 static RDrawCtx pic_ctx;
 static int pic_ctx_valid;
 
+/* ---- seamless doors (docs/SEAMLESS.md) ---- */
+
+static RDrawList seam_list;
+static RDrawOut seam_out, seam_shots;
+
+int render_seam_ready(void) {
+    return backend != NULL && backend->scene_vram != NULL && render_settings.mode == RENDER_NATIVE && !render_settings.ps1_look;
+}
+
+/* the doorway in the camera space of `c`, a camera in `side`'s area; its scene is cut as the eye stands */
+static void seam_cut(const RSeamSide *side, const RCamera *c, RSeamCut *cut) {
+    double out[3] = { side->axis[0], 0.0, side->axis[1] }, across[3] = { -side->axis[1], 0.0, side->axis[0] };
+    double down[3] = { 0.0, 1.0, 0.0 };
+    const double *from[3] = { out, across, down };
+    float *to[3] = { cut->out, cut->across, cut->up };
+    int i, j, k;
+
+    /* camera = r (world - eye) + t: axis . (world - at) = (r axis) . (camera - t) + axis . (eye - at) */
+    for (k = 0; k < 3; k++) {
+        double w = 0.0;
+
+        for (i = 0; i < 3; i++) {
+            double v = 0.0;
+
+            for (j = 0; j < 3; j++) {
+                v += c->r[i][j] * from[k][j];
+            }
+            to[k][i] = (float)v;
+            w += v * c->t[i] - from[k][i] * (c->eye[i] - side->at[i]);
+        }
+        to[k][3] = (float)(k == 0 ? w - side->cut : w);
+    }
+    cut->cut = cut->out[3] >= 0.0f ? R_SEAM_NEAR : R_SEAM_FAR;
+    cut->half = 1024.0f;
+    cut->top = (float)side->height;
+}
+
 /* the record's primitives into the bound target (ms_clear: the multisampled 3D starts from this colour, else
  * from the target's picture) */
 static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame *prev, uint64_t now_ns, const RView *v,
     const float *ms_clear) {
     RDrawCtx ctx;
     RUniforms u;
+    RSeamCut cut;
     float wide = v->box_w > 0 ? 1.0f : v->wide;
 
     ctx.cur = cur;
@@ -2229,6 +2282,11 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
     ctx.settings = s;
     ctx.wide = wide;
     ctx.ip = NULL;
+    ctx.seam_leaf = cur != NULL && cur->seam.on ? cur->seam.here.leaf : 0;
+    ctx.seam_scene = 0;
+    ctx.seam_crossed = cur != NULL && prev != NULL && render_seam_crossed(cur, prev);
+    ctx.seam_guests = NULL;
+    ctx.seam_cut = NULL;
     /* M2h: a picture between the ticks (not in the comparison or a saved screen: prev is NULL; not headless with one
      * picture per frame shown, whose pictures are the ticks themselves, as before). In the PS1 look too: the world
      * and the models are then replayed through the picture's camera in the PS1's arithmetic (render_world.c,
@@ -2261,12 +2319,33 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
         }
         render_interp_flight(&pic_interp, cur, prev);
         ctx.ip = &pic_interp;
+        if (render_seam_crossed(cur, prev)) {
+            /* the last tick was the other area's: this one's things are paired with its scene behind the door then */
+            ctx.prev = render_seam_scene(cur->seam.own_before);
+            memset(&pic_interp.prev, 0, sizeof pic_interp.prev);
+            if (ctx.prev != NULL) {
+                render_camera_of(ctx.prev, &pic_interp.prev);
+            }
+        }
         pic_ctx = ctx;
         pic_ctx_valid = 1;
     } else {
         ctx.t = 1.0f;
     }
     list.path_mask = s->draw_only;
+    if (cur != NULL && cur->seam.on && render_seam_ready() && !s->ps1_look && render_seam_scene(cur->seam.scene) != NULL) {
+        RCamera cam;
+
+        if (ctx.ip != NULL && ctx.ip->view.valid) {
+            cam = ctx.ip->view;
+        } else {
+            render_camera_of(cur, &cam);
+        }
+        if (cam.valid) {
+            seam_cut(&cur->seam.here, &cam, &cut);
+            ctx.seam_cut = &cut;
+        }
+    }
     build_timed(&ctx, cur);
     if (pic_texanim_on) {
         render_texanim_verts(&pic_texanim, out.verts, out.nverts); /* (smooth texture animation: the scrolling pages) */
@@ -2315,7 +2394,64 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
             u.fog.far_z = u.fog.near_z + (u.fog.far_z - u.fog.near_z) * s->draw_distance;
         }
     }
-    render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear);
+    if (cur != NULL && cur->seam.on && render_seam_ready() && !s->ps1_look && u.view == 0) {
+        const RFrame *scene = render_seam_scene(cur->seam.scene), *before = NULL;
+        RInterp ip;
+        RCamera cam;
+        RDrawCtx sc = ctx;
+        RUniforms su = u;
+        int shots;
+
+        if (ctx.ip != NULL && ctx.ip->view.valid) {
+            cam = ctx.ip->view;
+        } else {
+            render_camera_of(cur, &cam);
+        }
+        if (scene != NULL && cam.valid) {
+            seam_cut(&cur->seam.here, &cam, &u.seam);
+            memset(&ip, 0, sizeof ip);
+            /* its things move from where they were in the last tick's scene, as this area's do */
+            if (ctx.ip != NULL && ctx.ip->on && prev != NULL && prev->seam.on && prev->seam.scene != cur->seam.scene &&
+                    !render_seam_crossed(cur, prev)) {
+                before = render_seam_scene(prev->seam.scene);
+            }
+            ip.t = ip.tcam = before != NULL ? ctx.t : 1.0f;
+            ip.on = 1;
+            render_camera_of(scene, &ip.cur);
+            if (before != NULL) {
+                render_camera_of(before, &ip.prev);
+            }
+            render_seam_camera(&cur->seam, &cam, &ip.view);
+            sc.cur = scene;
+            sc.prev = before;
+            sc.t = ip.t;
+            sc.ip = &ip;
+            sc.seam_leaf = cur->seam.there.leaf;
+            sc.seam_scene = 1;
+            sc.seam_guests = cur->seam.guests;
+            seam_cut(&cur->seam.there, &ip.view, &su.seam);
+            su.seam.scene = 1;
+            su.seam.top = u.seam.top = su.seam.top < u.seam.top ? su.seam.top : u.seam.top;
+            su.seam.cut = u.seam.cut == R_SEAM_NEAR ? R_SEAM_FAR : R_SEAM_NEAR; /* (one eye: never both the same) */
+            sc.seam_cut = &su.seam;
+            seam_list.path_mask = s->draw_only;
+            render_build(&sc, &seam_list, &seam_out);
+            shots = (sc.seam_guests[0] | sc.seam_guests[1] | sc.seam_guests[2] | sc.seam_guests[3]) != 0;
+            if (shots) {
+                sc.seam_scene = R_SEAM_SHOTS;
+                render_build(&sc, &seam_list, &seam_shots);
+            }
+            su.fog = scene->fog;
+            su.fog.far_z = su.fog.near_z + (su.fog.far_z - su.fog.near_z) * s->draw_distance;
+            if (seam_vram != scene->vram_serial) {
+                backend->scene_vram(scene->vram);
+                seam_vram = scene->vram_serial;
+            }
+            render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear, &seam_out, shots ? &seam_shots : NULL, &su);
+            return;
+        }
+    }
+    render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear, NULL, NULL, NULL);
 }
 
 /* the filter flags of a picture shown from VRAM (the PS1 look: nearest) */

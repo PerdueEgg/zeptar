@@ -10,6 +10,7 @@ static int carried;         /* the last tick's even time is carried / speed vbla
 static int tick_seen;       /* a tick's wait returned ... */
 static unsigned int tick_at; /* ... at this vblank */
 static int blink_carried;
+static int waited = PORT_TICK_VBLANKS_RETAIL; /* what tick_clock_next gave last */
 
 void tick_clock_set_speed(int percent) {
     percent = percent < PORT_GAME_SPEED_MIN ? PORT_GAME_SPEED_MIN
@@ -34,7 +35,12 @@ int tick_clock_next(unsigned int last) {
     }
     units = TICK_UNITS + carried;
     carried = units % speed;
-    return units / speed;
+    waited = units / speed;
+    return waited;
+}
+
+int tick_clock_last(void) {
+    return waited;
 }
 
 void tick_clock_arrived(unsigned int now, int late) {

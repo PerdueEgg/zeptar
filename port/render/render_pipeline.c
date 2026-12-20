@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include <port/host.h>
+#include <port/render_model.h>
 #include "render.h"
 
 /* a record draws the world (play, a shop, a dialogue over the live world) */
@@ -215,6 +216,9 @@ static void put_vertex(RGpuVertex *o, const RPrim *p, const RVertex *v, const RV
     o->uv_min[1] = rect[1];
     o->uv_max[0] = rect[2];
     o->uv_max[1] = rect[3];
+    if ((p->flags & R_PRIM_WHOLE) != 0 && p->pad != 0) {
+        o->a = p->pad; /* (RModelPart.fade) */
+    }
 }
 
 static void add_batch(RDrawOut *out, int first, int count, int blend, int test, int write, int pass, int merge) {
@@ -294,6 +298,86 @@ static int extend_fill(const RPrim *p, int n, RVertex *ev) {
     return 1;
 }
 
+/* A seamless door's scene ends at the plane: its faces from `first` on that lie wholly beyond it are not drawn at all
+ * (the shader cuts what crosses it). An area's copy of the doorway's frame may begin right at the plane, painted black:
+ * slivers of it would show between the two scenes' edges */
+static void seam_drop(const RSeamCut *cut, RDrawList *list, int first) {
+    int j, k = first, i;
+
+    for (j = first; j < list->count; j++) {
+        const RPrim *p = &list->prims[j];
+        int n = (p->flags & R_PRIM_QUAD) != 0 ? 4 : 3, gone;
+        float most = 0.0f;
+
+        gone = p->space == R_SPACE_VIEW && p->layer == R_LAYER_SCENE && (p->flags & R_PRIM_WHOLE) == 0;
+        for (i = 0; i < n && gone; i++) {
+            const RVertex *v = &p->v[i];
+            float past = cut->out[0] * v->x + cut->out[1] * v->y + cut->out[2] * v->z - cut->out[3];
+
+            if (cut->cut == R_SEAM_FAR) { /* (whose own room is the side that is drawn) */
+                gone = past > -0.5f;
+            } else { /* only the doorway's own: elsewhere the area may go on */
+                float a = cut->across[0] * v->x + cut->across[1] * v->y + cut->across[2] * v->z - cut->across[3];
+                float h = cut->up[0] * v->x + cut->up[1] * v->y + cut->up[2] * v->z - cut->up[3];
+
+                most = past > most ? past : most;
+                gone = past > -0.5f && past < 700.0f && a > -cut->half - 2.0f && a < cut->half + 2.0f && h < 66.0f &&
+                    h > -cut->top - 2.0f;
+            }
+        }
+        if (cut->cut != R_SEAM_FAR && most < 8.0f) {
+            gone = 0; /* (a wall that the doorway is in stands in the plane itself) */
+        }
+        if (!gone) {
+            if (k != j) {
+                list->prims[k] = list->prims[j];
+            }
+            list->seq[k] = (r_u32)k;
+            k++;
+        }
+    }
+    list->count = k;
+}
+
+/* RModelPart.fade at this picture, between the two ticks: the player's area's moves on from what it was; the other's,
+ * under it, stays until his is all there */
+static r_u8 leaf_fade(const RDrawCtx *ctx, const RChunk *c, const RChunk *pair) {
+    int to = ((const RModelPart *)render_chunk_payload(c))->fade, from, at;
+
+    if (ctx->seam_scene && ctx->seam_crossed) { /* (its picture is from before he came through) */
+        return (r_u8)(to == 0 ? 0 : R_LEAF_UNSEEN);
+    }
+    if (pair == NULL || ctx->t >= 1.0f) {
+        return (r_u8)(ctx->seam_scene && to != R_LEAF_UNSEEN ? 0 : to);
+    }
+    from = ((const RModelPart *)render_chunk_payload(pair))->fade;
+    if (ctx->seam_scene) {
+        return (r_u8)(to == R_LEAF_UNSEEN && from == R_LEAF_UNSEEN ? to : 0); /* (he may just have left it) */
+    }
+    /* (as an opacity: unseen 0, all of it 255) */
+    from = from == R_LEAF_UNSEEN ? 0 : from == 0 ? 255 : from;
+    to = to == R_LEAF_UNSEEN ? 0 : to == 0 ? 255 : to;
+    at = from + (int)((float)(to - from) * ctx->t);
+    if (from == 255 && to == 255) {
+        return 0;
+    }
+    return (r_u8)(at > 254 ? 254 : at <= 0 ? R_LEAF_UNSEEN : at); /* (not yet 0: the other one is there too) */
+}
+
+/* a door's leaf over the other area's, which is in the same place: the same picture from a little nearer the eye, so that
+ * it is the one in front */
+static void leaf_nearer(RPrim *p, float by) {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        float k = p->v[i].z > 2.5f * by ? 1.0f - by / p->v[i].z : 0.6f;
+
+        p->v[i].x *= k;
+        p->v[i].y *= k;
+        p->v[i].z *= k;
+    }
+}
+
 void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
     static int *order;
     static int order_cap;
@@ -308,10 +392,20 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
     out->nbatches = 0;
     if (ctx->cur != NULL) {
         for (i = 0; i < ctx->cur->chunk_count; i++) {
-            const RChunk *c = render_chunk(ctx->cur, i);
+            const RChunk *c = render_chunk(ctx->cur, i), *pair;
             const RenderEmitter *e;
+            int first = list->count, j, guest;
 
             if (c->emitter >= R_EMIT_COUNT) {
+                continue;
+            }
+            if (ctx->seam_scene && (c->emitter == R_EMIT_2D || R_ID_KIND(c->id) == R_KIND_HANDS)) {
+                continue;
+            }
+            /* (its shots at the doorway: a build of their own, drawn over this side's scene) */
+            guest = ctx->seam_scene && R_ID_KIND(c->id) == R_KIND_EFFECT && R_ID_SLOT(c->id) < 128 &&
+                (ctx->seam_guests[R_ID_SLOT(c->id) / 32] >> (R_ID_SLOT(c->id) % 32) & 1) != 0;
+            if (ctx->seam_scene && guest != (ctx->seam_scene == R_SEAM_SHOTS)) {
                 continue;
             }
             e = &render_emitters[c->emitter];
@@ -319,11 +413,42 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
                 continue;
             }
             /* the same identity's chunk of the previous record (M2h: a repeated identity pairs in order) */
-            e->draw(ctx, c,
-                ctx->prev != NULL && c->id != 0
-                    ? render_find_pair_nth(ctx->prev, c->emitter, c->id, render_chunk_rank(ctx->cur, i))
-                    : NULL,
-                list);
+            pair = ctx->prev != NULL && c->id != 0
+                ? render_find_pair_nth(ctx->prev, c->emitter, c->id, render_chunk_rank(ctx->cur, i))
+                : NULL;
+            e->draw(ctx, c, pair, list);
+            if (guest || (ctx->seam_leaf != 0 && R_ID_KIND(c->id) == R_KIND_CREATURE && R_ID_SLOT(c->id) == ctx->seam_leaf)) {
+                r_u8 fade = !guest && c->emitter == R_EMIT_MODEL ? leaf_fade(ctx, c, pair) : 0;
+
+                if (fade == R_LEAF_UNSEEN) {
+                    list->count = first;
+                }
+                for (j = first; j < list->count; j++) {
+                    list->prims[j].flags |= R_PRIM_WHOLE;
+                    list->prims[j].pad = fade;
+                    if (fade != 0) {
+                        leaf_nearer(&list->prims[j], 48.0f);
+                    }
+                }
+            }
+            if (ctx->seam_cut != NULL) {
+                seam_drop(ctx->seam_cut, list, first);
+            }
+            if (ctx->seam_scene) {
+                /* (a kept scene: what has a place in the world, so the doorway can cut it) */
+                int k = first;
+
+                for (j = first; j < list->count; j++) {
+                    if (list->prims[j].space == R_SPACE_VIEW && list->prims[j].layer == R_LAYER_SCENE) {
+                        if (k != j) {
+                            list->prims[k] = list->prims[j];
+                        }
+                        list->seq[k] = (r_u32)k;
+                        k++;
+                    }
+                }
+                list->count = k;
+            }
         }
     }
     if (!grow((void **)&order, &order_cap, list->count, sizeof *order) ||
@@ -377,6 +502,9 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
         }
         if (p->flags & R_PRIM_GHOST) {
             flags |= RGV_GHOST;
+        }
+        if (p->flags & R_PRIM_WHOLE) {
+            flags |= RGV_WHOLE;
         }
         if (p->flags & R_PRIM_SEMI) {
             flags |= RGV_SEMI | (r_u16)((p->abr & 3) << RGV_ABR_SHIFT);
@@ -440,7 +568,9 @@ void render_build(const RDrawCtx *ctx, RDrawList *list, RDrawOut *out) {
             int test = depth && !(p->flags & R_PRIM_NO_DEPTH);
             int write = test && k < opaque_end[layer];
 
-            if (!(p->flags & R_PRIM_SEMI)) {
+            if ((p->flags & R_PRIM_WHOLE) != 0 && p->pad != 0) { /* (its depth too: what is behind it stays behind) */
+                add_batch(out, first, count, RB_BLEND_HALF, test, write, RB_PASS_ALL, merge);
+            } else if (!(p->flags & R_PRIM_SEMI)) {
                 add_batch(out, first, count, RB_BLEND_OFF, test, write, RB_PASS_ALL, merge);
             } else if ((p->abr & 3) == 2) {
                 /* B - F: the texels without STP opaque, then the STP ones subtracted (never merged
@@ -489,8 +619,31 @@ static void draw_range(const RenderBackend *b, const RDrawOut *out, const RUnifo
     }
 }
 
+/* a seamless door's other side, first of the 3D: only what shows through the doorway, under everything else */
+static void draw_beyond(const RenderBackend *b, const RDrawOut *beyond, const RUniforms *bu) {
+    if (beyond != NULL && beyond->nbatches > 0) {
+        b->draw(beyond->verts, beyond->nverts, beyond->batches, beyond->nbatches, bu);
+    }
+}
+
+/* the 3D's batches from `first` on, with a seamless door's shots (NULL: none) after the scene's, under the hands: they
+ * are often semi-transparent, so all that is behind them has to be there */
+static void draw_3d(const RenderBackend *b, const RDrawOut *out, const RUniforms *u, int first, int end,
+    const RDrawOut *shots, const RUniforms *bu) {
+    int scene = out->layer_first[R_LAYER_SCENE + 1];
+
+    if (shots == NULL || shots->nbatches == 0) {
+        draw_range(b, out, u, first, end);
+        return;
+    }
+    scene = scene < first ? first : scene > end ? end : scene;
+    draw_range(b, out, u, first, scene);
+    draw_beyond(b, shots, bu);
+    draw_range(b, out, u, scene, end);
+}
+
 void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUniforms *u, int samples,
-    const float clear_rgb[3]) {
+    const float clear_rgb[3], const RDrawOut *beyond, const RDrawOut *shots, const RUniforms *bu) {
     int first2d = out->layer_first[R_LAYER_2D];
 
     if (out->nbatches == 0) {
@@ -507,16 +660,19 @@ void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUnif
         int ao_end = out->ao_end;
 
         ao_end = ao_end < 0 ? 0 : ao_end > first2d ? first2d : ao_end;
+        draw_beyond(b, beyond, bu);
         draw_range(b, out, u, 0, ao_end);
         b->look_scene(u);
-        draw_range(b, out, u, ao_end, first2d);
+        draw_3d(b, out, u, ao_end, first2d, shots, bu);
         b->look_resolve(u);
     } else if (samples > 1 && first2d > 0 && b->ms_begin != NULL && b->ms_begin(samples, clear_rgb) == 0) {
         /* M2g: the 3D (the scene, the 2D under the hands, the hands) multisampled, resolved before the 2D */
-        draw_range(b, out, u, 0, first2d);
+        draw_beyond(b, beyond, bu);
+        draw_3d(b, out, u, 0, first2d, shots, bu);
         b->ms_resolve();
     } else {
-        draw_range(b, out, u, 0, first2d);
+        draw_beyond(b, beyond, bu);
+        draw_3d(b, out, u, 0, first2d, shots, bu);
     }
     if (out->nbatches > first2d) {
         draw_range(b, out, u, first2d, out->nbatches);
@@ -524,5 +680,5 @@ void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUnif
 }
 
 void render_draw_out(const RenderBackend *b, const RDrawOut *out, const RUniforms *u) {
-    render_draw_out_ms(b, out, u, 0, NULL);
+    render_draw_out_ms(b, out, u, 0, NULL, NULL, NULL, NULL);
 }

@@ -161,6 +161,10 @@ set(ST_SOURCE_PORT_RENAMES_src/game/player/player_damage.c player_hit player_hit
 set(ST_SOURCE_PORT_HEADER_src/game/effect/effect_update.c game/effect/effect.h)
 set(ST_SOURCE_PORT_RENAMES_src/game/effect/effect_update.c effect_update)
 
+# - st.player: player_update.c's calls to the hands' and the steps' updates, defined in the unit's sources before it,
+#   go by game/st_seam_fight.c (a seamless door's other side): its header comes before that source, macros and all.
+set(ST_UNIT_PORT_BEFORE_st.player src/game/player/player_update.c port/seam_player.h)
+
 # Each unit is compiled as one translation unit, like kf's build/gen/tu/: a wrapper that includes its
 # sources in link order. A unit's `defines` are its wrapper's.
 set(ST_TU_DIR ${CMAKE_BINARY_DIR}/gen/tu)
@@ -177,6 +181,13 @@ function(st_unit_wrapper unit out)
     endforeach()
     foreach(src IN LISTS ST_UNIT_${unit}_SOURCES)
         set(undefs)
+        if(ST_UNIT_PORT_BEFORE_${unit})
+            list(GET ST_UNIT_PORT_BEFORE_${unit} 0 before)
+            if(src STREQUAL before)
+                list(GET ST_UNIT_PORT_BEFORE_${unit} 1 header)
+                string(APPEND text "#include <${header}>\n")
+            endif()
+        endif()
         if(DEFINED ST_SOURCE_PORT_RENAMES_${src})
             string(APPEND text "#include <${ST_SOURCE_PORT_HEADER_${src}}>\n")
             foreach(name IN LISTS ST_SOURCE_PORT_RENAMES_${src})
@@ -437,6 +448,10 @@ add_library(st_sdk STATIC
     game/st_use_item.c
     game/st_fx_test.c
     game/st_void_hall.c
+    game/st_seam.c
+    game/st_seam_fight.c
+    game/st_seam_frame.c
+    game/st_shaft.c
     game/st_stats.c
     game/st_menu_sounds.c
     game/st_footsteps.c
@@ -628,6 +643,7 @@ add_library(st_platform STATIC
     port/stats/stats_options.c
     port/stats/stats_creatures.c
     port/platform/savestate.c
+    port/platform/seam.c
     port/platform/setup_preview_child.c
     port/platform/state_file.c
     port/platform/stubs.c
@@ -777,6 +793,10 @@ target_link_libraries(zeptar PRIVATE st_sdk st_gte st_mdec st_movie st_platform 
 # the first definition takes every reference. The st_duplicates test allows only those.
 set(ST_ALLOWED_DUPLICATES game_exit_request overlay_area_hooks)
 target_link_options(zeptar PRIVATE -Wl,--allow-multiple-definition)
+# Fighting through a seamless door (game/st_seam_fight.c): the game's calls to these come by it
+foreach(fn creature_take_damage creatures_update effects_run effect_spawn_attack)
+    target_link_options(zeptar PRIVATE -Wl,--wrap=${fn})
+endforeach()
 # The ASan build wraps the game's block heap (game/st_asan_heap.c): each call keeps the shadow in step
 if(ST_ASAN)
     foreach(fn heap_init heap_alloc heap_free heap_compact heap_find_free heap_block_release heap_merge_free
@@ -1443,7 +1463,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .43 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .44 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -1985,6 +2005,22 @@ foreach(t IN LISTS cinematic_tests)
             -DDIR=${CMAKE_BINARY_DIR}/test_cinematic_${t} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/${events}
             -P ${CMAKE_SOURCE_DIR}/cmake/cinematic_check.cmake)
 endforeach()
+# seamless doors (docs/SEAMLESS.md): a door opened and walked through three times, with nothing held up; with the
+# setting off the game's own door, one area loaded after the other
+set(seamless_door --disc ${ST_TEST_DISC} --headless --no-audio --start st --invincible --max-vblanks 1000
+    --auto-key-test 330:warp:4:299008:268736:292088:2048 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/seamless_door.txt)
+st_disc_test(seamless_door COMMAND zeptar ${seamless_door} --seamless-doors 1)
+set_tests_properties(seamless_door PROPERTIES PASS_REGULAR_EXPRESSION
+    "the other area in [0-9]+ vblanks.*: through, .*: through, .*: through, " FAIL_REGULAR_EXPRESSION "could not|stands still")
+if(ST_VULKAN)
+    st_disc_test(seamless_door_vulkan COMMAND zeptar ${seamless_door} --seamless-doors 1 --gpu vulkan)
+    set_tests_properties(seamless_door_vulkan PROPERTIES ENVIRONMENT "ST_VK_VALIDATION=1;VK_LOADER_LAYERS_DISABLE=~implicit~"
+        PASS_REGULAR_EXPRESSION "\\[vulkan\\] .*: through, .*: through, .*: through, "
+        FAIL_REGULAR_EXPRESSION "\\[vulkan\\] error|did not open|did not start|could not|stands still")
+endif()
+st_disc_test(seamless_door_off COMMAND zeptar ${seamless_door} --seamless-doors 0)
+set_tests_properties(seamless_door_off PROPERTIES PASS_REGULAR_EXPRESSION "area 4. loaded.*area 1. loaded"
+    FAIL_REGULAR_EXPRESSION "\\[seam\\]")
 # a controller's analog sticks in both layouts (docs/CONTROLS.md, "The sticks"): the view and the position exactly
 foreach(layout tank twin)
     st_disc_test(sticks_${layout}

@@ -29,6 +29,7 @@
 #include <port/render_model.h>
 #include <port/render_hooks.h>
 #include "st_render_mesh.h"
+#include "../st_seam.h"
 
 typedef char model_vertex_size[sizeof(RModelVertex) == sizeof(MeshVertex) ? 1 : -1];
 
@@ -125,7 +126,7 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     m->rgb[0] = sp->rgb.r;
     m->rgb[1] = sp->rgb.g;
     m->rgb[2] = sp->rgb.b;
-    m->pad0 = 0;
+    m->fade = (r_u8)(owner_kind == R_KIND_CREATURE ? st_seam_leaf_fade(owner_slot) : 0);
     m->part = (r_u16)part;
     m->model = (r_u16)owner_model;
     m->ot_base = (int)(sp->ot - (owner_layer == R_LAYER_HANDS ? world_state.ot2_cur : world_state.ot_cur));

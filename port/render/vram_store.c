@@ -56,6 +56,19 @@ void vram_store_touch_all(void) {
     vram_store_touch(0, 0, VRAM_STORE_W, VRAM_STORE_H);
 }
 
+void vram_store_dirty_keep(int back) {
+    static unsigned short kept[VRAM_TILES_Y];
+    int i;
+
+    for (i = 0; i < VRAM_TILES_Y; i++) {
+        if (back) {
+            dirty_rows[i] = kept[i];
+        } else {
+            kept[i] = dirty_rows[i];
+        }
+    }
+}
+
 int vram_store_take_dirty(VramRect *out, int max) {
     int n = 0, ty, tx;
 
