@@ -69,6 +69,7 @@ void port_hook_world_draw_pvs(void) {
     int n = vis_lists.n_visible;
     const u16 *vis = vis_ids();
 
+    st_quick_items_frame_drawn(); /* (the quick item strip is in the picture: the player's state is play's again) */
     /* the drawers write their packets from here (the 2D walk skips them) */
     render_rec_3d_begin(SCRATCHPAD->prim, 0);
 

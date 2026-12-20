@@ -21,16 +21,16 @@ execute_process(COMMAND ${EXE} --disc ${DISC} --headless --no-audio --renderer o
 if(NOT r EQUAL 2)
     message(FATAL_ERROR "exited ${r}: ${log}")
 endif()
-file(STRINGS ${log} hands REGEX "^\\[kbm\\] vblank [0-9]+ hands ")
+file(STRINGS ${log} hands REGEX "^\\[kbm\\] vblank [0-9]+ hands right ")
 file(STRINGS ${log} pads REGEX "^\\[kbm\\] vblank [0-9]+ pad ")
 
 # each change of the hands after the equip steps, in order: (vblank range) the hands after it
 set(expect
     "290 299|right 0 reserve 3 left 163 reserve 161"   # the equip steps
     "301 310|right 3 reserve 0 left 163 reserve 161"   # R (300): the right hand swapped
-    "361 370|right 0 reserve 3 left 163 reserve 161"   # the wheel up (360): swapped back
+    "361 370|right 0 reserve 3 left 163 reserve 161"   # R (360): swapped back
     "421 430|right 0 reserve 3 left 161 reserve 163"   # T (420): the left hand swapped
-    "481 490|right 0 reserve 3 left 163 reserve 161"   # the wheel down (480): swapped back
+    "481 490|right 0 reserve 3 left 163 reserve 161"   # T (480): swapped back
     "560 640|right 3 reserve 0 left 163 reserve 161"   # R (546) during the attack (540): after the swing
     "901 910|right 0 reserve 3 left 163 reserve 161"   # R (900) back in play; nothing from R in the menu (760)
 )
@@ -70,5 +70,5 @@ foreach(p IN LISTS pads)
         message(FATAL_ERROR "R pressed a button in the menu: ${p} (${log})")
     endif()
 endforeach()
-message(STATUS "kbm swap: R / the wheel up and T / the wheel down swapped the hands with their reserves; "
+message(STATUS "kbm swap: R and T swapped the hands with their reserves; "
     "R waited for an attack; nothing in the menu")

@@ -104,7 +104,7 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   F4 does (its exact state when it pairs, else its data, "What F4 loads"); a manual save is the game's own save data,
   loaded through `save_unpack_data` as the card's. A load from another slot makes it the current slot.
 - **Save**: the current slot's manual saves, "Save as new" at the top, laid out as the Load screen's (no sidebar,
-  the rows the window's width). Writing over one asks first. Q / E (L1 / R1, or a click on the SLOT prompt) choose
+  the rows the window's width). Writing over one asks first. Z / C (Previous / Next Page, LB / RB, or a click on the SLOT prompt) choose
   another slot to save in: every slot, then a new one (the first unused number, "SLOT N (NEW)"); the title shows the
   slot saved in. A save in another slot makes it the current slot (F2 saves there from then on). The save is
   written through `save_pack_data` as the card's (the same bytes: test `save_screens`), with
@@ -112,7 +112,7 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   save_file.c`, header version 2, `kind` = manual) with its fog and picture beside it.
 - **Delete**: a save (on a slot's saves), or a whole slot (in the slot picker), after a warning that it cannot be
   brought back. There is no trash: the files are removed.
-- **Back** (Escape, Circle, the right mouse button) on a slot's saves returns to the slot picker; on the picker it
+- **Back** (Escape, Backspace, Tab, the controller's B, the right mouse button) on a slot's saves returns to the slot picker; on the picker it
   returns what the card screen's cancel returns: the pause menu's
   "Load data" goes back to the pause menu, a save point to play, the save prompt to its choice, the game over to
   its menu. While a screen waits for its choice it holds the game still (`menu_paused`, with a window); once chosen
@@ -132,12 +132,13 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
 - **One press, one choice**: a key or controller button that chooses, backs out or deletes and is held when a
   screen opens, or when a press shows its next page or a question, is ignored there until let go and pressed again;
   a key's auto-repeat never chooses. (A real controller's state is ahead of its event: the title saw CROSS held and
-  opened the picker, then the same press's event chose New slot, the owner's report of 2026-12-13.) `--kbm-events`'
+  opened the picker, then the same press's event chose New slot, the owner's report of 2026-12-13. Since 2026-12-19 the game's buttons come
+  from the events too.) `--kbm-events`'
   `padlead down|up BUTTON` gives that order in tests (the state at once, the event a vblank later).
-- **Rename**: a slot's name, typed in the slot picker (R, or the controller's Triangle); empty goes back to
+- **Rename**: a slot's name, typed in the slot picker (R, or the controller's Y); empty goes back to
   "Slot N".
-- Keys: arrows / d-pad move, Enter / Cross chooses, Escape / Circle backs out, Q / E or L1 / R1 change the slot,
-  Delete / Square deletes, R / Triangle renames; the mouse points and clicks, the wheel scrolls; the game's menu
+- Keys: arrows / d-pad move, Enter, E / A chooses, Escape / B backs out, Z / C or LB / RB change the slot,
+  Delete / X deletes, R / Y renames; the mouse points and clicks, the wheel scrolls; the game's menu
   sounds. F1, F2, F4 and the other keys of `keys.c` do nothing while a screen is open.
 - **Pictures** (`.stthumb`): the play picture when F2 is pressed or the Save screen opens, at most 256x144 (the
   picture's shape: 4:3 is 192x144), RGBA, behind a 16-byte header (`STTHUMB`, then the width and height, u16 at 8
@@ -383,11 +384,11 @@ With `ST_TEST_DISC` (docs/BUILDING.md, "Tests"):
   for byte, the card's save at the same vblank (but for the bytes `save_pack_data` leaves as they were); it loads
   from the pause menu's "Load data"; a quick save loads from the Load screen exactly, and from its data without its
   state; the keyboard deletes a save and renames the slot.
-- `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's Circle and the right mouse button
+- `save_screens_back` (`cmake/save_screens_back.cmake`): Escape, the controller's B and the right mouse button
   back out of the pause menu's Load screen (to the pause menu, which opens it again), the save point's Save screen
   (to play) and the slot picker's own back (to the picker, then out), with the menus holding the game as with a
-  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play). The Save screen's E to a new slot
-  and a save there (slot 2 current, F2 saves in it), then L1 back to slot 1 and a save there (slot 1 current).
+  window (`--menu-pause-headless`); the game goes on each time (F2 saves in play). The Save screen's C to a new slot
+  and a save there (slot 2 current, F2 saves in it), then LB back to slot 1 and a save there (slot 1 current).
 - `save_screens_held` (`cmake/save_screens_held.cmake`): controller presses held 8 vblanks, with `padlead`'s order,
   at each hand-over (the title's NEW GAME and CONTINUE, a slot's saves, the new game's question, the pause menu's
   LOAD DATA, the save point, the write-over question): each screen or question waits for the next press.

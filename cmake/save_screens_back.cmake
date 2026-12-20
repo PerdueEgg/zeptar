@@ -5,7 +5,7 @@
 #          again, CIRCLE closes the pause menu, and F2 saves in play
 #   save:  area 1's save point, back: in play (F2 saves), nothing saved as a manual save
 #   (the title's CONTINUE and NEW GAME: cmake/save_screens_title.cmake)
-#   and the Save screen's other slots: E to a new slot and a save there (it becomes current), L1 back to slot 1
+#   and the Save screen's other slots: C to a new slot and a save there (it becomes current), LB back to slot 1
 #   picker: the Load screen's slot picker, Enter: a slot's saves, back: the picker, back: out (each input)
 #   and a save (Save as new) and its load taken with the game held, the game going on after each
 # A pause that never ends exits with 3 ("the menu's pause never ended"), not a hang. ST_DATA_DIR: the test's own.
@@ -90,10 +90,10 @@ if(NOT r EQUAL 2)
     message(FATAL_ERROR "save_screens_back (choose_save): exit ${r} (${DIR}/choose_save.log)")
 endif()
 want("${log}" choose_save "/saves/slot01/saves/s0001.stsave (area 1)" "[saves] the screen is done: 1")
-# the Save screen's other slots: E (R1) to the new slot (slot 2), Save as new there: slot 2 is current, F2 saves in
-# it; then Q (L1) back to slot 1 and a save there: slot 1 is current again
+# the Save screen's other slots: C (Next Page) to the new slot (slot 2), Save as new there: slot 2 is current, F2 saves in
+# it; then LB (Previous Page) back to slot 1 and a save there: slot 1 is current again
 file(COPY ${DIR}/choose/saves DESTINATION ${DIR}/other)
-file(WRITE ${DIR}/other_new.txt "450 key down E\n454 key up E\n520 key down E\n524 key up E\n"
+file(WRITE ${DIR}/other_new.txt "450 key down E\n454 key up E\n520 key down C\n524 key up C\n"
     "560 key down Return\n564 key up Return\n")
 set(ENV{ST_DATA_DIR} ${DIR}/other)
 execute_process(COMMAND ${EXE} ${common} --skip-frontend --teleport 1:1 --kbm-events ${DIR}/other_new.txt

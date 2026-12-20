@@ -1,6 +1,7 @@
 // The Load and Save screens (port/ui/save_screen.h)
 #include "save_screen.h"
 
+#include "bound_key.h"
 #include "key_caps.h"
 #include "save_text.h"
 
@@ -731,9 +732,9 @@ std::string SaveScreen::help_rml() const {
             char now[128];
             port_save_slot_name(port_save_slot(), now, sizeof now);
             out += "<p class=\"keys\">Active slot: " + esc(now) + ". Saving here makes " + esc(s.name) +
-                   " the active slot (F2 quick saves go there too).</p>";
+                   " the active slot (quick saves go there too).</p>";
         } else {
-            out += "<p class=\"keys\">Q / E (L1 / R1): choose another slot or a new one.</p>";
+            out += "<p class=\"keys\">Change Slot: choose another slot or a new one.</p>";
         }
         return out;
     }
@@ -755,8 +756,8 @@ std::string SaveScreen::help_rml() const {
     fact("Items", std::to_string(e->facts.items));
     out += "</facts>";
     if (e->kind == SAVE_KIND_QUICK) {
-        out += e->exact ? "<n class=\"good\">Quick save (F2). Restores the exact moment, creatures included.</n>"
-                        : "<n>Quick save (F2) from another build. Loads like a save point save.</n>";
+        out += e->exact ? "<n class=\"good\">Quick save. Restores the exact moment, creatures included.</n>"
+                        : "<n>Quick save from another build. Loads like a save point save.</n>";
     } else {
         out += "<n class=\"good\">Saved at a save point.</n>";
     }
@@ -860,7 +861,7 @@ std::string SaveScreen::prompts_rml(bool pad) const {
     out += prompt({"Up", "Down"}, {"Pad dpupdown"}, pad, "MOVE", nullptr);
     if (save_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "SAVE", "choose");
-        out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
+        out += prompt({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
         out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
     } else if (new_game_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "START", "choose");
@@ -872,7 +873,7 @@ std::string SaveScreen::prompts_rml(bool pad) const {
         out += prompt({"R"}, {"Pad y"}, pad, "RENAME", "rename");
     } else {
         out += prompt({"Return"}, {"Pad a"}, pad, "LOAD", "choose");
-        out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
+        out += prompt({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
         out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
     }
     out += prompt({"Escape"}, {"Pad b"}, pad, "BACK", "back");

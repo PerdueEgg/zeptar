@@ -6,6 +6,7 @@
 
 #define START (1u << 3)
 #define CROSS (1u << 14)
+#define CIRCLE (1u << 13)
 #define UP (1u << 4)
 
 static int failures;
@@ -53,6 +54,44 @@ int main(void) {
     intro_skip_stream_set();
     check(!intro_skip_take_stream_end(), "no movie skip outside STR.EXE");
     intro_skip_stream_unset();
+
+    /* Back skips as Confirm does */
+    intro_skip_buttons(0);
+    intro_skip_program(0);
+    intro_skip_stream_set();
+    check(intro_skip_buttons(CIRCLE) == 0 && intro_skip_take_stream_end(), "CIRCLE ends a movie, kept from the game");
+    intro_skip_stream_unset();
+
+    /* the title: Back reaches it as itself */
+    intro_skip_buttons(0);
+    intro_skip_program(1);
+    check(intro_skip_buttons(CIRCLE) == CIRCLE, "CIRCLE on the title is CIRCLE");
+
+    /* the opening text and the ending: any of the three is START, for a few vblanks; the press held into the program
+     * after is kept from it */
+    for (int program = 2; program <= 4; program += 2) {
+        unsigned int presses[3] = { START, CROSS, CIRCLE };
+
+        for (int i = 0; i < 3; i++) {
+            int n;
+
+            intro_skip_program(1);
+            intro_skip_buttons(presses[i]);
+            intro_skip_program(program);
+            check(intro_skip_buttons(presses[i]) == 0, "the press that started the program is kept from it");
+            check(intro_skip_buttons(0) == 0, "released");
+            check(intro_skip_buttons(presses[i]) == START, "a new press is START");
+            for (n = 0; intro_skip_buttons(0) == START; n++) {
+            }
+            check(n == 7, "for 8 vblanks, let go or not");
+            check(intro_skip_buttons(presses[i]) == START, "again");
+            intro_skip_stream_unset();
+            check(intro_skip_buttons(presses[i]) == 0, "not past the movie's end, though held");
+            intro_skip_buttons(0);
+        }
+    }
+    intro_skip_program(3);
+    check(intro_skip_buttons(CROSS | UP) == (CROSS | UP), "play: every button as it is");
 
     if (failures == 0) {
         printf("intro_skip: ok\n");

@@ -131,8 +131,9 @@ typedef struct {
     int crt_curvature;    /* custom: 0..100, the tube's curve */
     int crt_glow;         /* custom: 0..100, bright parts bleeding around */
     int pad_glyphs;       /* the controller's button pictures in the prompts (port/ui/pad_glyphs.h): PAD_GLYPHS_* */
+    int controller_layout; /* PORT_LAYOUT_* (port/include/port/control_schemes.h): modern (default) or classic */
     /* the controller's analog sticks in play (port/include/port/sticks.h) */
-    int stick_controls;   /* PORT_STICKS_*: tank (default) or twin */
+    int stick_controls;   /* PORT_STICKS_*: tank or twin (the Modern layout's default) */
     int stick_turn_speed; /* twin: the right stick's top speeds, percent of the game's */
     int stick_invert_x;   /* twin: the right stick's left and right swapped */
     int stick_invert_y;   /* the right stick's up and down swapped */

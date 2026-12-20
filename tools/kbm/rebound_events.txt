@@ -1,0 +1,59 @@
+# Rebound actions (CMakeLists.txt, controls_rebound; tools/state_tests/controls_rebound.ini): keys, mouse buttons, the
+# wheel, controller buttons and triggers, in play and in menus. In play:
+300 wheel up
+370 pad down Pad leftshoulder
+374 pad up Pad leftshoulder
+440 key down G
+444 key up G
+520 pad down Pad dpup
+524 pad up Pad dpup
+600 key down J
+604 key up J
+620 axis righttrigger 32767
+624 axis righttrigger 0
+660 button down Mouse X1
+664 button up Mouse X1
+670 pad down Pad x
+674 pad up Pad x
+680 wheel down
+690 key down Space
+694 key up Space
+720 axis lefttrigger 32767
+724 axis lefttrigger 0
+# E and the left mouse button are nothing's now
+740 key down E
+744 key up E
+750 button down Mouse Left
+754 button up Mouse Left
+# in the menu: O opens it, K and X go down, J and the right trigger confirm, W, E nothing; with no key on Back Escape
+# still goes back, and Enter still confirms
+800 key down O
+804 key up O
+880 key down K
+884 key up K
+900 pad down Pad x
+904 pad up Pad x
+920 key down E
+924 key up E
+940 button down Mouse Middle
+944 button up Mouse Middle
+1040 key down Escape
+1044 key up Escape
+1140 key down Escape
+1144 key up Escape
+1200 pad down Pad back
+1204 pad up Pad back
+1280 axis righttrigger 32767
+1284 axis righttrigger 0
+1380 key down Escape
+1384 key up Escape
+1440 key down Return
+1444 key up Return
+1540 pad down Pad b
+1544 pad up Pad b
+1600 pad down Pad b
+1604 pad up Pad b
+1660 key down F3
+1664 key up F3
+1700 key down F2
+1704 key up F2

@@ -76,62 +76,18 @@ const struct {
                        {"updates", "general", "Updates"},      {"menu", "general", "Menu"},
                        {"keys", "bindings", ""}};
 
-// the actions' names in Key Bindings, shorter than the developers' menu's (port_controls_action_label)
+// the Key Bindings' groups: the first and the last action of each (port_controls_action_label has their names)
 const struct {
-    int action;
-    const char *label;
-} action_labels[] = {
-    {PORT_ACT_FORWARD, "Walk Forward"},
-    {PORT_ACT_BACK, "Walk Back"},
-    {PORT_ACT_STRAFE_LEFT, "Strafe Left"},
-    {PORT_ACT_STRAFE_RIGHT, "Strafe Right"},
-    {PORT_ACT_TURN_LEFT, "Turn Left"},
-    {PORT_ACT_TURN_RIGHT, "Turn Right"},
-    {PORT_ACT_LOOK_UP, "Look Up"},
-    {PORT_ACT_LOOK_DOWN, "Look Down"},
-    {PORT_ACT_LOOK_CENTER, "Center View"},
-    {PORT_ACT_RIGHT_HAND, "Right Hand (Attack)"},
-    {PORT_ACT_LEFT_HAND, "Left Hand"},
-    {PORT_ACT_CAST_RIGHT, "Right Hand Magic"},
-    {PORT_ACT_CAST_LEFT, "Left Hand Magic"},
-    {PORT_ACT_SWAP_RIGHT, "Swap Right Hand"},
-    {PORT_ACT_SWAP_LEFT, "Swap Left Hand"},
-    {PORT_ACT_INTERACT, "Examine / Confirm"},
-    {PORT_ACT_QUICK_ITEMS, "Quick Items / Cancel"},
-    {PORT_ACT_MENU, "Menu / Back"},
-    {PORT_ACT_PAUSE, "Pause"},
-    {PORT_ACT_PAD_L1, "Previous Page (L1)"},
-    {PORT_ACT_PAD_R1, "Next Page (R1)"},
-    {PORT_ACT_CANCEL, "Cancel (Circle)"},
-    {PORT_ACT_RELEASE_MOUSE, "Release Mouse"},
-    {PORT_ACT_STATS, "Stats Panels"},
-    {PORT_ACT_MAP, "Map"},
-    {PORT_ACT_FAST_FORWARD, "Fast Forward (Hold)"},
-    {PORT_ACT_CINEMATIC, "Toggle Flight"},
-    {PORT_ACT_FLY_UP, "Fly Up"},
-    {PORT_ACT_FLY_DOWN, "Fly Down"},
-    {PORT_ACT_FLY_FAST, "Fly Fast (Hold)"},
-};
-
-const char *action_label(int action) {
-    for (const auto &a : action_labels) {
-        if (a.action == action) {
-            return a.label;
-        }
-    }
-    return port_controls_action_label(action);
-}
-
-// the Key Bindings' groups: the first action of each and its heading
-const struct {
-    int first;
     const char *heading;
+    int first, last;
 } binding_groups[] = {
-    {PORT_ACT_FORWARD, "Movement"},
-    {PORT_ACT_RIGHT_HAND, "Combat"},
-    {PORT_ACT_INTERACT, "Menus"},
-    {PORT_ACT_RELEASE_MOUSE, "Other"},
-    {PORT_ACT_CINEMATIC, "Cinematic Camera"}, // (last: only listed with the cheat on, row_count)
+    {"Movement", PORT_ACT_FORWARD, PORT_ACT_TURN_RIGHT},
+    {"Hands", PORT_ACT_RIGHT_HAND, PORT_ACT_SWAP_LEFT},
+    {"Items", PORT_ACT_INTERACT, PORT_ACT_QUICK_ITEMS},
+    {"View", PORT_ACT_LOOK_UP, PORT_ACT_MAP},
+    {"System", PORT_ACT_MENU, PORT_ACT_RELEASE_MOUSE},
+    {"Menus", PORT_ACT_MENU_UP, PORT_ACT_TIDY},
+    {"Cinematic Camera", PORT_ACT_CINEMATIC, PORT_ACT_FLY_FAST}, // (last: only listed with the cheat on, row_count)
 };
 
 const menu::Tab *shared_tab(const char *id) {
@@ -237,17 +193,17 @@ void pick_scheme(int scheme) {
 }
 const OwnRow scheme_keyboard_mouse = {
     "Keyboard and Mouse Defaults",
-    "Restores the default keys and mouse buttons (mouse look, E examines). Controller buttons are kept.",
+    "Restores the default keys and mouse buttons and turns on Mouse Look. Controller buttons are kept.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD_MOUSE); },
 };
 const OwnRow scheme_keyboard = {
     "Keyboard Only Defaults",
-    "Restores keys for playing without a mouse (Q/E turn, R/V look, F examines) and turns off Mouse Look. "
+    "Restores keys for playing without a mouse (Q/E turn, R/V look, F interacts) and turns off Mouse Look. "
     "Controller buttons are kept.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD); },
 };
 const OwnRow scheme_controller = {
-    "Controller Defaults", "Restores the default controller buttons. Keys are kept.", RowKind::action, nullptr,
+    "Controller Defaults", "Restores the default buttons of the selected Controller Layout. Keys are kept.", RowKind::action, nullptr,
     nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_CONTROLLER); },
 };
 const OwnRow scheme_now = {
@@ -261,24 +217,28 @@ std::string key_or_dash(int action) {
     return name[0] ? name : "-";
 }
 // every key of the action ("Tab or Escape"), mouse buttons and the wheel left out
-std::string keys_of(int action) {
+std::string keys_of(int action, const char *between) {
     std::string out;
     for (int slot = 0; slot < PORT_CONTROLS_KEY_BINDS; slot++) {
         std::string name = port_controls_binding(action, slot);
         if (name.empty() || name.rfind("Mouse ", 0) == 0 || name.rfind("Wheel ", 0) == 0) {
             continue;
         }
-        out += (out.empty() ? "" : " or ") + name;
+        out += (out.empty() ? "" : between) + name;
     }
     return out.empty() ? "-" : out;
 }
 const OwnRow fixed_keys = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
-        return "In the game's menus, " + key_or_dash(PORT_ACT_FORWARD) + ", " + key_or_dash(PORT_ACT_BACK) + ", " +
-               key_or_dash(PORT_ACT_STRAFE_LEFT) + ", " + key_or_dash(PORT_ACT_STRAFE_RIGHT) +
-               " and the arrows move, " + key_or_dash(PORT_ACT_INTERACT) + " or a click confirms, " +
-               keys_of(PORT_ACT_MENU) + " or " + keys_of(PORT_ACT_CANCEL) + " goes back and " +
-               key_or_dash(PORT_ACT_RIGHT_HAND) + " is TRIANGLE.";
+        return "In menus, " + key_or_dash(PORT_ACT_MENU_UP) + ", " + key_or_dash(PORT_ACT_MENU_LEFT) + ", " +
+               key_or_dash(PORT_ACT_MENU_DOWN) + ", " + key_or_dash(PORT_ACT_MENU_RIGHT) +
+               " and the arrows move. Enter, " + keys_of(PORT_ACT_CONFIRM, ", ") + " or a click confirms. Escape, " +
+               keys_of(PORT_ACT_CANCEL, ", ") + " or a right-click goes back.";
+    },
+};
+const OwnRow release_mouse_note = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return key_or_dash(PORT_ACT_RELEASE_MOUSE) + " releases the mouse; click the window to capture it again.";
     },
 };
 bool setup_requested = false;
@@ -451,23 +411,16 @@ const OwnRow *const cinematic_rows[] = {&cinematic_camera, &flight_speed, &move_
 
 // the keys that fly the camera, as they are bound now
 std::string cinematic_keys() {
-    return keys_of(PORT_ACT_CINEMATIC) + " starts and ends the flight. " + keys_of(PORT_ACT_FLY_UP) + " and " +
-           keys_of(PORT_ACT_FLY_DOWN) + " go up and down, " + keys_of(PORT_ACT_FLY_FAST) + " goes faster.";
+    return keys_of(PORT_ACT_CINEMATIC, " or ") + " starts and ends the flight. " + keys_of(PORT_ACT_FLY_UP, " or ") + " and " +
+           keys_of(PORT_ACT_FLY_DOWN, " or ") + " go up and down, " + keys_of(PORT_ACT_FLY_FAST, " or ") + " goes faster.";
 }
 
-// the actions the player still has while the camera flies
-bool used_in_flight(int action) {
-    return action <= PORT_ACT_LOOK_DOWN || action == PORT_ACT_MENU || action == PORT_ACT_PAUSE ||
-           port_controls_action_cinematic(action);
-}
-
-// a key on both actions does two things at once (a key of the flight's may be another's that waits meanwhile)
+// a key on both actions does two things at one press (port_actions_clash; the camera's only count with its cheat on)
 bool key_clash(int a, int b) {
     if (!cinematic_on() && (port_controls_action_cinematic(a) || port_controls_action_cinematic(b))) {
         return false;
     }
-    return !(port_controls_action_flight_only(a) && !used_in_flight(b)) &&
-           !(port_controls_action_flight_only(b) && !used_in_flight(a));
+    return port_actions_clash(a, b) != 0;
 }
 
 } // namespace
@@ -554,13 +507,12 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             for (const OwnRow *row : {&sensitivity, &mouse_look, &invert_y, &mouse_lead, &menu_mouse}) {
                 own(*row);
             }
-            words(RowKind::note, "F8 releases the mouse; click the window to capture it again.");
+            own(release_mouse_note);
             words(RowKind::heading, "Controller");
             if (const menu::Tab *tab = shared_tab(spec.id)) {
-                add_setting_rows(tab->rows, tab->row_count); // (the sticks, Button Prompts)
+                add_setting_rows(tab->rows, tab->row_count); // (the layout, the sticks, Button Prompts)
             }
-            words(RowKind::note, "Buttons work as on the PS1 controller. In menus the left stick acts as the "
-                                 "d-pad.");
+            words(RowKind::note, "In play the sticks walk and look. In menus the left stick acts as the D-pad.");
             words(RowKind::note, "Remap buttons in Key Bindings. The game's BUTTON option opens it too.");
             words(RowKind::heading, "Menu Keys");
             own(fixed_keys);
@@ -569,18 +521,20 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::note, "Each action has two key slots and two controller slots.");
             words(RowKind::note, "Press Enter, then the new key within 5 seconds. Delete clears a slot; F1 or Escape "
                                  "cancels.");
-            words(RowKind::note, "Keys in red are also bound to another action. A shared controller button does both.");
+            words(RowKind::note, "A key can have one action in play and another in menus. Keys in red have two actions at "
+                                 "once.");
+            words(RowKind::note, "In menus Enter always confirms and Escape always goes back.");
             words(RowKind::heading, "Defaults");
             own(scheme_now);
             for (const OwnRow *row : {&scheme_keyboard_mouse, &scheme_keyboard, &scheme_controller}) {
                 own(*row);
             }
-            size_t group = 0;
-            for (int a = 0; a < port_controls_action_count(); a++) {
-                if (group < std::size(binding_groups) && binding_groups[group].first == a) {
-                    words(RowKind::heading, binding_groups[group++].heading);
+            for (const auto &group : binding_groups) {
+                words(RowKind::heading, group.heading);
+                for (int a = group.first; a <= group.last; a++) {
+                    section.lines.push_back(
+                        Line{RowKind::binding, port_controls_action_label(a), "", nullptr, nullptr, a});
                 }
-                section.lines.push_back(Line{RowKind::binding, action_label(a), "", nullptr, nullptr, a});
             }
             break;
         }
@@ -992,7 +946,7 @@ std::string PlayerRows::help_note(int section, int row) const {
             }
         }
         if (!also.empty()) {
-            return also + " is also bound to another action.";
+            return also + " is also bound to another action that works at the same time.";
         }
     }
     return "";

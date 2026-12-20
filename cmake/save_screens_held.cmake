@@ -2,7 +2,7 @@
 # controller SDL's gamepad state is ahead of its event, so the game (or the title) saw CROSS held and opened a save
 # screen, and then the same press's event reached the screen as a new press and chose in it. --kbm-events' `padlead`
 # lines give that order (the state at once, the event a vblank later), each press held 8 vblanks as a person holds
-# a button. Each hand-over: the new screen stays as it opened until a second press.
+# a button. (Since 2026-12-19 the game's buttons come from the events too, so neither is ahead of the other.) Each hand-over: the new screen stays as it opened until a second press.
 #   title_new:      NEW GAME (picker; a leak chose New slot), the saved slot (the question; a leak answered it),
 #                   DELETE, yes: slot 1 cleared
 #   title_continue: CONTINUE (picker; a leak showed the slot's saves), the slot (its saves; a leak loaded one), back,
@@ -76,7 +76,7 @@ held(c 600 "Pad a")
 file(WRITE ${DIR}/title_new.txt "300 key down E\n304 key up E\n${a}${d}${b}${l}${c}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/title_new)
 run(title_new 0 --start title --until-program optxt --max-vblanks 1400)
-want("${log}" title_new "[saves] the title's NEW GAME: the slot picker opens" "a held button's press ignored"
+want("${log}" title_new "[saves] the title's NEW GAME: the slot picker opens"
     "asking to clear the slot for the new game" "[saves] slot 1 cleared for the new game")
 refuse("${log}" title_new "[saves] new game: slot 2")
 
@@ -88,7 +88,7 @@ tap(d 620 "Pad b")
 file(WRITE ${DIR}/title_continue.txt "300 key down E\n304 key up E\n340 key down Down\n344 key up Down\n${a}${b}${c}${d}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/title_continue)
 run(title_continue 2 --start title --max-vblanks 900)
-want("${log}" title_continue "[saves] the title's CONTINUE: the slot picker opens" "a held button's press ignored"
+want("${log}" title_continue "[saves] the title's CONTINUE: the slot picker opens"
     "[saves] Load screen: slot 1" "[saves] back to the slots" "[saves] the title's picker is done: back")
 refuse("${log}" title_continue "[saves] load (the title's CONTINUE)")
 

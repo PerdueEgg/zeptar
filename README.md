@@ -46,21 +46,28 @@ the game. Preset details: [docs/PRESETS.md](docs/PRESETS.md).
 Keyboard, mouse and controller work at the same time. Rebind keys or switch the control scheme in
 **F1 > Key Bindings**. The defaults for **Keyboard and Mouse**:
 
-| Action | Keyboard and mouse | Controller |
+| Action | Keyboard and mouse | Controller (Modern) |
 | --- | --- | --- |
-| Move, strafe | W S, A D | D-pad or left stick (tank: walk; twin-stick: walk and strafe); LB / RB (L1 / R1) |
-| Turn, look up / down | Mouse; Left Right, PageUp PageDown | D-pad; right stick (tank: look, the left stick turns; twin-stick: both); LT / RT (L2 / R2) |
-| Right hand (attack), left hand | Left mouse button or Space, right mouse button or Left Ctrl | Y, X (Triangle, Square) |
-| Magic (right, left hand) | 1, 2 | B, then the hand |
-| Swap weapon (right, left hand) | R, T or the mouse wheel | A, then the hand |
-| Interact, confirm | E or middle mouse button | A (Cross) |
-| Quick items, cancel | X, Backspace | B (Circle) |
-| Game menu, pause | Tab or Escape, Return | Back (Select), Start |
+| Move, step sideways | W S, A D | Left stick |
+| Turn and look | Mouse (or Left Right, PageUp PageDown) | Right stick |
+| Right hand (attack), left hand | Left, right mouse button | RT, LT |
+| Magic (right, left hand) | 1, 2 or the side buttons | RB, LB |
+| Swap weapon (right, left hand) | R, T | Y, X |
+| Interact | E or middle mouse button | A |
+| Choose a quick item, use it | Mouse wheel, Q | D-pad left / right, B |
+| Map (when on) | M | View (Back) |
+| Level the view | Home | D-pad down |
+| Game menu, pause | Escape or Tab, P | Menu (Start), none |
 | Options | F1 | L3 + R3 |
 | Quick save, quick load | F2, F4 | |
-| Map, stats panels (when on) | M, F6 | |
-| Fast forward (hold) | `` ` `` | R3 |
+| Stats panels (when on) | F6 | |
+| Fast forward (hold) | `` ` `` | Right stick click |
 | Fullscreen | F11 or Alt+Enter | |
+| **In menus**: confirm, go back | E, Enter, Space or left click; Escape, Backspace, Tab or right click | A, B |
+| Pages, details | Z C, F | LB RB, Y |
+
+Escape (or B) always gets you out: menus, the pause screen, the map and the movies. **F1 > Controls > Controller
+Layout** switches to **Classic**, the PS1's own buttons.
 
 **Keyboard Only** turns with Q / E, looks with R / V and interacts with F. Full list and mouse settings:
 [docs/CONTROLS.md](docs/CONTROLS.md).

@@ -232,6 +232,8 @@ void st_menu_mouse_query(int screen, int x, int y, StMenuMouse *q) {
         /* menu_use_item_draw: the outline x 23, y 69 + 26 * row, 276 x 26 */
         n = sp->state.page_list.count;
         row_list(q, x, y, 23, 299, 69, 26, n < 5 ? n : 5, jump_cursor_blink);
+        q->page_up = LEFT; /* (five rows, the page shown) */
+        q->page_down = RIGHT;
         break;
     case PORT_MENU_SOUL_POD:
         /* menu_attribute_points_draw: two columns of 7, 20 apart from y 68 (labels at x 46 and 170) */
@@ -359,9 +361,13 @@ void st_menu_mouse_query(int screen, int x, int y, StMenuMouse *q) {
         } else if (sp->mode & EQUIP_MENU_SLOT_LIST) {
             /* menu_equip_draw_cursor: x 24, y 44 + 36 * row, 272 x 34; five of the 15 slots */
             row_list(q, x, y, 24, 296, 44, 36, 5, jump_cursor);
+            q->page_up = R1;
+            q->page_down = R2;
         } else if (sp->mode & EQUIP_MENU_MAGIC_LIST) {
             n = equip_magic_list.count - sp->scroll;
             row_list(q, x, y, 24, 296, 44, 36, n < 5 ? n : 5, jump_cursor);
+            q->page_up = R1;
+            q->page_down = R2;
         }
         break;
     case PORT_MENU_EQUIP_INFO:
@@ -626,10 +632,6 @@ int st_menu_blink_phase(void) {
 
 void st_menu_set_blink_phase(int phase) {
     MENU_SCRATCH->blink_phase = (u8)phase;
-}
-
-int st_controls_quick_items_open(void) {
-    return viewer.state == VIEWER_STATE_QUICK_ITEM;
 }
 
 unsigned int st_controls_game_pressed(void) {

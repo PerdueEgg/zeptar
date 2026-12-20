@@ -53,7 +53,7 @@ int port_state_pending(void);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
 #include <port/overlays.h>
-int port_controls_synthetic(void); // (port/include/port/controls.h)
+#include <port/controls.h>
 // port/render/render.h's settings side (render.h itself is C only)
 int render_set_option(const char *key, const char *value);
 int render_get_option(const char *key, char *out, int size);
@@ -940,7 +940,7 @@ void draw_menu(int w, int h) {
     if (status[0] != 0 && now_s() < status_until) {
         ImGui::TextColored(std::strncmp(status, "Saved", 5) == 0 ? colour_good : colour_bad, "%s", status);
     } else {
-        ImGui::TextColored(colour_dim, "F1 / Esc / Start: close    L1 / R1, Ctrl+Tab: tabs");
+        ImGui::TextColored(colour_dim, "F1 / Esc / Start: close    LB / RB, Ctrl+Tab: tabs");
     }
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     ImGui::End();
@@ -1309,12 +1309,15 @@ extern "C" int menu_event(const void *sdl_event) {
             return 1;
         }
     }
+    // (the Full Screen key, where it types nothing a menu could want: the function keys; and Alt+Enter)
     bool fullscreen_key = (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) &&
-                          (e->key.scancode == SDL_SCANCODE_F11 ||
+                          ((((e->key.scancode >= SDL_SCANCODE_F1 && e->key.scancode <= SDL_SCANCODE_F12) ||
+                             (e->key.scancode >= SDL_SCANCODE_F13 && e->key.scancode <= SDL_SCANCODE_F24)) &&
+                            port_controls_key_is(e->key.scancode, PORT_ACT_FULLSCREEN)) ||
                            (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)));
     if (player_menu::is_open()) {
         if (fullscreen_key) {
-            return 0; // (F11 / Alt+Enter still switch fullscreen: platform_sdl.c's)
+            return 0; // (full screen still switches: port/platform/controls.c, platform_sdl.c)
         }
         bool taken = player_menu::event(*e);
         sync_input(); // (Back may have closed it)
@@ -1338,7 +1341,7 @@ extern "C" int menu_event(const void *sdl_event) {
         return taken ? 1 : 0;
     }
     if (fullscreen_key) {
-        return 0; // (F11 / Alt+Enter still switch fullscreen: platform_sdl.c's)
+        return 0; // (full screen still switches: port/platform/controls.c, platform_sdl.c)
     }
     ImGui_ImplSDL3_ProcessEvent(e);
     return is_input_event(e->type) ? 1 : 0;

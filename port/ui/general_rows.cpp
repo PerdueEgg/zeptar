@@ -164,7 +164,7 @@ void quit_let_go() {
 }
 
 const OwnRow save_slot = {
-    "Save Slot", "Slot used by the quick save options below. F2, F4 and save points keep using the current slot.",
+    "Save Slot", "Slot used by the quick save options below. Quick saves and save points keep using the current slot.",
     RowKind::choice, [] {
         slot_now();
         return chosen;

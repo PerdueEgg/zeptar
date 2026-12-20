@@ -1,0 +1,36 @@
+# The quick item selector (CMakeLists.txt, quick_items; docs/CONTROLS.md, "Quick items"): from area 0's start
+# (--skip-frontend), quick slots 1, 3 and 4 filled (--auto-key-test at 250), slots 2 and 5 empty.
+# One notch down: slot 3 (2 skipped); three notches within a vblank: 4, 1, 3; one up: 1
+300 wheel down
+340 wheel down
+340 wheel down
+340 wheel down
+360 wheel up
+# while the strip shows the right hand attacks and W walks
+370 key down W
+372 button down Mouse Left
+376 button up Mouse Left
+390 key up W
+# and Interact does not use the item
+450 key down E
+454 key up E
+# the strip is gone (two seconds after the last notch); Q uses slot 1's only one all the same, and the slot is empty
+600 key down Q
+604 key up Q
+# Q again: refused, nothing used
+660 key down Q
+664 key up Q
+# on to slot 3; a use while the strip shows, W held through it
+700 wheel down
+710 key down W
+712 key down Q
+716 key up Q
+730 key up W
+# in a menu the wheel and Q do neither
+800 key down Escape
+804 key up Escape
+860 wheel down
+880 key down Q
+884 key up Q
+920 key down Escape
+924 key up Escape

@@ -1,0 +1,47 @@
+# The Modern controller layout (CMakeLists.txt, pad_modern; docs/CONTROLS.md): from area 0's start (--skip-frontend), a
+# LONG SWORD in the right reserve, a SMALL SHIELD in the left hand, a BUCKLER in its reserve, magic in both hands, two
+# quick items (--auto-key-test at 250). The right trigger: under its press (12000) nothing; past it the right hand,
+# held until it is back under 8000 (10000 still holds it, and 11000 presses nothing again)
+300 axis righttrigger 11000
+310 axis righttrigger 20000
+320 axis righttrigger 10000
+325 axis righttrigger 5000
+330 axis righttrigger 11000
+335 axis righttrigger 0
+# the left trigger: the left hand, held
+400 axis lefttrigger 32767
+430 axis lefttrigger 0
+# RB, then LB: each hand's magic, one button
+480 pad down Pad rightshoulder
+500 pad up Pad rightshoulder
+640 pad down Pad leftshoulder
+660 pad up Pad leftshoulder
+# Y, then X: each hand swapped with its reserve
+800 pad down Pad y
+804 pad up Pad y
+860 pad down Pad x
+864 pad up Pad x
+# the D-pad: right to the next quick item, left back, B uses it
+920 pad down Pad dpright
+924 pad up Pad dpright
+940 pad down Pad dpleft
+944 pad up Pad dpleft
+960 pad down Pad b
+964 pad up Pad b
+# A interacts; the D-pad down levels the view (both look buttons)
+1000 pad down Pad a
+1004 pad up Pad a
+1030 pad down Pad dpdown
+1034 pad up Pad dpdown
+# Start opens the menu; in it the D-pad moves, Y shows the area list, B goes back and closes (the same B does not
+# use a quick item in play), Start pauses nothing
+1100 pad down Pad start
+1104 pad up Pad start
+1160 pad down Pad dpdown
+1164 pad up Pad dpdown
+1200 pad down Pad y
+1204 pad up Pad y
+1300 pad down Pad b
+1304 pad up Pad b
+1400 pad down Pad b
+1430 pad up Pad b
