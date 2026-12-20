@@ -1434,7 +1434,7 @@ if(ST_SDL3)
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Mechanisms, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the sidebar's hover (cmake/player_menu_hover.cmake)
     st_disc_test(player_menu_hover COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
@@ -1650,7 +1650,7 @@ if(ST_SDL3)
         --teleport 12:1 --max-vblanks 1000 --renderer native --window 1280x720 --automap --automap-cheat reveal
         --automap-hover exit --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/hover)
     set_tests_properties(automap_hover PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones.*hover: To [A-Z][A-Z' -]+[|]Passage.*amap_full_000900.png"
+        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, 0 items.*hover: To [A-Z][A-Z' -]+[|]Passage.*amap_full_000900.png"
         FAIL_REGULAR_EXPRESSION "hover: To Area ")
     # with every cheat, over the oracle: the creatures, and a creature's label (not in the creature book of a new game:
     # no name, its HP)
@@ -1658,7 +1658,7 @@ if(ST_SDL3)
         --skip-frontend --teleport 12:1 --max-vblanks 1000 --window 800x600 --automap --automap-cheats
         --automap-hover creature --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/oracle)
     set_tests_properties(automap_hover_creature PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now; may appear later[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
+        "area 12 markers: [^|]* [1-9][0-9]* items, [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now; may appear later[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
         FAIL_REGULAR_EXPRESSION "hover: Creature[|]")
     # the cheats (M6): the ids cheat (with reveal) shows the door's table entry and nothing else
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_automap/cheats)
@@ -1666,7 +1666,7 @@ if(ST_SDL3)
         --teleport 12:1 --max-vblanks 1000 --renderer native --window 1280x720 --automap --automap-cheat reveal,ids
         --automap-hover door --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats)
     set_tests_properties(automap_hover_ids PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, [0-9]+ items, 0 people, 0 creatures, 0 secrets.*hover: Door[|][(]object #2 in area 12[)].*amap_full_000900.png")
+        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, 0 items, 0 people, 0 creatures, 0 secrets.*hover: Door[|][(]object #2 in area 12[)].*amap_full_000900.png")
     # a hint from the test's hints file (tools/automap/test_hints.txt, not the shipped table) on that door; the ids
     # cheat from the settings file, the hints cheat off there and on from the command line (it wins)
     configure_file(tools/automap/cheat_settings.ini ${CMAKE_BINARY_DIR}/test_automap/cheat_settings.ini COPYONLY)

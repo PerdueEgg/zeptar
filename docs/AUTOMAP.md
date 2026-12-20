@@ -503,7 +503,8 @@ command line wins over the file.
 | `automap_trail` | `off`, `recent`, `full` (or 0, 1, 2) | `full` | the trail the player's walking leaves ("The trail"); `--automap-trail MODE` |
 | `automap_trail_steps` | 10..400 | 60 | the Recent trail's length in steps of 2048 units (about 2 a second of walking); `--automap-trail-steps N` |
 | `automap_cheat_reveal` | 0, 1 | 0 | the cheats ("The cheats"): the whole map |
-| `automap_cheat_items` | 0, 1 | 0 | hidden items, what an item gate hides, what creatures may drop |
+| `automap_cheat_items` | 0, 1 | 0 | items on the ground, hidden items, what an item gate hides, what creatures may drop |
+| `automap_cheat_mechanisms` | 0, 1 | 0 | mechanisms, switches and key slots |
 | `automap_cheat_creatures` | 0, 1 | 0 | the creatures, waiting ones too, named |
 | `automap_cheat_secrets` | 0, 1 | 0 | what the areas' scripts change, lock groups |
 | `automap_cheat_hints` | 0, 1 | 0 | the guide's hand-written hints |
@@ -524,6 +525,12 @@ door anywhere along its line), a way out first, then in reverse draw order (peop
 other point markers, doors last), the nearest of a rank. A way out often stands on its door (the stairwell's ways, a
 passage opened by a door of table A) and is drawn over it: before the owner's report of 12-07 the nearest won, and a
 door's line is nearer than the way out's icon anywhere off its middle, so the way out was hard to click.
+
+**What only a cheat shows.** Items, mechanisms, switches and key slots gave away too much (the owner, 12-20), so the map
+has them only with the `items` and the `mechanisms` cheat ("The cheats"). `amap_markers_shown` takes them out of the list
+`amap_markers_build` makes; the disc's census and audits read the whole list. With the `hints` cheat one that has a hint
+shows, and with the `secrets` cheat a switch, key slot or mechanism that it links. Doors, chests, ways out, save and healing
+points, message stones, people and deadly drops show as before.
 
 **Where they come from.** At each poll in play the game's side copies the live entries of its three tables
 (`st_automap_read_things`, `game/st_automap.c`, read only). `port/automap/automap_markers.c` (pure code) makes the
@@ -784,8 +791,9 @@ the N-th marker of a kind, and logs the label shown.
 
 ## Hidden items
 
-The owner's rule: without the `items` cheat the map shows only an item lying plainly on the ground, one the player can
-see there and pick up. With the `items` cheat (or the `hints` cheat for an item with a hint) every one shows as before,
+Since 12-20 the map shows no item at all without the `items` cheat ("Markers", above). What follows tells the ones lying
+plainly on the ground from the hidden ones, which the cheat shows faint: an item the player can see there and pick up is
+plain. With the `items` cheat (or the `hints` cheat for an item with a hint) every one shows as before,
 faint, with a line saying why it was left out. `item_hidden` (`port/automap/automap_markers.c`) leaves out:
 
 - an item in a shut chest: the ground item a kind 51 hides (`params.b[4]`) while the chest is not open, whatever its
@@ -818,7 +826,8 @@ takes them). The map only reads the game: no cheat changes what the game does.
 | Cheat | Shows |
 |---|---|
 | `reveal` | the whole map of every area, explored or not, with every marker; the Tower view names every area and opens any (M3-M5) |
-| `items` | the items not lying plainly on the ground ("Hidden items": faint, and why); on a chest, "Contains <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
+| `items` | the items on the ground; the ones not lying plainly there ("Hidden items": faint, and why); on a chest, "Contains <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
+| `mechanisms` | mechanisms, switches and key slots, used ones too |
 | `creatures` | the creatures there now, named even before the creature book has them; the ones waiting to spawn as faint rings at their home |
 | `secrets` | what the areas' scripts change (below), what a key slot works (linked by a dashed line to what it opens), and the lock groups: a group gate (kind 52) is linked on the map by a dashed line to each door and gate of its group (kinds 0 and 50 whose lock is its `params.b[3]`, as `objects_update` opens them), and its label says how many it opens |
 | `hints` | the guide's hand-written hints ("The guide: hints"): a small blue "?" on the marker and the hint in its label. A creature or hidden item with a hint is shown with this cheat alone |
@@ -1049,7 +1058,7 @@ The walked floor ("Walked" above) is the trail the player leaves. The owner's ca
 | --- | --- |
 | `--automap` | the automap on (the `automap` key) |
 | `--automap-cheats` | every cheat on for the run ("The cheats"): the six `automap_cheat_*` keys at 1 |
-| `--automap-cheat NAME[,...]` | some of them: `reveal`, `items`, `creatures`, `secrets`, `hints`, `ids` |
+| `--automap-cheat NAME[,...]` | some of them: `reveal`, `items`, `mechanisms`, `creatures`, `secrets`, `hints`, `ids` |
 | `--automap-hints FILE` | more of the guide's hints, from a text file ("The guide: hints") |
 | `--automap-markers-log` | every marker and its label in the log whenever the area's markers change ("Markers") |
 | `--automap-hover X,Z\|KIND[:N]` | the full map's mouse on a world point, or on the N-th marker of KIND (`door`, `locked`, `exit`, `save`, `healing`, `message`, `item`, `person`, `creature`, `secret`; gates count as doors): its label is drawn and logged (`[automap] hover: ...`, lines split by `\|`) |

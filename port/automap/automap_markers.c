@@ -1080,6 +1080,28 @@ int amap_markers_build(const PortAutomapThing *things, int n, int here, const Am
     return count;
 }
 
+int amap_markers_shown(PortAutomapMarker *list, int n, const PortAutomapThing *things, int cheats) {
+    int i, count = 0;
+
+    for (i = 0; i < n; i++) {
+        const PortAutomapMarker *m = &list[i];
+        const PortAutomapThing *t = m->thing >= 0 ? &things[m->thing] : NULL;
+        int works = m->kind == PORT_AUTOMAP_MARK_MECHANISM || m->kind == PORT_AUTOMAP_MARK_KEY_SLOT ||
+                    (t != NULL && t->source == PORT_AUTOMAP_THING_OBJECT && t->kind == KIND_GROUP_GATE);
+        int shown = m->kind == PORT_AUTOMAP_MARK_ITEM ? (cheats & AMAP_CHEAT_ITEMS) != 0
+                    : works ? (cheats & AMAP_CHEAT_MECHANISMS) || ((cheats & AMAP_CHEAT_SECRETS) && m->group >= 0)
+                            : 1;
+
+        if (shown || ((cheats & AMAP_CHEAT_HINTS) && (m->flags & PORT_AUTOMAP_MARK_HINT))) {
+            if (count != i) {
+                list[count] = *m;
+            }
+            count++;
+        }
+    }
+    return count;
+}
+
 int amap_markers_hazards(const PortAutomapPlan *plan, int reveal, PortAutomapMarker *out, int max) {
     long cells, c;
     int count = 0, n, k;

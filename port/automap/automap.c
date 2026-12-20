@@ -165,7 +165,7 @@ static void secrets_found(PortAutomapThing *list, int n, int area, const unsigne
 static int cheats_now(void) {
     return (port_automap.items ? AMAP_CHEAT_ITEMS : 0) | (port_automap.creatures ? AMAP_CHEAT_CREATURES : 0) |
            (port_automap.secrets ? AMAP_CHEAT_SECRETS : 0) | (port_automap.hints ? AMAP_CHEAT_HINTS : 0) |
-           (port_automap.ids ? AMAP_CHEAT_IDS : 0);
+           (port_automap.ids ? AMAP_CHEAT_IDS : 0) | (port_automap.mechanisms ? AMAP_CHEAT_MECHANISMS : 0);
 }
 
 /* the cheats: their names (--automap-cheat NAME) and settings keys (automap_cheat_NAME), in order */
@@ -175,6 +175,7 @@ static const struct {
 } cheats[] = {
     { "reveal", "automap_cheat_reveal", &port_automap.reveal },
     { "items", "automap_cheat_items", &port_automap.items },
+    { "mechanisms", "automap_cheat_mechanisms", &port_automap.mechanisms },
     { "creatures", "automap_cheat_creatures", &port_automap.creatures },
     { "secrets", "automap_cheat_secrets", &port_automap.secrets },
     { "hints", "automap_cheat_hints", &port_automap.hints },
@@ -236,11 +237,11 @@ int port_automap_parse_option(int argc, char **argv, int *i) {
 const char *port_automap_usage(void) {
     return "the automap (docs/AUTOMAP.md):\n"
            "  --automap         the automap on for this run (the settings file's automap = 1)\n"
-           "  --automap-cheats  every cheat on (the settings' automap_cheat_* keys): reveal, items, creatures,\n"
+           "  --automap-cheats  every cheat on (the settings' automap_cheat_* keys): reveal, items, mechanisms, creatures,\n"
            "                    secrets, hints, ids\n"
            "  --automap-fog-reach N  blocks (16 m) around you the fog of war clears, 1..6 (default 3)\n"
            "  --automap-area-name 0|1  the area's name and its world's over the minimap (default 1)\n"
-           "  --automap-cheat NAME[,...]  some cheats on: reveal, items, creatures, secrets, hints, ids\n"
+           "  --automap-cheat NAME[,...]  some cheats on: reveal, items, mechanisms, creatures, secrets, hints, ids\n"
            "  --automap-hints FILE  more guide hints from a text file (\"AREA object|item|creature INDEX text\")\n"
            "  --automap-markers-log  every marker's label in the log whenever the markers change (tests)\n"
            "  --automap-dump DIR  once in play, every area's floor plan from the disc as DIR/area_NN.png and\n"
@@ -273,6 +274,7 @@ static const struct {
     { "automap_fog_reach", &port_automap.fog_reach, 1, 6 },
     { "automap_cheat_reveal", &port_automap.reveal, 0, 1 },
     { "automap_cheat_items", &port_automap.items, 0, 1 },
+    { "automap_cheat_mechanisms", &port_automap.mechanisms, 0, 1 },
     { "automap_cheat_creatures", &port_automap.creatures, 0, 1 },
     { "automap_cheat_secrets", &port_automap.secrets, 0, 1 },
     { "automap_cheat_hints", &port_automap.hints, 0, 1 },
@@ -564,6 +566,7 @@ static void update_markers(const PortAutomapGame *g) {
         cover_lids(&live_plan, &live_lids, things, n, g->area);
     }
     marker_count = amap_markers_build(things, n, g->area, &game_names, cheats_now(), markers, PORT_AUTOMAP_THINGS);
+    marker_count = amap_markers_shown(markers, marker_count, things, cheats_now());
     amap_markers_fit(markers, marker_count, things, port_automap_plan());
     marker_count += amap_markers_secrets(g->area, g->records, cheats_now(), markers + marker_count,
         PORT_AUTOMAP_THINGS - marker_count);
@@ -1592,6 +1595,7 @@ static int browse_build(const BrowseStop *s) {
     cover_lids(&browse_plan_, &browse_lids, browse_list, n < 0 ? 0 : n, s->area);
     count = amap_markers_build(browse_list, n < 0 ? 0 : n, s->area, &game_names, cheats_now(), browse_marks,
         PORT_AUTOMAP_THINGS);
+    count = amap_markers_shown(browse_marks, count, browse_list, cheats_now());
     amap_markers_fit(browse_marks, count, browse_list, &browse_plan_);
     count += amap_markers_secrets(s->area, browse_records, cheats_now(), browse_marks + count,
         PORT_AUTOMAP_THINGS - count);
