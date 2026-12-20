@@ -31,7 +31,8 @@ if(key_count LESS 40)
     message(FATAL_ERROR "setup_presets_check: only ${key_count} keys read from ${DOC}'s table")
 endif()
 
-# Down N times, then Enter on the card (or Skip); then E, E (Controls, Display, Finish) and Enter on Finish
+# Down N times, then Enter on the card (or Skip); then E to Finish (Lighting, but not in Classic's PS1 look;
+# Controls, Display) and Enter on Finish
 function(write_events path downs finish)
     set(text "# setup_presets_check.cmake's: ${downs} down, Enter\n")
     set(at 400)
@@ -45,7 +46,11 @@ function(write_events path downs finish)
     math(EXPR up "${at} + 2")
     string(APPEND text "${at} key down Return\n${up} key up Return\n")
     if(finish)
-        foreach(key E E Return)
+        set(pages E E E)
+        if(downs EQUAL 0)
+            set(pages E E)
+        endif()
+        foreach(key IN LISTS pages ITEMS Return)
             math(EXPR at "${at} + 40")
             math(EXPR up "${at} + 2")
             string(APPEND text "${at} key down ${key}\n${up} key up ${key}\n")

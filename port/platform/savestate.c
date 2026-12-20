@@ -67,6 +67,7 @@
 #include "../sdk/intro_skip.h"
 #include "quicksave.h"
 #include "saves.h"
+#include "setup_preview_child.h"
 #include "state_file.h"
 
 extern unsigned int port_frame_hook_calls; /* game/st_overlay.c */
@@ -695,6 +696,7 @@ static void host_vblank(void) {
     platform_vblank();
     port_keys_vblank(); /* --press (port/platform/keys.c) */
     port_quick_vblank(); /* quick saves: move a request on (port/platform/quicksave.c) */
+    port_setup_preview_vblank(); /* (only the setup's hidden run: port/platform/setup_preview_child.c) */
     service();
 }
 

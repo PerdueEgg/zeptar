@@ -606,7 +606,20 @@ void test_cut() {
 
 } // namespace
 
+// Quit to Desktop's two presses (PressTwice): a double click is one, a second one too late asks again
+void test_press_twice() {
+    PressTwice quit;
+    CHECK(!quit.waiting(0) && !quit.press(0) && quit.waiting(1));
+    CHECK(!quit.press(100));  // (a double click)
+    CHECK(quit.press(1000));  // (a moment later: yes)
+    CHECK(!quit.waiting(1001) && !quit.press(2000));
+    CHECK(!quit.waiting(7000) && !quit.press(7000)); // (too late: it asks again)
+    quit.let_go();
+    CHECK(!quit.waiting(8000) && !quit.press(8000)); // (the section left and opened again)
+}
+
 int main() {
+    test_press_twice();
     test_navigation();
     test_toggle_and_choice();
     test_sections_and_bindings();

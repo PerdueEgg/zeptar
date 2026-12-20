@@ -10,6 +10,7 @@
 #include "setup_flow.h"
 #include "setup_pages.h"
 #include "stopped_page.h"
+#include "update_check_thread.h"
 #include "update_offer.h"
 #include "update_page.h"
 #include "window.h"
@@ -130,7 +131,7 @@ bool update_then_play(const LaunchOptions &options, const FoundInstallation &fou
     return run_update(*found.installation, tag, options.launcher_args, version_text()) == UpdateEnd::play;
 }
 
-// The game played; when the player chose Update in the game (update-request.json: F1 > Updates), the
+// The game played; when the player chose Update in the game (update-request.json: F1 > General), the
 // update, and the game again if the player plays this version after all
 int play(const LaunchOptions &options, const FoundInstallation &found, const DataStatus &status,
          std::span<const std::string> args) {

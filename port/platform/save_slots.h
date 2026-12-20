@@ -11,6 +11,9 @@
 int port_save_slot(void);
 /* sets it (no file is written); -1 when out of range */
 int port_save_slot_set(int slot);
+/* made the current slot, and remembered (the settings file), when it is another: something was saved in it or loaded
+ * from it, or a new game starts in it, so that playthrough is the one played now */
+void port_save_slot_make_current(int slot);
 /* <data>/saves/slotNN, or with sub <data>/saves/slotNN/<sub>; create: make the missing folders */
 void port_save_slot_folder(char *out, size_t size, const char *sub, int create);
 /* the same for any slot */

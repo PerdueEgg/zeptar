@@ -47,8 +47,8 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #endif
 
 /* texture sharpness (docs/M2_TEXTURES.md): the 3D's defaults */
-#define FILTER_3D_DEFAULT RF_BICUBIC
-#define FILTER_3D_DEFAULT_NAME "bicubic"
+#define FILTER_3D_DEFAULT RF_SHARP
+#define FILTER_3D_DEFAULT_NAME "sharp"
 #define TEXTURE_AA_DEFAULT 4
 #define TEXTURE_AA_DEFAULT_NAME "4"
 #define SHARPNESS_DEFAULT 100
@@ -105,7 +105,7 @@ RenderSettings render_settings = {
     0,             /* ps1_look */
     FILTER_3D_DEFAULT, /* filter_3d */
     RF_NEAREST,    /* filter_2d */
-    RF_BILINEAR,   /* filter_picture */
+    RF_SHARP,      /* filter_picture */
     RENDER_DEBUG_NONE,
     R_PATH_ALL,    /* draw_only */
     NULL, 1, 0.03, /* compare_dir, compare_every, compare_limit */
@@ -147,7 +147,7 @@ RenderSettings render_settings = {
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
-    0,             /* tick_rate: 15 with a window, 20 headless (render_options_done) */
+    0,             /* tick_rate: 20 (render_options_done) */
     RENDER_GPU_UNSET, /* gpu: vulkan with a window, gl headless (render_options_done) */
     1,             /* smooth_texture_anim: on */
     1,             /* potions_first: on */
@@ -1079,11 +1079,11 @@ const char *render_usage(void) {
            "                    title (default 1; display only; 0 or the PS1 look: the PS1's black; docs/GAMEPLAY.md)\n"
            "  --status-display 0|1  native: the status icons as timers by the minimap (icon, bar, seconds left;\n"
            "                    default 1; display only; 0 or the PS1 look: the PS1's icons; docs/AUTOMAP.md)\n"
-           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 15, a\n"
-           "                    typical rate on the console; headless 20, the PS1's limit; docs/GAMEPLAY.md)\n"
+           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 20,\n"
+           "                    the PS1's limit; 15 is a typical rate on the console; docs/GAMEPLAY.md)\n"
            "  --render-filter-2d nearest|bilinear  native: 2D (HUD, text, menus) filtering (default nearest)\n"
            "  --render-filter-picture nearest|bilinear|sharp  native: movies and pictures shown from VRAM (the title,\n"
-           "                    the logos, the loading picture) scaled to the window (default bilinear)\n"
+           "                    the logos, the loading picture) scaled to the window (default sharp)\n"
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
@@ -1172,7 +1172,7 @@ static const char settings_template[] =
     "# pictures shown from VRAM (movies, the title, the loading picture) nearest|bilinear|sharp\n"
     "filter = " FILTER_3D_DEFAULT_NAME "\n"
     "filter_2d = nearest\n"
-    "filter_picture = bilinear\n"
+    "filter_picture = sharp\n"
     "# 1 (retail's fog and map range) .. 16: the fog and the map's range extend N times\n"
     "draw_distance = 1\n"
     "# horizontal field of view in degrees, measured at 4:3 (wider screens see more at the sides),\n"
@@ -1259,8 +1259,8 @@ static const char settings_template[] =
     "stats_side = auto\n"
     "stats_scale = 100\n"
     "# the game's ticks a second, and so its speed (walking, turning, enemies, timers; not the music): 12, 15, 20 or\n"
-    "# 30. The PS1 caps it at 20 and fell below wherever a frame took longer than 50 ms; 15 is a typical rate there\n"
-    "tick_rate = 15\n"
+    "# 30. 20 is the PS1's limit; it fell below wherever a frame took longer than 50 ms, and 15 is a typical rate there\n"
+    "tick_rate = 20\n"
     "# the sound's volume in percent (Master), over the three below\n"
     "volume = 100\n"
     "# the music's volume in percent (the title's, the opening text's)\n"
@@ -1893,7 +1893,7 @@ int render_options_done(void) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
     }
     if (render_settings.tick_rate == 0) {
-        render_settings.tick_rate = port_options.headless ? 20 : 15;
+        render_settings.tick_rate = 20; /* (the PS1's limit) */
     }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;
@@ -2371,6 +2371,36 @@ static int saved_screen(int slot, int w, int h, const RenderSettings *s, int msa
     return next;
 }
 
+/* the setup's Lighting page (render.h) */
+static const RFrame *preview;
+static int lighting_bypass;
+
+int render_view_has_world(void) {
+    RCamera cam;
+
+    return render_settings.mode == RENDER_NATIVE && render_camera_of(render_latest(), &cam);
+}
+
+void render_preview_show(const RFrame *f) {
+    static int valid, pillar;
+    static r_u32 shows;
+
+    if (f != NULL && preview == NULL) {
+        valid = slots[0].valid;
+        pillar = slots[0].pillar;
+        shows = slots[0].shows;
+    } else if (f == NULL && preview != NULL) {
+        slots[0].valid = valid; /* (as if the game's picture had been there all along) */
+        slots[0].pillar = pillar;
+        slots[0].shows = shows;
+    }
+    preview = f;
+}
+
+void render_lighting_bypass(int on) {
+    lighting_bypass = on;
+}
+
 /* a record (the newest, or `which`) into target `slot` (0 the picture, 1 the comparison's) at w x h, `wide`
  * times as wide as a 4:3 picture of that height (M2g: Hor+; 1: 4:3) */
 static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_only, uint64_t now_ns, const RFrame *which,
@@ -2382,6 +2412,9 @@ static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_
 
     s.ps1_look = ps1_look;
     s.draw_only = draw_only;
+    if (lighting_bypass) {
+        s.ssao = s.darkness = s.fog_radial = s.smooth_shading = s.vignette = s.film_grain = 0;
+    }
     if (cur != NULL && cur->base == R_BASE_KEEP && slots[slot].valid && slots[slot].shows == cur->index &&
             slots[slot].w == w && slots[slot].h == h) {
         return 0; /* drawn over the last picture once: the target holds it */
@@ -2689,7 +2722,7 @@ static void crt_values(const RenderSettings *s, int vh, int sw, int sh, double h
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;
-    const RFrame *cur = render_latest();
+    const RFrame *cur = preview != NULL ? preview : render_latest();
     RCrt crt;
     double a, hor, t0 = 0.0;
 
@@ -2728,7 +2761,7 @@ void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_n
          * other one at a small render scale: the picture keeps its shape, only its columns are finer */
         w = cur->screen_w;
     }
-    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, NULL,
+    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, preview,
             render_settings.ps1_look ? 1.0f : (float)hor) != 0) {
         return;
     }

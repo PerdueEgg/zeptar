@@ -82,7 +82,7 @@ void port_update_vblank(void) {
 
         line_shown = 1;
         if (newer[0] != 0) {
-            port_state_notify("Zeptar %s is out: F1 > Updates", newer);
+            port_state_notify("Zeptar %s is out: F1 > General", newer);
         }
     }
 }

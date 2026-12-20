@@ -19,7 +19,7 @@ struct Row;
 
 namespace player_menu {
 
-struct OwnRow; // a row of the player menu's own (the mouse's, Reset Controls): player_rows.cpp
+struct OwnRow; // a row of the player menu's own (the mouse's, the save slot's): own_row.h
 
 // What the page (player_menu.cpp) writes of a set of rows: the player menu's sections (PlayerRows) or the first-start
 // setup's pages (port/ui/setup.h)
@@ -35,6 +35,10 @@ public:
     virtual std::string help(int section, int row) const = 0;
     // what the help column adds under the help: why the row is dimmed now, ...; empty for none
     virtual std::string help_note(int section, int row) const = 0;
+    // the same for the choice marked in the row's open list; empty: the row's own note stays
+    virtual std::string choice_note(int /*section*/, int /*row*/, int /*choice*/) const {
+        return "";
+    }
     // the section shows the help column
     virtual bool has_help(int section) const = 0;
     // a number's place in its range, 0 to 1 (its bar)
@@ -89,8 +93,10 @@ public:
     // ---- What the view writes (ViewRows) ----
     const char *section_id(int section) const override;
     const char *section_title(int section) const override;
-    // the section of that id, or -1 (Cheats while it is hidden: -1)
+    // the section of that id, or an older one's now (player_section_now), or -1 (Cheats while it is hidden: -1)
     int section_of(const char *id) const;
+    // the heading an older section id's rows are under there ("map": Interface's Map), or -1
+    int heading_of(int section, const char *id) const;
     std::string label(int section, int row) const override;
     std::string value_text(int section, int row) const override;
     std::string choice_label(int section, int row, int choice) const override;
@@ -99,6 +105,7 @@ public:
     // why the row is dimmed now, a binding's key that another action shares, the preset last picked (Run Setup
     // Again)
     std::string help_note(int section, int row) const override;
+    std::string choice_note(int section, int row, int choice) const override;
     // the section shows the help column (Key Bindings has its notes over the rows instead)
     bool has_help(int section) const override;
     bool is_guide(int section) const override;
@@ -120,7 +127,7 @@ public:
     void tick();
 
     // ---- For the first-start setup (port/ui/setup.h) ----
-    // the row of that label in the section of that id (hidden sections too): its section and row; false: none
+    // the row of that label in the section of that id: its section and row; false: none
     bool find(const char *section_id, const char *label, int &section, int &row) const;
     // a toggle's, choice's or number's value as text ("1", "4:3", "75"), and set from it (applied and saved, as a
     // change in the menu); other rows: empty, nothing
@@ -128,7 +135,7 @@ public:
     void set_row_value(int section, int row, const std::string &value);
 
     // ---- The Cheats section ----
-    // shown: settings.ini's cheats_shown (five clicks on the menu's name); hidden, it is not counted (the last)
+    // shown: settings.ini's cheats_shown (five clicks on the menu's name); hidden, it is not counted
     static bool cheats_shown();
     // the labels of the cheat rows the sections now show, comma separated, or "none" (the tests)
     std::string cheat_rows_shown() const;
@@ -146,6 +153,8 @@ private:
         const char *id, *title;
         std::vector<Line> lines;
     };
+    // sections are counted as the sidebar shows them: without Cheats while it is hidden
+    const Section *shown(int section) const;
     const Line &line(int section, int row) const;
     bool blocked(const Line &line) const;
     // a number's value: the one a held bar shows, else the setting's
@@ -161,13 +170,16 @@ private:
 
 // Display's Run Setup was pressed (since the last call): the menu opens the setup
 bool take_setup_request();
-// Cheats' Teleport was pressed (since the last call): the menu closes, for play to go on
+// a row asks for the menu to close, for play to go on (Quick Save, Quick Load, Teleport): at the next picture
+void request_close();
 bool take_close_request();
 
 // The sections' ids in order ("display, graphics, ..."), and whether one is a section; known before the menu starts
 // (the command line's --ui-open and --ui-shot)
 const char *player_section_ids();
 bool player_section_exists(const char *id);
+// where an older id's rows are now ("map": "interface"), else the id itself
+const char *player_section_now(const char *id);
 
 } // namespace player_menu
 

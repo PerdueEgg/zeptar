@@ -46,7 +46,7 @@ bool in_setup();
 bool open_saves(int screen); // PORT_SAVES_SCREEN_ (port/platform/saves.h)
 // a Load or Save screen shows (F1 and Start do not close it; the game holds still, waiting for its choice)
 bool in_saves();
-// "welcome", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
+// "welcome", "lighting", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
 bool has_setup_page(const char *page);
 const char *setup_page_ids();
 // the open section's rows scrolled to their end at the next picture (--ui-shot TAB:end); on the Guide, the focused
@@ -57,6 +57,8 @@ void show_end();
 bool focus_row(const char *which);
 // "display", ...: whether there is such a section (--ui-open, --ui-shot)
 bool has_section(const char *section_id);
+// where an older section id's rows are now ("map": "interface"), else the id itself
+const char *section_now(const char *section_id);
 // the list of the sections' ids, for usage and errors ("display, graphics, ...")
 const char *section_ids();
 

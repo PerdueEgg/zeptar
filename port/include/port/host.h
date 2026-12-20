@@ -10,7 +10,7 @@
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void port_vlog(const char *format, __builtin_va_list args);
 /* ends the run (stub report, then exit) */
-_Noreturn void port_exit(int code, const char *why);
+__attribute__((noreturn)) void port_exit(int code, const char *why); /* (not _Noreturn: C++ files include this) */
 /* logs the call stack */
 void port_backtrace(void);
 /* logs a crash (where, the call stack, the stubs) before the process ends */

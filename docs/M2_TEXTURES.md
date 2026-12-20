@@ -42,8 +42,8 @@ any discard (uniform control flow).
 | `nearest` | unchanged | 1 |
 | `bilinear` | unchanged (the old default) | 4 |
 | `3point` | unchanged (M2g) | 3 |
-| `bicubic` (new, **default**) | Catmull-Rom on the indexed data: steeper gradients across a magnified texel than bilinear, no visible texel squares; transparent texels weighed out, the result clamped (no ringing below 0 / above 1), the taps inside the face's texel rectangle | 16 |
-| `sharp` (new) | sharp bilinear (texel-edge antialiasing): each texel a flat square, blended with its neighbour only across the last pixel of its edge (the bilinear weights steepened by the pixels a texel covers, per axis, from the derivatives); plain bilinear where a texel is a pixel or less. `sharpness` widens the blend | 4 |
+| `bicubic` (new, the default until 2026-12-19) | Catmull-Rom on the indexed data: steeper gradients across a magnified texel than bilinear, no visible texel squares; transparent texels weighed out, the result clamped (no ringing below 0 / above 1), the taps inside the face's texel rectangle | 16 |
+| `sharp` (new, **the default** since 2026-12-19) | sharp bilinear (texel-edge antialiasing): each texel a flat square, blended with its neighbour only across the last pixel of its edge (the bilinear weights steepened by the pixels a texel covers, per axis, from the derivatives); plain bilinear where a texel is a pixel or less. `sharpness` widens the blend | 4 |
 
 `sharpness` (0..100, default 100) applies to `sharp` only: the blend between two texels is the larger
 of one pixel and (100 - sharpness)% of a texel. 100 is the crispest (pixel-art look with antialiased
@@ -117,7 +117,7 @@ What they show:
   `sharpness` as a slider.
 - Texture AA 4 fixes the grain on grazing and distant faces for nearly nothing (it only runs where a
   pixel covers more than a texel); 8 and 16 differ little at 1440p and up.
-- The owner decides; the old look is `filter = bilinear`, `texture_aa = 1`.
+- The owner decided on 2026-12-19: `filter = sharp` is the default, and the presets' value. The old look is `filter = bilinear`, `texture_aa = 1`.
 
 ## 5. Settings (for the F1 menu)
 
@@ -126,7 +126,7 @@ M2g's ([M2_FEATURES.md](M2_FEATURES.md) section 6):
 
 | Key | Option | Values | Default | Menu hint |
 | --- | --- | --- | --- | --- |
-| `filter` | `--render-filter` | `nearest`, `bilinear`, `3point`, `sharp` (alias `sharp-bilinear`), `bicubic` (alias `cubic`) | `bicubic` | a list; "sharp: crisp texels with smooth edges; bicubic: sharper than bilinear, smooth" |
+| `filter` | `--render-filter` | `nearest`, `bilinear`, `3point`, `sharp` (alias `sharp-bilinear`), `bicubic` (alias `cubic`) | `sharp` | a list; "sharp: crisp texels with smooth edges; bicubic: sharper than bilinear, smooth" |
 | `sharpness` | `--sharpness` | 0 .. 100 | 100 | a slider, shown (or enabled) when `filter = sharp`; 0 = as bilinear |
 | `texture_aa` | `--texture-aa` | 1 (or `off`), 2, 4, 8, 16 | 4 | a list: off, 2, 4, 8, 16 |
 

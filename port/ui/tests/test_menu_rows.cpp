@@ -73,8 +73,37 @@ static void expect_preview_sliders_live() {
     }
 }
 
+// Each key once, in its tab (docs/F1_MENU.md's table): the map and the extended stats in Interface, the frame rate in
+// Display
+static void expect_tabs() {
+    static const struct {
+        const char *key, *tab;
+    } places[] = {{"interpolate", "display"},  {"show_fps", "display"},         {"tick_rate", "gameplay"},
+                  {"ui_scale", "interface"},   {"status_display", "interface"}, {"automap", "interface"},
+                  {"stats_overlay", "interface"}, {"potions_first", "interface"}, {"message_dim", "graphics"}};
+    std::map<std::string, std::string> tab_of;
+    int tabs = 0;
+    const menu::Tab *t = menu::settings_tabs(&tabs);
+    for (int i = 0; i < tabs; i++) {
+        for (int k = 0; k < t[i].row_count; k++) {
+            const char *key = t[i].rows[k].key;
+            if (key != nullptr && !tab_of.emplace(key, t[i].id).second) {
+                std::printf("FAIL: %s is in two places\n", key);
+                failures++;
+            }
+        }
+    }
+    for (const auto &p : places) {
+        if (tab_of[p.key] != p.tab) {
+            std::printf("FAIL: %s is in \"%s\", not %s\n", p.key, tab_of[p.key].c_str(), p.tab);
+            failures++;
+        }
+    }
+}
+
 int main() {
     expect_preview_sliders_live();
+    expect_tabs();
     static const char *high_rate[] = {"frame_cap", "extrapolate_camera", "smooth_texture_anim"};
 
     settings = {{"renderer", "native"}, {"ps1_look", "1"}, {"interpolate", "1"}};

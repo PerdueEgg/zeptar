@@ -38,8 +38,8 @@ SAVES AND SETTINGS
   zeptar-launcher --launcher opens the launcher's home page: Play, change the disc, open the data folder, update.
 
 UPDATES
-  The launcher checks GitHub for a newer release while you play and offers it at the next start; F1 > Updates also
-  shows it. Updating keeps your settings and saves. Only releases signed with the project's key are installed.
+  The launcher checks GitHub for a newer release while you play and offers it at the next start; F1 > General
+  also shows it and can check at once. Updating keeps your settings and saves. Only releases signed with the project's key are installed.
 
 REPORTING A PROBLEM
   F1 > Report a Problem > Create Report saves a zip and opens a GitHub issue form. Attach the zip and describe what

@@ -73,13 +73,17 @@ saves/slot01/
   key starts in slot 1; going back to slot 1 takes the line out); a value that is not a slot (1..9999) is ignored.
   A load from another slot on the Load screen (below) makes that slot the current one; `--save-slot N` chooses
   it on the command line, and remembers it the same way.
+- **From the F1 menu** (General > Save Slot): choosing a slot there changes nothing by itself. Quick Load from another
+  slot makes it the current one; Quick Save writes only into the current slot or one with no saves, which then becomes
+  the current one (`port_quick_request_save_in`, `port_quick_request_load_from`; the slot is looked at again when the
+  save is written, and another playthrough's is refused). The automap's fog comes with the save loaded, as with F4.
   Headless runs read no settings file unless `--render-settings` names one, so the tests start in slot 1.
 - A slot's folder and its `slot.ini` are made by its first save; F2 and F4 set `last_played`.
 - F6 / Shift+F6 (the quick-save slots 0..9, until 2026-12-12) are gone, with the `save_slot` key (an older file's
   line is left out the next time the file is written). The old `quicksaves/` and `states/` folders are not read
   for play (`states/` stays the command line's, below); nothing is imported from them.
 
-Tests: `save_slots` (`cmake/save_slots.cmake`), `quick_state_pair`, `save_screens`.
+Tests: `save_slots` (`cmake/save_slots.cmake`), `menu_save_slots` (`cmake/menu_save_slots.cmake`), `quick_state_pair`, `save_screens`.
 
 ### Save screens
 
@@ -123,8 +127,8 @@ of `port_take_over_card_screen` (`game/st_saves.c`) in the port, which returns w
   then the slots. A slot with saves asks first ("START A NEW GAME IN THIS SLOT?", its saves deleted for good); yes
   clears it and makes it current. Back is the title's menu. The game then starts as retail's NEW GAME (the opening
   text, then ST.EXE).
-- **F1**: Gameplay ends with "Saves": Open Saves Folder (`<data>/saves` in the file manager); its help names the
-  slot played in.
+- **F1 > General > Save Slot** ([F1_MENU.md](F1_MENU.md), "General") quick saves and loads in a chosen slot, and has
+  Open Saves Folder (`<data>/saves` in the file manager).
 - **One press, one choice**: a key or controller button that chooses, backs out or deletes and is held when a
   screen opens, or when a press shows its next page or a question, is ignored there until let go and pressed again;
   a key's auto-repeat never chooses. (A real controller's state is ahead of its event: the title saw CROSS held and

@@ -6,6 +6,7 @@
 #ifndef PORT_RENDER_H
 #define PORT_RENDER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <port/cinematic.h>
@@ -39,9 +40,9 @@ typedef struct {
     int scale;            /* internal resolution: 0 the output's size, N: N x 240 (4:3) */
     int ps1_look;         /* the PS1-look switch (docs/M2_RENDERER_PLAN.md 3): 1x, snapped, affine, OT order,
                              15-bit with dither, nearest */
-    int filter_3d, filter_2d; /* RF_*: bilinear and nearest by default */
+    int filter_3d, filter_2d; /* RF_*: sharp and nearest by default */
     int filter_picture;   /* M2f, RF_*: pictures shown from VRAM (movies, the front end's pictures, the loading
-                             picture) scaled to the output; bilinear by default (the PS1 look: nearest) */
+                             picture) scaled to the output; sharp by default (the PS1 look: nearest) */
     int debug;            /* RENDER_DEBUG_* */
     unsigned int draw_only; /* R_PATH_BIT mask of the paths drawn (both renderers in compare mode) */
     const char *compare_dir; /* --render-compare: oracle vs native at 1x PS1 look, per picture */
@@ -113,8 +114,7 @@ typedef struct {
                              the status timers by the minimap: icon, bar and seconds left (1, default; display only;
                              port/include/port/status_hud.h); 0 or the PS1 look: retail's icons */
     int tick_rate;        /* the game's ticks a second: 12, 15, 20 (retail's limit) or 30; 0 until the options are
-                             read: then 15 (a typical rate on the console) with a window, 20 headless (the tests,
-                             timed as retail) */
+                             read: then 20 */
     int gpu;              /* RENDER_GPU_*: read once, when the window opens */
     int smooth_texture_anim; /* native, modern, interpolating: the game's scrolling textures (the lava) move between the
                              ticks (1, default; display only); 0: in the ticks' steps */
@@ -290,6 +290,12 @@ const RFrame *render_previous(void);
 /* the record LIBGPU's display shows (the comparison draws it): the latest closed when PutDispEnv was last
  * called, if still in the ring, else the latest */
 const RFrame *render_displayed(void);
+/* A record on its own, for the first-start setup's preview (port/ui/setup_preview.h): the scene of f (no creatures,
+ * hands or 2D) and its VRAM packed into malloc'd bytes, to be sent to another process of this same program, and a
+ * record made of such bytes (NULL: not one, or out of memory) */
+void *render_record_pack(const RFrame *f, size_t *size);
+RFrame *render_record_unpack(const void *data, size_t size);
+void render_record_free(RFrame *f);
 /* M2e: the saved screen (gfx_store_screen's StoreImage of the picture): a copy of the record that was
  * the newest then (with its VRAM), NULL before the first. Its number is RFrame.saved_id of the
  * records whose base is R_BASE_SNAPSHOT. */
@@ -560,6 +566,13 @@ void render_map_point(double aspect, int win_w, int win_h, double x, double y, i
 int render_init(const RenderBackend *backend, int es);
 void render_shutdown(void);
 int render_ready(void);
+/* The setup's Lighting page (port/ui/setup.h). render_view_has_world: the game's newest picture shows the 3D world.
+ * render_preview_show: pictures are drawn from that record in place of the game's newest (NULL: the game's again); it
+ * is the caller's and must outlive its use. render_lighting_bypass: pictures are drawn with the Lighting page's
+ * settings off, the settings themselves unchanged */
+int render_view_has_world(void);
+void render_preview_show(const RFrame *f);
+void render_lighting_bypass(int on);
 /* draws the picture into framebuffer `fbo` (0: the window) of target_w x target_h, with the OSD;
  * now_ns is the picture's time (real, or simulated when headless) */
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns);

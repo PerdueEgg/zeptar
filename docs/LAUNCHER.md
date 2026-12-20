@@ -106,17 +106,27 @@ Update, Skip this version, Later), and on the home page. A developer's build (no
 
 **The notice in the game** (`port/report/update_notice.cpp`, `port/include/port/update_notice.h`), as Verdite1's: the
 game asks no one, it reads the launcher's `update.json` (again every few seconds, so a release the launcher finds
-while the game runs shows in the same run). With a newer release known and not skipped, the F1 menu's **Updates**
-section says "Zeptar v0.2.0 is available. You have 0.1.0." with **Update to v0.2.0** and **Skip This Version** (written to
+while the game runs shows in the same run). With a newer release known and not skipped, **F1 > General > Updates**
+says "Zeptar v0.2.0 is available. You have 0.1.0." with **Update to v0.2.0** and **Skip This Version** (written to
 `update.json` as the launcher's Skip is), the sidebar's foot says "NEW: V0.2.0", and once a run, a few seconds into
-play, the screen's message line says "Zeptar v0.2.0 is out: F1 > Updates". Update, in a game the launcher started
+play, the screen's message line says "Zeptar v0.2.0 is out: F1 > General". Update, in a game the launcher started
 (`ZEPTAR_LAUNCHER=1`), writes `update-request.json` (`{"tag": "v0.2.0"}`, `launcher/update_request.h`) and quits as
 closing the window does; the launcher reads it after the game and updates (or opens the release's page where this copy
 cannot update itself). Started without the launcher, Update is **Download v0.2.0**: the release's page in the
-browser, and the section says to start Zeptar from its launcher to update in one step; the game then knows only what
-the launcher found on an earlier run. A developer's build shows nothing. `ZEPTAR_UPDATE_TEST_VERSION=0.1.0` (a test
+browser, and the status line says to start Zeptar from its launcher to update in one step; the game then knows only what
+the launcher found on an earlier run. Without a newer release both rows are greyed. A developer's build says that update checks are off. `ZEPTAR_UPDATE_TEST_VERSION=0.1.0` (a test
 only) has the game take itself for that version, so a made-up `update.json` shows the notice; `st_report_test`
 checks newer, the same, older, skipped, none, broken and both kinds of Update.
+
+**Check for Updates** (F1 > General > Updates): the game still asks no one. It writes `update-check.json` with a
+number; the launcher's thread (`launcher/update_check_thread.cpp`) takes the file, asks GitHub even if the hour is not
+up, writes `update.json` and answers the number in `update-checked.json`. The game shows "Checking for updates...",
+then the new version, that this one is the newest, that the check failed, or after 30 seconds that the launcher did not
+answer (a later answer still counts). A press within 60 seconds of the last is refused with the reason, and the
+launcher rests 30 seconds between two questions whatever the files say. Asking by hand brings a skipped release back.
+The row is greyed in a developer's build, when the game was started without the launcher, and with
+`ZEPTAR_UPDATE_CHECK=0`. Tests: `launcher` (the thread against a made-up answer in a file, never the live service) and
+`st_report_test` (the game's side, the wait shortened by `ZEPTAR_UPDATE_TEST_WAIT_MS`).
 
 **Updating** (`res/updating.rml`):
 1. GitHub's answer about that release (`api.github.com/repos/verdite-project/zeptar/releases/tags/<tag>`): this way of
