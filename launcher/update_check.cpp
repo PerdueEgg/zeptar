@@ -131,6 +131,11 @@ std::optional<UpdateRelease> update_check_run(const UpdateCheckRequest &request)
     return UpdateRelease{state.tag, state.page_url};
 }
 
+UpdateKept update_check_kept(const std::filesystem::path &state_file) {
+    const UpdateState state = load_state(state_file);
+    return {state.checked_s, state.tag, state.skipped};
+}
+
 void update_check_skip(const std::filesystem::path &state_file, std::string_view tag) {
     UpdateState state = load_state(state_file);
     state.skipped = tag;
