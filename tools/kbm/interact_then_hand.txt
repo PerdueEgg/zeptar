@@ -1,0 +1,5 @@
+# At area 1's save point: E, the right hand three vblanks later (CMakeLists.txt, interact_then_hand)
+480 key down E
+483 button down Mouse Left
+490 key up E
+494 button up Mouse Left

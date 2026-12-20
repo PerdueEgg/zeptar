@@ -2123,7 +2123,14 @@ bool event_now(const SDL_Event &e) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
         menu.device = Device::pad;
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START && menu.in_saves) {
-            break; // (the screen closes only by a choice or Back: the game waits inside it)
+            // Start closes the game's menu, its Load screen too: out of a question, the saves, the slots. From a save point
+            // or the title the screen closes only by a choice or Back
+            if (port_controls_leave_menu(e.gbutton.button)) {
+                for (int i = 0; i < 3; i++) {
+                    press(MenuInput::back); // (nothing once the screen has its answer)
+                }
+            }
+            break;
         }
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
             if (menu.in_setup) {

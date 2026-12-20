@@ -162,6 +162,7 @@ static int wants_capture = 1; /* the player has not let the mouse go (release_mo
 static int captured;          /* SDL's relative mouse mode is on */
 static int freed;             /* the pointer is free in a menu (it would be held otherwise) */
 static int blocked;           /* the F1 menu is open */
+static int menu_button; /* a controller button of the Game Menu's was pressed since the last vblank */
 static int listen_action = -1, listen_slot, listen_kind;
 static uint64_t listen_since_ms;
 static unsigned int listen_since_vblank;
@@ -245,6 +246,9 @@ static const struct {
  * combination window to close and the hands to rest, 2 CROSS given, 3 the hand too, 4 done (until let go) */
 static int combo_stage[COMBOS];
 static unsigned int combo_since[COMBOS]; /* the swap's vblank of its press */
+/* the combinations typed by hand are the Classic controller's alone (close_combo_window) */
+static unsigned int combo_last;          /* the hands', Interact's and the magic button as last given, */
+static int combo_ps1;                    /* the last of them pressed on a Classic controller */
 
 /* ---- names ------------------------------------------------------------------------------------- */
 
@@ -813,6 +817,7 @@ static void press(int code) {
     held[code] = 1;
     if (!swallowed[code]) {
         host_press(code);
+        menu_button |= code >= CODE_PAD && bound_to(code, PORT_ACT_MENU);
     }
     if (blocked) {
         swallowed[code] = 1; /* (pressed in a menu of the port's as it closes: nothing until let go) */
@@ -1258,6 +1263,41 @@ static unsigned int combo(int which, int play, int down) {
     return *stage == 3 ? first | hand : *stage == 2 ? first : 0;
 }
 
+/* a magic or swap key is in the middle of its two presses */
+static int combo_under_way(void) {
+    unsigned int held_now = st_controls_game_held();
+    int i, both;
+
+    for (i = 0; i < COMBOS; i++) {
+        both = (held_now & st_controls_game_button(combos[i].hand)) != 0 &&
+               (held_now & st_controls_game_button(combos[i].first)) != 0;
+        if (combos[i].swap ? combo_stage[i] == 2 || combo_stage[i] == 3
+                           : combo_stage[i] == 1 || (combo_stage[i] == 2 && !both)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* each vblank, before the game reads `bits`: its combination window is closed unless both presses are a Classic
+ * controller's (`ps1`: what that gives) or a magic or swap key's. So Interact then a hand examines and attacks */
+static void close_combo_window(unsigned int bits, unsigned int ps1) {
+    unsigned int mask = st_controls_game_button(GAME_RIGHT_HAND) | st_controls_game_button(GAME_LEFT_HAND) |
+                        st_controls_game_button(GAME_EVENT) | st_controls_game_button(GAME_MAGIC_MENU);
+    unsigned int risen = bits & mask & ~combo_last;
+
+    if (port_options.input != NULL || port_program_current != 3) {
+        return; /* (a replay: the game's own) */
+    }
+    if (!combo_under_way() && st_controls_combo_open() && (!combo_ps1 || (risen & ~ps1) != 0)) {
+        st_controls_combo_close();
+    }
+    if (risen != 0) {
+        combo_ps1 = (risen & ~ps1) == 0;
+    }
+    combo_last = bits & mask;
+}
+
 /* ---- the mouse in menus ------------------------------------------------------------------------------ */
 
 static const char *const menu_screen_names[PORT_MENU_COUNT] = { "none", "main", "use_item", "soul_pod", "area_info",
@@ -1567,15 +1607,44 @@ unsigned int port_controls_stick_bits(unsigned int dpad) {
     return pages_screen() && pad_layout != PORT_LAYOUT_CLASSIC ? controls_flip_bits(dpad) : dpad;
 }
 
+/* the game's menu is open and has drawn a screen since it opened (not the pause screen, a save point or a shop) */
+static int game_menu_open(void) {
+    return port_program_current == 3 && st_controls_menu_open() && menu_screen_seen &&
+           (int)(menu_screen_vblank - paused_vblank) >= 0;
+}
+
+/* a controller's Game Menu button closes the menu too, on Modern (on Classic it is the PS1's SELECT), unless it is bound to
+ * something in menus */
+static int closes_menu(int code) {
+    int a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_action_context(a) == PORT_CONTEXT_MENU && bound_to(code, a)) {
+            return 0;
+        }
+    }
+    return pad_layout == PORT_LAYOUT_MODERN && code >= CODE_PAD && bound_to(code, PORT_ACT_MENU);
+}
+
+int port_controls_leave_menu(int button) {
+    if (!game_menu_open() || menu_screen != PORT_MENU_MAIN || !closes_menu(CODE_PAD + button)) {
+        return 0;
+    }
+    controls_leave_start(1);
+    return 1;
+}
+
 unsigned int port_controls_pad_buttons(void) {
-    unsigned int bits = 0;
-    int play = in_play(), c;
+    unsigned int bits = 0, ps1 = 0;
+    int play = in_play(), leave = 0, c;
 
     follow_layout();
     mode_changed(play, port_program_current == 3 && st_controls_menu_open());
     update_capture(); /* (the pointer goes free as a menu opens, and is held again in play) */
     if (blocked || listen_action >= 0) {
         mm_drop();
+        controls_leave_held();
+        menu_button = 0;
         return 0;
     }
     menu_blocked_now = 0;
@@ -1587,17 +1656,29 @@ unsigned int port_controls_pad_buttons(void) {
     }
     for (c = 0; c < CODE_COUNT; c++) {
         if ((held[c] || c == CODE_WHEEL_UP || c == CODE_WHEEL_DOWN) && code_live(c)) {
-            bits |= code_bits(c, play, 0);
+            unsigned int b = code_bits(c, play, 0);
+
+            bits |= b;
+            ps1 |= c >= CODE_PAD && pad_layout == PORT_LAYOUT_CLASSIC ? b : 0;
+            leave |= menu_button && closes_menu(c);
         }
     }
+    menu_button = 0;
+    if (leave && game_menu_open()) {
+        controls_leave_start(0);
+    }
+    if (controls_leaving()) {
+        bits |= controls_leave_bits(game_menu_open(), screen_now(), menu_screen_vblank, (bits & 0xffff) != 0);
+    }
     if (!play) {
-        bits |= menu_mouse_bits(bits & 0xffff);
+        bits |= menu_mouse_bits(controls_leaving() ? PAD_CIRCLE : bits & 0xffff);
     } else {
         mm_drop();
     }
     for (c = 0; c < COMBOS; c++) {
         bits |= combo(c, play, action_held(combos[c].action));
     }
+    close_combo_window(bits, ps1);
     if (play && action_held(PORT_ACT_QUICK_ITEMS)) {
         quick_menu_vblank = port_vblank_count;
         quick_menu_seen = 1;
@@ -1799,6 +1880,10 @@ void port_controls_state_loaded(void) {
     pages_seen = 0;
     menu_screen_seen = 0;
     mm_drop();
+    controls_leave_stop();
+    menu_button = 0;
+    combo_last = 0;
+    combo_ps1 = pad_layout == PORT_LAYOUT_CLASSIC; /* (a window open in the state: whose press it was is not known) */
     left_down = 0;
     controls_synth_skip(); /* (--kbm-events: the events before the state's vblank belong to the run that saved it) */
     was_in_play = -1;

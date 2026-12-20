@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include <port/controls.h>
+#include <port/host.h>
 
 #include "controls_int.h"
 
@@ -120,4 +121,100 @@ unsigned int controls_menu_bits(int action, int screen, int pause, int flips) {
     default:
         return 0;
     }
+}
+
+/* ---- out of the menu with one press ---- */
+
+#define LEAVE_HOLD_MAX 20    /* a press lasts until the screen has used it, at most this long (the auto-repeat is at 30) */
+#define LEAVE_SAME_SCREEN 4  /* Backs on one screen (a range, the details view, the list); then it refuses Back */
+#define LEAVE_WAIT_MAX 600   /* for the next screen to be drawn (a page's loads) */
+
+enum { LEAVE_NONE, LEAVE_WAIT, LEAVE_PRESS, LEAVE_RELEASE };
+static int leave_stage, leave_port_screen, leave_seen, leave_screen, leave_backs;
+static unsigned int leave_since;
+static unsigned int leave_drawn; /* the screen to press Back on is drawn after this vblank */
+
+void controls_leave_start(int port_screen) {
+    if (leave_stage == LEAVE_NONE) {
+        leave_stage = LEAVE_WAIT;
+        leave_port_screen = port_screen;
+        leave_screen = PORT_MENU_NONE;
+        leave_backs = 0;
+        leave_since = port_vblank_count;
+        leave_drawn = port_screen ? port_vblank_count : port_vblank_count - LEAVE_HOLD_MAX;
+        if (port_controls_log) {
+            port_log("[controls] vblank %u leaving the menu\n", port_vblank_count);
+        }
+    }
+}
+
+void controls_leave_stop(void) {
+    leave_stage = LEAVE_NONE;
+}
+
+void controls_leave_held(void) {
+    if (leave_port_screen) {
+        leave_since = leave_drawn = port_vblank_count;
+    } else {
+        leave_stage = LEAVE_NONE; /* (F1 in the middle of it) */
+    }
+}
+
+int controls_leaving(void) {
+    return leave_stage != LEAVE_NONE;
+}
+
+/* the game's own screens whose Back is not a way back to play, or that take any button as an answer */
+static int leave_refused(int screen) {
+    StMenuMouse q;
+
+    if (screen == PORT_MENU_CARD || screen == PORT_MENU_GAME_OVER || screen == PORT_MENU_SAVE_PROMPT ||
+            screen == PORT_MENU_SHOP) {
+        return 1;
+    }
+    memset(&q, 0, sizeof q);
+    st_menu_mouse_query(screen, -10000, -10000, &q);
+    return q.blocked; /* (the button configuration waits for a button) */
+}
+
+unsigned int controls_leave_bits(int open, int screen, unsigned int drawn, int other) {
+    unsigned int t = port_vblank_count - leave_since;
+
+    if (leave_stage == LEAVE_NONE) {
+        return 0;
+    }
+    if (!open || other || t > LEAVE_WAIT_MAX) {
+        leave_stage = LEAVE_NONE;
+        return 0;
+    }
+    if (leave_stage == LEAVE_WAIT) {
+        /* not before the last Back was used, so that no page gets two */
+        if (screen == PORT_MENU_NONE || (int)(drawn - leave_drawn) <= 0 || (st_controls_game_pressed() & PAD_CIRCLE)) {
+            return 0;
+        }
+        leave_backs = screen == leave_screen ? leave_backs + 1 : 1;
+        leave_screen = screen;
+        if (leave_backs > LEAVE_SAME_SCREEN || leave_refused(screen)) {
+            port_log("[controls] the menu stays open: its screen does not take Back\n");
+            leave_stage = LEAVE_NONE;
+            return 0;
+        }
+        leave_stage = LEAVE_PRESS;
+        leave_port_screen = leave_seen = 0;
+        leave_since = port_vblank_count;
+        return PAD_CIRCLE;
+    }
+    if (leave_stage == LEAVE_PRESS) {
+        leave_seen |= (st_controls_game_held() & PAD_CIRCLE) != 0;
+        if (t < LEAVE_HOLD_MAX && (!leave_seen || (st_controls_game_pressed() & PAD_CIRCLE))) {
+            return PAD_CIRCLE;
+        }
+        leave_stage = LEAVE_RELEASE;
+        return 0;
+    }
+    if ((st_controls_game_held() & PAD_CIRCLE) == 0) {
+        leave_stage = LEAVE_WAIT;
+        leave_drawn = port_vblank_count;
+    }
+    return 0;
 }

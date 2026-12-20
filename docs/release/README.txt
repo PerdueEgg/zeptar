@@ -30,7 +30,8 @@ KEYS (Keyboard and Mouse; change the scheme or rebind in F1 > Key Bindings)
   F11, Alt+Enter     Fullscreen
   Keyboard Only scheme: Q E turn, R V look up and down, F interacts.
   A controller works too: triggers for the hands, shoulder buttons for magic, the D-pad and B for quick items,
-  Start for the menu, L3 + R3 for Options. F1 > Controls > Controller Layout has the PS1's own layout (Classic).
+  Start opens and closes the menu, L3 + R3 opens Options. F1 > Controls > Controller Layout has the PS1's own layout
+  (Classic).
   Full list: https://github.com/verdite-project/zeptar/blob/main/docs/CONTROLS.md
 
 SAVES AND SETTINGS

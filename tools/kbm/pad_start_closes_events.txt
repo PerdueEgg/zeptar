@@ -1,0 +1,56 @@
+# Start closes the game's menu on the Modern layout (CMakeLists.txt, pad_start_closes; docs/CONTROLS.md): from area 0's
+# start (--skip-frontend), a Start held on past the change it makes each time.
+# Open, close: the main menu
+300 pad down Pad start
+330 pad up Pad start
+420 pad down Pad start
+450 pad up Pad start
+# a nested page: EQUIP's item list (three Backs)
+540 pad down Pad start
+544 pad up Pad start
+620 pad down Pad dpdown
+624 pad up Pad dpdown
+640 pad down Pad a
+644 pad up Pad a
+740 pad down Pad a
+744 pad up Pad a
+820 pad down Pad start
+920 pad up Pad start
+# USE ITEM, the potion under the cursor: not used
+1000 pad down Pad start
+1004 pad up Pad start
+1080 pad down Pad a
+1084 pad up Pad a
+1180 pad down Pad start
+1184 pad up Pad start
+# END GAME's question: not answered with yes
+1340 pad down Pad start
+1344 pad up Pad start
+1420 pad down Pad dpup
+1424 pad up Pad dpup
+1440 pad down Pad a
+1444 pad up Pad a
+1520 pad down Pad start
+1524 pad up Pad start
+# the arrange list, an item picked up
+1640 pad down Pad start
+1644 pad up Pad start
+1720 pad down Pad dpdown
+1724 pad up Pad dpdown
+1740 pad down Pad dpdown
+1744 pad up Pad dpdown
+1760 pad down Pad a
+1764 pad up Pad a
+1900 pad down Pad x
+1904 pad up Pad x
+1960 pad down Pad start
+1964 pad up Pad start
+# a press of something else on the way out stops it there: B of the player's own then goes on
+2160 pad down Pad start
+2164 pad up Pad start
+2240 pad down Pad a
+2244 pad up Pad a
+2340 pad down Pad start
+2342 key down Down
+2350 key up Down
+2354 pad up Pad start

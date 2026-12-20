@@ -2248,6 +2248,34 @@ st_disc_test(pad_classic COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-a
 set_tests_properties(pad_classic PROPERTIES
     PASS_REGULAR_EXPRESSION "pad 0010 play\n.*pad 0800 play\n.*pad 0400 play\n.*pad 0100 play\n.*pad 0300 play\n.*pad 0200 play\n.*pad 1000 play\n.*hands busy.*pad 2000 play\n.*pad 3000 play\n.*mp 520\n.*pad 4000 play\n.*pad 1000 play\n.*hands right 3 reserve 0 left 163 reserve 161\n.*vblank 801 pad 2000 play\n.*vblank 861 pad 1000 play\n.*vblank 901 pad 4000 play\n.*vblank 1001 pad 0001 play\n.*screen area_info cursor 0 .*pad 0800 menu\n.*screen area_info cursor 1 .*screen main.*pad 0000 play\n.*vblank 1401 pad 0008 play\n.*vblank 1405 pad 0000 menu\n.*vblank 1481 pad 0008 menu\n.*pad 0000 play\n"
     FAIL_REGULAR_EXPRESSION "\\[quick\\]")
+# the PS1's combinations typed by hand (tools/kbm/typed_combos_events.txt): Interact or the magic button, then a hand, is
+# two presses from the keyboard, the mouse and the Modern layout, also next to a Classic controller, whose own swap; the swap
+# keys swap everywhere
+foreach(layout modern classic)
+    st_disc_test(typed_combos_${layout} COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+        --skip-frontend --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_typed.ini
+        --controller-layout ${layout} --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/typed_combos_events.txt --kbm-log
+        --max-vblanks 1150 ${pad_layout_steps})
+    set_tests_properties(typed_combos_${layout} PROPERTIES ENVIRONMENT
+        "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_typed_combos_${layout}"
+        PASS_REGULAR_EXPRESSION "vblank 30[7-9] hands busy.*hands free.*vblank 38[2-9] hands busy.*hands free.*vblank 45[1-9] hands busy.*pad 2000 play\n.*pad 1000 play\n.*vblank 70[0-9] pad [45]000 play\n.*vblank 7[01][0-9] hands right 3 reserve 0 left 163 reserve 161\n.*vblank 8[01][0-9] hands busy.*vblank 10[01][0-9] hands right 0 reserve 3 left 163 reserve 161\n"
+        FAIL_REGULAR_EXPRESSION "vblank ([3-6]|[89])[0-9][0-9] hands right|mp [0-4]|mp 5[0-4]")
+endforeach()
+# Interact at a save point and a hand three vblanks later: the save point answers
+st_disc_test(interact_then_hand COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --saves
+    --skip-frontend --teleport 1:1 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/interact_then_hand.txt --kbm-log
+    --max-vblanks 600)
+set_tests_properties(interact_then_hand PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_interact_then_hand"
+    PASS_REGULAR_EXPRESSION "vblank 481 pad 4000 play\n.*the Save screen opens")
+# Start on the Modern layout closes the game's menu from any page (tools/kbm/pad_start_closes_events.txt): the main menu,
+# EQUIP's item list, USE ITEM with an item under the cursor, END GAME's question, the arrange list; one press each, held on
+# past the close, opens, uses and answers nothing more. A press of the player's on the way out stops it
+st_disc_test(pad_start_closes COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_start_closes_events.txt --kbm-log --max-vblanks 2600
+    --stats-test 200:give:290)
+set_tests_properties(pad_start_closes PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 0001 play\n.*vblank 421 pad 2000 menu\n.*vblank 42[0-9] pad 0000 play\n.*vblank 541 pad 0001 play\n.*screen equip cursor -1 .*vblank 821 pad 2000 menu\n.*screen equip cursor 0 .*screen main .*pad 0000 play\n.*vblank 1001 pad 0001 play\n.*screen use_item .*vblank 1181 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1341 pad 0001 play\n.*screen end_game .*vblank 1521 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1641 pad 0001 play\n.*screen arrange_list .*vblank 1961 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 2161 pad 0001 play\n.*screen use_item .*vblank 2341 pad 2000 menu\n.*screen main cursor 1 .*stubs"
+    FAIL_REGULAR_EXPRESSION "vblank (4[2-9][0-9]|8[2-9][0-9]|9[0-9][0-9]|1[12][89][0-9]|15[2-9][0-9]|2[3-5][0-9][0-9]) pad [0-9a-f]*[1-9a-f][0-9a-f]* play|vblank 2[3-5][0-9][0-9] pad 0000 play|TITLE.EXE starts")
 # Back and Confirm (tools/kbm/back_and_confirm_events.txt, every press held on past the change it makes): Escape,
 # Backspace and Tab back out a page at a time and out of the menu, Enter confirms, Escape, Enter, P and B leave the
 # pause screen, Escape closes the map; none of them does a second thing

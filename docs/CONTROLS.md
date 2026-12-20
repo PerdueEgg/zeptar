@@ -80,7 +80,7 @@ layout's buttons in the controller slots and sets the sticks to the layout's (se
 | `look_down` | PageDown, K | V, PageDown | - | Pad righttrigger | look down |
 | `look_center` | Home | Home | Pad dpdown | - | level the view (Classic: both triggers, as the PS1's L2 and R2) |
 | `map` | M | M | Pad back | - | the automap's full map, with the automap on ([AUTOMAP.md](AUTOMAP.md)) |
-| `menu` | Escape, Tab | Escape, Tab | Pad start | Pad back | the game's menu |
+| `menu` | Escape, Tab | Escape, Tab | Pad start | Pad back | the game's menu (Modern: Start closes it too) |
 | `pause` | P | P | - | Pad start | the pause screen |
 | `cinematic_camera` | V | B | Pad misc1 | Pad misc1 | with the Cinematic Camera cheat on, start and end the flight ([F1_MENU.md](F1_MENU.md)) |
 | `fly_up` | X | X | Pad rightshoulder | Pad y | rise, only while the camera flies |
@@ -172,6 +172,12 @@ R1 and the triggers L2 / R2 everywhere), as a player of the PS1 version has them
   well.
 - **Skips.** The press that skips a movie is kept from what follows until it is let go (`port/sdk/intro_skip.c`), also
   across a change of program: it does not skip the next movie or choose at the title.
+- **Start closes the menu it opened** (Modern: the controller button of Game Menu, unless it is bound in menus too). From any
+  page of the game's menu one press goes back to play: `controls_leave_bits` presses Back for the player, on each screen
+  once it is drawn and only when the last Back was used, until the game goes on. It confirms and uses nothing. It stops
+  where Back does not lead out (the PS1's card screens, a screen still there after four Backs) and as soon as the player
+  presses something else. On the port's Load screen it backs out of that first. A save point's Save screen, a shop and the
+  title keep what Start does there. On Classic the menu's button is the PS1's SELECT, which tidies a list.
 - **The title.** Confirm or Start opens PRESS START and does not choose NEW GAME with the same press. Back chooses
   nothing there.
 
@@ -254,15 +260,20 @@ change to the decomp:
   something). `swap_right` and `swap_left` press CROSS, add the hand once the game has read CROSS, and let both go
   once it has read the hand (a held hand would raise the shield). One press is one swap, carried through even
   when the key is let go first.
-- **The combination window.** `pad_read` pairs a press of a hand, CROSS or CIRCLE with the press before it if that
+- **The combination window** (Classic's, and the magic and swap keys'). `pad_read` pairs a press of a hand, CROSS or CIRCLE with the press before it if that
   came within `combo_window` (20) vblanks. Pressed inside a window an attack or an examine opened,
   CROSS or CIRCLE would close that window instead of starting a combination, and would examine or open the PS1's quick
   items. So the magic and swap keys wait for the window to close before their first press (a third of a second at
   most), and a swap also waits for the hands' action to end (a swing) and for the game to hold neither CROSS nor
   the hand, giving up after 90 vblanks (1.5 seconds). Press swap during an attack, and the swap comes when the
   swing is over.
-- **Interact, then a hand, still swaps** when both come within a third of a second, on every scheme: it is the PS1's
-  combination, and the port leaves it.
+- **Typed by hand, the combinations are the Classic controller's alone** (`close_combo_window`). Interact and then a hand,
+  however fast, examines and attacks on the keyboard, the mouse and the Modern layout, and never swaps; the same for the
+  PS1's magic button bound to a key. The host knows which input each press came from: unless both are a Classic
+  controller's, or a magic or swap key's own, it closes the game's window (`st_controls_combo_close`) at the vblank after
+  the first press, before the game reads the second. So an examine no longer waits a third of a second for a hand that may
+  follow. A keyboard next to a Classic controller changes nothing for either. In an `--input` replay the window is the
+  game's.
 - **Menus are found from the game's state.** Every screen that is not play gets the menu mapping, with no list of
   screens: a nested menu loop (the main menu and its pages, the pause screen, the memory card screens, game over,
   the end-game and save prompts) stops calling `player_update_look`, and so do the shops (`VIEWER_STATE_SHOP`),
@@ -683,6 +694,11 @@ The controls' host state (what is held, the movement waiting) is not in a save s
 - `pad_modern`, `pad_classic` (`tools/kbm/pad_*_events.txt`): each layout's buttons. Modern: the triggers' press and release
   values, each hand's magic (the magic points are spent) and swap on one button, the D-pad and B, Start's menu. Classic: the
   PS1's combinations, its quick items, L1 / R1 in the menu, Start in and out of the pause.
+- `typed_combos_modern`, `typed_combos_classic` (`tools/kbm/typed_combos_events.txt`): E or the PS1's magic button, then a
+  hand, from the keyboard, each controller layout and both at once: only Classic's A then Y swaps; R still does.
+  `interact_then_hand`: the save point answers though a hand follows within the tick.
+- `pad_start_closes` (`tools/kbm/pad_start_closes_events.txt`): Start out of the main menu, EQUIP's item list, USE ITEM, END
+  GAME's question and the arrange list. `save_screens_back`: out of the Load screen, not out of a save point's.
 - `back_and_confirm` (`tools/kbm/back_and_confirm_events.txt`): Escape, Backspace, Tab, Enter, P and the controller's B, each
   held 30 vblanks, in a page, the main menu, the pause screen and the map: each does one thing.
 - `movies_skip` (`tools/kbm/movies_back_events.txt`): the boot's movies and logo, the title, the opening text.
