@@ -1,14 +1,14 @@
-# The Cheats section used (player_menu_cheats_use; --ui-open map: Interface, --ui-set 300:cheats_shown=1): E four times to it;
+# The Cheats section used (player_menu_cheats_use; --ui-open map: Interface, --ui-set 300:cheats_shown=1): C four times to it;
 # Invincible on; down to Area, two areas on, down to Teleport and Enter, which closes the menu and warps; then F1 again,
 # down to All Equipment and Enter, which waits until F1 closes the menu.
-400 key down E
-402 key up E
-410 key down E
-412 key up E
-420 key down E
-422 key up E
-430 key down E
-432 key up E
+400 key down C
+402 key up C
+410 key down C
+412 key up C
+420 key down C
+422 key up C
+430 key down C
+432 key up C
 440 key down Return
 442 key up Return
 450 key down Down

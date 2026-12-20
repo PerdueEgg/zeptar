@@ -1,6 +1,5 @@
-/* The control schemes' defaults (port/include/port/control_schemes.h): each keyboard scheme as docs/CONTROLS.md's
- * table gives it, no key or button on two actions inside a scheme, the slots each scheme fills, the standard's
- * points (E examines with the mouse, Q / E turn without it), and the old defaults the migration knows.
+/* The control schemes' and controller layouts' defaults (port/include/port/control_schemes.h): each as docs/CONTROLS.md's
+ * tables give it, no key or button on two actions that work at the same time, the slots each fills, the owner's choices.
  *
  *   st_control_schemes_test docs/CONTROLS.md */
 #include <ctype.h>
@@ -24,9 +23,11 @@ static void check(int ok, const char *what, int line) {
 /* the action of a settings key ("interact"), -1 none (the ids as port/platform/controls.c has them) */
 static const char *const action_ids[PORT_ACT_COUNT] = {
     "forward", "back", "strafe_left", "strafe_right", "turn_left", "turn_right", "look_up", "look_down",
-    "look_center", "right_hand", "left_hand", "cast_right", "cast_left", "swap_right", "swap_left", "interact",
-    "quick_items", "menu", "pause", "pad_l1", "pad_r1", "cancel", "release_mouse", "stats", "map", "fast_forward",
-    "cinematic_camera", "fly_up", "fly_down", "fly_fast",
+    "look_center", "map", "right_hand", "left_hand", "cast_right", "cast_left", "swap_right", "swap_left", "interact",
+    "quick_next", "quick_previous", "quick_use", "quick_items", "menu", "pause", "fast_forward", "quick_save",
+    "quick_load", "teleport_next", "teleport", "fullscreen", "stats", "release_mouse", "menu_up", "menu_down",
+    "menu_left", "menu_right", "confirm", "cancel", "page_previous", "page_next", "scroll_up", "scroll_down", "details",
+    "select_range", "tidy", "cinematic_camera", "fly_up", "fly_down", "fly_fast",
 };
 
 static int action_of(const char *id) {
@@ -77,24 +78,24 @@ static int same_name(const char *a, const char *b) {
     return *a == *b;
 }
 
-/* a key of the cinematic camera's flight may be another action's that waits while it flies (the game gets only the menu
- * and the pause then), not one that flies the camera */
-static int may_share(int a, int b) {
-    int flight_a = a > PORT_ACT_CINEMATIC, flight_b = b > PORT_ACT_CINEMATIC, other = flight_a ? b : a;
+/* the four tables: the two keyboard schemes, the two controller layouts */
+enum { TABLE_KEYBOARD_MOUSE, TABLE_KEYBOARD, TABLE_MODERN, TABLE_CLASSIC, TABLE_COUNT };
+static const char *const table_names[TABLE_COUNT] = { "keyboard_mouse", "keyboard", "modern", "classic" };
 
-    return flight_a != flight_b && other > PORT_ACT_LOOK_DOWN && other != PORT_ACT_MENU && other != PORT_ACT_PAUSE &&
-           other != PORT_ACT_CINEMATIC;
+static const char *table_binds(int table, int action) {
+    return table >= TABLE_MODERN ? port_layout_binds(table - TABLE_MODERN, action) : port_scheme_binds(table, action);
 }
 
-/* no name on two actions of the scheme; each action within its slots and of its kind */
-static void test_scheme(int scheme) {
+/* no name on two actions that would both act at one press (port_actions_clash: play, menus and the system apart); each
+ * action within its slots and of its kind */
+static void test_table(int table) {
     int a, b, i, j;
 
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         char names[8][32];
-        int n = split(port_scheme_binds(scheme, a), names);
+        int n = split(table_binds(table, a), names);
 
-        if (scheme == PORT_SCHEME_CONTROLLER) {
+        if (table >= TABLE_MODERN) {
             CHECK(n <= PORT_CONTROLS_MAX_BINDS - PORT_CONTROLS_KEY_BINDS);
         } else {
             CHECK(n <= PORT_CONTROLS_KEY_BINDS);
@@ -103,19 +104,19 @@ static void test_scheme(int scheme) {
             int pad = strncmp(names[i], "Pad ", 4) == 0;
             int mouse = strncmp(names[i], "Mouse ", 6) == 0 || strncmp(names[i], "Wheel ", 6) == 0;
 
-            CHECK(pad == (scheme == PORT_SCHEME_CONTROLLER));
-            if (scheme == PORT_SCHEME_KEYBOARD && mouse) {
+            CHECK(pad == (table >= TABLE_MODERN));
+            if (table == TABLE_KEYBOARD && mouse) {
                 fprintf(stderr, "keyboard only: %s on %s\n", names[i], action_ids[a]);
                 failures++;
             }
             for (b = a + 1; b < PORT_ACT_COUNT; b++) {
                 char other[8][32];
-                int m = split(port_scheme_binds(scheme, b), other);
+                int m = split(table_binds(table, b), other);
 
                 for (j = 0; j < m; j++) {
-                    if (same_name(names[i], other[j]) && !may_share(a, b)) {
-                        fprintf(stderr, "%s: %s on both %s and %s\n", port_scheme_id(scheme), names[i],
-                            action_ids[a], action_ids[b]);
+                    if (same_name(names[i], other[j]) && port_actions_clash(a, b)) {
+                        fprintf(stderr, "%s: %s on both %s and %s\n", table_names[table], names[i], action_ids[a],
+                            action_ids[b]);
                         failures++;
                     }
                 }
@@ -124,9 +125,9 @@ static void test_scheme(int scheme) {
     }
 }
 
-static int bound(int scheme, int action, const char *name) {
+static int bound(int table, int action, const char *name) {
     char names[8][32];
-    int n = split(port_scheme_binds(scheme, action), names), i;
+    int n = split(table_binds(table, action), names), i;
 
     for (i = 0; i < n; i++) {
         if (same_name(names[i], name)) {
@@ -136,31 +137,73 @@ static int bound(int scheme, int action, const char *name) {
     return 0;
 }
 
-/* the standard (team poll 2026-12-13): E examines with the mouse; no turn keys but the arrows there; without a mouse
- * Q / E turn and F examines; magic on 1 / 2 in both */
-static void test_standard(void) {
-    CHECK(strcmp(port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, PORT_ACT_INTERACT), "E, Mouse Middle") == 0);
-    CHECK(strcmp(port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, PORT_ACT_TURN_LEFT), "Left") == 0);
-    CHECK(strcmp(port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, PORT_ACT_TURN_RIGHT), "Right") == 0);
-    CHECK(bound(PORT_SCHEME_KEYBOARD, PORT_ACT_TURN_LEFT, "Q") && bound(PORT_SCHEME_KEYBOARD, PORT_ACT_TURN_RIGHT, "E"));
-    CHECK(bound(PORT_SCHEME_KEYBOARD, PORT_ACT_INTERACT, "F"));
-    CHECK(bound(PORT_SCHEME_KEYBOARD, PORT_ACT_LOOK_UP, "R") && bound(PORT_SCHEME_KEYBOARD, PORT_ACT_LOOK_DOWN, "V"));
-    for (int s = PORT_SCHEME_KEYBOARD_MOUSE; s <= PORT_SCHEME_KEYBOARD; s++) {
-        CHECK(bound(s, PORT_ACT_CAST_RIGHT, "1") && bound(s, PORT_ACT_CAST_LEFT, "2"));
-        CHECK(bound(s, PORT_ACT_FORWARD, "W") && bound(s, PORT_ACT_PAUSE, "Return"));
+/* a key on no play action and no system one */
+static int free_in_play(int table, const char *name) {
+    int a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_action_context(a) != PORT_CONTEXT_MENU && !port_action_cinematic(a) && bound(table, a, name)) {
+            return 0;
+        }
     }
-    CHECK(strcmp(port_scheme_binds(PORT_SCHEME_CONTROLLER, PORT_ACT_FAST_FORWARD), "Pad rightstick") == 0);
-    CHECK(strcmp(port_scheme_binds(PORT_SCHEME_CONTROLLER, PORT_ACT_INTERACT), "") == 0);
+    return 1;
+}
+
+static void test_contexts(void) {
+    CHECK(port_action_context(PORT_ACT_MENU) == PORT_CONTEXT_PLAY);
+    CHECK(port_action_context(PORT_ACT_CANCEL) == PORT_CONTEXT_MENU);
+    CHECK(port_action_context(PORT_ACT_SAVE) == PORT_CONTEXT_SYSTEM);
+    CHECK(port_action_context(PORT_ACT_CINEMATIC) == PORT_CONTEXT_PLAY);
+    CHECK(!port_actions_clash(PORT_ACT_INTERACT, PORT_ACT_CONFIRM)); /* play, menus */
+    CHECK(!port_actions_clash(PORT_ACT_MENU, PORT_ACT_CANCEL));
+    CHECK(port_actions_clash(PORT_ACT_RIGHT_HAND, PORT_ACT_LEFT_HAND));
+    CHECK(port_actions_clash(PORT_ACT_CONFIRM, PORT_ACT_CANCEL));
+    CHECK(port_actions_clash(PORT_ACT_SAVE, PORT_ACT_CONFIRM) && port_actions_clash(PORT_ACT_INTERACT, PORT_ACT_SAVE));
+    CHECK(!port_actions_clash(PORT_ACT_MAP, PORT_ACT_MAP));
+    /* the flight */
+    CHECK(!port_actions_clash(PORT_ACT_FLY_DOWN, PORT_ACT_LEFT_HAND));
+    CHECK(port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_FORWARD) && port_actions_clash(PORT_ACT_MENU, PORT_ACT_FLY_FAST));
+    CHECK(port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_FLY_DOWN) && port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_SAVE));
+    CHECK(!port_actions_clash(PORT_ACT_FLY_FAST, PORT_ACT_SELECT_RANGE));
+}
+
+/* the owner's choices (2026-12-19) */
+static void test_choices(void) {
+    static const char *const freed[] = { "X", "F", "Space", "Left Ctrl", "C", "Z" };
+    size_t i;
+    int t;
+
+    CHECK(strcmp(table_binds(TABLE_KEYBOARD_MOUSE, PORT_ACT_RIGHT_HAND), "Mouse Left") == 0);
+    CHECK(strcmp(table_binds(TABLE_KEYBOARD_MOUSE, PORT_ACT_LEFT_HAND), "Mouse Right") == 0);
+    CHECK(strcmp(table_binds(TABLE_KEYBOARD_MOUSE, PORT_ACT_INTERACT), "E, Mouse Middle") == 0);
+    CHECK(bound(TABLE_KEYBOARD_MOUSE, PORT_ACT_QUICK_NEXT, "Wheel Down"));
+    CHECK(bound(TABLE_KEYBOARD_MOUSE, PORT_ACT_QUICK_PREV, "Wheel Up"));
+    CHECK(bound(TABLE_KEYBOARD_MOUSE, PORT_ACT_QUICK_USE, "Q"));
+    for (i = 0; i < sizeof freed / sizeof freed[0]; i++) {
+        CHECK(free_in_play(TABLE_KEYBOARD_MOUSE, freed[i]));
+    }
+    CHECK(bound(TABLE_KEYBOARD, PORT_ACT_TURN_LEFT, "Q") && bound(TABLE_KEYBOARD, PORT_ACT_TURN_RIGHT, "E"));
+    for (t = TABLE_KEYBOARD_MOUSE; t <= TABLE_KEYBOARD; t++) {
+        CHECK(bound(t, PORT_ACT_CAST_RIGHT, "1") && bound(t, PORT_ACT_CAST_LEFT, "2"));
+        CHECK(bound(t, PORT_ACT_MENU, "Escape") && bound(t, PORT_ACT_PAUSE, "P"));
+    }
+    CHECK(bound(TABLE_MODERN, PORT_ACT_RIGHT_HAND, "Pad righttrigger"));
+    CHECK(bound(TABLE_MODERN, PORT_ACT_PAUSE, "") == 0 && table_binds(TABLE_MODERN, PORT_ACT_PAUSE)[0] == 0);
+    CHECK(bound(TABLE_CLASSIC, PORT_ACT_QUICK_ITEMS, "Pad b") && table_binds(TABLE_CLASSIC, PORT_ACT_CAST_RIGHT)[0] == 0);
+    for (t = TABLE_MODERN; t <= TABLE_CLASSIC; t++) {
+        /* the buttons the game's own menus picture */
+        CHECK(bound(t, PORT_ACT_CONFIRM, "Pad a") && bound(t, PORT_ACT_CANCEL, "Pad b"));
+    }
     /* the words */
-    for (int s = 0; s < PORT_SCHEME_COUNT; s++) {
-        CHECK(port_scheme_of(port_scheme_id(s)) == s);
+    for (t = 0; t < PORT_SCHEME_COUNT; t++) {
+        CHECK(port_scheme_of(port_scheme_id(t)) == t);
     }
     CHECK(port_scheme_of("mouse") == -1 && port_scheme_of(NULL) == -1);
     CHECK(strcmp(port_scheme_title(PORT_SCHEME_KEYBOARD), "Keyboard Only") == 0);
-    /* the old defaults (the migration) */
-    CHECK(strcmp(port_scheme_old_binds(PORT_ACT_INTERACT), "F, Mouse Middle") == 0);
-    CHECK(strcmp(port_scheme_old_binds(PORT_ACT_TURN_RIGHT), "E, Right") == 0);
-    CHECK(strcmp(port_scheme_old_binds(PORT_ACT_FAST_FORWARD), "`, Pad rightstick") == 0);
+    for (t = 0; t < PORT_LAYOUT_COUNT; t++) {
+        CHECK(port_layout_of(port_layout_id(t)) == t);
+    }
+    CHECK(port_layout_of("ps1") == -1);
 }
 
 /* a table cell as a binding list: "-" none, "`` ` ``" the backtick */
@@ -188,7 +231,7 @@ static void trim(char *s) {
     }
 }
 
-/* docs/CONTROLS.md section 1's table: | `id` | Keyboard and Mouse | Keyboard Only | Controller | ... */
+/* docs/CONTROLS.md section 1's tables: | `id` | Keyboard and Mouse | Keyboard Only | Modern | Classic | ... */
 static void test_doc(const char *path) {
     FILE *f = fopen(path, "r");
     char line[1024];
@@ -221,7 +264,7 @@ static void test_doc(const char *path) {
             n++;
             p = bar + 2;
         }
-        if (n < 3 || cells[0][0] != '`') {
+        if (n < 5 || cells[0][0] != '`') {
             continue;
         }
         {
@@ -239,13 +282,13 @@ static void test_doc(const char *path) {
             }
             seen[a] = 1;
         }
-        for (int s = PORT_SCHEME_KEYBOARD_MOUSE; s <= PORT_SCHEME_KEYBOARD; s++) {
+        for (int s = 0; s < TABLE_COUNT; s++) {
             char want[256];
 
             cell_binds(cells[1 + s], want, sizeof want);
-            if (strcmp(want, port_scheme_binds(s, a)) != 0) {
-                fprintf(stderr, "%s, %s: the doc says \"%s\", the table \"%s\"\n", action_ids[a], port_scheme_id(s),
-                    want, port_scheme_binds(s, a));
+            if (strcmp(want, table_binds(s, a)) != 0) {
+                fprintf(stderr, "%s, %s: the doc says \"%s\", the table \"%s\"\n", action_ids[a], table_names[s],
+                    want, table_binds(s, a));
                 failures++;
             }
         }
@@ -260,10 +303,11 @@ static void test_doc(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    for (int s = 0; s < PORT_SCHEME_COUNT; s++) {
-        test_scheme(s);
+    for (int t = 0; t < TABLE_COUNT; t++) {
+        test_table(t);
     }
-    test_standard();
+    test_contexts();
+    test_choices();
     if (argc > 1) {
         test_doc(argv[1]);
     }

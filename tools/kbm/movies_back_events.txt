@@ -1,0 +1,25 @@
+# Back, Confirm and Start skip the movies (CMakeLists.txt, movies_skip; docs/CONTROLS.md, "One press does one thing"):
+# from the boot, Escape (held: one skip), Enter, Escape and B skip STR.EXE's movies and logo, piece by piece, so the
+# title starts by vblank ~770 and not after minutes. There the same B, still held, and a new Escape do nothing; Start
+# opens PRESS START; Escape and B choose nothing in its menu; Enter chooses NEW GAME. Escape, held on, skips the opening
+# text and does not open the menu in play.
+60 key down Escape
+160 key up Escape
+220 key down Return
+224 key up Return
+300 key down Escape
+304 key up Escape
+760 pad down Pad b
+900 pad up Pad b
+940 key down Escape
+944 key up Escape
+1000 pad down Pad start
+1004 pad up Pad start
+1060 key down Escape
+1064 key up Escape
+1100 pad down Pad b
+1104 pad up Pad b
+1180 key down Return
+1184 key up Return
+1420 key down Escape
+2200 key up Escape

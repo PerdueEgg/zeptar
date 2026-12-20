@@ -17,6 +17,7 @@
 
 #include "imgui.h"
 
+#include "bound_key.h"
 #include "game_art.h"
 #include "game_font.h"
 #include "general_rows.h"
@@ -330,9 +331,18 @@ void play_cue() {
 // the open picker as a new press and chose New slot. Every key and button that chooses, backs out or deletes and is
 // held when a screen opens, or when a press changes its page or asks a question, is ignored until it is let go and
 // pressed again; a key's auto-repeat never chooses. (Directions repeat as before.)
-const SDL_Scancode acting_keys[] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_SPACE, SDL_SCANCODE_F,
-                                    SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_DELETE, SDL_SCANCODE_R,
-                                    SDL_SCANCODE_Q, SDL_SCANCODE_E};
+bool repeats(int input) {
+    return input == int(MenuInput::up) || input == int(MenuInput::down) || input == int(MenuInput::left) ||
+           input == int(MenuInput::right);
+}
+
+int key_input(SDL_Scancode key, SDL_Keymod modifiers);
+
+bool acting_key(SDL_Scancode key) {
+    int input = key_input(key, SDL_KMOD_NONE);
+    return key == SDL_SCANCODE_R || (input >= 0 && !repeats(input));
+}
+
 const SDL_GamepadButton acting_buttons[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
                                             SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
                                             SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER};
@@ -341,9 +351,9 @@ void block_held() {
     menu.blocked_keys.clear();
     menu.blocked_pad = 0;
     const bool *keys = SDL_GetKeyboardState(nullptr);
-    for (SDL_Scancode k : acting_keys) {
-        if (keys != nullptr && keys[k]) {
-            menu.blocked_keys.push_back(k);
+    for (int k = 1; keys != nullptr && k < SDL_SCANCODE_COUNT; k++) {
+        if (keys[k] && acting_key(SDL_Scancode(k))) {
+            menu.blocked_keys.push_back(SDL_Scancode(k));
         }
     }
     int count = 0;
@@ -369,7 +379,7 @@ void block_held() {
 bool blocked_event(const SDL_Event &e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN: {
-        bool acting = std::find(std::begin(acting_keys), std::end(acting_keys), e.key.scancode) != std::end(acting_keys);
+        bool acting = acting_key(e.key.scancode);
         bool held = std::find(menu.blocked_keys.begin(), menu.blocked_keys.end(), e.key.scancode) !=
                     menu.blocked_keys.end();
         // (the typing of a slot's name repeats as typing does)
@@ -667,34 +677,50 @@ void mouse_moved(int x, int y) {
     }
 }
 
+// the menu actions as this menu's own inputs (Key Bindings' Menus group)
+const struct {
+    int action;
+    MenuInput input;
+} bound_inputs[] = {
+    {PORT_ACT_MENU_UP, MenuInput::up},       {PORT_ACT_MENU_DOWN, MenuInput::down},
+    {PORT_ACT_MENU_LEFT, MenuInput::left},   {PORT_ACT_MENU_RIGHT, MenuInput::right},
+    {PORT_ACT_CONFIRM, MenuInput::confirm},  {PORT_ACT_CANCEL, MenuInput::back},
+    {PORT_ACT_PAGE_PREV, MenuInput::previous_section}, {PORT_ACT_PAGE_NEXT, MenuInput::next_section},
+};
+
+// a key: fixed for Enter, Escape, the arrows and Delete, then as bound for the menus, then what is left of the usual ones
 int key_input(SDL_Scancode key, SDL_Keymod modifiers) {
     switch (key) {
     case SDL_SCANCODE_UP:
-    case SDL_SCANCODE_W:
         return int(MenuInput::up);
     case SDL_SCANCODE_DOWN:
-    case SDL_SCANCODE_S:
         return int(MenuInput::down);
     case SDL_SCANCODE_LEFT:
-    case SDL_SCANCODE_A:
         return int(MenuInput::left);
     case SDL_SCANCODE_RIGHT:
-    case SDL_SCANCODE_D:
         return int(MenuInput::right);
     case SDL_SCANCODE_RETURN:
     case SDL_SCANCODE_KP_ENTER:
-    case SDL_SCANCODE_SPACE:
-    case SDL_SCANCODE_F:
         return int(MenuInput::confirm);
     case SDL_SCANCODE_ESCAPE:
-    case SDL_SCANCODE_BACKSPACE:
         return int(MenuInput::back);
     case SDL_SCANCODE_DELETE:
         return int(MenuInput::clear);
-    case SDL_SCANCODE_E:
+    default:
+        break;
+    }
+    for (const auto &b : bound_inputs) {
+        if (port_controls_key_is(key, b.action)) {
+            return int(b.input);
+        }
+    }
+    switch (key) {
+    case SDL_SCANCODE_SPACE:
+        return int(MenuInput::confirm);
+    case SDL_SCANCODE_BACKSPACE:
+        return int(MenuInput::back);
     case SDL_SCANCODE_PAGEDOWN:
         return int(MenuInput::next_section);
-    case SDL_SCANCODE_Q:
     case SDL_SCANCODE_PAGEUP:
         return int(MenuInput::previous_section);
     case SDL_SCANCODE_TAB:
@@ -725,13 +751,14 @@ int pad_input(Uint8 button) {
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
         return int(MenuInput::next_section);
     default:
-        return -1;
+        break;
     }
-}
-
-bool repeats(int input) {
-    return input == int(MenuInput::up) || input == int(MenuInput::down) || input == int(MenuInput::left) ||
-           input == int(MenuInput::right);
+    for (const auto &b : bound_inputs) {
+        if (port_controls_button_is(button, b.action)) {
+            return int(b.input);
+        }
+    }
+    return -1;
 }
 
 void pad_hold(int input) {
@@ -1070,11 +1097,11 @@ std::string setup_prompts_rml() {
         out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
     }
     if (setup.on_lighting()) {
-        out += prompt_rml({"C"}, {"Pad x"}, "COMPARE");
+        out += prompt_rml({menu_key(PORT_ACT_DETAILS, "Delete")}, {"Pad x"}, "COMPARE");
     }
     if (s == 0) {
         if (setup.pages_reached() > 0) { // (a card was picked before: on again without one)
-            out += prompt_rml({"E"}, {"Pad rightshoulder"}, "NEXT");
+            out += prompt_rml({menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad rightshoulder"}, "NEXT");
         }
         if (setup.again()) {
             out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
@@ -1082,7 +1109,7 @@ std::string setup_prompts_rml() {
         return out;
     }
     if (!setup.on_lighting()) { // (no room in the panel; its keys work, and Next is there)
-        out += prompt_rml({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, "PAGES");
+        out += prompt_rml({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, "PAGES");
     }
     out += prompt_rml({"Escape"}, {"Pad b"}, "BACK");
     return out;
@@ -1263,7 +1290,7 @@ std::string prompts_rml() {
         // (the Guide's page has the keys: they scroll it; Back gives them to the topics again)
         out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "SCROLL");
         out += prompt_rml({"Escape"}, {"Pad b"}, "BACK");
-        out += prompt_rml({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, "SECTIONS");
+        out += prompt_rml({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, "SECTIONS");
         return out;
     }
     out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
@@ -1281,7 +1308,7 @@ std::string prompts_rml() {
     } else if (shape.kind == RowKind::action) {
         out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
     }
-    out += prompt_rml({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, "SECTIONS");
+    out += prompt_rml({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, "SECTIONS");
     out += prompt_rml({"Escape"}, {"Pad b"}, "CLOSE");
     return out;
 }
@@ -2081,7 +2108,7 @@ bool event_now(const SDL_Event &e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN: {
         int input = key_input(e.key.scancode, e.key.mod);
-        if (e.key.scancode == SDL_SCANCODE_C && on_lighting() && !e.key.repeat) {
+        if (port_controls_key_is(e.key.scancode, PORT_ACT_DETAILS) && on_lighting() && !e.key.repeat) {
             input = int(MenuInput::clear); // (Compare)
         }
         if (e.key.repeat && input == int(MenuInput::confirm)) {
@@ -2096,7 +2123,14 @@ bool event_now(const SDL_Event &e) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
         menu.device = Device::pad;
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START && menu.in_saves) {
-            break; // (the screen closes only by a choice or Back: the game waits inside it)
+            // Start closes the game's menu, its Load screen too: out of a question, the saves, the slots. From a save point
+            // or the title the screen closes only by a choice or Back
+            if (port_controls_leave_menu(e.gbutton.button)) {
+                for (int i = 0; i < 3; i++) {
+                    press(MenuInput::back); // (nothing once the screen has its answer)
+                }
+            }
+            break;
         }
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
             if (menu.in_setup) {

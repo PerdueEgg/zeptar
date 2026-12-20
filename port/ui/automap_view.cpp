@@ -2326,16 +2326,17 @@ bool automap_view_event(const SDL_Event *e) {
         return false;
     }
     // the save, load and teleport keys: the map closes, then they act (the owner's call)
-    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
-        switch (e->key.scancode) {
-        case SDL_SCANCODE_F2:
-        case SDL_SCANCODE_F4:
-        case SDL_SCANCODE_F9:
-        case SDL_SCANCODE_F10:
+    for (int action : {PORT_ACT_SAVE, PORT_ACT_LOAD, PORT_ACT_TELEPORT_NEXT, PORT_ACT_TELEPORT}) {
+        if (port_controls_event_is(e, action)) {
             port_automap_set_full_open(0);
             return false;
-        case SDL_SCANCODE_F11:
-            return false; // (full screen: platform_sdl.c's)
+        }
+    }
+    if (port_controls_event_is(e, PORT_ACT_FULLSCREEN)) {
+        return false; // (port/platform/controls.c's)
+    }
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+        switch (e->key.scancode) {
         case SDL_SCANCODE_PAGEUP:
         case SDL_SCANCODE_PAGEDOWN:
             view_level += e->key.scancode == SDL_SCANCODE_PAGEUP ? 1 : -1;
@@ -2344,8 +2345,12 @@ bool automap_view_event(const SDL_Event *e) {
         case SDL_SCANCODE_HOME: // the player's own map, at his own level
             go_home();
             return true;
-        case SDL_SCANCODE_BACKSPACE: // the map browser: the area shown before
-            go_back();
+        case SDL_SCANCODE_BACKSPACE: // the map browser: the area shown before; from the player's own map, out
+            if (tower_shown || port_automap_browsing() >= 0) {
+                go_back();
+            } else {
+                port_automap_set_full_open(0);
+            }
             return true;
         case SDL_SCANCODE_TAB: // the Tower view
             tower_shown = !tower_shown;
@@ -2360,7 +2365,7 @@ bool automap_view_event(const SDL_Event *e) {
         view_level_set = false;
         return true;
     }
-    if (port_controls_event_is(e, PORT_ACT_MAP) ||
+    if (port_controls_event_is(e, PORT_ACT_MAP) || port_controls_event_is(e, PORT_ACT_CANCEL) ||
         (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_ESCAPE) ||
         (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
         port_automap_set_full_open(0);

@@ -24,7 +24,7 @@ preset was picked (`preset = remake`) for F1 to show; it sets nothing by itself.
 | --- | --- |
 | Presets | the three presets as cards; **Current Settings** (when there was a settings file); **Skip** (first start) or **Cancel** (run again) |
 | Lighting | Ambient Occlusion, Deeper Shadows, Darkness Shape, Smooth Shading, Vignette, Film Grain (the F1 rows themselves), and Compare: a panel at the left, a view of the game beside it (below). Not in the PS1 look, which turns them all off: Classic goes on to Controls, and the page stays dim in the sidebar |
-| Controls | Input Device: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and examine keys as bound (Keyboard Only), or Stick Controls, Button Prompts and a note on the controller (Controller). Cancel puts the bindings back too |
+| Controls | Input Device: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and interact keys as bound (Keyboard Only), or Controller Layout, Stick Controls, Button Prompts and a note on the controller (Controller). Cancel puts the bindings back too |
 | Display | Fullscreen, PS1 Look, Aspect Ratio, Interpolate, MSAA (the F1 rows themselves) |
 | Finish | Finish |
 
@@ -61,11 +61,11 @@ game's plates as OPTIONS, port/ui/game_art.cpp), first start and Run Setup alike
 | --- | --- |
 | Up / Down, W / S, d-pad, left stick | the row before / after |
 | Left / Right, A / D | change a value |
-| Enter, Space, F, Cross / A, a click | a card, Next, Finish; open a choice's list |
-| E / Q, Page Down / Up, Tab, R1 / L1 | the next / previous page (the Presets page is left by a card the first time; come back to it, E goes on with nothing reset) |
-| C, Delete, Square / X | on the Lighting page: Compare on or off, whatever row has the focus |
+| Enter, Space, E, A, a click | a card, Next, Finish; open a choice's list |
+| C / Z, Page Down / Up, RB / LB | the next / previous page (the Presets page is left by a card the first time; come back to it, C goes on with nothing reset) |
+| F (Details), Delete, X | on the Lighting page: Compare on or off, whatever row has the focus |
 | Start | the next page |
-| Escape, Backspace, Circle / B, a right click | the page before; on the Presets page run again: Cancel |
+| Escape, Backspace, Tab, B, a right click | the page before; on the Presets page run again: Cancel |
 | a click on a page in the sidebar | that page, once reached |
 
 ## The lighting preview
@@ -169,6 +169,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `fix_magic_attack_display` | Gameplay > Magic Attack Display | b | 0 | 0 | 1 | Display only, but a stat fix. |
 | `menu_pause` | General > Pause While Open | c | - | - | - | Personal. |
 | `ui_scale` | Interface > Menu Size | c | - | - | - | Personal. |
+| `controller_layout` | Controls > Controller Layout | b | classic | modern | modern | Classic is the PS1's own buttons; a preset that changes it puts the layout's buttons into Key Bindings. |
 | `stick_controls` | Controls > Stick Controls | b | tank | twin | twin | Both are analog. Classic keeps the PS1's layout; the others take the modern one (the owner's choice, though it changes how a controller plays in Classic + Visuals). |
 | `stick_turn_speed` | Controls > Stick Turn Speed | c | - | - | - | Personal. |
 | `stick_invert_x` | Controls > Invert Right Stick X | c | - | - | - | Personal. |

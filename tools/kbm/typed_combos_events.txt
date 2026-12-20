@@ -1,0 +1,47 @@
+# The PS1's combinations typed by hand (CMakeLists.txt, typed_combos_*; docs/CONTROLS.md, "The combination window"): the
+# Classic controller's alone. From area 0's start (--skip-frontend), a LONG SWORD in the right reserve, a SMALL SHIELD in
+# the left hand and a BUCKLER in its reserve, magic in both hands. The same events with each layout.
+# Keyboard and mouse: E, then each hand at once: never a swap
+300 key down E
+303 key up E
+306 button down Mouse Left
+309 button up Mouse Left
+380 key down E
+381 button down Mouse Right
+384 key up E
+390 button up Mouse Right
+# both within one vblank, and the hand again at once
+450 key down E
+450 button down Mouse Left
+453 button up Mouse Left
+456 button down Mouse Left
+460 button up Mouse Left
+463 key up E
+# Z (the PS1's magic button, bound by tools/state_tests/controls_typed.ini), then a hand: no magic (Z again closes the
+# quick items, which it opened)
+540 key down Z
+543 key up Z
+546 button down Mouse Left
+549 button up Mouse Left
+600 key down Z
+604 key up Z
+# the controller: A, then Y (Classic: the right hand; Modern: its swap key, which swaps with or without A)
+700 pad down Pad a
+703 pad up Pad a
+706 pad down Pad y
+709 pad up Pad y
+# a controller's A, then the mouse's button: two hands at two devices, no swap
+800 pad down Pad a
+803 pad up Pad a
+806 button down Mouse Left
+809 button up Mouse Left
+# the controller's A, then the right trigger (Modern: the right hand; Classic: look down)
+900 pad down Pad a
+903 pad up Pad a
+906 axis righttrigger 32767
+912 axis righttrigger 0
+# the swap key right after E: one swap
+1000 key down E
+1003 key up E
+1006 key down R
+1010 key up R

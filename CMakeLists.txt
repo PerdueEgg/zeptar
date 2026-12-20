@@ -420,6 +420,7 @@ add_library(st_sdk STATIC
     game/st_automap.c
     game/st_status_hud.c
     game/st_controls.c
+    game/st_quick_items.c
     game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
@@ -663,7 +664,8 @@ if(NOT ST_BUILD_ID MATCHES "^[0-9A-Za-z._-]+$")
 endif()
 if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
-        port/platform/controls.c port/platform/control_schemes.c)
+        port/platform/controls.c port/platform/controls_menu.c port/platform/controls_synth.c
+        port/platform/control_schemes.c)
     target_compile_definitions(st_platform PRIVATE ST_HAVE_GL=1)
     if(ZEPTAR_VERSION)
         # a release: the developers' keys (F12's renderer switch) do nothing
@@ -1316,8 +1318,15 @@ if(ST_SDL3)
         --max-vblanks 1040 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_bindings.txt)
     set_tests_properties(player_menu_bindings PROPERTIES PASS_REGULAR_EXPRESSION
-        "bindings, row 9 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 9 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
+        "bindings, row 10 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 10 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
         FAIL_REGULAR_EXPRESSION "RmlUi:|slot [0-9] = J")
+    # ... and takes the wheel, a side button and a trigger (tools/kbm/player_menu_rebind.txt)
+    st_disc_test(player_menu_rebind COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 600 --renderer native --window 1280x720 --render-settings none --ui-open bindings
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_rebind.txt)
+    set_tests_properties(player_menu_rebind PROPERTIES PASS_REGULAR_EXPRESSION
+        "right_hand slot 0 = Wheel Up\n.*right_hand slot 1 = Mouse X2\n.*right_hand slot 2 = Pad lefttrigger\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:")
     # the sticks rest while the F1 menu is open and the game runs on behind it (tools/kbm/sticks_menu_events.txt): the
     # stick pushed from 300 turns nothing until the menu closes at 320, and nothing again from 360
     configure_file(tools/kbm/sticks_menu_settings.ini ${CMAKE_BINARY_DIR}/test_sticks/sticks_menu_settings.ini COPYONLY)
@@ -1348,7 +1357,7 @@ if(ST_SDL3)
         --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mouse_rest.txt)
     set_tests_properties(player_menu_mouse_rest PROPERTIES PASS_REGULAR_EXPRESSION
-        "row 16 .Look Down.*row 17 .*row 19 .*row 26 .*row 28 .Menu / Back.\n.*bindings, row 21 .Right Hand Magic."
+        "row 13 .Step Right.*row 15 .*row 17 .*row 24 .*row 28 .Magic / Quick Items .Classic..\n.*bindings, row 21 .Swap Right Hand."
         FAIL_REGULAR_EXPRESSION "RmlUi:")
     st_disc_test(player_menu_input COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
@@ -1422,7 +1431,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .42 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .43 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -1445,18 +1454,19 @@ if(ST_SDL3)
         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_render
             -DDISC=${ST_TEST_DISC} -DSRC=${CMAKE_SOURCE_DIR}/tools/state_tests/menu_settings.ini
             -P ${CMAKE_SOURCE_DIR}/cmake/menu_settings.cmake)
-    # the standard binds (docs/CONTROLS.md section 2, "Settings from before the standard"): a file without `scheme`
-    # gets the new defaults where it had the old ones and keeps its own keys (swap_right H, map N); a file with
-    # `scheme` is read as it is. Headless: read only, the files are not written
+    # [controls] (docs/CONTROLS.md section 2): a section of an older version gets its scheme's new defaults, whatever
+    # keys it had, and keeps the mouse's settings; one of this version is read as it is, its scheme's and layout's
+    # defaults where it has no line. Headless: read only, the files are not written
     st_disc_test(controls_old_defaults COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_old.ini --print-settings 1)
     set_tests_properties(controls_old_defaults PROPERTIES PASS_REGULAR_EXPRESSION
-        "before the standard binds: 5 old defaults moved.*scheme = keyboard_mouse\n.*turn_right = Right\n.*look_up = PageUp, I\n.*swap_right = H, Wheel Up\n.*interact = E, Mouse Middle\n.*menu = Tab, Escape\n.*cancel = Backspace\n.*stats = F6\n.*map = N\n")
-    st_disc_test(controls_scheme_kept COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
-        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_scheme.ini --print-settings 1)
-    set_tests_properties(controls_scheme_kept PROPERTIES PASS_REGULAR_EXPRESSION
-        "mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right\n.*interact = F\n"
-        FAIL_REGULAR_EXPRESSION "before the standard binds")
+        "an older .controls. section: the new default keys.*version = 2\n.*mouse_sensitivity = 2.500\n.*scheme = keyboard\n.*turn_right = E, Right\n.*map = M, Pad back\n.*right_hand = Space, Pad righttrigger\n.*swap_right = G, Pad y\n.*interact = F, Pad a\n.*quick_use = X, Pad b\n.*menu = Escape, Tab, Pad start\n.*confirm = F, Space, Pad a\n.*cancel = Backspace, Tab, Pad b\n"
+        FAIL_REGULAR_EXPRESSION "swap_right = H|quick_next = Wheel|map = N|\npad_l1")
+    st_disc_test(controls_kept COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_kept.ini --print-settings 1)
+    set_tests_properties(controls_kept PROPERTIES PASS_REGULAR_EXPRESSION
+        "stick_controls = tank\n.*layout = classic\n.*mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right, Pad dpright\n.*right_hand = Space\n.*left_hand = Left Ctrl, Pad x\n.*interact = G, Pad y\n.*quick_use = J, Pad lefttrigger\n.*confirm =\n"
+        FAIL_REGULAR_EXPRESSION "an older .controls. section")
     # the settings file's format version: an older file's renderer = oracle (its template's) reads as native, a
     # current file's is kept; the menu's save moves an old file to the current format (docs/M2_FEATURES.md)
     st_disc_test(settings_migration
@@ -2202,11 +2212,104 @@ st_disc_test(kbm_menus COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-aud
 set_tests_properties(kbm_menus PROPERTIES PASS_REGULAR_EXPRESSION
     "vblank 401 pad 1000 menu.*vblank 501 pad 0800 menu.*vblank 541 pad 0040 menu.*vblank 621 pad 0400 menu.*vblank 661 pad 2000 menu.*vblank 701 pad 0020 menu.*vblank 741 pad 0040 menu.*vblank 786 pad 0000 play.*look yaw 3072 pitch 0 pos 262192 267712 258048 held 0010")
 st_state_test(kbm_menus 450 900 "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/menu_events.txt")
-# the swap keys (tools/kbm/swap_events.txt): R and the wheel up swap the right hand with its reserve, T and the
-# wheel down the left, through the game's own combination; G just after an attack waits for it; nothing in a menu
+# the swap keys (tools/kbm/swap_events.txt): R swaps the right hand with its reserve, T the left, through the game's
+# own combination; R just after an attack waits for it; nothing in a menu
 st_disc_test(kbm_swap
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm_swap
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/swap_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_swap_check.cmake)
+# the quick item selector (tools/kbm/quick_items_events.txt; docs/CONTROLS.md, "Quick items"): the wheel skips the empty
+# slots, fast notches all count, the hand attacks while the strip shows, the strip goes after two seconds, Q uses the
+# selected item and the slot is empty after it, neither does anything in a menu. Then a save state round trip over the
+# uses (saved with no strip up: a strip is the host's and is dropped by a load, and it moves the cursor's blink)
+set(quick_items_steps 200:give:290,200:give:291,200:give:292,200:equip:5:290,200:equip:11:291,200:equip:20:292)
+st_disc_test(quick_items COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt --kbm-log --max-vblanks 1000
+    --stats-test ${quick_items_steps})
+set_tests_properties(quick_items PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 30[0-3] selected slot 2 item 291\n.*vblank 34[1-3] selected slot 3 item 292\n.*vblank 34[1-3] selected slot 0 item 290\n.*vblank 34[1-3] selected slot 2 item 291\n.*selected slot 0 item 290\n.*pad 1010 play\n.*hands busy.*hands free.*vblank 48[0-5] strip gone\n.*vblank 60[0-9] use slot 0 item 290\n.*vblank 66[0-9] use slot 0 item 65535\n.*vblank 70[0-3] selected slot 2 item 291\n.*vblank 71[0-9] use slot 2 item 291\n.*pad 0000 menu.*screen main cursor 1 .*pad 0000 play"
+    FAIL_REGULAR_EXPRESSION "vblank (3[0-9][0-9]|4[0-9][0-9]|[89][0-9][0-9]) use|vblank [89][0-9][0-9] selected")
+st_state_test(quick_items 560 900
+    "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt;--stats-test;${quick_items_steps}"
+    start "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt") # (loaded: the items are there)
+# the two controller layouts (tools/kbm/pad_modern_events.txt, pad_classic_events.txt): Modern's triggers press past
+# 12000 and hold down to 8000, each hand's magic and swap is one button, the D-pad and B the quick items; Classic has the
+# PS1's buttons and its combinations
+set(pad_layout_steps
+    --stats-test 200:give:290,200:give:291,200:give:196,200:equip:0:196,200:equip:13:196,200:equip:5:290,200:equip:19:291,200:equip:6:0,200:equip:12:3
+    --auto-key-test 200:equip:4:3,200:equip:16:163,200:equip:17:161)
+st_disc_test(pad_modern COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_modern_events.txt --kbm-log --max-vblanks 1500 ${pad_layout_steps})
+set_tests_properties(pad_modern PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 311 pad 1000 play\n.*vblank 326 pad 0000 play\n.*vblank 401 pad 8000 play\n.*vblank 431 pad 0000 play\n.*pad 2000 play\n.*pad 3000 play\n.*mp 520\n.*pad a000 play\n.*mp 481\n.*hands right 3 reserve 0 left 163 reserve 161\n.*hands right 3 reserve 0 left 161 reserve 163\n.*selected slot 1 item 291\n.*selected slot 0 item 290\n.*use slot 0 item 290\n.*pad 4000 play\n.*pad 0300 play\n.*pad 0001 play\n.*screen main cursor 1 .*screen area_info.*screen main cursor 1 .*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank 3(0[0-9]|10|2[7-9]|[3-9][0-9]) pad 1000|vblank 14[0-9][0-9] (use|pad [1-9a-f][0-9a-f]+ play)")
+st_disc_test(pad_classic COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --controller-layout classic --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_classic_events.txt --kbm-log
+    --max-vblanks 1560 ${pad_layout_steps})
+set_tests_properties(pad_classic PROPERTIES
+    PASS_REGULAR_EXPRESSION "pad 0010 play\n.*pad 0800 play\n.*pad 0400 play\n.*pad 0100 play\n.*pad 0300 play\n.*pad 0200 play\n.*pad 1000 play\n.*hands busy.*pad 2000 play\n.*pad 3000 play\n.*mp 520\n.*pad 4000 play\n.*pad 1000 play\n.*hands right 3 reserve 0 left 163 reserve 161\n.*vblank 801 pad 2000 play\n.*vblank 861 pad 1000 play\n.*vblank 901 pad 4000 play\n.*vblank 1001 pad 0001 play\n.*screen area_info cursor 0 .*pad 0800 menu\n.*screen area_info cursor 1 .*screen main.*pad 0000 play\n.*vblank 1401 pad 0008 play\n.*vblank 1405 pad 0000 menu\n.*vblank 1481 pad 0008 menu\n.*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "\\[quick\\]")
+# the PS1's combinations typed by hand (tools/kbm/typed_combos_events.txt): Interact or the magic button, then a hand, is
+# two presses from the keyboard, the mouse and the Modern layout, also next to a Classic controller, whose own swap; the swap
+# keys swap everywhere
+foreach(layout modern classic)
+    st_disc_test(typed_combos_${layout} COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+        --skip-frontend --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_typed.ini
+        --controller-layout ${layout} --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/typed_combos_events.txt --kbm-log
+        --max-vblanks 1150 ${pad_layout_steps})
+    set_tests_properties(typed_combos_${layout} PROPERTIES ENVIRONMENT
+        "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_typed_combos_${layout}"
+        PASS_REGULAR_EXPRESSION "vblank 30[7-9] hands busy.*hands free.*vblank 38[2-9] hands busy.*hands free.*vblank 45[1-9] hands busy.*pad 2000 play\n.*pad 1000 play\n.*vblank 70[0-9] pad [45]000 play\n.*vblank 7[01][0-9] hands right 3 reserve 0 left 163 reserve 161\n.*vblank 8[01][0-9] hands busy.*vblank 10[01][0-9] hands right 0 reserve 3 left 163 reserve 161\n"
+        FAIL_REGULAR_EXPRESSION "vblank ([3-6]|[89])[0-9][0-9] hands right|mp [0-4]|mp 5[0-4]")
+endforeach()
+# Interact at a save point and a hand three vblanks later: the save point answers
+st_disc_test(interact_then_hand COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --saves
+    --skip-frontend --teleport 1:1 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/interact_then_hand.txt --kbm-log
+    --max-vblanks 600)
+set_tests_properties(interact_then_hand PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_interact_then_hand"
+    PASS_REGULAR_EXPRESSION "vblank 481 pad 4000 play\n.*the Save screen opens")
+# Start on the Modern layout closes the game's menu from any page (tools/kbm/pad_start_closes_events.txt): the main menu,
+# EQUIP's item list, USE ITEM with an item under the cursor, END GAME's question, the arrange list; one press each, held on
+# past the close, opens, uses and answers nothing more. A press of the player's on the way out stops it
+st_disc_test(pad_start_closes COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_start_closes_events.txt --kbm-log --max-vblanks 2600
+    --stats-test 200:give:290)
+set_tests_properties(pad_start_closes PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 0001 play\n.*vblank 421 pad 2000 menu\n.*vblank 42[0-9] pad 0000 play\n.*vblank 541 pad 0001 play\n.*screen equip cursor -1 .*vblank 821 pad 2000 menu\n.*screen equip cursor 0 .*screen main .*pad 0000 play\n.*vblank 1001 pad 0001 play\n.*screen use_item .*vblank 1181 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1341 pad 0001 play\n.*screen end_game .*vblank 1521 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1641 pad 0001 play\n.*screen arrange_list .*vblank 1961 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 2161 pad 0001 play\n.*screen use_item .*vblank 2341 pad 2000 menu\n.*screen main cursor 1 .*stubs"
+    FAIL_REGULAR_EXPRESSION "vblank (4[2-9][0-9]|8[2-9][0-9]|9[0-9][0-9]|1[12][89][0-9]|15[2-9][0-9]|2[3-5][0-9][0-9]) pad [0-9a-f]*[1-9a-f][0-9a-f]* play|vblank 2[3-5][0-9][0-9] pad 0000 play|TITLE.EXE starts")
+# Back and Confirm (tools/kbm/back_and_confirm_events.txt, every press held on past the change it makes): Escape,
+# Backspace and Tab back out a page at a time and out of the menu, Enter confirms, Escape, Enter, P and B leave the
+# pause screen, Escape closes the map; none of them does a second thing
+st_disc_test(back_and_confirm COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --automap --automap-shot mini@450 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/back_and_confirm_events.txt --kbm-log --max-vblanks 2120)
+set_tests_properties(back_and_confirm PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_automap/back_data"
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 0001 play\n.*vblank 421 pad 4000 menu\n.*screen use_item .*vblank 541 pad 2000 menu\n.*screen main .*vblank 641 pad 2000 menu\n.*vblank 64[0-9] pad 0000 play\n.*vblank 761 pad 0001 play\n.*vblank 861 pad 4000 menu\n.*screen use_item .*vblank 961 pad 2000 menu\n.*screen main .*vblank 1061 pad 2000 menu\n.*vblank 106[0-9] pad 0000 play\n.*vblank 1161 pad 0008 play\n.*vblank 1231 pad 2008 menu\n.*vblank 123[0-9] pad 0000 play\n.*vblank 1321 pad 0008 play\n.*vblank 1391 pad 4008 menu\n.*vblank 139[0-9] pad 0000 play\n.*vblank 1481 pad 0008 play\n.*vblank 1551 pad 0008 menu\n.*vblank 155[0-9] pad 0000 play\n.*vblank 1641 pad 0008 play\n.*vblank 1711 pad 2008 menu\n.*vblank 171[0-9] pad 0000 play\n.*full map open .vblank 1800.*full map closed .vblank 1850.*vblank 1941 pad 4000 play\n.*vblank 19[45][0-9] pad 0000 menu\n.*vblank 2041 pad 2000 menu\n.*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank (6[4-9][0-9]|7[0-5][0-9]|107[0-9]|1[89][0-3][0-9]) pad (0001|2000|4000) play|\\[quick\\]")
+# Back, Confirm and Start skip the movies, the logo and the opening text; a press held on does nothing at the title or in
+# play; Back chooses nothing at the title, Enter chooses NEW GAME (tools/kbm/movies_back_events.txt)
+st_disc_test(movies_skip COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/movies_back_events.txt --kbm-log --max-vblanks 2300)
+set_tests_properties(movies_skip PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 761 pad 2000 menu\n.*running TITLE.EXE\n.*vblank 901 pad 0000 menu\n.*vblank 1101 pad 2000 menu\n.*vblank 1181 pad 4000 menu\n.*running OPTXT.EXE\n.*vblank 1421 pad 2000 menu\n.*running ST.EXE\n.*vblank 1[67][0-9][0-9] pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank (1[6-9]|2[0-9])[0-9][0-9] pad 0001")
+# the menu keys beyond Confirm and Back (tools/kbm/menu_keys_events.txt): the page keys press the screen's own page button,
+# C held as ARRANGE ITEMS is chosen shows the icons, Tidy and Select Range press only where they mean something
+st_disc_test(menu_keys COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/menu_keys_events.txt --kbm-log --max-vblanks 2100)
+set_tests_properties(menu_keys PROPERTIES
+    PASS_REGULAR_EXPRESSION "screen arrange_list .*vblank 701 pad 0100 menu\n.*scroll 11 .*vblank 741 pad 0400 menu\n.*scroll 0 .*vblank 781 pad 1000 menu\n.*vblank 901 pad 8000 menu\n.*vblank 981 pad 0001 menu\n.*vblank 1041 pad 2000 menu\n.*vblank 1211 pad 4800 menu\n.*screen arrange_icons .*vblank 1741 pad 4000 menu\n.*vblank 1901 pad 0200 menu\n.*screen equip cursor 0 scroll 5 .*vblank 1941 pad 0800 menu\n.*screen equip cursor 0 scroll 0 .*vblank 2041 pad 2000 menu\n"
+    FAIL_REGULAR_EXPRESSION "vblank (19[89]|20[0-3])[0-9] pad [0-9a-f]*[1-9a-f]")
+# rebound actions (tools/state_tests/controls_rebound.ini, tools/kbm/rebound_events.txt): keys, mouse buttons, the wheel,
+# controller buttons and triggers, in play, in menus and the system's; what they were bound to does nothing; with no key
+# on Back Escape goes back, and Enter confirms
+st_disc_test(controls_rebound COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_rebound.ini
+    --stats-test 200:give:290,200:give:291,200:equip:5:290,200:equip:19:291
+    --auto-key-test 200:equip:16:163,200:equip:17:161
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/rebound_events.txt --kbm-log --max-vblanks 1760)
+set_tests_properties(controls_rebound PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_kbm_rebound"
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 1000 play\n.*vblank 371 pad 1000 play\n.*vblank 441 pad 8000 play\n.*vblank 521 pad 8000 play\n.*vblank 601 pad 4000 play\n.*vblank 621 pad 4000 play\n.*selected slot 1 item 291\n.*selected slot 0 item 290\n.*selected slot 1 item 291\n.*use slot 1 item 291\n.*use slot 1 item 65535\n.*vblank 801 pad 0001 play\n.*vblank 881 pad 0040 menu\n.*vblank 901 pad 0040 menu\n.*vblank 941 pad 1000 menu\n.*vblank 1041 pad 2000 menu\n.*vblank 1141 pad 2000 menu\n.*vblank 1201 pad 0001 play\n.*vblank 1281 pad 4000 menu\n.*vblank 1381 pad 2000 menu\n.*vblank 1441 pad 4000 menu\n.*vblank 1541 pad 2000 menu\n.*vblank 1601 pad 2000 menu\n.*pad 0000 play\n.*quick. saved:"
+    FAIL_REGULAR_EXPRESSION "vblank (7[4-9][0-9]|92[0-9]) pad [0-9a-f]*[1-9a-f]|quick. saved:.*quick. saved:")
 # the mouse in menus (tools/kbm/menu_mouse_events.txt; docs/CONTROLS.md, "Mouse in menus"), the pointer in a 16:9
 # window: hover moves the main menu's cursor (down, then up), a click beside the rows does nothing, a click opens
 # EQUIP, hover and the wheel move and scroll its slot list, right-click goes back, a click on OPTIONS from another

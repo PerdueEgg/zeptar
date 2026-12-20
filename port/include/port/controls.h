@@ -17,41 +17,65 @@
 extern "C" {
 #endif
 
-/* ---- the actions a key or mouse button can be bound to ------------------------------------------------ */
+/* ---- the actions a key, mouse button or controller button can be bound to ------------------------------ */
 
-/* In play (the player walking: player_update_look ran in the last few vblanks and no menu is open) the
- * game's actions press the button the game's own assignment gives them (pad_state.buttons, the in-game
- * button configuration); out of play (menus, the pause screen, the front end) they press the PS1 button of
- * the default assignment, except that the four movement keys and the turns are the d-pad, `menu` is CIRCLE
- * (back) and the mouse's left / right buttons are CROSS / CIRCLE. */
+/* The actions are the game's features, not the PS1 pad's buttons, in three contexts (port_action_context):
+ * play's (the player walks: player_update_look ran in the last few vblanks and no menu is open), the menus' (menus,
+ * messages, movies, the title, the pause screen: everything else), and the system's, which work in both. A key may do
+ * one thing in play and another in menus. In play an action presses the button the game's own assignment gives it
+ * (pad_state.buttons), or does the port's own work (the map, the quick item selector); in menus each gives the button
+ * the screen on show uses for it (controls_menu.c, docs/CONTROLS.md "What each menu key does"). The settings file's
+ * ids and the labels: port_controls_action_id, port_controls_action_label. */
 enum {
-    PORT_ACT_FORWARD,      /* walk forward (UP) */
-    PORT_ACT_BACK,         /* walk back (DOWN) */
-    PORT_ACT_STRAFE_LEFT,  /* step left (L1; out of play LEFT) */
-    PORT_ACT_STRAFE_RIGHT, /* step right (R1; out of play RIGHT) */
-    PORT_ACT_TURN_LEFT,    /* turn left (LEFT) */
-    PORT_ACT_TURN_RIGHT,   /* turn right (RIGHT) */
-    PORT_ACT_LOOK_UP,      /* look up (L2) */
-    PORT_ACT_LOOK_DOWN,    /* look down (R2) */
+    /* play */
+    PORT_ACT_FORWARD,      /* walk forward */
+    PORT_ACT_BACK,         /* walk back */
+    PORT_ACT_STRAFE_LEFT,  /* step left */
+    PORT_ACT_STRAFE_RIGHT, /* step right */
+    PORT_ACT_TURN_LEFT,
+    PORT_ACT_TURN_RIGHT,
+    PORT_ACT_LOOK_UP,
+    PORT_ACT_LOOK_DOWN,
     PORT_ACT_LOOK_CENTER,  /* level the view (L2 and R2 together) */
-    PORT_ACT_RIGHT_HAND,   /* right hand: attack (TRIANGLE) */
-    PORT_ACT_LEFT_HAND,    /* left hand (SQUARE) */
+    PORT_ACT_MAP,          /* the automap's full map: open / close (docs/AUTOMAP.md) */
+    PORT_ACT_RIGHT_HAND,   /* attack */
+    PORT_ACT_LEFT_HAND,    /* the left hand: attack, the shield */
     PORT_ACT_CAST_RIGHT,   /* right hand's magic: CIRCLE, then TRIANGLE once the game has seen CIRCLE */
     PORT_ACT_CAST_LEFT,    /* left hand's magic: CIRCLE, then SQUARE */
     PORT_ACT_SWAP_RIGHT,   /* right hand <-> its reserve: CROSS, then TRIANGLE (pad_read's PAD_COMBO_SWAP_RIGHT) */
     PORT_ACT_SWAP_LEFT,    /* left hand <-> its reserve: CROSS, then SQUARE */
-    PORT_ACT_INTERACT,     /* examine, take, use, talk; confirm (CROSS) */
-    PORT_ACT_QUICK_ITEMS,  /* the quick items; cancel (CIRCLE) */
-    PORT_ACT_MENU,         /* the menu (SELECT); out of play back (CIRCLE) */
-    PORT_ACT_PAUSE,        /* pause (START) */
-    PORT_ACT_PAD_L1,       /* L1 as it is (a menu's previous page) */
-    PORT_ACT_PAD_R1,       /* R1 as it is (a menu's next page) */
-    PORT_ACT_CANCEL,       /* CIRCLE as it is */
+    PORT_ACT_INTERACT,     /* examine, take, use, talk */
+    PORT_ACT_QUICK_NEXT,   /* the quick item selector (game/st_quick_items.c): the next filled slot, */
+    PORT_ACT_QUICK_PREV,   /* the previous one, */
+    PORT_ACT_QUICK_USE,    /* and the selected one used */
+    PORT_ACT_QUICK_ITEMS,  /* the PS1's one button for magic and quick items (CIRCLE), for the Classic layout */
+    PORT_ACT_MENU,         /* the game's menu (SELECT) */
+    PORT_ACT_PAUSE,        /* the pause screen (START), and out of it again */
+    /* the system: in play and in menus */
+    PORT_ACT_FAST_FORWARD, /* held: the game runs faster (platform_sdl.c, FAST_FORWARD_SPEED) */
+    PORT_ACT_SAVE,         /* quick save (port/platform/keys.c, PORT_KEY_F2) */
+    PORT_ACT_LOAD,         /* quick load (PORT_KEY_F4) */
+    PORT_ACT_TELEPORT_NEXT, /* the next teleport point; with Shift the previous (PORT_KEY_F9) */
+    PORT_ACT_TELEPORT,     /* go there (PORT_KEY_F10) */
+    PORT_ACT_FULLSCREEN,   /* full screen on / off (Alt+Enter too, always) */
+    PORT_ACT_STATS,        /* the extended stats' panels in 4:3: show / hide (docs/STATS.md) */
     PORT_ACT_RELEASE_MOUSE, /* let the mouse go / take it back (a click in the window also takes it back) */
-    PORT_ACT_STATS,        /* the extended stats' panels in 4:3: show / hide (docs/STATS.md); no button of the game's */
-    PORT_ACT_MAP,          /* the automap's full map: open / close (docs/AUTOMAP.md); no button of the game's */
-    PORT_ACT_FAST_FORWARD, /* held: the game runs faster (platform_sdl.c, FAST_FORWARD_SPEED); no button of the game's */
-    PORT_ACT_CINEMATIC,    /* the cinematic camera: fly / land (cinematic.h; only with its cheat on) */
+    /* menus */
+    PORT_ACT_MENU_UP,
+    PORT_ACT_MENU_DOWN,
+    PORT_ACT_MENU_LEFT,
+    PORT_ACT_MENU_RIGHT,
+    PORT_ACT_CONFIRM,
+    PORT_ACT_CANCEL,       /* back, out of any menu, message, movie, the pause screen and the map */
+    PORT_ACT_PAGE_PREV,    /* a screen's other page */
+    PORT_ACT_PAGE_NEXT,
+    PORT_ACT_SCROLL_UP,    /* a list by a page */
+    PORT_ACT_SCROLL_DOWN,
+    PORT_ACT_DETAILS,      /* details, the other view (TRIANGLE's uses) */
+    PORT_ACT_SELECT_RANGE, /* the arrange list's range (SQUARE) */
+    PORT_ACT_TIDY,         /* the arrange list's gaps closed (SELECT) */
+    /* play: the cinematic camera (cinematic.h; only with its cheat on) */
+    PORT_ACT_CINEMATIC,    /* fly / land */
     PORT_ACT_FLY_UP,       /* while it flies only, as are the next two: what else their keys do then waits */
     PORT_ACT_FLY_DOWN,
     PORT_ACT_FLY_FAST,
@@ -62,10 +86,11 @@ enum {
 #define PORT_CONTROLS_KEY_BINDS 2 /* the settings file's keys go into this many slots first, a controller's buttons into
                                      the rest first (the player menu's Key Bindings shows them so) */
 
-/* A binding is a key, a mouse button, the wheel or a controller's button ("Pad a", "Pad back", "Pad leftshoulder":
- * SDL's gamepad button names). A controller button keeps its own PS1 button too (platform_sdl.c's gamepad map),
- * except when it is bound to an action that has none of its own (the map, fast forward, letting the mouse go): then it is
- * only that action's (port_controls_pad_reserved). */
+/* A binding is a key, a mouse button, the wheel, a controller's button or trigger ("Pad a", "Pad back",
+ * "Pad leftshoulder", "Pad righttrigger": SDL's gamepad button and axis names). A controller has no buttons of its own
+ * beside its bindings: what each does in play and in menus is the controller layout's (control_schemes.h), or what the
+ * player bound. Fixed in menus, whatever is bound: Escape backs out, Enter confirms; and unless bound to another menu
+ * action, the arrows and the d-pad move, a controller's A confirms and B backs out, Start is START. */
 
 /* pad 1's buttons as the game may have them: while the cinematic camera flies only SELECT and START, and what was
  * held then nothing until it is let go (platform_sdl.c, last) */
@@ -85,7 +110,7 @@ const char *port_controls_binding(int action, int slot);
  * name no key or button has */
 int port_controls_set_binding(int action, int slot, const char *name);
 /* every binding and the mouse settings back to the defaults (docs/CONTROLS.md): the Keyboard and Mouse scheme's keys
- * and the Controller scheme's buttons (port/include/port/control_schemes.h) */
+ * and the buttons of the controller layout in force (port/include/port/control_schemes.h) */
 void port_controls_reset_defaults(void);
 /* the control scheme picked last (PORT_SCHEME_*; the settings file's `scheme`), and picking one: its default
  * bindings into its own slots (a keyboard scheme the key slots, the controller's the controller slots; the others
@@ -133,12 +158,12 @@ int port_controls_listen_left_ms(void);
 /* 1: the binding's name (port_controls_binding's) is a controller button's ("Pad a") */
 int port_controls_name_is_pad(const char *name);
 
-/* (an SDL_Event) a press (key, mouse button or controller button down, not a repeat) bound to `action` */
+/* (an SDL_Event) a press (key, mouse button, controller button or trigger down, not a repeat) bound to `action` */
 int port_controls_event_is(const void *sdl_event, int action);
-/* (platform_sdl.c) a controller button (SDL_GamepadButton) only an action of the port's is bound to: the game does
- * not get its own PS1 button */
-int port_controls_pad_reserved(int sdl_button);
-
+/* a key (SDL_Scancode), a controller button (SDL_GamepadButton) bound to `action`: the port's own menus take the menu
+ * actions' keys beside their fixed ones */
+int port_controls_key_is(int scancode, int action);
+int port_controls_button_is(int button, int action);
 /* an overlay (the F1 menu) is open: the mouse is let go and the game gets nothing from the keyboard and
  * mouse until it closes; what is held then is ignored until let go */
 void port_controls_set_blocked(int blocked);
@@ -148,8 +173,15 @@ void port_controls_set_blocked(int blocked);
 /* after the render options (the settings file's path) and before platform_init */
 void port_controls_init(void);
 /* an SDL_Event (const SDL_Event *): 1 when the controls took it for themselves (a rebinding press, the click
- * that takes the mouse back) */
+ * that takes the mouse back). A controller's events: the first controller's only (platform_sdl.c) */
 int port_controls_event(const void *sdl_event);
+/* an event a menu of the port's took: what is let go is up again here too, and a trigger pressed meanwhile does
+ * nothing until it is let go */
+void port_controls_event_taken(const void *sdl_event);
+/* the first controller was unplugged: none of its buttons is held */
+void port_controls_pad_gone(void);
+/* the left stick as the d-pad (LIBPAD's bits), out of play: as the menus' navigation gives them (a screen's two pages) */
+unsigned int port_controls_stick_bits(unsigned int dpad);
 /* the window (SDL_Window *) the mouse is held in; NULL headless */
 void port_controls_set_window(void *sdl_window);
 /* each vblank, before the events are read: --kbm-events' synthetic events due now */
@@ -175,8 +207,11 @@ int st_controls_default_buttons(void);
 int port_controls_in_play(void);
 /* the fast forward's key or button is held, and the game has the input */
 int port_controls_fast_forward(void);
-/* pad 1's buttons from the keyboard and mouse, active high (LIBPAD's bit order) */
+/* pad 1's buttons from the keyboard, the mouse and the first controller's buttons, active high (LIBPAD's bit order) */
 unsigned int port_controls_pad_buttons(void);
+/* (port/ui) the controller button (SDL_GamepadButton) was pressed on the Load screen the game's menu opened: 1 when it is
+ * the one that closes that menu, which then closes once the screen has (the caller backs out of it) */
+int port_controls_leave_menu(int button);
 /* --kbm-events: the keyboard and mouse are read headless too */
 int port_controls_synthetic(void);
 /* --kbm-events' `padlead`: the controller button's state is held (as SDL's gamepad state, ahead of its event) */
@@ -231,9 +266,24 @@ int st_controls_menu_open(void);
  * end it), and a hand's action is under way (viewer.action_timers.word != -1: player_update_hands swaps no
  * hand then) */
 int st_controls_combo_open(void);
+/* (game side) closes that window: the next press starts a new one */
+void st_controls_combo_close(void);
 int st_controls_hands_busy(void);
-/* (game side) the quick items are open (viewer.state VIEWER_STATE_QUICK_ITEM: the hands' buttons choose) */
-int st_controls_quick_items_open(void);
+/* ---- the quick item selector (game/st_quick_items.c; docs/CONTROLS.md "Quick items") ---- */
+/* (host, taken by the game side at each player_update_look) the steps asked since the last (+ next, - previous), and
+ * whether a use was */
+int port_controls_take_quick_steps(void);
+int port_controls_take_quick_use(void);
+/* (host) the PS1's own quick items (PORT_ACT_QUICK_ITEMS) were asked for lately: CIRCLE in the game's pressed word is
+ * the player's, not a menu's key pressed as a scene ended */
+int port_controls_quick_menu_asked(void);
+/* (game side) from player_update_look's hook; from the world picture's start and its visible set (the strip is drawn as
+ * the game draws its own); a save state was loaded; the strip is in the picture being drawn */
+void st_quick_items_tick(void);
+void st_quick_items_frame_open(void);
+void st_quick_items_frame_drawn(void);
+void st_quick_items_state_loaded(void);
+int st_quick_items_strip(void);
 /* (game side) the buttons pressed and not yet taken by the game (pad_state.pressed | pressed_repeat) */
 unsigned int st_controls_game_pressed(void);
 /* (game side) the auto-repeat word the menus read their moves from, and clear once they have used one */
@@ -280,8 +330,9 @@ typedef struct {
     unsigned int confirm; /* what a click presses once the cursor is on target (CROSS mostly; 0 nothing) */
     unsigned int wheel_up, wheel_down; /* what a wheel notch presses (0 nothing), */
     int wheel_steps;                   /* that many times (a long list's notch moves one entry) */
-    unsigned int page_up, page_down;   /* the screen's own page move, when it has one (0 none): a fast spin's */
-    int page_steps;                    /* steps waiting take it as soon as they are this many */
+    unsigned int page_up, page_down;   /* the screen's own page move, when it has one (0 none): the Scroll Page keys',
+                                        * and a fast spin's: */
+    int page_steps;                    /* steps waiting take it as soon as they are this many (0: the wheel never) */
     int blocked;          /* the screen takes any button as data now (the button configuration waiting): the mouse
                            * presses nothing */
     /* puts the screen's cursor on `target` at once, with the cursor sound, as one move of the screen's own would

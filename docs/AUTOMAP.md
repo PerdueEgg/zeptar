@@ -281,13 +281,13 @@ either renderer and at the window's resolution.
   It opens only in play. While it is open:
   - it holds the input, as the F1 menu does: the game sees no keys, buttons or mouse;
   - with `automap_pause` (default on) the game holds still. Headless runs and runs taking pictures never pause;
-  - M, Escape or the controller's B close it;
-  - the save, load and teleport keys (F2, F4, F9, F10) close it, then do what they do;
+  - Back closes it: the map key, Escape, Backspace on the player's own area, the controller's B, or what Back is bound to;
+  - the quick save, quick load and teleport keys (F2, F4, F9, F10, as bound) close it, then do what they do;
   - F1 closes it and opens the menu.
 - **Its controls.** The wheel zooms at the cursor and a drag moves the map; a right click fits the area again.
-  PgUp and PgDn (or Shift+wheel, or the controller's L1 and R1) show the level above or below, and Home goes back
+  PgUp and PgDn (or Shift+wheel, or the controller's LB and RB) show the level above or below, and Home goes back
   to the player's own area at his level. A click on a way out shows the area it leads to and Backspace goes back
-  ("Browsing other areas"); Tab shows the Tower view ("The Tower view").
+  ("Browsing other areas"); Tab (not Back here) shows the Tower view ("The Tower view").
 - **Levels.** A level is the floor the player can walk to from where he stands without climbing more than 400 units
   per cell. It is found by filling outwards from the player's cell (`slice_of`). Floors of other levels are drawn
   dimmed underneath, lower ones darker. Floors more than 1800 over the player count as above his head.
@@ -510,7 +510,7 @@ command line wins over the file.
 | `automap_cheat_ids` | 0, 1 | 0 | each marker's table entry on hover |
 
 The map action is `map` in `[controls]` ([CONTROLS.md](CONTROLS.md)). A controller button bound to any action there
-(`map = M, Pad y`) is no longer the game's own (`port_controls_pad_reserved`).
+(`map = M, Pad y`) opens it too.
 
 ## Markers
 

@@ -2,7 +2,7 @@
 # controller SDL's gamepad state is ahead of its event, so the game (or the title) saw CROSS held and opened a save
 # screen, and then the same press's event reached the screen as a new press and chose in it. --kbm-events' `padlead`
 # lines give that order (the state at once, the event a vblank later), each press held 8 vblanks as a person holds
-# a button. Each hand-over: the new screen stays as it opened until a second press.
+# a button. (Since 2026-12-19 the game's buttons come from the events too, so neither is ahead of the other.) Each hand-over: the new screen stays as it opened until a second press.
 #   title_new:      NEW GAME (picker; a leak chose New slot), the saved slot (the question; a leak answered it),
 #                   DELETE, yes: slot 1 cleared
 #   title_continue: CONTINUE (picker; a leak showed the slot's saves), the slot (its saves; a leak loaded one), back,
@@ -63,7 +63,7 @@ function(tap out at button)
 endfunction()
 
 # the seed: slot 1 with a manual save (area 1's save point, Save as new) and a quick save (F2)
-file(WRITE ${DIR}/seed.txt "450 key down E\n454 key up E\n540 key down Return\n544 key up Return\n")
+file(WRITE ${DIR}/seed.txt "480 key down E\n484 key up E\n540 key down Return\n544 key up Return\n")
 run(seed 2 --skip-frontend --teleport 1:1 --press 800:F2 --max-vblanks 900)
 want("${log}" seed "/saves/slot01/saves/s0001.stsave (area 1)" "[quick] saved:")
 
@@ -76,7 +76,7 @@ held(c 600 "Pad a")
 file(WRITE ${DIR}/title_new.txt "300 key down E\n304 key up E\n${a}${d}${b}${l}${c}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/title_new)
 run(title_new 0 --start title --until-program optxt --max-vblanks 1400)
-want("${log}" title_new "[saves] the title's NEW GAME: the slot picker opens" "a held button's press ignored"
+want("${log}" title_new "[saves] the title's NEW GAME: the slot picker opens"
     "asking to clear the slot for the new game" "[saves] slot 1 cleared for the new game")
 refuse("${log}" title_new "[saves] new game: slot 2")
 
@@ -88,7 +88,7 @@ tap(d 620 "Pad b")
 file(WRITE ${DIR}/title_continue.txt "300 key down E\n304 key up E\n340 key down Down\n344 key up Down\n${a}${b}${c}${d}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/title_continue)
 run(title_continue 2 --start title --max-vblanks 900)
-want("${log}" title_continue "[saves] the title's CONTINUE: the slot picker opens" "a held button's press ignored"
+want("${log}" title_continue "[saves] the title's CONTINUE: the slot picker opens"
     "[saves] Load screen: slot 1" "[saves] back to the slots" "[saves] the title's picker is done: back")
 refuse("${log}" title_continue "[saves] load (the title's CONTINUE)")
 
@@ -103,7 +103,7 @@ want("${log}" pause_load "[saves] the Load screen opens" "[saves] the screen is 
 refuse("${log}" pause_load "[saves] Load screen: slot" "[saves] load:")
 
 # save_point: CROSS held at the save point, back
-held(a 450 "Pad a")
+held(a 480 "Pad a")
 tap(b 540 "Pad b")
 file(WRITE ${DIR}/save_point.txt "${a}${b}")
 file(COPY ${DIR}/seed/saves DESTINATION ${DIR}/save_point)
@@ -112,8 +112,8 @@ want("${log}" save_point "[saves] the Save screen opens" "[saves] the screen is 
 refuse("${log}" save_point "[saves] save as new" "[saves] saved:")
 
 # overwrite: the Save screen, Down to SAVE 1, CROSS held (the question), Left (WRITE OVER), CROSS held: written over
-held(a 450 "Pad a")
-tap(d 500 "Pad dpdown")
+held(a 480 "Pad a")
+tap(d 525 "Pad dpdown")
 held(b 540 "Pad a")
 tap(l 600 "Pad dpleft")
 held(c 640 "Pad a")

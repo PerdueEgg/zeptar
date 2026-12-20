@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include <port/automap.h>
+#include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/gameplay.h>
 #include <port/stats.h>
@@ -159,7 +160,8 @@ RenderSettings render_settings = {
     CRT_CURVATURE_DEFAULT, /* crt_curvature */
     CRT_GLOW_DEFAULT, /* crt_glow */
     PAD_GLYPHS_AUTO, /* pad_glyphs: the controller's own look */
-    PORT_STICKS_TANK, /* stick_controls: the PS1's layout, analog */
+    PORT_LAYOUT_MODERN, /* controller_layout */
+    PORT_STICKS_TWIN, /* stick_controls: the Modern layout's */
     PORT_STICK_VIEW_SPEED_MIN, /* stick_turn_speed: the game's own */
     0,             /* stick_invert_x: off */
     0,             /* stick_invert_y: off */
@@ -182,6 +184,7 @@ static int name_index(const char *value, const char *const *names, int n, int *o
 }
 
 static const char *const pad_glyphs_names[] = { "auto", "game", "playstation", "xbox", "switch" };
+static const char *const controller_layout_names[] = { "modern", "classic" }; /* PORT_LAYOUT_* */
 static const char *const stick_controls_names[] = { "tank", "twin" }; /* PORT_STICKS_* */
 
 static const RenderBackend *backend;
@@ -509,6 +512,14 @@ static int set_option(const char *key, const char *value) {
             }
         }
         return -1;
+    } else if (strcmp(key, "controller_layout") == 0) {
+        /* (the buttons follow in port/platform/controls.c; the sticks are the layout's until stick_controls is set) */
+        if (name_index(value, controller_layout_names, PORT_LAYOUT_COUNT, &render_settings.controller_layout) != 0) {
+            return -1;
+        }
+        render_settings.stick_controls =
+            render_settings.controller_layout == PORT_LAYOUT_CLASSIC ? PORT_STICKS_TANK : PORT_STICKS_TWIN;
+        return 0;
     } else if (strcmp(key, "stick_controls") == 0) {
         return name_index(value, stick_controls_names, 2, &render_settings.stick_controls);
     } else if (strcmp(key, "stick_turn_speed") == 0) {
@@ -598,8 +609,8 @@ static const char *const option_names[] = {
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
     "pad_glyphs",
-    /* the controller's sticks (port/include/port/sticks.h) */
-    "stick_controls", "stick_turn_speed", "stick_invert_x", "stick_invert_y",
+    /* the controller's layout (port/include/port/control_schemes.h) and its sticks (port/include/port/sticks.h) */
+    "controller_layout", "stick_controls", "stick_turn_speed", "stick_invert_x", "stick_invert_y",
     /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
      * the default, settings_write) */
     "current_slot",
@@ -652,6 +663,10 @@ int render_set_option(const char *key, const char *value) {
         return -1;
     }
     option_changed[i] = 1;
+    if (strcmp(key, "controller_layout") == 0 || strcmp(key, "stick_controls") == 0) {
+        /* (written together: a file with the sticks alone is from before the layouts, read_settings) */
+        option_changed[option_index("controller_layout")] = option_changed[option_index("stick_controls")] = 1;
+    }
     apply_fov();
     apply_tick_rate();
     return 0;
@@ -810,6 +825,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
     } else if (strcmp(key, "pad_glyphs") == 0) {
         snprintf(out, (size_t)size, "%s", pad_glyphs_names[s->pad_glyphs]);
+    } else if (strcmp(key, "controller_layout") == 0) {
+        snprintf(out, (size_t)size, "%s", controller_layout_names[s->controller_layout]);
     } else if (strcmp(key, "stick_controls") == 0) {
         snprintf(out, (size_t)size, "%s", stick_controls_names[s->stick_controls]);
     } else if (strcmp(key, "stick_turn_speed") == 0) {
@@ -906,6 +923,7 @@ static const struct {
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
     { "--pad-glyphs", "pad_glyphs" },
+    { "--controller-layout", "controller_layout" },
     { "--stick-controls", "stick_controls" }, { "--stick-turn-speed", "stick_turn_speed" },
     { "--stick-invert-x", "stick_invert_x" }, { "--stick-invert-y", "stick_invert_y" },
     { "--gpu", "gpu" },
@@ -1280,10 +1298,13 @@ static const char settings_template[] =
     "# automap): auto (the controller in use: a PlayStation's the game's own art, a Switch's the Switch's, any other\n"
     "# the Xbox's), game (the game's own PlayStation art), playstation, xbox, switch (Kenney's pictures)\n"
     "pad_glyphs = auto\n"
+    "# the controller's buttons (docs/CONTROLS.md): modern (the hands on the triggers, magic on the shoulders, twin\n"
+    "# sticks) or classic (the PS1's own layout). A change puts that layout's buttons into [controls]\n"
+    "controller_layout = modern\n"
     "# a controller's sticks in play (docs/CONTROLS.md), both analog: tank (the left stick walks and turns, the right\n"
     "# looks up and down) or twin (the left walks and steps sideways, the right turns and looks); twin's turn and\n"
     "# look speed in percent of the game's (100 .. 300); the right stick's left / right and up / down swapped (1)\n"
-    "stick_controls = tank\n"
+    "stick_controls = twin\n"
     "stick_turn_speed = 100\n"
     "stick_invert_x = 0\n"
     "stick_invert_y = 0\n"
@@ -1763,9 +1784,9 @@ void render_settings_print(void) {
  * as they are */
 static void read_settings(const char *path, int write_missing) {
     FILE *f = fopen(path, "r");
-    char line[256], renderer[16] = "";
+    char line[256], renderer[16] = "", sticks[16] = "";
     int section = 0; /* line_section's: 0 or 'r' (the general part), 'c' [controls], 'o' another */
-    int version = 1;
+    int version = 1, file_has_layout = 0;
 
     if (f == NULL) {
         if (write_missing && (f = fopen(path, "w")) != NULL) {
@@ -1807,11 +1828,21 @@ static void read_settings(const char *path, int write_missing) {
             snprintf(renderer, sizeof renderer, "%.*s", (int)sizeof renderer - 1, value); /* (applied below, once the version is known) */
             continue;
         }
+        if (strcmp(key, "stick_controls") == 0) {
+            snprintf(sticks, sizeof sticks, "%.*s", (int)sizeof sticks - 1, value); /* (after the layout, below) */
+            continue;
+        }
         if (set_option(key, value) != 0) {
             port_log("[render] %s: ignoring %s = %s\n", path, key, value);
+        } else if (strcmp(key, "controller_layout") == 0) {
+            file_has_layout = 1;
         }
     }
     fclose(f);
+    /* (a file without controller_layout is from before the layouts: its stick_controls is the old template's) */
+    if (sticks[0] != 0 && file_has_layout && set_option("stick_controls", sticks) != 0) {
+        port_log("[render] %s: ignoring stick_controls = %s\n", path, sticks);
+    }
     settings_file_version = version;
     if (renderer[0] != 0) {
         if (version < 2 && strcmp(renderer, "oracle") == 0) {
@@ -1830,6 +1861,12 @@ static void pictures_report(void);
 /* a record closes: the mouse's turn in its tick (the rendered camera's lead, docs/CONTROLS.md) */
 static void close_hook(RFrame *f) {
     port_controls_camera_turn(&f->mouse_yaw, &f->mouse_pitch);
+}
+
+/* a picture starts: the tick's game logic is over */
+static void frame_open_hook(void) {
+    st_cinematic_harm_end(); /* (nothing unless the cinematic camera flies) */
+    st_quick_items_frame_open();
 }
 
 int render_options_done(void) {
@@ -1905,7 +1942,7 @@ int render_options_done(void) {
     apply_tick_rate();
     render_records_init();
     render_frame_close_hook = close_hook;
-    render_frame_open_hook = st_cinematic_harm_end; /* (nothing unless the cinematic camera flies) */
+    render_frame_open_hook = frame_open_hook;
     return 0;
 }
 

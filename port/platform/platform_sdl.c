@@ -22,7 +22,6 @@
 
 #include "../gpu/gpu.h"
 #include "display.h"
-#include "keys.h"
 #include "saves.h"
 #include "../render/render.h"
 #include "../sdk/menu_load.h"
@@ -269,19 +268,30 @@ static void gamepad_removed(SDL_JoystickID id) {
         if (gamepads[i] != NULL && SDL_GetGamepadID(gamepads[i]) == id) {
             SDL_CloseGamepad(gamepads[i]);
             gamepads[i] = NULL;
+            if (i == 0) {
+                port_controls_pad_gone();
+            }
         }
     }
 }
 
-/* the save, load and teleport keys (port/platform/keys.c, docs/SAVE_STATES.md) */
-static void state_key(SDL_Scancode key, int shift) {
-    switch (key) {
-    case SDL_SCANCODE_F2: port_key(PORT_KEY_F2, shift); break;
-    case SDL_SCANCODE_F4: port_key(PORT_KEY_F4, shift); break;
-    case SDL_SCANCODE_F9: port_key(PORT_KEY_F9, shift); break;
-    case SDL_SCANCODE_F10: port_key(PORT_KEY_F10, shift); break;
-    default: break;
+void platform_toggle_fullscreen(void) {
+    if (window == NULL || headless) {
+        return;
     }
+    render_settings.fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
+    SDL_SetWindowFullscreen(window, render_settings.fullscreen);
+}
+
+/* a controller's event the game's pad 1 takes: the first controller's (or --kbm-events', which names none) */
+static int other_pad(const SDL_Event *e) {
+    SDL_JoystickID id = e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ? e->gaxis.which : e->gbutton.which;
+
+    if (e->type != SDL_EVENT_GAMEPAD_AXIS_MOTION && e->type != SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+            e->type != SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        return 0;
+    }
+    return id != 0 && (gamepads[0] == NULL || SDL_GetGamepadID(gamepads[0]) != id);
 }
 
 void platform_pump(void) {
@@ -293,21 +303,20 @@ void platform_pump(void) {
     port_controls_vblank(); /* (--kbm-events: the synthetic events due now, into SDL's queue) */
     port_controls_set_blocked(menu_holds_input()); /* (the F1 menu has the input: the mouse goes free) */
     while (SDL_PollEvent(&e)) {
-        if (port_controls_listening() && port_controls_event(&e)) {
+        if (port_controls_listening() && !other_pad(&e) && port_controls_event(&e)) {
             continue; /* (the Controls tab is rebinding: the press is the controls', not the menu's) */
         }
         if (menu_event(&e)) {
             /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open. A release still
              * reaches the controls: a key pressed before a menu opened and let go in it (Enter on the pause menu's
              * LOAD DATA, let go on the Load screen) is up again for the game, not held (swallowed) until its next
-             * release, which ate its next press */
-            if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
-                    e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
-                (void)port_controls_event(&e);
+             * release, which ate its next press. So does a trigger's movement */
+            if (!other_pad(&e)) {
+                port_controls_event_taken(&e);
             }
             continue;
         }
-        if (port_controls_event(&e)) {
+        if (!other_pad(&e) && port_controls_event(&e)) {
             continue; /* (the controls' own: a rebinding press, the click that takes the mouse back) */
         }
         if (headless && e.type != SDL_EVENT_QUIT) {
@@ -318,10 +327,8 @@ void platform_pump(void) {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             port_exit(0, "the window was closed, or Quit to Desktop");
         case SDL_EVENT_KEY_DOWN:
-            if (!e.key.repeat && (e.key.scancode == SDL_SCANCODE_F11 ||
-                                     (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
-                render_settings.fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
-                SDL_SetWindowFullscreen(window, render_settings.fullscreen);
+            if (!e.key.repeat && e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)) {
+                platform_toggle_fullscreen(); /* (always; the Full Screen key is port/platform/controls.c's) */
             }
 #ifndef ZEPTAR_RELEASE
             if (!e.key.repeat && e.key.scancode == SDL_SCANCODE_F12) {
@@ -332,9 +339,6 @@ void platform_pump(void) {
                 port_log("[render] F12: the %s renderer\n", render_settings.mode == RENDER_NATIVE ? "native" : "oracle");
             }
 #endif
-            if (!e.key.repeat) {
-                state_key(e.key.scancode, (e.key.mod & SDL_KMOD_SHIFT) != 0);
-            }
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
             gamepad_added(e.gdevice.which);
@@ -442,32 +446,29 @@ unsigned int platform_stick_dpad_lately(void) {
 }
 
 unsigned int platform_pad_buttons(int port) {
-    unsigned int held = 0, lead = 0;
+    unsigned int held = 0;
     size_t i;
 
     if (!sdl_up || port < 0 || port > 1) {
         return 0;
     }
     if (port == 0) {
-        held |= port_controls_pad_buttons(); /* the keyboard and the mouse (nothing headless without --kbm-events) */
-        for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
-            if (port_controls_lead_button(gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
-                lead |= gamepad_map[i].pad; /* (--kbm-events' padlead: a controller's state, ahead of its event) */
-            }
-        }
+        /* the keyboard, the mouse and the first controller's buttons, all through the bindings (nothing headless without
+         * --kbm-events), and its left stick as the menus' d-pad */
+        held = port_controls_pad_buttons() | port_controls_stick_bits(left_stick_dpad(0));
+        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
+        return menu_pad_filter(held); /* nothing while the F1 menu is open */
     }
     if (headless) {
-        lead |= left_stick_dpad(port);
-        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead and `axis` as a controller's, below) */
-        return port == 0 ? port_controls_button_page(port_controls_flight_pad(held)) : held; /* (the game's BUTTON page: controls.h) */
+        return 0;
     }
-    held |= lead | left_stick_dpad(port);
+    held = left_stick_dpad(port);
     if (gamepads[port] != NULL) {
         SDL_Gamepad *g = gamepads[port];
         const int dead = 16000; /* (the triggers') */
 
         for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
-            if (SDL_GetGamepadButton(g, gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
+            if (SDL_GetGamepadButton(g, gamepad_map[i].button)) {
                 held |= gamepad_map[i].pad;
             }
         }
@@ -478,10 +479,7 @@ unsigned int platform_pad_buttons(int port) {
             held |= PAD_R2;
         }
     }
-    if (port == 0) {
-        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
-    }
-    return menu_pad_filter(held); /* nothing while the F1 menu is open */
+    return menu_pad_filter(held);
 }
 
 int platform_pad_connected(int port) {

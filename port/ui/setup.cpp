@@ -51,6 +51,7 @@ const SetupRowRef controls_rows[] = {
     {"controls", "Mouse Sensitivity", keyboard, SetupOwn::none},
     {"controls", "Mouse Look", keyboard, SetupOwn::none},
     {"controls", "Invert Mouse Y", keyboard, SetupOwn::none},
+    {"controls", "Controller Layout", pad, SetupOwn::none},
     {"controls", "Stick Controls", pad, SetupOwn::none},
     {"controls", "Button Prompts", pad, SetupOwn::none},
     own(SetupOwn::pad_note, pad),
@@ -108,8 +109,7 @@ const OwnText own_texts[] = {
     {SetupOwn::compare, "Compare", "", "Shows the view with every setting on this page off. Settings are not changed."},
     {SetupOwn::device, "Input Device", "",
      "Loads the default bindings for this device. Every device works whichever you choose."},
-    {SetupOwn::pad_note, "Buttons work as on the PS1 controller. "
-                         "Remap buttons in F1 > Key Bindings.",
+    {SetupOwn::pad_note, "Classic is the original PS1 layout. Remap buttons in F1 > Key Bindings.",
      "", ""},
     {SetupOwn::next, "Next", "", "Go to the next page."},
     {SetupOwn::finish, "Finish", "", "Closes setup and continues to the game."},
@@ -145,7 +145,7 @@ std::string keys_note() {
     };
     return key(PORT_ACT_TURN_LEFT) + " and " + key(PORT_ACT_TURN_RIGHT) + " turn, " + key(PORT_ACT_LOOK_UP) +
            " and " + key(PORT_ACT_LOOK_DOWN) + " look up and down, " + key(PORT_ACT_INTERACT) +
-           " examines and confirms, " + key(PORT_ACT_RIGHT_HAND) + " attacks. Key Bindings has the rest.";
+           " interacts, " + key(PORT_ACT_RIGHT_HAND) + " attacks. Key Bindings has the rest.";
 }
 
 bool is_card(SetupOwn own) {

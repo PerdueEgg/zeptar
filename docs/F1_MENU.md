@@ -23,7 +23,7 @@ picture in both renderers.
 | mouse | click, scroll; the cursor is shown while the menu is open |
 | arrows / d-pad, Enter / A, Escape / B | move, change, back (Dear ImGui's navigation) |
 | Ctrl+Tab / Ctrl+Shift+Tab, L1 / R1 | next / previous tab |
-| F11, Alt+Enter | fullscreen, as always |
+| F11 (the Full Screen key), Alt+Enter | fullscreen, as always |
 
 While the menu is open the game sees no input (`menu_pad_filter`: no buttons; a button still held when it closes is
 the game's again only once let go), fast forward does nothing, and the F2..F10 keys are the menu's (its Tools tab has
@@ -96,6 +96,7 @@ live; none needs a restart.
 | | Spoilers | `stats_spoilers` (new) | 0, 1, 2 | yes |
 | | Panel Position | `stats_side` (new) | auto, left, right | yes |
 | | Panel Text Size | `stats_scale` (new) | 50..200 % | yes |
+| Controls | Controller Layout | `controller_layout` | modern, classic | yes: the next vblank; the controller slots of Key Bindings and Stick Controls become the layout's ([CONTROLS.md](CONTROLS.md) sections 1 and 5) |
 | Controls | Stick Controls, Stick Turn Speed, Invert Right Stick X, Invert Right Stick Y (new) | `stick_controls`, `stick_turn_speed`, `stick_invert_x`, `stick_invert_y` | tank, twin; 100..300 %; 0, 1 | yes: the next tick ([CONTROLS.md](CONTROLS.md) section 5) |
 | | Button Prompts (new) | `pad_glyphs` | auto, game, playstation, xbox, switch | yes: the next picture (see "Controller pictures") |
 | Tools | Save / Load (F2 / F4) | | the save slot's number and its newest quick save's time | the keys' own functions (`port_quick_request_save` / `_load`) |
@@ -205,7 +206,7 @@ A reference page, not settings: what the stats panels show and how the game work
 - **Moving**: Up and Down move through the topics, the page following at once (the pointer too). On a page longer
   than its column, Confirm (or Right) gives the page the keys: its rule turns orange, the prompts say SCROLL / BACK,
   Up and Down scroll it three lines at a time; Back, Left or Confirm gives the keys back. The mouse wheel over the
-  page and the controller's right stick scroll it at any time. Q / E and L1 / R1 change section as anywhere.
+  page and the controller's right stick scroll it at any time. Z / C and LB / RB change section as anywhere.
 - **The words** follow the UI copy rules (short sentences, standard terms, no colon-then-list). The markup each topic
   is written in (summary, subheading, bullet, table row, `{A0}` names, `{K:stats}` keys, `*marks*`) is described in
   `port/ui/guide.h`; `st_guide_test` checks every topic against it.
@@ -256,7 +257,7 @@ and never saved, the settings neither:
 The last three are dimmed while the cheat is off. The keys are bindings ([CONTROLS.md](CONTROLS.md)), in a group at
 the end of Key Bindings that is listed only while the cheat is on: V starts and ends the flight (a controller's mute
 or share button), the walking keys move where the camera looks, the mouse or the right stick looks, X and Left Ctrl
-(RB and LB) rise and sink, Left Shift (A) is four times as fast.
+(RB and LB; Y and X in the Classic layout) rise and sink, Left Shift (A) is four times as fast.
 The controller's sticks are the camera's in flight, in both stick layouts, with the player's inverted axes; a stick still
 pushed as the flight ends walks the player only once it is let go and pushed again (test `cinematic_sticks`).
 
@@ -301,7 +302,7 @@ already fills the picture; the game font's title, sections, headings and keys ke
 Every key picture (the key bar, the hint, the binding slots) sits on its line's top (`vertical-align: top` on `kc`),
 and the words beside it are on a 14dp line, so they are centred on the key's face above its base. (With the default
 baseline alignment a key with a letter on it sat on its letter's baseline and an arrow key, which has no text, on its
-bottom edge, so Q, E, Enter and Esc sat a few pixels below the arrows.)
+bottom edge, so Z, C, Enter and Esc sat a few pixels below the arrows.)
 
 ### Controller pictures
 
@@ -335,11 +336,14 @@ nintendo`, `[automap] prompts: xbox`).
 | --- | --- |
 | Up / Down, W / S, d-pad, left stick | the row before / after (headings and notes are skipped, as are dimmed rows); held: again after 350 ms, then every 85 ms |
 | Left / Right, A / D | a choice's previous / next, On / Off, a number's step, a binding's slot |
-| Enter, keypad Enter, Space, F / A (cross) | a choice: opens its list; On / Off: turns it over; an action: does it; a binding: waits for its key |
-| Delete / X (square), a right click on a slot | empties a binding's slot |
-| Q / E, Page Up / Down, Tab / Shift+Tab, L1 / R1 | the previous / next section |
-| Escape, Backspace / B (circle), a right click | closes the open list, else the menu; Start closes it |
+| Enter, keypad Enter, Space, E / A | a choice: opens its list; On / Off: turns it over; an action: does it; a binding: waits for its key |
+| Delete / X, a right click on a slot | empties a binding's slot |
+| Z / C, Page Up / Down / LB / RB | the previous / next section |
+| Escape, Backspace, Tab / B, a right click | closes the open list, else the menu; Start closes it |
 | the mouse | moving it onto a row moves the focus there (a pointer at rest does not, whatever scrolls under it), a click confirms (on a row's arrow: steps), the wheel scrolls; on a number's bar, see below |
+
+W A S D, E, Z / C and Back's keys are the Menus group of Key Bindings, so they follow what the player binds there
+(`key_input`); Enter, Escape, the arrows, Delete, Page Up / Down and the controller's D-pad, A, B and Start are fixed.
 
 ### What the mouse is over
 
@@ -413,15 +417,16 @@ section's `PREVIEW` values and the focus before and after each input; the log sa
 Each action has four slots: two keys or mouse buttons, then two controller buttons (the settings file's
 `PORT_CONTROLS_MAX_BINDS` slots, in that order). Left / Right choose the slot; Enter (or a click) waits 5 seconds
 for the press, the slot counting down (`port_controls_listen_kind`): a key slot takes a key, a mouse button or the
-wheel, a controller slot a controller button, and a press of the other kind does nothing (a controller's B / Circle
+wheel, a controller slot a controller button or trigger, and a press of the other kind does nothing (a controller's B
 gives up a key slot's wait). F1 or Escape gives up, Delete empties the slot, and the wait ends by itself after
 5 s (`PORT_CONTROLS_LISTEN_MS`; in `--kbm-events` runs 300 vblanks). Delete (Square) on a slot empties it. Above the
 actions, under Defaults, the three control schemes ([CONTROLS.md](CONTROLS.md) section 1): Keyboard and Mouse Defaults
 and Keyboard Only Defaults put that scheme's keys back (the key slots; mouse look on, or off for Keyboard Only),
-Controller Defaults the controller's buttons (the controller slots); the other slots are kept, and a note names the
-scheme picked last. A key that another action also has is drawn red, and its row's
-note says which. A controller button bound here keeps its own PS1 button too (`platform_sdl.c`'s pad map), except for
-an action of the port's own (the map, the stats, letting the mouse go), as in the developers' menu; the game's own
+Controller Defaults the selected Controller Layout's buttons (the controller slots); the other slots are kept, and a note names the
+scheme picked last. The actions are the game's features by name, in groups: Movement, Hands,
+Items, View, System, Menus and, with its cheat on, Cinematic Camera. A key may have one action in play and another in
+menus; one whose two actions work at the same time is drawn red, and its row's note says which (`port_actions_clash`). The
+port's fixed ways out (Enter, Escape, the mouse's two buttons in menus) are named above the groups. The game's own
 BUTTON option is taken over: it opens Key Bindings here, on the first action's first controller slot ([CONTROLS.md](CONTROLS.md),
 "The game's BUTTON page").
 

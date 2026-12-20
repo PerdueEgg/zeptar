@@ -47,7 +47,7 @@ const Choice frame_caps[] = {{"Unlimited", "0"},  {"20", "20"},   {"30", "30"}, 
 
 const Row display_rows[] = {
     {nullptr, "Window", "", RowKind::heading},
-    {"fullscreen", "Fullscreen", "Borderless fullscreen at desktop resolution. Toggle with F11 or Alt+Enter.",
+    {"fullscreen", "Fullscreen", "Borderless fullscreen at desktop resolution. Toggle with Alt+Enter or the Full Screen key.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
     {"window", "Window Size", "Window size in windowed mode.", RowKind::choice, windows,
      COUNT(windows), 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
@@ -278,7 +278,7 @@ const Row interface_rows[] = {
     {nullptr, "Extended Stats", "", RowKind::heading},
     {"stats_overlay", "Stats Panels",
      "Panels beside item screens with hidden stats: equip changes, hidden effects, repair price. At 4:3, show "
-     "them with the Stats Panels key (F6).",
+     "them with the Stats Panels key.",
      RowKind::toggle},
     {"stats_compare", "Compare", "Compares the item with what you have equipped: max HP/MP, attack, defense, "
      "weight and attributes.", RowKind::toggle},
@@ -323,12 +323,17 @@ const Choice pad_glyph_looks[] = {{"Auto", "auto"},
                                   {"Xbox", "xbox"},
                                   {"Switch", "switch"}};
 
-// a controller's sticks (port/include/port/sticks.h)
+// a controller's buttons (port/include/port/control_schemes.h) and sticks (port/include/port/sticks.h)
+const Choice controller_layouts[] = {{"Modern", "modern"}, {"Classic (PS1)", "classic"}};
 const Choice stick_layouts[] = {{"Tank (Original)", "tank"}, {"Twin-Stick", "twin"}};
 const Choice stick_turn_speeds[] = {
     {"1x (Original)", "100"}, {"1.5x", "150"}, {"2x", "200"}, {"2.5x", "250"}, {"3x", "300"}};
 
 const Row controls_rows[] = {
+    {"controller_layout", "Controller Layout",
+     "Modern: triggers for the hands, shoulder buttons for magic, D-pad for quick items. Classic: the original PS1 "
+     "buttons and tank sticks. A change resets the controller buttons.",
+     RowKind::choice, controller_layouts, COUNT(controller_layouts)},
     {"stick_controls", "Stick Controls",
      "Tank: the left stick walks and turns, the right stick looks up and down. Twin-Stick: the left stick walks and "
      "strafes, the right stick turns and looks.",

@@ -629,6 +629,9 @@ void st_stats_frame(void) {
             model_items_from_game();
             stats_put(test_items, viewer.equipment, s.arg[0], (u16)s.arg[1]);
             player_recalc_stats();
+            if (s.arg[0] == EQUIP_SLOT_RIGHT_MAGIC || s.arg[0] == EQUIP_SLOT_LEFT_MAGIC) {
+                player_load_magic((u16)s.arg[1], s.arg[0] == EQUIP_SLOT_LEFT_MAGIC); /* (as the equip screen: to cast it) */
+            }
             port_log("[stats] test: item %d in slot %d\n", s.arg[1], s.arg[0]);
             break;
         case PORT_STATS_USE:

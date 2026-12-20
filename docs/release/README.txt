@@ -16,19 +16,22 @@ FIRST START
 
 KEYS (Keyboard and Mouse; change the scheme or rebind in F1 > Key Bindings)
   F1                 Options (all settings; Display > Run Setup runs Setup again)
-  W A S D, mouse     Move and strafe, turn and look (or the arrow keys, PageUp, PageDown)
-  Mouse buttons      Right hand (attack), left hand (or Space, Left Ctrl)
+  W A S D, mouse     Move, turn and look (or the arrow keys, PageUp, PageDown)
+  Mouse buttons      Right hand (attack), left hand
   1, 2               Magic, right or left hand
-  R, T               Swap weapon, right or left hand (or the mouse wheel)
-  E                  Interact, confirm
-  Tab or Escape      Game menu
-  X, Backspace       Quick items, cancel
+  R, T               Swap weapon, right or left hand
+  Mouse wheel, Q     Choose a quick item, use it
+  E                  Interact; confirm in menus (or Enter)
+  Escape or Tab      Game menu; go back in menus, skip movies
+  P                  Pause
   F2, F4             Quick save, quick load
   M, F6              Map, stats panels (when turned on in F1)
   `  (hold)          Fast forward
   F11, Alt+Enter     Fullscreen
   Keyboard Only scheme: Q E turn, R V look up and down, F interacts.
-  A controller works too: Cross (A) confirms, Start pauses, L3 + R3 opens Options.
+  A controller works too: triggers for the hands, shoulder buttons for magic, the D-pad and B for quick items,
+  Start opens and closes the menu, L3 + R3 opens Options. F1 > Controls > Controller Layout has the PS1's own layout
+  (Classic).
   Full list: https://github.com/verdite-project/zeptar/blob/main/docs/CONTROLS.md
 
 SAVES AND SETTINGS
