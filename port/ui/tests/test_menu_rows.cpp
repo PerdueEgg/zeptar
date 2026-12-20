@@ -7,6 +7,8 @@
 #include <map>
 #include <string>
 
+#include <port/host.h>
+
 #include "menu_rows.h"
 
 static std::map<std::string, std::string> settings;
@@ -78,7 +80,7 @@ static void expect_preview_sliders_live() {
 static void expect_tabs() {
     static const struct {
         const char *key, *tab;
-    } places[] = {{"interpolate", "display"},  {"show_fps", "display"},         {"tick_rate", "gameplay"},
+    } places[] = {{"interpolate", "display"},  {"show_fps", "display"},         {"game_speed", "gameplay"},
                   {"ui_scale", "interface"},   {"status_display", "interface"}, {"automap", "interface"},
                   {"stats_overlay", "interface"}, {"potions_first", "interface"}, {"message_dim", "graphics"}};
     std::map<std::string, std::string> tab_of;
@@ -101,7 +103,20 @@ static void expect_tabs() {
     }
 }
 
+// Game Speed: a slider in percent, its ends port/host.h's, its presets in order within them, the default among them
+static void expect_game_speed() {
+    const menu::Row *r = row_of("game_speed");
+    bool ok = r != nullptr && r->kind == menu::RowKind::slider && r->min == PORT_GAME_SPEED_MIN &&
+              r->max == PORT_GAME_SPEED_MAX && r->step == 1 && r->stop_count == 5 && r->stops[0] == r->min &&
+              r->stops[1] == 75 && r->stops[2] == 100 && r->stops[3] == 125 && r->stops[4] == r->max;
+    if (!ok) {
+        std::printf("FAIL: game_speed is not a slider of 60 to 150 with the stops 60, 75, 100, 125, 150\n");
+        failures++;
+    }
+}
+
 int main() {
+    expect_game_speed();
     expect_preview_sliders_live();
     expect_tabs();
     static const char *high_rate[] = {"frame_cap", "extrapolate_camera", "smooth_texture_anim"};

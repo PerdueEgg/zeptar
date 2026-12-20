@@ -49,12 +49,13 @@ function(read_back ini outvar)
     set(${outvar} "${out}" PARENT_SCOPE)
 endfunction()
 
-# 1. the old file: renderer = oracle is the template's, read as native; the file itself only read
+# 1. the old file: renderer = oracle is the template's, read as native; the file itself only read. tick_rate (until
+# 12-19) is no key any more: ignored
 set(ini ${DIR}/settings_old.ini)
 file(WRITE ${ini} "${old_file}")
 read_back(${ini} out)
 want("${out}" "old file" "[settings] renderer = native\n" "[settings] msaa = 8\n" "[settings] filter = sharp\n"
-    "[settings] ssao = 30\n" "[settings] tick_rate = 15\n" "forward = W, Up" "renderer = oracle read as the default")
+    "[settings] ssao = 30\n" "[settings] game_speed = 100\n" "forward = W, Up" "renderer = oracle read as the default")
 file(READ ${ini} text)
 if(NOT text STREQUAL old_file)
     message(FATAL_ERROR "settings_migration: a run that only read the file changed it:\n${text}")
@@ -68,8 +69,8 @@ want("${out}" "old file, native" "[settings] renderer = native\n")
 # 2. a current file: renderer = oracle is a choice
 file(WRITE ${DIR}/settings_v2.ini "settings_version = 2\nrenderer = oracle\nmsaa = 2\n")
 read_back(${DIR}/settings_v2.ini out)
-# (and the defaults of keys it does not have: 20 ticks a second, the sharp filters)
-want("${out}" "current file" "[settings] renderer = oracle\n" "[settings] msaa = 2\n" "[settings] tick_rate = 20\n"
+# (and the defaults of keys it does not have: the game's speed, the sharp filters)
+want("${out}" "current file" "[settings] renderer = oracle\n" "[settings] msaa = 2\n" "[settings] game_speed = 100\n"
     "[settings] filter = sharp\n" "[settings] filter_picture = sharp\n")
 
 # 3. the old file saved by the menu: the keys the owner's sparse file of 2026-12-06 lacked, changed

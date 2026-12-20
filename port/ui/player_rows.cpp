@@ -699,11 +699,8 @@ void PlayerRows::step(int section, int row, int delta) {
     int hi = l.setting != nullptr ? l.setting->max : l.own->max;
     int by = l.setting != nullptr ? l.setting->step : l.own->step;
     int now = l.setting != nullptr ? int_of(l.setting->key) : l.own->get();
-    by = by > 0 ? by : 1;
-    // to the next whole step that way (a value off the grid, from the settings file, lands on it)
-    int steps = (now - lo) / by + (delta > 0 ? 1 : ((now - lo) % by != 0 ? 0 : -1));
-    int next = lo + steps * by;
-    next = next < lo ? lo : next > hi ? hi : next;
+    int next = l.setting != nullptr ? number_step(lo, hi, by, l.setting->stops, l.setting->stop_count, now, delta)
+                                    : number_step(lo, hi, by, nullptr, 0, now, delta);
     if (next == now) {
         return;
     }

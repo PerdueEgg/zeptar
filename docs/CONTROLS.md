@@ -504,11 +504,11 @@ Speed (headless, `tools/kbm/menu_mouse_fast_events.txt`; vblanks from the pointe
 | Volume slider, 63 to 31 | - | about 100 (a step a loop) | 1 to 3 | 1 |
 | Wheel, a fast spin in the arrange list | 5 rows over 93 vblanks (5 notches) | 15 rows in 15 vblanks (5 notches, 3 rows each) | the same | 15 rows in 15 vblanks (15 notches, a row each) |
 
-(Headless, at the PS1's 20 ticks a second. With a window the default is 15, 4 vblanks a tick, so before menu frames
+(Headless, at the PS1's 20 ticks a second, 3 vblanks a tick. Before menu frames, at 75% speed (4 vblanks a tick),
 a jump waited up to 4 vblanks for the menu's next frame and its picture up to 4 more, and a row the pointer crossed
 in less than a tick never lit up.)
 
-**Menu frames.** The menus' loops ran at the tick rate (15 or 20 a second): the highlight trailed the pointer and
+**Menu frames.** The menus' loops ran at the game's speed (a frame a tick): the highlight trailed the pointer and
 rows crossed quickly were skipped. Now `port_hook_menu_screen` calls `port_menu_frame` (port/sdk/etc.c) on each
 frame a menu screen draws, and that frame's `gfx_flip` waits one vblank instead of the tick: the menu reads its
 input and draws 60 times a second, so the highlight and its sound follow the pointer within a vblank, and every row
@@ -516,7 +516,7 @@ crossed lights up. The game's speed is not touched: play never marks a frame, an
 closes waits the tick as before. The keyboard's and the pad's auto-repeat are counted in vblanks by `pad_read`, so
 they keep their pace. The one thing the menu loops count in frames is the cursor's blink (`blink_phase`, once a
 loop): `port_menu_frame` takes back a step that came sooner than a tick after the last, so it blinks as before (its
-memory is in a save state, `etc`). Left at the tick rate: the memory card screens (their loops count frames as
+memory is in a save state, `etc`). Left at the game's speed: the memory card screens (their loops count frames as
 waits) and the area list (its draw function keeps its own blink); an `--input` replay keeps retail's timing; with
 the menu mouse off nothing changes.
 

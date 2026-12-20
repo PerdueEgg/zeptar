@@ -31,7 +31,7 @@
  * vblank the SPU renders 737.24 samples for (port/audio/audio.h, AUDIO_VBLANK_NUM/DEN), so paced at
  * this rate the sound reaches the device at 44,100 Hz; paced at 59.94 Hz it came 0.19% fast and the
  * device's queue filled until a vblank's sound was dropped (a click every 8 s). */
-#define VBLANK_NS 16717572ull /* rounded */
+#define VBLANK_NS RENDER_VBLANK_NS /* rounded */
 /* the time of the nth vblank since the pacing started: n * 1e9 * 263 * 3413 / 53693175 ns, exact to
  * the microsecond (no overflow for 90 hours) */
 static Uint64 vblank_time_ns(unsigned int n) {

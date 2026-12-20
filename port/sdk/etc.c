@@ -17,6 +17,7 @@
 #include <port/replay.h>
 #include "sdk.h"
 #include "intro_skip.h"
+#include "tick_clock.h"
 
 void st_quick_vblank(void); /* game/st_quicksave.c */
 
@@ -67,7 +68,6 @@ void port_hook_creature_model_wait(const void *file) {
  * the last VSync; VSync(-1) gives the vertical blanks so far, VSync(1) the
  * horizontal ones since the last (none here). */
 static unsigned int vsync_last; /* the vblank the last wait returned at */
-static int tick_vblanks = PORT_TICK_VBLANKS_RETAIL;
 /* menu frames (port_menu_frame) */
 static int menu_frame;            /* the frame being drawn is a menu's: its wait is one vblank */
 static int blink_kept = -1;       /* the cursor blink's phase as last let through (-1: none yet) */
@@ -75,8 +75,12 @@ static unsigned int blink_vblank; /* the vblank it was let through at */
 
 extern int port_program_current; /* game/st_overlay.c: the running program (3 = ST.EXE) */
 
-void port_set_tick_vblanks(int vblanks) {
-    tick_vblanks = vblanks < 2 ? 2 : vblanks > 5 ? 5 : vblanks;
+void port_set_game_speed(int percent) {
+    tick_clock_set_speed(percent);
+}
+
+double port_tick_fraction(void) {
+    return tick_clock_fraction(port_vblank_count);
 }
 
 void port_menu_frame(void) {
@@ -85,9 +89,13 @@ void port_menu_frame(void) {
     menu_frame = 1;
     /* each menu loop advances the blink once a frame after drawing it; seen at the next frame's draw, a step taken
      * sooner than a tick after the last one let through is taken back (a move that sets it to 0 is kept) */
-    if (blink_kept >= 0 && phase == (blink_kept + 1) % 32 && port_vblank_count - blink_vblank < (unsigned int)tick_vblanks) {
-        st_menu_set_blink_phase(blink_kept);
-        return;
+    if (blink_kept >= 0 && phase == (blink_kept + 1) % 32) {
+        if (!tick_clock_blink_due(port_vblank_count - blink_vblank)) {
+            st_menu_set_blink_phase(blink_kept);
+            return;
+        }
+    } else {
+        tick_clock_blink_reset();
     }
     blink_kept = phase;
     blink_vblank = port_vblank_count;
@@ -109,18 +117,23 @@ int VSync(int mode) {
     /* With a timing trace, the vblank the PS1's wait returned at; otherwise the PS1's rule: the
      * mode-th vblank after the last wait's, and at least the next one. */
     if (port_timing_main('V', NULL, mode) == NULL) {
-        int wait = mode;
+        int wait = mode, tick = 0, late;
 
-        if (mode == PORT_TICK_VBLANKS_RETAIL && port_program_current == 3) {
-            wait = menu_frame ? 1 : tick_vblanks; /* (ST.EXE's frame wait, gfx_flip's: the tick rate) */
+        if (mode == PORT_TICK_VBLANKS_RETAIL && port_program_current == 3) { /* (ST.EXE's frame wait, gfx_flip's) */
+            tick = !menu_frame;
+            wait = menu_frame ? 1 : tick_clock_next(vsync_last); /* (the game's speed) */
             menu_frame = 0;
         }
         target = vsync_last + (unsigned int)wait;
-        if ((int)(target - port_vblank_count) < 1) {
+        late = (int)(target - port_vblank_count) < 1;
+        if (late) {
             target = port_vblank_count + 1;
         }
         while (port_vblank_count != target) {
             port_vblank();
+        }
+        if (tick) {
+            tick_clock_arrived(target, late);
         }
     }
     vsync_last = port_vblank_count;
@@ -141,4 +154,8 @@ void port_etc_state(PortStateIo *io) {
     PORT_STATE(io, vsync_last);
     PORT_STATE(io, blink_kept);
     PORT_STATE(io, blink_vblank);
+    if (io->loading) {
+        tick_clock_reset(); /* (the fraction of a vblank is not in a state) */
+        tick_clock_blink_reset();
+    }
 }

@@ -150,7 +150,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `sfx_volume` | Audio > Sound Effects | c | - | - | - | Personal. |
 | `video_volume` | Audio > Video and Voices | c | - | - | - | Personal. |
 | `mute_footsteps` | Audio > Mute Footsteps | c | - | - | - | Personal. |
-| `tick_rate` | Gameplay > Game Speed | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is 20, the PS1's limit (15 until 12-19). |
+| `game_speed` | Gameplay > Game Speed | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is 100, the PS1's limit. |
 | `skip_area_blackout` | Gameplay > Skip Blackout | b | 0 | 0 | 1 | A convenience, though display only. |
 | `auto_key` | Gameplay > Auto Unlock | b | 0 | 0 | 1 | |
 | `potions_first` | Interface > Potions First | b | 0 | 0 | 1 | |
@@ -208,7 +208,7 @@ Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`),
 - Status timers: Remake only (they tell more than the PS1 did).
 - Smooth texture animation: picture only, so on in Classic + Visuals.
 - Extrapolate camera: off everywhere until the mouse jitter is understood.
-- Game speed (`tick_rate`): never touched.
+- Game speed (`game_speed`): never touched.
 - Area name over the minimap: never touched.
 - Supersampling: never touched (hardware).
 - The PS1 look and the frame rate (WRAPUP "PS1 mode: allow an fps unlock", decided 12-13): the PS1 look is the

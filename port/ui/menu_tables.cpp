@@ -71,7 +71,7 @@ const Row display_rows[] = {
      RowKind::choice, scales, COUNT(scales), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {nullptr, "Frame Rate", "", RowKind::heading},
     {"interpolate", "Interpolate",
-     "Renders frames between game updates for high FPS (one update of latency). When off, matches Game Speed (20 FPS by default).",
+     "Renders frames between game updates for high FPS (one update of latency). When off, matches Game Speed (20 FPS at 100%).",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
     {"vsync", "V-Sync", "Syncs frames to the display's refresh rate. Off: up to the frame cap.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
@@ -181,15 +181,13 @@ const Row audio_rows[] = {
 // the extended stats (port/stats/stats_options.c's keys, docs/STATS.md)
 const Choice stats_spoilers[] = {{"Figures only", "0"}, {"Hidden effects", "1"}, {"Everything", "2"}};
 const Choice stats_sides[] = {{"Both sides", "auto"}, {"Left", "left"}, {"Right", "right"}};
-const Choice tick_rates[] = {{"30 (Fast)", "30"}, {"20 (Default)", "20"}, {"15 (PS1 Typical)", "15"},
-                             {"12 (Slow)", "12"}};
+const int game_speeds[] = {60, 75, 100, 125, 150}; // (port/host.h: PORT_GAME_SPEED_MIN, MAX)
 
 const Row gameplay_rows[] = {
     {nullptr, "World", "", RowKind::heading},
-    {"tick_rate", "Game Speed",
-     "Game updates per second. Movement, enemies and timers scale with it; music does not. 20 is the PS1's limit; "
-     "15 matches its typical performance.",
-     RowKind::choice, tick_rates, COUNT(tick_rates)},
+    {"game_speed", "Game Speed",
+     "Speed of movement, enemies and timers. Audio is not affected. 100% is the default; 75% is a typical PS1 speed.",
+     RowKind::slider, nullptr, 0, 60, 150, 1, "%d%%", 0, true, game_speeds, COUNT(game_speeds)},
     {nullptr, "Quality of Life", "", RowKind::heading},
     {"skip_area_blackout", "Skip Blackout",
      "Keeps the world visible during the 2-second black screen on entering an area. Visual only.",

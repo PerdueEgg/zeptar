@@ -31,7 +31,8 @@ The plan is [M2_RENDERER_PLAN.md](M2_RENDERER_PLAN.md) (sections 3, 4 and 6), th
 1. **Records and timestamps.** Each closed record (one game tick) is stamped at the vblank that closed
    it: with a window (or `--realtime`) the time that vblank was due on the pacing clock (so a slice's
    own running time does not shake the interpolation); headless the simulated vblank time (runs repeat
-   exactly). `render_tick_factor` gives `t = (now - latest) / (latest - previous)`, clamped to 0..1;
+   exactly), and, at a game speed whose ticks are not whole vblanks, the rest of a vblank up to the tick's even
+   time (section 11). `render_tick_factor` gives `t = (now - latest) / (latest - previous)`, clamped to 0..1;
    a gap over `R_TICK_GAP_NS` (250 ms: a load, a hitch, a pause) gives 1 (the latest tick as it is).
    Nothing assumes 20 Hz: the factor is from the actual interval.
 2. **The camera** (`render_interp_setup`): the world chunk's eye, view rotation and translation of both
@@ -139,6 +140,8 @@ The native settings line adds `interpolate, vsync, frame cap, extrapolate camera
   its latest pose, a record after a load is not interpolated, a hitch over 250 ms gives `t` = 1, `t` = 1
   is bit-identical to the tick's primitives, `t` = 0.5 moves. `test_hud_gauges` (`test_render.c`): a gauge's edge
   lerps, and t = 1, interpolation off and the other HUD records draw the latest tick's.
+- `ti_speed` (`test_interp.inc`): every game speed from 60 to 150% at 60 and 240 Hz, each picture one tick behind its
+  time, none held; ctest `game_speed_even_100`, `_125`, `_137` (section 11).
 - ctest `render_highfps` (240 Hz simulated, at least 100 interpolated pictures), `render_highfps_extrapolate`
   (area 20, 144 Hz, extrapolation), `render_highfps_ps1`, `render_highfps_ps1_combat` (the PS1 look: interpolated, the replay's check 0 differ;
 section 10), `render_highfps_ps1_off` (the PS1 look with interpolation off: none), `cap_lead`, `cap_lead_ps1`
@@ -326,3 +329,41 @@ moving: hundreds of parts replayed), `cap_lead_ps1`, `cap_30_ps1`, `render_texan
 interpolation (headless, one picture per tick), so nothing there changes. The oracle renderer has no in-between
 pictures (it draws the PS1's own GPU output once a vblank); the PS1 look's in-between pictures are the native
 renderer's.
+
+## 11. Game speeds whose ticks are not whole vblanks
+
+At 60, 75, 100 and 150% ([GAMEPLAY.md](GAMEPLAY.md) "Game speed") a tick is 5, 4, 3 or 2 vblanks. At any other percent
+it is not a whole number (2.4 at 125%), and ticks come 2 or 3 vblanks apart by turns. Each tick is the same step of the
+game, so pictures placed by the ticks' arrivals show that step over 33 ms, then over 50 ms: a judder.
+
+**The even times.** Tick k comes at vblank floor(k * P), with P = 300 / percent vblanks a tick, and belongs at k * P: a
+fraction of a vblank later, never earlier (`port_tick_fraction`, `port/sdk/tick_clock.c`). Its record takes the fraction
+as it closes (`RFrame.late`), and `render_records_stamp` puts the record's time at the even time, not the arrival. The
+stamps are then exactly P apart, and `render_tick_factor` over them moves everything at one speed: the camera, the
+models, the gauges, the scrolling textures.
+
+**Until its even time a record is not drawn.** The pictures between its arrival and its even time still lie between the
+two records before it, so the ring keeps three closed records (`before`) and `render_records_at` picks the pair by the
+picture's time. No picture needs a tick that has not come: the even time is never before the arrival. With
+interpolation off, the oracle, and headless with a picture a tick the newest record is drawn at once, as before.
+
+**Latency.** The pictures are one tick behind, as at every speed, and behind the arrivals by the fraction. With
+percent / gcd(300, percent) = q the fractions are 0, 1/q .. (q - 1)/q of a vblank in turn: (q - 1) / 2q on average, under
+one vblank (16.7 ms) at most. That is the least there is for even pictures: the tick that comes latest against its even
+time waits for nothing. At 60, 75, 100 and 150% q is 1 and nothing is added. The mouse's turn is not delayed at any speed
+(the mouse lead puts the whole turn so far on each picture's camera, from the picture's own pair of records).
+
+| Speed | P (vblanks) | q | Added, mean / most (ms) |
+| --- | --- | --- | --- |
+| 60, 75, 100, 150% | 5, 4, 3, 2 | 1 | 0 / 0 |
+| 96% | 3.125 | 8 | 7.3 / 14.6 |
+| 110% | 2.727 | 11 | 7.6 / 15.2 |
+| 120% | 2.5 | 2 | 4.2 / 8.4 |
+| 125% | 2.4 | 5 | 6.7 / 13.4 |
+| 137% | 2.190 | 137 | 8.3 / 16.6 |
+
+@@MEASURED@@
+
+**What stays uneven.** With the mouse lead off, the mouse's turn is taken by the ticks as they come, 2 or 3 vblanks of
+movement by turns, so a steady turn with the mouse is uneven at those speeds; the keys' and the sticks' turns are per
+tick and stay even. With Interpolate off the ticks themselves are uneven ([GAMEPLAY.md](GAMEPLAY.md)).

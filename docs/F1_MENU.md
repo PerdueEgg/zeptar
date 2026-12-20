@@ -78,7 +78,7 @@ live; none needs a restart.
 | | Sound Effects | `sfx_volume` (new) | 0..100 % | yes: heard while dragging (in the mix) |
 | | Video and Voices | `video_volume` (new) | 0..100 % | yes: heard while dragging (in the mix) |
 | | Mute Footsteps | `mute_footsteps` (new) | 0, 1 | yes: the player's own steps from the next one on ([AUDIO.md](AUDIO.md) "Mute Footsteps") |
-| Gameplay | Game Speed | `tick_rate` | 30, 20, 15, 12 ticks a second; 20 is the PS1's limit and the default | yes ([GAMEPLAY.md](GAMEPLAY.md)) |
+| Gameplay | Game Speed | `game_speed` | 60..150 %; 100 is the PS1's limit and the default | yes ([GAMEPLAY.md](GAMEPLAY.md)) |
 | | Skip Blackout | `skip_area_blackout` (new) | 0, 1 | yes (native, modern; display only; [GAMEPLAY.md](GAMEPLAY.md)) |
 | | Auto Unlock | `auto_key` | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md)) |
 | | Shield Size | `shield_size` (new) | 60..100 % | yes: while dragging (native, modern; display only; [M2_FEATURES.md](M2_FEATURES.md)) |
@@ -358,7 +358,7 @@ Every number row's bar takes the mouse (`MenuModel::press_number`, `drag_number`
 `PlayerRows::drag`, `drag_end`): a press on the bar gives the row the focus and sets the value under the pointer (one
 cursor sound when it changed); while the button is held the value follows the pointer's x wherever it goes, off the
 bar and over other rows (the focus stays, the bar's ends hold beyond them); the release, anywhere, keeps it. A live
-row (the volumes, and every slider the picture shows, `PREVIEW`: the CRT filter's, Sharpness, Field of View, Ambient
+row (the volumes, Game Speed, and every slider the picture shows, `PREVIEW`: the CRT filter's, Sharpness, Field of View, Ambient
 Occlusion, Deeper Shadows, Vignette, Film Grain, Shield Size, Recent Trail Length and the minimap's Size, Range and
 Opacity; st_menu_rows_test holds every `PREVIEW` slider to it) applies at each move without saving (`render_set_option`);
 every row is applied and saved once, on the release (`menu_apply`), and a drag that ends where it started saves
@@ -374,6 +374,7 @@ The mouse's steps (`number_at`): whole units on a range of 100 or less, else hun
 | Sharpness | 0..100 | 1 | 1 |
 | Field of View | 40..110 degrees | 1 degree (coarser than 1% of 70 by nature) | 1 |
 | Shield Size | 60..100% | 1 | 5 |
+| Game Speed | 60..150% | 1 | between its presets 60, 75, 100, 125, 150 (a row's `stops`) |
 | Map: Full Map Opacity, Opacity (minimap) | 40..100, 20..100% | 1 | 5 |
 | Map: Size (minimap) | 10..45% | 1 | 1 |
 | Map: Fog Reach, Range (minimap) | 1..6, 1..8 blocks | 1 block | 1 |

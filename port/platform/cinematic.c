@@ -23,6 +23,7 @@ static int start_asked;
 static unsigned int start_vblank;
 static int end_asked;
 static unsigned int last_vblank, flights;
+static double last_fraction; /* (port_tick_fraction: the camera moves by the ticks' even times) */
 static PortCinematicMotion motion;
 static PortCinematicAim aim;
 static PortCinematicPlayer home; /* the player at the last tick */
@@ -130,6 +131,7 @@ static void start(const PortCinematicPlayer *p) {
     flying = 1;
     end_asked = 0;
     last_vblank = port_vblank_count;
+    last_fraction = port_tick_fraction();
     port_log("[cinematic] vblank %u flight from %d %d %d, area %d\n", port_vblank_count, p->eye[0], p->eye[1], p->eye[2],
         p->area);
 }
@@ -190,7 +192,7 @@ static void test_steps(const PortCinematicPlayer *p) {
 
 int port_cinematic_tick(const PortCinematicPlayer *p) {
     PortFlyInput in;
-    unsigned int passed;
+    double passed, fraction = port_tick_fraction();
 
     check(p);
     if (flying && end_asked) {
@@ -212,8 +214,9 @@ int port_cinematic_tick(const PortCinematicPlayer *p) {
     if (!flying) {
         return 0;
     }
-    passed = port_vblank_count - last_vblank;
+    passed = (double)(port_vblank_count - last_vblank) + fraction - last_fraction;
     last_vblank = port_vblank_count;
+    last_fraction = fraction;
     passed = passed > MAX_STEP_VBLANKS ? MAX_STEP_VBLANKS : passed;
     port_controls_take_fly(&in);
     port_cinematic_step(&motion, &aim, &in, speed, move_smoothing / 100.0, look_smoothing / 100.0, passed / 60.0);

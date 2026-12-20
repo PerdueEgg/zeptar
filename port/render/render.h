@@ -113,8 +113,8 @@ typedef struct {
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by
                              the status timers by the minimap: icon, bar and seconds left (1, default; display only;
                              port/include/port/status_hud.h); 0 or the PS1 look: retail's icons */
-    int tick_rate;        /* the game's ticks a second: 12, 15, 20 (retail's limit) or 30; 0 until the options are
-                             read: then 20 */
+    int game_speed;       /* the game's speed in percent of the PS1's 20 ticks a second (100, default):
+                             PORT_GAME_SPEED_MIN .. MAX */
     int gpu;              /* RENDER_GPU_*: read once, when the window opens */
     int smooth_texture_anim; /* native, modern, interpolating: the game's scrolling textures (the lava) move between the
                              ticks (1, default; display only); 0: in the ticks' steps */
@@ -224,7 +224,9 @@ typedef struct {
 typedef struct {
     r_u32 index;          /* records closed before this one (0, 1, ...) */
     r_u32 vblank_open, vblank_close; /* the simulated vblanks it was opened and closed in */
-    uint64_t tick_ns;     /* the host time of the vblank that closed it (0 until stamped) */
+    uint64_t tick_ns;     /* its even time: the host time of the vblank that closed it, and `late` (0 until stamped) */
+    double late;          /* how long after that vblank its even time lies, in vblanks (port_tick_fraction): 0 .. under 1,
+                             0 at the game speeds whose ticks are whole vblanks */
     int screen_w, screen_h;
     RProjection proj;
     RFog fog;             /* the depth cue of R_PRIM_FOG primitives (render_rec_fog) */
@@ -288,6 +290,9 @@ void render_records_init(void);
 /* the newest closed record and the one before (NULL when there is none) */
 const RFrame *render_latest(void);
 const RFrame *render_previous(void);
+/* the two records a picture at `now_ns` between the ticks lies between (*prev NULL: none): the two newest, or, while the
+ * newest one's even time is still to come (RFrame.late), the two before it */
+void render_records_at(uint64_t now_ns, const RFrame **cur, const RFrame **prev);
 /* the record LIBGPU's display shows (the comparison draws it): the latest closed when PutDispEnv was last
  * called, if still in the ring, else the latest */
 const RFrame *render_displayed(void);
@@ -323,12 +328,15 @@ const RChunk *render_find_pair_nth(const RFrame *f, int emitter, RId id, int nth
 int render_chunk_rank(const RFrame *f, r_u32 i);
 /* forget every record (a save state was loaded, the program changed): the next picture snaps */
 void render_records_reset(void);
-/* (host, every vblank) stamps the records closed since the last call with `now_ns` */
+/* a vblank of the simulated 59.826 Hz clock in nanoseconds, rounded */
+#define RENDER_VBLANK_NS 16717572ull
+/* (host, every vblank) stamps the records closed since the last call with their even time: `now_ns`, this vblank's
+ * time, and the record's `late` */
 void render_records_stamp(uint64_t now_ns);
 /* records closed so far */
 r_u32 render_records_closed(void);
 
-/* Interpolation factor between render_previous() and render_latest() for a picture at `now_ns`,
+/* Interpolation factor between two records (render_records_at) for a picture at `now_ns`,
  * from their own timestamps: 0 shows the previous tick, 1 the latest. Never assumes a tick rate:
  * t = (now - latest) / (latest - previous), clamped to 0..1; 1 when there is no previous record,
  * when the interval is not positive or longer than `max_gap_ns` (a hitch, a load: snap). */

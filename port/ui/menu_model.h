@@ -72,6 +72,9 @@ public:
 // A number's value at `fraction` (0 to 1) of its bar, from lo to hi: in whole units when the range is 100 or less,
 // else in hundredths of the range (rounded to whole units)
 int number_at(int lo, int hi, float fraction);
+// A number's next value for Left or Right (delta under or over 0), within lo .. hi: the next of stops[] that way where
+// it has some (in rising order), else the next whole step from lo
+int number_step(int lo, int hi, int step, const int *stops, int stop_count, int now, int delta);
 
 enum class MenuInput { up, down, left, right, confirm, back, next_section, previous_section, clear };
 

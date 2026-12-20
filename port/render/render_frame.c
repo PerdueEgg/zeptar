@@ -1,7 +1,7 @@
 /*
- * Frame records (port/render/render.h, port/include/port/render_record.h): a ring of three, the
- * one being built and the two newest closed ones, which the pictures draw (and, from M2h,
- * interpolate between). Also the frame hooks and LIBGPU's observations.
+ * Frame records (port/render/render.h, port/include/port/render_record.h): a ring of the one being
+ * built and the three newest closed ones, which the pictures draw (and, from M2h, interpolate
+ * between two of). Also the frame hooks and LIBGPU's observations.
  *
  * Everything the game side calls here runs on the game's stack and does the same work whatever
  * renderer is selected (docs/M2_CORE.md "Hooks"): plain copies into host memory, no allocation
@@ -18,7 +18,7 @@
 #include "render.h"
 #include "vram_store.h"
 
-#define RING 4 /* (M2f: a front-end picture of its own can close beside the one being built) */
+#define RING 5 /* (M2f: a front-end picture of its own can close beside the one being built) */
 #define VRAM_WORDS ((size_t)VRAM_STORE_W * VRAM_STORE_H)
 
 static RFrame *ring[RING];
@@ -59,6 +59,7 @@ static int building = -1;   /* the record open between frame_begin and frame_dra
 static unsigned char hud_records[HUD_RECORDS * HUD_RECORD_BYTES];
 static int hud_count;
 static int latest = -1, previous = -1;
+static int before = -1;     /* the one before `previous`: drawn from while the latest one's even time is to come */
 static r_u32 closed_count;
 static int need_stamp;       /* records closed since the last stamp */
 /* the drawing environment and display, as LIBGPU last set them (kept across records) */
@@ -84,6 +85,11 @@ static int fe_env[4] = { 0, 0, 320, 240 }; /* the last drawing area put */
 
 void (*render_frame_close_hook)(RFrame *f);
 void (*render_frame_open_hook)(void);
+
+/* a slot of the closed records the pictures draw */
+static int kept(int i) {
+    return i == latest || i == previous || i == before;
+}
 
 static RFrame *frame_new(void) {
     RFrame *f = calloc(1, sizeof *f);
@@ -117,6 +123,7 @@ static void frame_open(int i) {
     f->vblank_open = port_vblank_count;
     f->vblank_close = 0;
     f->tick_ns = 0;
+    f->late = 0.0;
     f->screen_w = screen_w;
     f->screen_h = screen_h;
     f->proj = proj;
@@ -168,6 +175,7 @@ static void frame_close(void) {
     pend_base = -1;
     pend_clip_empty = 0;
     pend_cleared = 0;
+    before = previous;
     previous = latest;
     latest = building;
     building = -1;
@@ -192,12 +200,12 @@ static int front_end(void) {
     return port_program_current >= 0 && port_program_current != 3;
 }
 
-/* a slot that is not the latest, the previous nor the one being built */
+/* a slot that is not one of the kept records nor the one being built */
 static int free_slot(void) {
     int i;
 
     for (i = 0; i < RING; i++) {
-        if (i != latest && i != previous && i != building) {
+        if (!kept(i) && i != building) {
             break;
         }
     }
@@ -367,9 +375,8 @@ void port_hook_frame_begin(void) {
         return; /* (a test program without records) */
     }
     fe_leave();
-    /* the slot that is neither the latest nor the previous */
     for (i = 0; i < RING; i++) {
-        if (i != latest && i != previous) {
+        if (!kept(i)) {
             break;
         }
     }
@@ -414,7 +421,7 @@ int render_walk_open(int *own) {
         return 1; /* (a table drawn inside an open record: its 2D joins it) */
     }
     for (i = 0; i < RING; i++) {
-        if (i != latest && i != previous) {
+        if (!kept(i)) {
             break;
         }
     }
@@ -841,7 +848,7 @@ void render_note_display(int x, int y, int w, int h, int rgb24) {
         int i;
 
         for (i = 0; i < RING; i++) {
-            if (i != latest && i != previous) {
+            if (!kept(i)) {
                 break;
             }
         }
@@ -885,6 +892,17 @@ const RFrame *render_previous(void) {
     return previous >= 0 ? ring[previous] : NULL;
 }
 
+void render_records_at(uint64_t now_ns, const RFrame **cur, const RFrame **prev) {
+    int c = latest, p = previous;
+
+    if (c >= 0 && p >= 0 && ring[c]->late > 0.0 && now_ns < ring[c]->tick_ns) {
+        c = previous;
+        p = before;
+    }
+    *cur = c >= 0 ? ring[c] : NULL;
+    *prev = p >= 0 ? ring[p] : NULL;
+}
+
 const RFrame *render_displayed(void) {
     if (shown_valid) {
         if (latest >= 0 && ring[latest]->index == shown_index) {
@@ -902,7 +920,7 @@ r_u32 render_records_closed(void) {
 }
 
 void render_records_reset(void) {
-    latest = previous = -1;
+    latest = previous = before = -1;
     building = -1;
     walk_pending = walk_reopened = 0;
     fe_open = fe_captured = fe_since_disp = 0;
@@ -1049,6 +1067,7 @@ void render_records_stamp(uint64_t now_ns) {
     }
     need_stamp = 0;
     if (latest >= 0 && ring[latest]->tick_ns == 0) {
+        now_ns += (uint64_t)(ring[latest]->late * (double)RENDER_VBLANK_NS + 0.5);
         ring[latest]->tick_ns = now_ns ? now_ns : 1;
     }
 }

@@ -366,7 +366,7 @@ bottom corner, under it in a top one, lined up with its outer edge and as wide a
 list takes the minimap's place in its corner. When there are more rows than fit between the gauges and the minimap,
 the list goes on in a column further in. It fades in at once and out over half a second after the last one ends.
 The behaviour is holyland's timers by the minimap (`port/overlay/stats_timers.cpp` there), with the game's icons in
-place of names. The seconds are the timer's ticks at the tick rate (`tick_rate`); the bar is the share left of the
+place of names. The seconds are the timer's ticks at the game's speed (`game_speed`; 20 a second at 100%), rounded up; the bar is the share left of the
 whole time the timer lasts, read from game memory alone, so a state load, a quick load or an area change keeps it:
 every timer starts with the level 0 and a peak (`item_use.c`, `player_damage.c`; a hit again or a refresh sets the
 level 20 and the same peak) and lasts `2 * peak` ticks. While the peak is set it is the peak itself; once it clears
