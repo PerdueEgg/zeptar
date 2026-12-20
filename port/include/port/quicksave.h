@@ -92,6 +92,9 @@ void port_quick_fail(const char *why);
 int port_quick_write(const void *image, int size, const PortQuickInfo *info);
 /* 1 while game/st_quicksave.c's st_quick_vblank runs (at the end of a vblank already counted) */
 extern int port_quick_vblank_end;
+/* 1 while st_quick_frame carries out a quick load or a teleport: its area load runs vblanks with no frame hook, on a
+ * slow computer for longer than a request waits, and the request must not be given up meanwhile */
+extern int port_quick_taking;
 /* (a load) 1 when the exact state beside the quick save is this build's: the load is handed to the
  * save states and the game does nothing; 0: the game loads the image */
 int port_quick_load_exact(void);

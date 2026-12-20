@@ -230,6 +230,7 @@ int st_quick_frame(void) {
     const char *why;
     PortQuickInfo info;
 
+    port_quick_taking = 0; /* (a program start may have left a load half way) */
     if (kind == PORT_QUICK_NONE) {
         return 0;
     }
@@ -257,7 +258,9 @@ int st_quick_frame(void) {
         memcpy(&image, src, sizeof(image));
     }
         port_cinematic_reset("a quick save was loaded");
+        port_quick_taking = 1;
         quick_load_image();
+        port_quick_taking = 0;
         info_now(&info);
         port_quick_done(&info);
         return 1;
@@ -289,7 +292,9 @@ int st_quick_frame(void) {
         viewer.warp_return.dy = viewer.position.vy - (viewer.warp_return.y << 12);
         viewer.warp_return.dz = viewer.position.vz - (viewer.warp_return.z << 12);
         viewer.warp_return.yaw = viewer.rotation.vy;
+        port_quick_taking = 1;
         player_warp(&to, 0);
+        port_quick_taking = 0;
         info_now(&info);
         port_quick_done(&info);
         return 1;
