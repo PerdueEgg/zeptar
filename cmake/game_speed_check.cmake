@@ -3,7 +3,7 @@
 #   1. the ticks' vblanks (--kbm-log's look lines, one a tick): apart by 300 / SPEED vblanks rounded down or up, and in
 #      all as many as the speed says, to a tick
 #   2. the pictures' yaw (the picture log's 13th field) moves by the same step every time: within 2% of the mean.
-#      Until the pictures were placed by the ticks' even times it was 33% off at 125%
+#      With the pictures placed by the ticks' arrivals a step was up to 342% off at 125%
 #
 #   cmake -DEXE=zeptar -DDISC=... -DSPEED=125 -DDIR=out -DEVENTS=tools/kbm/game_speed_turn.txt -P game_speed_check.cmake
 foreach(v EXE DISC SPEED DIR EVENTS)

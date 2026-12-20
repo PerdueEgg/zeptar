@@ -1,6 +1,6 @@
 # M2h: high frame rate
 
-The game runs at 20 Hz (VSync(3)) and stays there. M2h draws pictures between its ticks: the native
+The game runs at 20 Hz (VSync(3); its other speeds: section 11). M2h draws pictures between its ticks: the native
 renderer presents once per display refresh (vsync), per frame-cap period, or as fast as it draws, and
 each picture is the latest tick's record with the camera and the models moved back toward the previous
 tick's by how far the picture's time is between the two ticks' timestamps. The picture is one tick
@@ -362,7 +362,21 @@ time waits for nothing. At 60, 75, 100 and 150% q is 1 and nothing is added. The
 | 125% | 2.4 | 5 | 6.7 / 13.4 |
 | 137% | 2.190 | 137 | 8.3 / 16.6 |
 
-@@MEASURED@@
+**Measured** (2026-12-19, `tools/highfps/even.py` on `--picture-log`, headless at a simulated display; the largest distance
+of a picture's step from the mean step, in percent of it; "before" is the same build with the records stamped at their
+arrival). A steady turn (the right arrow held, vblanks 400 to 900) and a steady walk (area 30's hall):
+
+| Speed | Turn before, 60 / 120 / 240 Hz | Turn now | Walk before, 60 / 120 / 240 Hz | Walk now |
+| --- | --- | --- | --- | --- |
+| 60, 75, 100, 150% | 0.4 to 0.5 | the same | 0.5 to 0.6 | the same |
+| 96% | 98 / 160 / 316 | 0.4 | 80 / 153 / 319 | 0.6 |
+| 110% | 127 / 218 / 401 | 0.4 | 117 / 201 / 389 | 0.6 |
+| 125% | 101 / 181 / 342 | 0.4 | 92 / 159 / 304 | 0.6 |
+| 137% | 100 / 155 / 302 | 0.5 | 97 / 168 / 314 | 0.6 |
+
+What is left is the rounding of the game's whole angles and units. At 60, 75, 100 and 150% every value the log holds for
+every picture is the same as before game speeds in percent. The cinematic camera's steady flight is within 0.14% at every
+speed. In real time (`--realtime`, 125%, a 60, 120 and 240 Hz display) the turn is within 0.43%, against 100, 175 and 330%.
 
 **What stays uneven.** With the mouse lead off, the mouse's turn is taken by the ticks as they come, 2 or 3 vblanks of
 movement by turns, so a steady turn with the mouse is uneven at those speeds; the keys' and the sticks' turns are per
