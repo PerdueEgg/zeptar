@@ -327,7 +327,7 @@ std::unique_ptr<Process> Process::start(const ProcessSpec &spec, std::string &wh
         close(report[0]);
         for (const auto &[name, value] : spec.env)
             setenv(name.c_str(), value.c_str(), 1);
-        execv(argv[0], argv.data());
+        execvp(argv[0], argv.data()); // (a bare name, curl, is found on PATH; a path is taken as it is)
         const int error = errno;
         (void)!write(report[1], &error, sizeof error);
         _exit(127);
