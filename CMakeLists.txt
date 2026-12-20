@@ -1381,6 +1381,10 @@ if(ST_SDL3)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
         "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
+    # the sidebar's hover (cmake/player_menu_hover.cmake)
+    st_disc_test(player_menu_hover COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_hover
+        -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_hover.cmake)
     # Quit to Desktop wants two presses (tools/kbm/player_menu_quit.txt): the run ends at the second, not before
     st_disc_test(player_menu_quit COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 900 --renderer native --window 1280x720 --render-settings none --ui-open quit

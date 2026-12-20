@@ -341,6 +341,13 @@ nintendo`, `[automap] prompts: xbox`).
 | Escape, Backspace / B (circle), a right click | closes the open list, else the menu; Start closes it |
 | the mouse | moving it onto a row moves the focus there (a pointer at rest does not, whatever scrolls under it), a click confirms (on a row's arrow: steps), the wheel scrolls; on a number's bar, see below |
 
+### What the mouse is over
+
+Everything that can be clicked lights a little while the pointer is on it, as holyland's menu does (`:hover` in
+`port/ui/res/menu.rcss`): a section's text (the open one keeps its lit lens), a row's arrows, a slider's bar and knob, a key
+binding's slots, a list's choices, a scrollbar's thumb, and the save screens' slots, prompts and dialog buttons. The rows, the Guide's topics and the setup's cards take the focus
+when pointed at, which lights them. The key bar of the F1 menu only names keys and cannot be clicked, so it has none. Test: `player_menu_hover` (the picture with the pointer on a section differs, and only there).
+
 ### The mouse on a slider
 
 Every number row's bar takes the mouse (`MenuModel::press_number`, `drag_number`, `release_number`;
@@ -591,7 +598,7 @@ the bar and over other rows, let go away from it at 31%; Music's bar clicked at 
 exactly one save for each slider, the file holding both values, the focus on Sound Effects through the drag),
 `vulkan_gpu_switch` (the player menu open across API switches),
 `menu_shot_native` (two tabs over play at 1280x720, native), `menu_shot_oracle` (800x600, the oracle),
-`player_menu_quit` (`tools/kbm/player_menu_quit.txt`: one press
+`player_menu_hover` (`cmake/player_menu_hover.cmake`), `player_menu_quit` (`tools/kbm/player_menu_quit.txt`: one press
 asks, a quick second one and a key's auto-repeat do nothing, a later one quits), `menu_save_slots`
 (`cmake/menu_save_slots.cmake`: General's quick save and load in the current slot, another slot and a new one; the
 other slots' files unchanged, another playthrough's slot refused),

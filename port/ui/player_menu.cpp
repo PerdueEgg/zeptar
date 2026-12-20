@@ -839,7 +839,7 @@ void value_rml(std::string &out, const ViewRows &rows, int s, int r, const RowSh
                       4.0f + rows.number_fraction(s, r) * 83.0f);
         out += focused ? arrow_left : "<arrow class=\"unlit\">&lt;</arrow>";
         out += "<slider" + attr("data-row", r) + attr("data-bar", 1) + "><img class=\"bar\" src=\"game-art:slider\"/>" +
-               std::string(knob) + "</slider><number>";
+               std::string(knob) + "<lit/></slider><number>";
         escaped(out, rows.value_text(s, r));
         out += "</number>";
         out += focused ? arrow_right : "<arrow class=\"unlit\">&gt;</arrow>";

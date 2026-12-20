@@ -226,6 +226,12 @@ section {
 	cursor: pointer;
 }
 
+/* (what the pointer is over and a click would take lights up a little, here and below; rows need none: the pointer
+   gives them the focus's glow) */
+section:hover {
+	color: #f4f4fc;
+}
+
 /* (the pause menu's lit entry: its text orange over the orange lens) */
 section.lit {
 	color: #f0a060;
@@ -318,6 +324,10 @@ scrollbarvertical {
 
 scrollbarvertical sliderbar {
 	background-color: rgba(196, 132, 96, 140);
+}
+
+scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active {
+	background-color: rgba(248, 188, 140, 230);
 }
 
 scrollbarvertical slidertrack {
@@ -464,6 +474,10 @@ arrow {
 	cursor: pointer;
 }
 
+arrow:hover {
+	color: #ffffff;
+}
+
 /* a number's arrows hold their place on the rows without the focus, so its bar stays where the pointer took it */
 arrow.unlit {
 	visibility: hidden;
@@ -495,6 +509,24 @@ slider img.knob {
 	height: 5dp;
 }
 
+/* (over the bar's picture: lit while the pointer is on it) */
+slider lit {
+	display: block;
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 96dp;
+	height: 14dp;
+}
+
+slider:hover lit {
+	background-color: rgba(255, 224, 192, 36);
+}
+
+row.dim slider:hover lit {
+	background-color: transparent;
+}
+
 number {
 	display: inline-block;
 	margin-left: 4dp;
@@ -519,12 +551,21 @@ slot.pad {
 	background-color: rgba(0, 12, 28, 90);
 }
 
+slot:hover {
+	background-color: rgba(120, 128, 144, 110);
+	color: #b0b0b0;
+}
+
 slot.shared kc {
 	color: #e06050;
 }
 
 row.focused slot.chosen {
 	background-color: rgba(128, 64, 0, 130);
+}
+
+row.focused slot.chosen:hover {
+	background-color: rgba(184, 96, 8, 150);
 }
 
 slot.listening {
@@ -553,12 +594,24 @@ choice {
 	cursor: pointer;
 }
 
+choice.taken {
+	color: #c48460;
+}
+
+choice:hover {
+	color: #d8d0c8;
+}
+
+choice.taken:hover {
+	color: #f0b088;
+}
+
 choice.lit {
 	color: #f0e8e0;
 }
 
-choice.taken {
-	color: #c48460;
+choice.lit.taken {
+	color: #f8c8a0;
 }
 
 /* ---- The help: the row's label, its sentence, a note -------------------------------------------------------------- */
@@ -808,7 +861,7 @@ prompt kc.key, #hint kc.key {
    The same window, as holyland's and citadel's: the pages down the sidebar in place of the sections (those not
    reached yet dim), the page's title, its words and its rows (the Welcome's presets are its cards), the focused row's
    help on the right. */
-section.ahead {
+section.ahead, section.ahead:hover {
 	color: #585858;
 	cursor: default;
 }
@@ -916,8 +969,13 @@ slotrow {
 	border-left-color: rgba(0, 0, 0, 0);
 }
 
+slotrow:hover {
+	color: #f4f4fc;
+}
+
 slotrow.fixed {
 	cursor: default;
+	color: #b0b0b8;
 }
 
 slotrow lens {
@@ -1122,9 +1180,13 @@ fv {
 	color: #808080;
 }
 
-/* the prompts can be clicked (data-action) */
-prompt {
+/* the prompts can be clicked (data-action: the Load and Save screens') */
+prompt[data-action] {
 	cursor: pointer;
+}
+
+prompt[data-action]:hover {
+	color: #ffffff;
 }
 
 /* the question box, over the window's middle */
@@ -1186,6 +1248,10 @@ choices choice {
 	font-family: st;
 	font-size: 10dp;
 	color: #909090;
+}
+
+choices choice:hover {
+	color: #f4f4fc;
 }
 
 choices choice.lit {
