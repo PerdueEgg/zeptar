@@ -1366,7 +1366,9 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         y += line(ImVec2(at.x + box + ts * 0.5f, y), ts, palette.text, it.label);
         y += ts * 1.35f;
     }
-    // the markers this area has (and the ones the cheats would show), each with its icon
+    // the markers this area has (and the ones the cheats would show), each with its icon. Switches have the chests' one,
+    // and only a cheat shows them (amap_markers_shown)
+    bool switches = port_automap.mechanisms || port_automap.secrets || port_automap.hints;
     struct Mark {
         int kind, flags;
         const char *label;
@@ -1376,8 +1378,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         {PORT_AUTOMAP_MARK_DOOR, 0, "Door", true, 1},
         {PORT_AUTOMAP_MARK_DOOR, PORT_AUTOMAP_MARK_DONE, "Door (open)", false, 1},
         {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, "Locked door", true, 1},
-        {PORT_AUTOMAP_MARK_DOOR, 0, "Chest or switch", false, 0},
-        {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, "Locked chest or switch", false, 0},
+        {PORT_AUTOMAP_MARK_DOOR, 0, switches ? "Chest or switch" : "Chest", false, 0},
+        {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, switches ? "Locked chest or switch" : "Locked chest", false, 0},
         {PORT_AUTOMAP_MARK_KEY_SLOT, 0, "Key slot", false, -1},
         {PORT_AUTOMAP_MARK_MECHANISM, 0, "Mechanism", false, -1},
         {PORT_AUTOMAP_MARK_EXIT, 0, "Exit", false, -1},

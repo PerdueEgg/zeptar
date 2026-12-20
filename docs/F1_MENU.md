@@ -229,7 +229,7 @@ the sidebar:
   them as they are.
 - **What it holds**, in order ([GAMEPLAY.md](GAMEPLAY.md), "Cheats", says what each does in the game):
   - **Player**: Invincible and Enemies Ignore You, off at every start, never saved.
-  - **Automap** and **Extended Stats** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures,
+  - **Automap** and **Extended Stats** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Mechanisms, Creatures,
     Secrets and Hints (the guide's hand-written hints), and the extended stats' Spoilers (its last level names
     creatures' weaknesses before you meet them). No other section shows them. The developers' menu (Shift+F1) shows
     them in its Interface tab.

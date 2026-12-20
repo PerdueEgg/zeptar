@@ -622,7 +622,7 @@ static const char *const option_names[] = {
     "automap", "automap_minimap", "automap_minimap_corner", "automap_minimap_size", "automap_minimap_zoom",
     "automap_minimap_opacity", "automap_minimap_area_name", "automap_full_opacity", "automap_pause",
     "automap_fog_reach",
-    "automap_cheat_reveal", "automap_cheat_items", "automap_cheat_creatures", "automap_cheat_secrets",
+    "automap_cheat_reveal", "automap_cheat_items", "automap_cheat_mechanisms", "automap_cheat_creatures", "automap_cheat_secrets",
     "automap_cheat_hints", "automap_cheat_ids", "automap_trail", "automap_trail_steps",
     /* the extended stats' (port/stats/stats_options.c keeps them) */
     "stats_overlay", "stats_compare", "stats_special", "stats_spoilers", "stats_side", "stats_scale",
@@ -1008,7 +1008,7 @@ int render_parse_option(int argc, char **argv, int *i) {
             for (c = 0; port_automap_cheat_name(c) != NULL && strcmp(port_automap_cheat_name(c), name) != 0; c++) {
             }
             if (port_automap_cheat_name(c) == NULL) {
-                fprintf(stderr, "--automap-cheat wants reveal, items, creatures, secrets, hints or ids[,...], not %s\n",
+                fprintf(stderr, "--automap-cheat wants reveal, items, mechanisms, creatures, secrets, hints or ids[,...], not %s\n",
                     name);
                 exit(1);
             }
@@ -1332,11 +1332,13 @@ static const char settings_template[] =
     "# steps, half a block each, about 2 a second of walking, fading behind you; 10..400), off\n"
     "automap_trail = full\n"
     "automap_trail_steps = 60\n"
-    "# the automap's cheats, in place of an online guide (all 0: off): the whole map through the fog; hidden items\n"
-    "# and what creatures may drop; the creatures, waiting ones too, named; what the areas' scripts change; the\n"
+    "# the automap's cheats, in place of an online guide (all 0: off): the whole map through the fog; items on\n"
+    "# the ground, hidden ones too, and what creatures may drop; mechanisms, switches and key slots; the creatures,\n"
+    "# waiting ones too, named; what the areas' scripts change; the\n"
     "# guide's hand-written hints; the table entries' ids on hover (to write a hint: docs/AUTOMAP.md)\n"
     "automap_cheat_reveal = 0\n"
     "automap_cheat_items = 0\n"
+    "automap_cheat_mechanisms = 0\n"
     "automap_cheat_creatures = 0\n"
     "automap_cheat_secrets = 0\n"
     "automap_cheat_hints = 0\n"
