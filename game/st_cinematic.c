@@ -35,6 +35,7 @@
 #include <port/cinematic.h>
 #include <port/host.h>
 #include <port/render_record.h>
+#include <port/seam.h>
 
 extern int port_program_current; /* game/st_overlay.c */
 
@@ -413,8 +414,8 @@ int st_cinematic_view_begin(unsigned short *ids) {
     const u8 *model;
     int i, n, vertices = 0;
 
-    if (!port_cinematic_flying() || kept.on) {
-        return -1;
+    if (!port_cinematic_flying() || kept.on || port_seam_ahead()) {
+        return -1; /* (a seamless door's other area is seen through its doorway: port/render) */
     }
     player_now(&p);
     if (!port_cinematic_view(&p, &m)) {

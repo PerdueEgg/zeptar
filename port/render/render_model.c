@@ -807,9 +807,27 @@ static int effect_near_cut(const RModelPart *m, int n, const MVertex *const *v, 
 }
 
 /* effect-size: the GPU skips a triangle whose box is 1024 or more pixels wide or 512 or more high (ps_emit); for an
- * effect face, from its recorded screen corners: bit 0 the triangle (0, 1, 2) is skipped, bit 1 (1, 2, 3) */
-static int effect_too_large(const PsVertex *const *sv, int n) {
+ * effect face, from its recorded screen corners: bit 0 the triangle (0, 1, 2) is skipped, bit 1 (1, 2, 3).
+ * m_seam_h (a seamless door's other side: its record's camera stands in the doorway, where its shots fly past it): from
+ * where the picture's camera has them, projected as the GTE does with this H */
+static int m_seam_h;
+
+static int effect_too_large(const PsVertex *const *sv, const MVertex *const *v, int n) {
     int mask = 0, h, k;
+    PsVertex at[4];
+    const PsVertex *atp[4];
+
+    if (m_seam_h != 0) {
+        for (k = 0; k < n; k++) {
+            double q = v[k]->z * 2.0 > m_seam_h ? (double)m_seam_h / v[k]->z : 2.0;
+            double x = v[k]->x * q, y = v[k]->y * q;
+
+            at[k].sx = (int16_t)(x < -1024.0 ? -1024.0 : x > 1023.0 ? 1023.0 : x);
+            at[k].sy = (int16_t)(y < -1024.0 ? -1024.0 : y > 1023.0 ? 1023.0 : y);
+            atp[k] = &at[k];
+        }
+        sv = atp;
+    }
 
     for (h = 0; h < (n == 4 ? 2 : 1); h++) {
         int x0 = sv[h]->sx, x1 = x0, y0 = sv[h]->sy, y1 = y0;
@@ -1627,7 +1645,7 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
             if (!inside && !(m_det(v[0], v[1], v[2]) > 0.0)) {
                 continue;
             }
-            if (near_cut && (effect_near_cut(m, 3, v, fc->depth_bias) || effect_too_large(sv, 3))) {
+            if (near_cut && (effect_near_cut(m, 3, v, fc->depth_bias) || effect_too_large(sv, v, 3))) {
                 continue;
             }
             m_material(&f, fc->uv0_clut, fc->uv1_tpage | abr, fc->code | semi);
@@ -1651,7 +1669,7 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
             if (!inside && !(m_det(v[0], v[1], v[2]) > 0.0) && !(m_det(v[3], v[1], v[2]) < 0.0)) {
                 continue;
             }
-            half = near_cut ? effect_too_large(sv, 4) : 0;
+            half = near_cut ? effect_too_large(sv, v, 4) : 0;
             if (near_cut && (effect_near_cut(m, 4, v, fc->depth_bias) || half == 3)) {
                 continue;
             }
@@ -1678,7 +1696,7 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
             if (!inside && !(m_det(v[0], v[1], v[2]) > 0.0)) {
                 continue;
             }
-            if (near_cut && (effect_near_cut(m, 3, v, fc->depth_bias) || effect_too_large(sv, 3))) {
+            if (near_cut && (effect_near_cut(m, 3, v, fc->depth_bias) || effect_too_large(sv, v, 3))) {
                 continue;
             }
             m_material(&f, fc->uv0_clut, fc->uv1_tpage | abr, fc->code | semi);
@@ -1705,7 +1723,7 @@ static void modern_part(const Part *o, const RPose *pose, const RModelPart *pm, 
             if (!inside && !(m_det(v[0], v[1], v[2]) > 0.0) && !(m_det(v[3], v[1], v[2]) < 0.0)) {
                 continue;
             }
-            half = near_cut ? effect_too_large(sv, 4) : 0;
+            half = near_cut ? effect_too_large(sv, v, 4) : 0;
             if (near_cut && (effect_near_cut(m, 4, v, fc->depth_bias) || half == 3)) {
                 continue;
             }
@@ -1882,6 +1900,7 @@ void render_model_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
             }
         }
         m_ghost = o.kind == R_KIND_HANDS && R_ID_SLOT(chunk->id) == 1 && ctx->settings->shield_ghost;
+        m_seam_h = ctx->seam_scene ? ctx->cur->proj.h : 0;
         modern_part(&o, &cam, s < 1.0 ? pm : NULL, s, out);
         m_ghost = 0;
     }

@@ -151,6 +151,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `video_volume` | Audio > Video and Voices | c | - | - | - | Personal. |
 | `mute_footsteps` | Audio > Mute Footsteps | c | - | - | - | Personal. |
 | `game_speed` | Gameplay > Game Speed | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is 100, the PS1's limit. |
+| `seamless_doors` | Gameplay > Seamless Doors | b | 0 | 0 | 1 | A change to play ([SEAMLESS.md](SEAMLESS.md)). |
 | `skip_area_blackout` | Gameplay > Skip Blackout | b | 0 | 0 | 1 | A convenience, though display only. |
 | `auto_key` | Gameplay > Auto Unlock | b | 0 | 0 | 1 | |
 | `potions_first` | Interface > Potions First | b | 0 | 0 | 1 | |

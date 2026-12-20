@@ -28,6 +28,7 @@
 #include <port/fx_test.h>
 #include <port/stats.h>
 #include <port/replay.h>
+#include <port/seam.h>
 #include <port/savestate.h>
 
 unsigned int port_frame_hook_calls;
@@ -54,12 +55,20 @@ static void counted_frame_hook(void) {
     /* a quick save, quick load or teleport asked for (game/st_quicksave.c): the frame's point in
      * play where the game's own doors and loads run; after an area change the hook of the area
      * left is not called */
-    if (st_quick_frame()) {
+    if (!port_seam_ahead() && st_quick_frame()) {
         return;
     }
-    /* the cheats (game/st_cheats.c); none on or asked for: nothing. On the player's own health and equipment, not those
-     * the cinematic camera lends them in flight (game/st_cinematic.c), or Repair and Restore would be undone */
+    /* what follows is done on the player's own health and equipment, not those the cinematic camera lends them in flight
+     * (game/st_cinematic.c), or Repair and Restore would be undone and the lent ones go through a door */
     flying = st_cinematic_harm_pause();
+    /* a seamless door (game/st_seam.c); none: nothing. The other area's game: what follows is the player's */
+    st_seam_frame();
+    if (port_seam_ahead() && !port_seam_crossing()) {
+        frame_hook();
+        st_seam_frame_done();
+        return;
+    }
+    /* the cheats (game/st_cheats.c); none on or asked for: nothing */
     put_back = st_cheats_frame();
     st_cinematic_harm_resume(flying);
     if (put_back) {
@@ -113,6 +122,14 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     overlay_area_hooks = (u8 *)&overlay_hooks;
 }
 
+/* (port/platform/seam.c) */
+void port_seam_clock(int shift, int calls) {
+    port_frame_hook_vblank += (unsigned int)shift;
+    if (calls >= 0) {
+        port_frame_hook_calls = (unsigned int)calls;
+    }
+}
+
 /* save states (port/include/port/savestate.h): the overlay installed and its counted frame hook,
  * the program running */
 void port_overlay_state(PortStateIo *io) {
@@ -124,4 +141,5 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, overlay_hooks);
     PORT_STATE(io, port_overlay_area);
     PORT_STATE(io, port_program_current);
+    st_seam_state(io);
 }

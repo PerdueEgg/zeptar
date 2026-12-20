@@ -108,6 +108,8 @@ typedef struct {
     int fast_menu_loads;  /* a pause-menu page's load is hidden and not paced to real time (1 with a window, 0
                              headless, as retail, unless given; -1 until the options are read; port/sdk/menu_load.c);
                              the game runs every vblank either way */
+    int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
+                             default: the Remake preset turns it on) */
     int skip_area_blackout; /* native, modern: the world shows through the 2 seconds of black the area entry fade
                              draws before an area's title (1, default; display only); 0 or the PS1 look: retail's */
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by
@@ -221,6 +223,25 @@ typedef struct {
 } RTexAnim;
 #define R_TEXANIM_MAX 4
 
+/* ---- seamless doors (docs/SEAMLESS.md) ----------------------------------------------------------
+ * A doorway joins two areas at a plane. The picture's own record (`here`) is drawn up to it and the scene kept of
+ * the other area (`there`) beyond it, each through its own camera (the same eye, carried over by the door's turn),
+ * and each pixel decided by where its ray passes: through the doorway or not. One side of it: */
+typedef struct {
+    int area, leaf;           /* the area, its door's leaf (a creature slot: drawn whole, on either side) */
+    int axis[2];              /* the way out, x and z: a unit axis */
+    int at[3];                /* the middle of the plane, on the floor */
+    int height;
+    int cut;                  /* the areas are seen to change this far past the plane */
+} RSeamSide;
+typedef struct {
+    int on;
+    r_u32 scene;              /* the other area's scene (render_seam_scene's number) */
+    r_u32 own_before;         /* the tick the player came through in: this area's scene at the tick before (else 0) */
+    r_u32 guests[4];          /* the other area's effects (by slot) that came through: drawn whole, on this side too */
+    RSeamSide here, there;
+} RSeam;
+
 typedef struct {
     r_u32 index;          /* records closed before this one (0, 1, ...) */
     r_u32 vblank_open, vblank_close; /* the simulated vblanks it was opened and closed in */
@@ -271,6 +292,8 @@ typedef struct {
     int texanim_count;
     /* the cinematic camera (render_rec_flight): flight.flight 0 when the tick is the player's own view */
     PortCinematicMotion flight;
+    /* seamless doors: the doorway its picture shows (render_seam_show) */
+    RSeam seam;
 } RFrame;
 
 /* (render.c sets it) called as a record closes: fills its mouse fields */
@@ -333,6 +356,30 @@ void render_records_reset(void);
 /* (host, every vblank) stamps the records closed since the last call with their even time: `now_ns`, this vblank's
  * time, and the record's `late` */
 void render_records_stamp(uint64_t now_ns);
+/* ---- seamless doors (docs/SEAMLESS.md, port/platform/seam.c) ----
+ * Two games run, the player's area's and the other's, each with its records and its recording's state: one is "this",
+ * the other is kept beside it. */
+/* the doorway of the records closed from now on (NULL: none), and the scenes it shows (RSeam's) */
+void render_seam_show(const RSeamSide *here, const RSeamSide *there);
+void render_seam_scenes(r_u32 scene, r_u32 own_before);
+void render_seam_guests(const r_u32 *slots); /* RSeam.guests (NULL: none), from render_seam_scenes on */
+/* keeps the latest record and VRAM as a scene: its number (0: there is none) */
+r_u32 render_seam_keep(void);
+/* a scene by its number (NULL: dropped; the last few are kept) */
+const struct RFrameTag *render_seam_scene_(r_u32 scene);
+#define render_seam_scene(n) ((const RFrame *)(const void *)render_seam_scene_(n))
+/* the other game starts as a copy of this one, and is now this one */
+void render_records_fork(void);
+/* the two change places */
+void render_records_swap(void);
+/* what this one is recording kept (0), and put back (1: a tick taken back) */
+void render_records_backup(int back);
+/* before this one's VRAM goes: its last records keep a copy */
+void render_records_hold(void);
+/* the last pictures shown were the other's: they are this one's last records now */
+void render_records_take(void);
+/* whether the renderer can draw a doorway now (native, not the PS1 look, a backend that can) */
+int render_seam_ready(void);
 /* records closed so far */
 r_u32 render_records_closed(void);
 
@@ -394,6 +441,10 @@ extern RPs1Interp render_ps1_interp;
 
 /* the camera a record's world chunk holds (0: none) */
 int render_camera_of(const RFrame *f, RCamera *c);
+/* seamless doors: a camera of the seam's `here` as `there` has it; and whether the player went through the doorway
+ * between the two records (then `prev` is of the other area: its camera is carried over, its things are not paired) */
+void render_seam_camera(const RSeam *s, const RCamera *in, RCamera *out);
+int render_seam_crossed(const RFrame *cur, const RFrame *prev);
 /* the picture's interpolation from the two records' cameras: snaps by the rules above */
 void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, float t, float tcam);
 /* the camera between a (s = 0) and b (s = 1), extrapolated past b for s > 1: the eye and translation
@@ -432,6 +483,13 @@ typedef struct {
                                  wider view sees); 1: 4:3 */
     const RInterp *ip;        /* M2h: the picture's interpolation (NULL: none: the comparison, the saved screen,
                                  interpolation off) */
+    int seam_leaf;            /* seamless doors: the leaf's creature slot, not cut at the doorway (0: none) */
+    const r_u32 *seam_guests; /* (a kept scene) RSeam.guests */
+    const void *seam_cut;     /* a seamless door's plane (RSeamCut) in the picture's camera; NULL: none */
+    int seam_crossed;         /* the last tick was the other area's: he has just come through a seamless door */
+    int seam_scene;           /* the record is a kept scene: its 3D scene alone, no hands, no 2D, and without the
+                               * guests (1), or they alone (R_SEAM_SHOTS) */
+#define R_SEAM_SHOTS 2
 } RDrawCtx;
 
 /* M2h: a model part's pose for a picture (render_model.c): camera space as it is drawn, and world space
@@ -519,8 +577,9 @@ int render_order(const RDrawList *list, int ps1_look, int *order, int *layer_fir
 void render_draw_out(const RenderBackend *b, const RDrawOut *out, const RUniforms *u);
 /* M2g: the same with the 3D layers (scene, under the hands, hands) drawn multisampled (`samples` > 1) and
  * resolved before the 2D; the multisampled colour starts as clear_rgb, or (NULL) as the target's picture */
+/* (beyond, shots, bu: a seamless door's other side, drawn first, and its shots, drawn after the scene; NULL: none) */
 void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUniforms *u, int samples,
-    const float clear_rgb[3]);
+    const float clear_rgb[3], const RDrawOut *beyond, const RDrawOut *shots, const RUniforms *bu);
 
 /* ---- smooth texture animation (render_texanim.c; docs/M2_HIGHFPS.md section 9) ------------------------------- */
 

@@ -6,5 +6,5 @@ layout(push_constant) uniform Scene {
     vec4 fog;       // near z, far z, on, tint (0 none, 1 A, 2 B)
     vec4 fog_rgb;   // the far colour, 0..255
     ivec4 mode;     // ps1 look, filter (RF_*), texture AA's most samples (1: off), pass (RB_PASS_*)
-    ivec4 look;     // view (lighting debug), deband, radial depth cue
+    ivec4 look;     // view (lighting debug), deband, radial depth cue, a seamless door (RSeamCut): R_SEAM_*
 } pc;

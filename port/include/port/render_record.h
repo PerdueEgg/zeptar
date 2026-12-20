@@ -124,6 +124,7 @@ enum {
     R_PRIM_NO_DITHER = 1 << 8,  /* the PS1 look does not dither it (E1h's dither bit off, or a rectangle) */
     R_PRIM_2D = 1 << 9,         /* sampled with the 2D filter (RenderSettings.filter_2d), not the 3D one */
     R_PRIM_GHOST = 1 << 10,     /* (modern) semi-transparent whatever the texel's STP bit, unlit (the first-person shield) */
+    R_PRIM_WHOLE = 1 << 12,     /* (modern) a seamless door's plane does not cut it (its leaf) */
     R_PRIM_NO_AO = 1 << 11,     /* (modern, scene layer) drawn after the ambient occlusion: neither casts nor takes it
                                    (ground items, also while a pick-up holds one) */
 };
@@ -156,7 +157,7 @@ typedef struct {
                               1 8-bit, 2 15-bit); bits 5-6 (its ABR) are not used, abr is */
     r_u16 clut;            /* the PS1 CLUT halfword: x/16 in bits 0-5, y in bits 6-14 */
     r_u8 anchor;           /* M2g, R_SPACE_SCREEN in a widescreen picture: R_ANCHOR_* (0: automatic) */
-    r_u8 pad;
+    r_u8 pad;              /* (R_PRIM_WHOLE) RModelPart.fade */
     int ot_key;            /* the game's OT index: higher is drawn first (farther) */
     RVertex v[4];
 } RPrim;

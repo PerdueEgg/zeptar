@@ -13,6 +13,7 @@
 #define u_view pc.look.x
 #define u_deband pc.look.y
 #define u_fog_radial pc.look.z
+#define u_cut pc.look.w
 
 layout(location = 0) in vec4 v_color;
 layout(location = 1) in vec3 v_uvq;
@@ -21,6 +22,11 @@ layout(location = 3) in vec3 v_pos;
 layout(location = 4) flat in uvec4 v_info;
 layout(location = 5) flat in uvec4 v_uvrect;
 layout(set = 0, binding = 0) uniform usampler2D u_vram;
+// a seamless door (vk_backend.c, SeamBlock): the push constants have no room left for it
+layout(std140, set = 0, binding = 3) uniform Seam {
+    vec4 u_cut_out, u_cut_across, u_cut_up;
+    vec4 u_cut_size; // the doorway's half width, its height
+};
 layout(location = 0) out vec4 o_color;
 uint vram(int x, int y) { return texelFetch(u_vram, ivec2(x & 1023, y & 511), 0).r; }
 /* the raw 16-bit texel at integer texture coordinates (page-relative, wrapping at 256) */
@@ -178,6 +184,18 @@ void main() {
      * flow (before any discard), for sharp bilinear and texture AA */
     vec2 uv0 = v_uvq.xy / v_uvq.z;
     vec2 ddx = dFdx(uv0), ddy = dFdy(uv0);
+    if (u_cut != 0 && (flags & 8193u) == 1u) {
+        /* where the ray from the eye to this point passes the doorway's plane */
+        float past = dot(u_cut_out.xyz, v_pos) - u_cut_out.w, along = dot(u_cut_out.xyz, v_pos);
+        bool beyond = u_cut == 1 ? past > 1.0 : past < 1.0, through = false;
+        if (beyond) {
+            vec3 hit = v_pos * (abs(along) > 1e-6 ? clamp(u_cut_out.w / along, 0.0, 1.0) : 0.0);
+            float a = dot(u_cut_across.xyz, hit) - u_cut_across.w, h = dot(u_cut_up.xyz, hit) - u_cut_up.w;
+            float more = u_cut == 2 ? 2.0 : 0.0; /* (the near scene, drawn over it, ends exactly there) */
+            through = abs(a) < u_cut_size.x + more && h < 64.0 && h > -u_cut_size.y - more;
+        }
+        if (u_cut == 1 ? through : !through) discard;
+    }
     vec3 colour = v_color.rgb / v_uvq.z;
     if (u_view == 2 && (flags & 128u) != 0u) colour = vec3(128.0 / 255.0);
     if ((flags & 128u) != 0u && u_fog.z != 0.0 && u_view != 2) {
@@ -207,7 +225,7 @@ void main() {
              * their texels instead of shimmering; their coverage averaged as one tap's */
             vec2 major = lx >= ly ? ddx : ddy, minor = lx >= ly ? ddy : ddx;
             int na = min(int(ceil(max(lx, ly))), u_aniso);
-            int nb = min(int(ceil(min(lx, ly))), max(u_aniso / na, 1));
+            int nb = clamp(int(ceil(min(lx, ly))), 1, max(u_aniso / na, 1)); /* (0: the same all along a row) */
             vec4 acc = vec4(0.0);
             uint stp_any = 0u;
             for (int j = 0; j < nb; j++) {
@@ -257,5 +275,6 @@ void main() {
     } else if (semi && stp && abr == 3) {
         rgb *= 0.25;
     }
+    if ((flags & 8192u) != 0u && v_color.a > 0.0) alpha = v_color.a / v_uvq.z; /* a door's leaf coming in (RModelPart.fade) */
     o_color = vec4(rgb, alpha);
 }

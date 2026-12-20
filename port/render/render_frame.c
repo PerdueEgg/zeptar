@@ -91,6 +91,8 @@ static int kept(int i) {
     return i == latest || i == previous || i == before;
 }
 
+static RSeam seam_now; /* seamless doors, below: the doorway of the records closed from now on */
+
 static RFrame *frame_new(void) {
     RFrame *f = calloc(1, sizeof *f);
 
@@ -168,6 +170,7 @@ static void frame_close(void) {
     f->clip_empty = (r_u8)pend_clip_empty;
     f->saved_id = saved_id;
     f->tex_gen = tex_gen;
+    f->seam = seam_now;
     f->mouse_yaw = f->mouse_pitch = 0;
     if (render_frame_close_hook != NULL) {
         render_frame_close_hook(f); /* (the PC controls: the mouse turn of the tick) */
@@ -805,6 +808,7 @@ void render_note_store_image(int x, int y, int w, int h, const void *dst) {
         memcpy(saved->offsets, f->offsets, f->chunk_count * sizeof f->offsets[0]);
         memcpy(arena, f->arena, f->used);
         memcpy(vram, f->vram_valid ? f->vram : vram_store, VRAM_WORDS * sizeof *vram);
+        saved->seam = f->seam;
         saved->arena = arena;
         saved->vram = vram;
         saved->vram_valid = 1;
@@ -1059,6 +1063,214 @@ RFrame *render_record_unpack(const void *data, size_t size) {
     f->vram_valid = 1;
     f->vram_serial = ++vram_serial;
     return f;
+}
+
+/* ---- seamless doors (docs/SEAMLESS.md) ------------------------------------------------------------ */
+
+#define SCENES 5 /* the kept records' (latest, previous, before), the next one's, and one more as he walks through */
+static RFrame *other_ring[RING]; /* the other area's game's records */
+static RFrame *scenes[SCENES];
+static r_u32 scene_number[SCENES];
+static r_u32 scene_count;
+
+/* the recording's whole state but the ring (and what the saved screen holds: no menu opens behind a door) */
+#define RECORDING(X)                                                                                                   \
+    X(pend_base) X(pend_rgb) X(pend_rect) X(pend_clip_empty) X(pend_cleared) X(draw_mode) X(areas) X(area_count)      \
+    X(tex_gen) X(range_lo) X(range_hi) X(range_hands) X(range_count) X(ranges_sorted) X(link_ot0) X(link_ot2_lo)      \
+    X(link_ot2_hi) X(walk_pending) X(walk_reopened) X(building) X(hud_records) X(hud_count) X(latest) X(previous) X(before) \
+    X(closed_count) X(need_stamp) X(screen_w) X(screen_h) X(proj) X(disp_x) X(disp_y) X(disp_w) X(disp_h)             \
+    X(disp_rgb24) X(draw_ofs_x) X(draw_ofs_y) X(shown_index) X(shown_valid) X(saved_id) X(saved_ptr) X(saved_lost)    \
+    X(seam_now)
+typedef struct {
+#define X(v) __typeof__(v) v;
+    RECORDING(X)
+#undef X
+} Recording;
+static Recording other_recording, backup_recording;
+static RFrame *backup_frame;
+
+static void recording_keep(Recording *r) {
+#define X(v) memcpy(&r->v, &v, sizeof v);
+    RECORDING(X)
+#undef X
+}
+
+static void recording_put(const Recording *r) {
+#define X(v) memcpy(&v, &r->v, sizeof v);
+    RECORDING(X)
+#undef X
+}
+
+/* to holds what from holds */
+static void frame_copy(RFrame *to, const RFrame *from) {
+    unsigned char *arena = to->arena;
+    unsigned short *vram = to->vram;
+    r_u32 *slots = to->pair_slots, *next = to->pair_next, cap = to->pair_cap;
+    r_u16 *rank = to->pair_rank;
+
+    memcpy(to, from, offsetof(RFrame, offsets));
+    memcpy(to->offsets, from->offsets, from->chunk_count * sizeof from->offsets[0]);
+    memcpy(arena, from->arena, from->used);
+    to->mouse_yaw = from->mouse_yaw;
+    to->mouse_pitch = from->mouse_pitch;
+    to->texanim_count = from->texanim_count;
+    memcpy(to->texanim, from->texanim, sizeof to->texanim);
+    to->seam = from->seam;
+    to->flight = from->flight;
+    to->arena = arena;
+    to->vram = vram;
+    to->pair_slots = slots;
+    to->pair_next = next;
+    to->pair_rank = rank;
+    to->pair_cap = cap;
+    to->pair_built = 0;
+    if (from->vram_valid) {
+        memcpy(to->vram, from->vram, VRAM_WORDS * sizeof *to->vram);
+    }
+}
+
+void render_records_swap(void) {
+    Recording mine;
+    int i;
+
+    if (ring[0] == NULL) {
+        return;
+    }
+    recording_keep(&mine);
+    recording_put(&other_recording);
+    other_recording = mine;
+    for (i = 0; i < RING; i++) {
+        RFrame *f = ring[i];
+
+        ring[i] = other_ring[i];
+        other_ring[i] = f;
+    }
+}
+
+void render_records_fork(void) {
+    int i;
+
+    if (ring[0] == NULL) {
+        return;
+    }
+    if (other_ring[0] == NULL) {
+        for (i = 0; i < RING; i++) {
+            other_ring[i] = frame_new();
+        }
+        backup_frame = frame_new();
+    }
+    if (building >= 0) {
+        frame_copy(other_ring[building], ring[building]);
+    }
+    recording_keep(&other_recording);
+    render_records_swap();
+    latest = previous = before = -1;
+}
+
+void render_records_backup(int back) {
+    if (ring[0] == NULL) {
+        return;
+    }
+    if (back) {
+        recording_put(&backup_recording);
+        latest = previous = before = -1;
+        if (building >= 0) {
+            frame_copy(ring[building], backup_frame);
+        }
+    } else {
+        recording_keep(&backup_recording);
+        if (building >= 0) {
+            frame_copy(backup_frame, ring[building]);
+        }
+    }
+}
+
+void render_records_hold(void) {
+    if (ring[0] != NULL) {
+        keep_vram(latest >= 0 ? ring[latest] : NULL);
+        keep_vram(previous >= 0 ? ring[previous] : NULL);
+    }
+}
+
+void render_records_take(void) {
+    const Recording *o = &other_recording;
+
+    if (ring[0] == NULL) {
+        return;
+    }
+    latest = previous = before = -1;
+    if (o->latest >= 0) {
+        latest = free_slot();
+        frame_copy(ring[latest], other_ring[o->latest]);
+    }
+    if (o->previous >= 0) {
+        previous = free_slot();
+        frame_copy(ring[previous], other_ring[o->previous]);
+    }
+    if (o->before >= 0) {
+        before = free_slot();
+        frame_copy(ring[before], other_ring[o->before]);
+    }
+    closed_count = o->closed_count;
+    need_stamp = o->need_stamp;
+    shown_valid = 0;
+    if (building >= 0) {
+        ring[building]->index = closed_count;
+    }
+}
+
+r_u32 render_seam_keep(void) {
+    const RFrame *f = latest >= 0 ? ring[latest] : NULL;
+    RCamera cam;
+    int i;
+
+    if (f == NULL || !render_camera_of(f, &cam)) {
+        return 0;
+    }
+    scene_count++;
+    i = (int)(scene_count % SCENES);
+    if (scenes[i] == NULL) {
+        scenes[i] = frame_new();
+    }
+    frame_copy(scenes[i], f);
+    if (!f->vram_valid) {
+        memcpy(scenes[i]->vram, vram_store, VRAM_WORDS * sizeof *scenes[i]->vram);
+    }
+    scenes[i]->vram_valid = 1;
+    scenes[i]->vram_serial = scene_count;
+    scene_number[i] = scene_count;
+    return scene_count;
+}
+
+const struct RFrameTag *render_seam_scene_(r_u32 n) {
+    int i = (int)(n % SCENES);
+
+    return n != 0 && scenes[i] != NULL && scene_number[i] == n ? (const void *)scenes[i] : NULL;
+}
+
+void render_seam_show(const RSeamSide *here, const RSeamSide *there) {
+    memset(&seam_now, 0, sizeof seam_now);
+    if (here != NULL) {
+        seam_now.on = 1;
+        seam_now.here = *here;
+        seam_now.there = *there;
+    }
+}
+
+static r_u32 seam_guests[4];
+
+void render_seam_guests(const r_u32 *slots) {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        seam_guests[i] = slots != NULL ? slots[i] : 0;
+    }
+}
+
+void render_seam_scenes(r_u32 scene, r_u32 own_before) {
+    memcpy(seam_now.guests, seam_guests, sizeof seam_now.guests);
+    seam_now.scene = scene;
+    seam_now.own_before = own_before;
 }
 
 void render_records_stamp(uint64_t now_ns) {

@@ -247,7 +247,7 @@ static int message_dim_case(int flag, int option, int ps1_look, RDrawList *l) {
     static const r_u8 layers[3] = { R_LAYER_SCENE, R_LAYER_2D, R_LAYER_2D };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 3u * ((r_u32)sizeof(R2DItem) + (r_u32)sizeof quad);
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     const RFrame *f;
     const RChunk *c;
     unsigned char *base;
@@ -347,7 +347,7 @@ static int blackout_case(int drawn, int packet_level, int option, int ps1_look, 
     static const r_u32 quad[5] = { 0x28404040u, 0x00100010u, 0x00100020u, 0x00200010u, 0x00200020u };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 2u * (r_u32)sizeof(R2DItem) + (r_u32)sizeof fade + (r_u32)sizeof quad;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     const RFrame *f;
     const RChunk *c;
     unsigned char *base;
@@ -403,7 +403,7 @@ static int status_case(int hud_a, int hud_b, int option, int ps1_look) {
     const int huds[2] = { hud_a, hud_b };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 2u * ((r_u32)sizeof(R2DItem) + (r_u32)sizeof quad);
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RDrawList l;
     const RFrame *f;
     const RChunk *c;
@@ -528,7 +528,7 @@ static const RChunk *gauge_record(int hud, int right) {
 static float gauge_right(int hud, float t) {
     static RInterp ip;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RDrawList l;
     const RChunk *was, *now;
     float x = -1.0f;
@@ -1131,7 +1131,7 @@ static void run_case(const Case *c) {
     static RDrawList list;
     static RDrawOut out;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RCompareStats st;
     static const float black[3] = { 0, 0, 0 };
@@ -1234,7 +1234,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     int i, rw, rh;
 
@@ -1270,7 +1270,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     u.far_z = 1048576;
     u.wide = wide;
     u.look = feat_look;
-    render_draw_out_ms(be, &out, &u, samples, black);
+    render_draw_out_ms(be, &out, &u, samples, black, NULL, NULL, NULL);
     if (be->read_rgba(feat_slot, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != w || rh != h) {
         return -1;
     }
@@ -1376,7 +1376,7 @@ static unsigned fill_flags(const RPrim *prims, int n, int ps1_look) {
     static RDrawList list;
     static RDrawOut out;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     unsigned bits = 0;
     int i, k;
 
@@ -1624,7 +1624,7 @@ static int decal_scene(int object, int flat, int behind, int ot_base) {
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RWorldView *w;
     RWorldBlock *b;
@@ -1743,7 +1743,7 @@ static int decal_scene(int object, int flat, int behind, int ot_base) {
     u.near_z = 16;
     u.far_z = 1048576;
     u.wide = 1.0f;
-    render_draw_out_ms(be, &out, &u, 4, black);
+    render_draw_out_ms(be, &out, &u, 4, black, NULL, NULL, NULL);
     if (be->read_rgba(1, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != 320 || rh != 240) {
         return -1;
     }
@@ -1802,6 +1802,121 @@ static void test_decal_depth(void) {
     CHECK(embed_solid == 0, "decal-embed: a solid part with an OT bias stays hidden (%d pixels)", embed_solid);
 }
 
+/* a seamless door (docs/SEAMLESS.md): a doorway 600 wide in the plane z = 1000, from 400 over its floor (y 200) to 64
+ * under it; this side a red wall at z 2000, the other a wall at z 4000 textured from the kept scene's VRAM alone (green,
+ * what the picture's own VRAM is not), and a blue leaf half come in over both */
+static RPrim seam_wall(float z, int r, int g, int b) {
+    RPrim p = quad_prim(-4000, -4000, 4000, 4000, r, g, b);
+    int i;
+
+    p.space = R_SPACE_VIEW;
+    p.layer = R_LAYER_SCENE;
+    for (i = 0; i < 4; i++) {
+        p.v[i].z = z;
+    }
+    return p;
+}
+
+static void seam_build(const RPrim *p, int n, const RenderSettings *s, RDrawOut *out) {
+    static RDrawList list;
+    RDrawCtx ctx = { 0 };
+    int i;
+
+    port_hook_frame_begin();
+    for (i = 0; i < n; i++) {
+        render_rec_prim(R_ID(R_KIND_TEST, i + 1, 0, 0), &p[i]);
+    }
+    port_hook_frame_draw();
+    ctx.cur = render_latest();
+    ctx.t = 1.0f;
+    ctx.settings = s;
+    ctx.wide = 1.0f;
+    list.path_mask = R_PATH_ALL;
+    render_build(&ctx, &list, out);
+}
+
+static void test_seam(void) {
+    static RDrawOut near_out, far_out;
+    static unsigned short words[VRAM_STORE_W * VRAM_STORE_H];
+    static const float black[3] = { 0, 0, 0 };
+    static const struct {
+        int x, y, rgb[3];
+        const char *what;
+    } at[] = {
+        { 160, 120, { 0, 255, 0 }, "the other side through the doorway" },
+        { 74, 64, { 0, 255, 0 }, "its corner" },
+        { 246, 194, { 0, 255, 0 }, "the opposite corner" },
+        { 64, 120, { 255, 0, 0 }, "this side beside it" },
+        { 256, 120, { 255, 0, 0 }, "this side on the other hand" },
+        { 160, 54, { 255, 0, 0 }, "this side over it" },
+        { 160, 206, { 255, 0, 0 }, "this side under it" },
+        { 115, 120, { 0, 127, 128 }, "the leaf half there over the other side" },
+    };
+    RPrim p[2], far_wall; /* (far: a macro on Windows) */
+    RenderSettings s;
+    RUniforms u, bu;
+    int i, k, rw, rh, samples;
+
+    CHECK(be->scene_vram != NULL, "seam: the backend draws doorways");
+    if (be->scene_vram == NULL) {
+        return;
+    }
+    for (i = 0; i < VRAM_STORE_W * VRAM_STORE_H; i++) {
+        words[i] = 0x03e0;
+    }
+    be->scene_vram(words);
+    memset(&s, 0, sizeof s);
+    s.draw_only = R_PATH_ALL;
+    far_wall = textured(seam_wall(4000.0f, 128, 128, 128), 2 << 7, 0, 0, 0, 255, 255);
+    p[0] = seam_wall(2000.0f, 255, 0, 0);
+    p[1] = seam_wall(500.0f, 0, 0, 255);
+    p[1].flags |= R_PRIM_WHOLE;
+    p[1].pad = 128;
+    for (i = 0; i < 4; i++) {
+        p[1].v[i].x = i & 1 ? -60.0f : -90.0f;
+        p[1].v[i].y = i & 2 ? 50.0f : -50.0f;
+    }
+    memset(&u, 0, sizeof u);
+    u.screen_w = 320;
+    u.screen_h = 240;
+    u.proj.h = 300;
+    u.proj.ofs_x = 160;
+    u.proj.ofs_y = 120;
+    u.aniso = 1;
+    u.near_z = 16;
+    u.far_z = 1048576;
+    u.wide = 1.0f;
+    u.seam.cut = R_SEAM_NEAR;
+    u.seam.out[2] = 1.0f;
+    u.seam.out[3] = 1000.0f;
+    u.seam.across[0] = 1.0f;
+    u.seam.up[1] = 1.0f;
+    u.seam.up[3] = 200.0f;
+    u.seam.half = 300.0f;
+    u.seam.top = 400.0f;
+    bu = u;
+    bu.seam.cut = R_SEAM_FAR;
+    bu.seam.scene = 1;
+    bu.seam.out[2] = -1.0f; /* (out of the other room, towards the eye) */
+    bu.seam.out[3] = -1000.0f;
+    seam_build(&far_wall, 1, &s, &far_out);
+    seam_build(p, 2, &s, &near_out);
+    for (samples = 0; samples <= 4; samples += 4) {
+        CHECK(be->begin(feat_slot, 320, 240, black) == 0, "seam: begun");
+        render_draw_out_ms(be, &near_out, &u, samples, black, &far_out, NULL, &bu);
+        CHECK(be->read_rgba(feat_slot, feat_px, sizeof feat_px, &rw, &rh) == 0 && rw == 320 && rh == 240, "seam: read back");
+        for (i = 0; i < (int)(sizeof at / sizeof at[0]); i++) {
+            const unsigned char *c = feat_at(320, at[i].x, at[i].y);
+            int off = 0;
+
+            for (k = 0; k < 3; k++) {
+                off |= c[k] < at[i].rgb[k] - 4 || c[k] > at[i].rgb[k] + 4;
+            }
+            CHECK(!off, "seam (%d samples): %s (%d,%d,%d)", samples, at[i].what, c[0], c[1], c[2]);
+        }
+    }
+}
+
 /* ground-embed (docs/M2_MODELS.md section 4, cune-underfloor): a floor 600 units under the eye from z 1000 to
  * `floor_far`, and a part of `kind` (a ground item, area object or creature) whose top face (800 x 800, its other
  * corners 40 deeper: a solid part) lies `sunk` units under the floor, centred at z 2000; `ot_base` its OT bias.
@@ -1818,7 +1933,7 @@ static int ground_scene_post(int kind, int sunk, int floor_far, int ot_base, int
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RWorldView *w;
     RWorldBlock *b;
@@ -1952,7 +2067,7 @@ static int ground_scene_post(int kind, int sunk, int floor_far, int ot_base, int
     u.near_z = 16;
     u.far_z = 1048576;
     u.wide = 1.0f;
-    render_draw_out_ms(be, &out, &u, 4, black);
+    render_draw_out_ms(be, &out, &u, 4, black, NULL, NULL, NULL);
     if (be->read_rgba(1, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != 320 || rh != 240) {
         return -1;
     }
@@ -2393,6 +2508,7 @@ static void gpu_suite(void) {
     test_fills();
     test_texture_filters();
     test_decal_depth();
+    test_seam();
     test_ground_embed();
     test_look();
     test_crt();

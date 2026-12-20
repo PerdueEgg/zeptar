@@ -82,6 +82,9 @@ the pixels where GL puts them:
   read-back), and the lighting shaders whose noise and blur depend on the row (ambient occlusion, the look pass)
   compute it in GL's row order, so their patterns match GL's pixel for pixel.
 
+The push constants are full (Vulkan guarantees 128 bytes, 112 are taken): a seamless door's plane ([SEAMLESS.md](SEAMLESS.md)) goes in a
+small uniform block, binding 3, in the scratch memory.
+
 **Simple synchronisation.** Every render pass loads and stores its attachments and keeps each image in one layout from
 start to end; one function (`vkd_image_layout`) moves an image between that and the layouts sampling and copying need,
 with a full barrier. One command buffer records at a time and is submitted when a picture is shown or read back; two

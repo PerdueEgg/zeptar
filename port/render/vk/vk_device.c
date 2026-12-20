@@ -932,7 +932,8 @@ static int scratch_chunk(Slot *s, size_t size) {
     memset(&info, 0, sizeof info);
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = size;
-    info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+                 VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkd_check(vkCreateBuffer(vkd.device, &info, NULL, &c->buffer), "scratch buffer") != 0) {
         return -1;
@@ -1035,7 +1036,10 @@ void *vkd_scratch(size_t size, size_t align, VkBuffer *buffer, VkDeviceSize *off
 }
 
 static int descriptor_pool(Slot *s) {
-    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SETS_PER_POOL * 3 };
+    static const VkDescriptorPoolSize sizes[2] = {
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SETS_PER_POOL * 3 },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SETS_PER_POOL },
+    };
     VkDescriptorPoolCreateInfo info;
 
     if (s->npools == DESCRIPTOR_POOLS) {
@@ -1044,8 +1048,8 @@ static int descriptor_pool(Slot *s) {
     memset(&info, 0, sizeof info);
     info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     info.maxSets = SETS_PER_POOL;
-    info.poolSizeCount = 1;
-    info.pPoolSizes = &size;
+    info.poolSizeCount = 2;
+    info.pPoolSizes = sizes;
     if (vkd_check(vkCreateDescriptorPool(vkd.device, &info, NULL, &s->pools[s->npools]), "descriptor pool") != 0) {
         return -1;
     }

@@ -193,6 +193,10 @@ const Row gameplay_rows[] = {
      "Speed of movement, enemies and timers. Audio is not affected. 100% is the default; 75% is a typical PS1 speed.",
      RowKind::slider, nullptr, 0, 60, 150, 1, "%d%%", 0, true, game_speeds, COUNT(game_speeds)},
     {nullptr, "Quality of Life", "", RowKind::heading},
+    {"seamless_doors", "Seamless Doors",
+     "Doors to other areas open onto the next area, seen through the doorway and walked into, with no loading "
+     "screen.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"skip_area_blackout", "Skip Blackout",
      "Keeps the world visible during the 2-second black screen on entering an area. Visual only.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},

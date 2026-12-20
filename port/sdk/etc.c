@@ -12,6 +12,7 @@
 #include <port/cinematic.h>
 #include <port/host.h>
 #include <port/savestate.h>
+#include <port/seam.h>
 #include <port/overlays.h>
 #include <port/platform.h>
 #include <port/replay.h>
@@ -27,7 +28,11 @@ void port_vblank(void) {
     port_vblank_count++;
     port_input_vblank(port_vblank_count); /* the comparison's --poke writes */
     /* the sound of the vblank that ended, then LIBSND's tick (its VSyncCallback) */
-    audio_vblank();
+    if (port_seam_ahead()) {
+        audio_vblank_beside(port_seam_live()); /* (the other area of a seamless door) */
+    } else {
+        audio_vblank();
+    }
     port_snd_vblank();
     /* the game's handler, then the controller interrupt; each can miss a vblank on the PS1
      * (the timing trace's H 0 and J 0), not always together (README.md, "Timing replay") */
@@ -47,7 +52,9 @@ void port_vblank(void) {
     /* On the host's stack (port/platform/savestate.c): the sound to the device, events, the
      * picture, with a window real time (headless: at once), then a save state's work if one is
      * asked for: the vblank's own work is done, so this is a save state's safe point. */
-    st_quick_vblank(); /* a quick save asked for in a menu (game/st_quicksave.c) */
+    if (!port_seam_ahead()) {
+        st_quick_vblank(); /* a quick save asked for in a menu (game/st_quicksave.c) */
+    }
     port_state_safe_point();
 }
 
@@ -101,8 +108,9 @@ void port_menu_frame(void) {
     blink_vblank = port_vblank_count;
 }
 
+static unsigned int target; /* VSync's (not on its stack: port_etc_shift moves it) */
+
 int VSync(int mode) {
-    unsigned int target;
 
     port_frontend_vsync(mode); /* the comparison's front-end frames (tools/state-compare) */
     if (mode < 0) {
@@ -120,9 +128,15 @@ int VSync(int mode) {
         int wait = mode, tick = 0, late;
 
         if (mode == PORT_TICK_VBLANKS_RETAIL && port_program_current == 3) { /* (ST.EXE's frame wait, gfx_flip's) */
-            tick = !menu_frame;
-            wait = menu_frame ? 1 : tick_clock_next(vsync_last); /* (the game's speed) */
-            menu_frame = 0;
+            if (port_seam_ahead()) { /* (a seamless door's other area: as long a tick as the player's, whose clock it is;
+                                      * the player's from here on if he has just walked into it) */
+                tick = port_seam_crossing();
+                wait = tick_clock_last();
+            } else {
+                tick = !menu_frame;
+                wait = menu_frame ? 1 : tick_clock_next(vsync_last); /* (the game's speed) */
+                menu_frame = 0;
+            }
         }
         target = vsync_last + (unsigned int)wait;
         late = (int)(target - port_vblank_count) < 1;
@@ -132,7 +146,7 @@ int VSync(int mode) {
         while (port_vblank_count != target) {
             port_vblank();
         }
-        if (tick) {
+        if (tick && !port_seam_ahead()) { /* (ahead: he has left this area meanwhile) */
             tick_clock_arrived(target, late);
         }
     }
@@ -148,13 +162,22 @@ int StopCallback(void) {
     return 0;
 }
 
+/* (port/platform/seam.c) this game's clock moved by d vblanks, to the other's */
+void port_etc_shift(int d) {
+    port_vblank_count += (unsigned int)d;
+    vsync_last += (unsigned int)d;
+    target += (unsigned int)d;
+    blink_vblank += (unsigned int)d;
+}
+
 /* save states (port/include/port/savestate.h): the simulated time */
 void port_etc_state(PortStateIo *io) {
     PORT_STATE(io, port_vblank_count);
     PORT_STATE(io, vsync_last);
+    PORT_STATE(io, target);
     PORT_STATE(io, blink_kept);
     PORT_STATE(io, blink_vblank);
-    if (io->loading) {
+    if (io->loading && !port_state_swapping) {
         tick_clock_reset(); /* (the fraction of a vblank is not in a state) */
         tick_clock_blink_reset();
     }

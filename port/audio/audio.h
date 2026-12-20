@@ -105,6 +105,13 @@ const char *audio_usage(void);
 void audio_no_device(void);
 /* one simulated vertical blank: renders the samples of the vblank that ends now (port_vblank) */
 void audio_vblank(void);
+/* a seamless door (port/platform/seam.c): a vblank's sound of the other area's game (keep 0: thrown away), mixed
+ * with the player's from then on; he walks through: first (lead) the area he leaves goes on sounding until its next
+ * tick, then the two change places; the door is shut */
+void audio_vblank_beside(int keep);
+void audio_beside_lead(void);
+void audio_beside_swap(void);
+void audio_beside_end(void);
 /* (host) sends what audio_vblank rendered to the device: port/platform/savestate.c runs it on the
  * host's stack at the end of each vblank. `speed`: how many times real time the game runs, at most (fast forward;
  * else 1): above 1 its sounds are played at their own speed, over one another (port/spu/spu.h). `ahead`: the host will not pace this vblank to real time and shows

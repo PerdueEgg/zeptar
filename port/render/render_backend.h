@@ -39,6 +39,7 @@ enum {
     RGV_BILINEAR = 1 << 9,   /* R_PRIM_2D: bilinear */
     RGV_ANCHOR_SHIFT = 10,   /* bits 10-11, R_SPACE_SCREEN in a widescreen picture (M2g): 0 centred with the
                                 3D, 1 the left edge, 2 the right edge, 3 stretched across the width */
+    RGV_WHOLE = 1 << 13,     /* R_PRIM_WHOLE: a doorway's plane does not cut it (RSeamCut) */
     RGV_GHOST = 1 << 12,     /* R_PRIM_GHOST: 65% opaque whatever STP says (the shader's alpha; modern) */
 };
 
@@ -88,6 +89,19 @@ typedef struct {
     unsigned int seed;        /* the grain's frame (the picture's number) */
 } RLook;
 
+/* a seamless door (docs/SEAMLESS.md), in camera space: the plane two areas are joined at and the doorway in it. `cut`
+ * R_SEAM_NEAR: the scene on the eye's side of the plane: what lies beyond it, seen through the doorway, is left out;
+ * R_SEAM_FAR: the other area's: only what lies beyond it, seen through the doorway, is drawn. Primitives flagged
+ * RGV_WHOLE are never cut (the door's leaf) */
+enum { R_SEAM_OFF = 0, R_SEAM_NEAR, R_SEAM_FAR };
+typedef struct {
+    int cut;
+    int scene;                /* sample the kept scene's VRAM (RenderBackend.scene_vram), not the picture's */
+    float out[4];             /* dot(out.xyz, p) - out.w: how far p lies past the plane, away from the scene's room */
+    float across[4], up[4];   /* the same across the doorway from its middle, and down from its floor */
+    float half, top;          /* the doorway: |across| < half, -top < up < 64 */
+} RSeamCut;
+
 typedef struct {
     float screen_w, screen_h; /* the logical screen (320x240 or 640x240) */
     RProjection proj;
@@ -107,6 +121,7 @@ typedef struct {
     int deband;               /* filters sharp and nearest: dark low-contrast texel steps blended smoothly */
     int fog_radial;           /* R_PRIM_FOG's depth cue from the distance to the eye instead of camera z */
     RLook look;               /* the 3D's look pass (render_draw_out_ms) */
+    RSeamCut seam;
 } RUniforms;
 
 /* the CRT filter (docs/M2_FEATURES.md, "CRT filter"; port/render/vk/shaders/crt.glsl): applied as target 0 is drawn
@@ -177,6 +192,9 @@ typedef struct RenderBackend {
         const unsigned char *overlay, int overlay_w, int overlay_h, int ov_x, int ov_w, const RCrt *crt);
     /* M2g: waits until the GPU has done everything asked (ST_RENDER_STATS' picture times) */
     void (*finish)(void);
+    /* seamless doors (docs/SEAMLESS.md): the kept scene's whole VRAM, sampled where RSeamCut.scene is set. NULL: the
+     * backend cannot draw a doorway (RUniforms.seam is ignored) */
+    void (*scene_vram)(const unsigned short *vram);
 } RenderBackend;
 
 /* lighting: the ambient occlusion is drawn at 1/this of a target of h rows each way (both backends): half from 1080
