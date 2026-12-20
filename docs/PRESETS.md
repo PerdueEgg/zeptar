@@ -87,11 +87,11 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `scale` | Display > Internal Resolution | a | 1 | 0 | 0 | Classic: the PS1's 240 lines, also with the PS1 look turned off later. |
 | `msaa` | Graphics > MSAA | a | 0 | 4 | 4 | |
 | `supersample` | Graphics > Supersampling | c | - | - | - | Hardware: costs N x N the pixels, so it stays the player's call. |
-| `filter` | Graphics > 3D Textures | a | nearest | bicubic | bicubic | |
+| `filter` | Graphics > 3D Textures | a | nearest | sharp | sharp | Crisp texels with smooth edges: the pixel art kept, without the stair steps. The default too (the owner's choice, 12-19; bicubic before). |
 | `sharpness` | Graphics > Sharpness | a | 100 | 100 | 100 | Only with Sharp; its default everywhere. |
 | `texture_aa` | Graphics > Anisotropic Filtering | a | 1 | 4 | 4 | |
 | `filter_2d` | Graphics > 2D Graphics | a | nearest | nearest | nearest | Nearest is the better look for the pixel art too. |
-| `filter_picture` | Graphics > Movies | a | nearest | bilinear | bilinear | |
+| `filter_picture` | Graphics > Movies | a | nearest | sharp | sharp | The same reason: no blur, and no uneven pixels at sizes that are not whole. The default too (12-19; bilinear before). |
 | `draw_distance` | Graphics > Draw Distance | a\* | 1 | 1 | 1 | Borderline. The fog is the tower's atmosphere, and the M2 decision was retail fog by default. |
 | `fov` | Graphics > Field of View | a\* | 56 | 56 | 56 | Borderline. Wider changes what you see around you; 56 is the PS1's. |
 | `smooth_shading` | Graphics > Smooth Shading | a | 0 | 1 | 1 | |

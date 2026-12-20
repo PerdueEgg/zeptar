@@ -1689,17 +1689,17 @@ if(ST_SDL3)
         "Secret door / Looks like a wall; not found yet / [(]object #1 in area 11[)].*amap_full_000900.png")
 endif()
 # texture sharpness (docs/M2_TEXTURES.md): play with the sharp filter and 16 texture AA samples; the defaults'
-# line (bicubic, texture AA 4)
+# line (sharp, texture AA 4)
 st_disc_test(render_native_dump_texture COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio
     --start st --teleport 30:1 --frames 200 --max-vblanks 20000 --renderer native --window 1280x720
     --render-filter sharp --sharpness 75 --texture-aa 16
     --dump-frames ${CMAKE_BINARY_DIR}/test_render/dump_texture --dump-every 100)
 set_tests_properties(render_native_dump_texture PROPERTIES PASS_REGULAR_EXPRESSION
-    "filter sharp / 2d nearest / picture bilinear, sharpness 75, texture aa 16.*main-loop frames")
+    "filter sharp / 2d nearest / picture sharp, sharpness 75, texture aa 16.*main-loop frames")
 st_disc_test(render_native_texture_defaults COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio
     --skip-frontend --frames 30 --max-vblanks 20000 --renderer native)
 set_tests_properties(render_native_texture_defaults PROPERTIES PASS_REGULAR_EXPRESSION
-    "filter bicubic / 2d nearest / picture bilinear, sharpness 100, texture aa 4")
+    "filter sharp / 2d nearest / picture sharp, sharpness 100, texture aa 4")
 # lighting (docs/M2_LIGHTING.md): every lighting feature on in the area 4-like dark cave of area 12 (sharp texels for
 # the deband, 4x MSAA under the look pass and the occlusion), and the defaults' line
 st_disc_test(render_native_dump_lighting COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio

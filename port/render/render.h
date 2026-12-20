@@ -39,9 +39,9 @@ typedef struct {
     int scale;            /* internal resolution: 0 the output's size, N: N x 240 (4:3) */
     int ps1_look;         /* the PS1-look switch (docs/M2_RENDERER_PLAN.md 3): 1x, snapped, affine, OT order,
                              15-bit with dither, nearest */
-    int filter_3d, filter_2d; /* RF_*: bilinear and nearest by default */
+    int filter_3d, filter_2d; /* RF_*: sharp and nearest by default */
     int filter_picture;   /* M2f, RF_*: pictures shown from VRAM (movies, the front end's pictures, the loading
-                             picture) scaled to the output; bilinear by default (the PS1 look: nearest) */
+                             picture) scaled to the output; sharp by default (the PS1 look: nearest) */
     int debug;            /* RENDER_DEBUG_* */
     unsigned int draw_only; /* R_PATH_BIT mask of the paths drawn (both renderers in compare mode) */
     const char *compare_dir; /* --render-compare: oracle vs native at 1x PS1 look, per picture */

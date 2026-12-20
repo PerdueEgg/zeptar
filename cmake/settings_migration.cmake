@@ -67,7 +67,9 @@ want("${out}" "old file, native" "[settings] renderer = native\n")
 # 2. a current file: renderer = oracle is a choice
 file(WRITE ${DIR}/settings_v2.ini "settings_version = 2\nrenderer = oracle\nmsaa = 2\n")
 read_back(${DIR}/settings_v2.ini out)
-want("${out}" "current file" "[settings] renderer = oracle\n" "[settings] msaa = 2\n")
+# (and the defaults of keys it does not have: the sharp filters)
+want("${out}" "current file" "[settings] renderer = oracle\n" "[settings] msaa = 2\n"
+    "[settings] filter = sharp\n" "[settings] filter_picture = sharp\n")
 
 # 3. the old file saved by the menu: the keys the owner's sparse file of 2026-12-06 lacked, changed
 file(WRITE ${ini} "${old_file}")

@@ -47,8 +47,8 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #endif
 
 /* texture sharpness (docs/M2_TEXTURES.md): the 3D's defaults */
-#define FILTER_3D_DEFAULT RF_BICUBIC
-#define FILTER_3D_DEFAULT_NAME "bicubic"
+#define FILTER_3D_DEFAULT RF_SHARP
+#define FILTER_3D_DEFAULT_NAME "sharp"
 #define TEXTURE_AA_DEFAULT 4
 #define TEXTURE_AA_DEFAULT_NAME "4"
 #define SHARPNESS_DEFAULT 100
@@ -105,7 +105,7 @@ RenderSettings render_settings = {
     0,             /* ps1_look */
     FILTER_3D_DEFAULT, /* filter_3d */
     RF_NEAREST,    /* filter_2d */
-    RF_BILINEAR,   /* filter_picture */
+    RF_SHARP,      /* filter_picture */
     RENDER_DEBUG_NONE,
     R_PATH_ALL,    /* draw_only */
     NULL, 1, 0.03, /* compare_dir, compare_every, compare_limit */
@@ -1083,7 +1083,7 @@ const char *render_usage(void) {
            "                    typical rate on the console; headless 20, the PS1's limit; docs/GAMEPLAY.md)\n"
            "  --render-filter-2d nearest|bilinear  native: 2D (HUD, text, menus) filtering (default nearest)\n"
            "  --render-filter-picture nearest|bilinear|sharp  native: movies and pictures shown from VRAM (the title,\n"
-           "                    the logos, the loading picture) scaled to the window (default bilinear)\n"
+           "                    the logos, the loading picture) scaled to the window (default sharp)\n"
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
@@ -1172,7 +1172,7 @@ static const char settings_template[] =
     "# pictures shown from VRAM (movies, the title, the loading picture) nearest|bilinear|sharp\n"
     "filter = " FILTER_3D_DEFAULT_NAME "\n"
     "filter_2d = nearest\n"
-    "filter_picture = bilinear\n"
+    "filter_picture = sharp\n"
     "# 1 (retail's fog and map range) .. 16: the fog and the map's range extend N times\n"
     "draw_distance = 1\n"
     "# horizontal field of view in degrees, measured at 4:3 (wider screens see more at the sides),\n"
