@@ -19,7 +19,8 @@ void intro_skip_program(int program);
 unsigned int intro_skip_buttons(unsigned int held);
 /* StSetRing and StUnSetRing: a movie's stream starts or stops */
 void intro_skip_stream_set(void);
-void intro_skip_stream_unset(void);
+/* ... the latter nonzero when a skip ended it, in the middle of its picture */
+int intro_skip_stream_unset(void);
 /* StGetNext hands out a frame: nonzero (once per skip) when it is to be the movie's last */
 int intro_skip_take_stream_end(void);
 /* VSync: nonzero while a skip between movies is passing (the wait returns at once) */

@@ -5,7 +5,8 @@
  *
  * - in a movie, the next frame StGetNext hands out says it is the stream's last (its frameCount
  *   past any end frame), so the game's own end-of-movie path stops the movie, its sound and the
- *   drive, as when the stream runs out;
+ *   drive, as when the stream runs out. Run out, the movie has faded to black; skipped, its picture is
+ *   cleared (cd_stream.c, StUnSetRing), as the logo shows its buffer once, 24-bit pixels as 15-bit ones;
  * - between movies (the logo), VSync returns at once until the next movie starts, so the logo's
  *   256 frames pass with no time passing and nothing shown.
  *
@@ -32,6 +33,7 @@ static int start_only; /* OPTXT.EXE or END.EXE is */
 static int start_left; /* vblanks START is still given for a press there */
 static int streaming; /* a movie's stream ring is set */
 static int pending; /* a skip was asked for and has not taken effect */
+static int cut; /* a skip ended the movie whose ring is set */
 static unsigned int held_before; /* the skip buttons held at the last vblank */
 static unsigned int masked; /* skip buttons kept from the game until released */
 
@@ -39,6 +41,7 @@ void intro_skip_program(int program) {
     watching = program == PROGRAM_STR;
     start_only = program == PROGRAM_OPTXT || program == PROGRAM_END;
     pending = 0;
+    cut = 0;
     start_left = 0;
     masked |= held_before; /* (the press that ended the program before does nothing in this one) */
 }
@@ -66,13 +69,18 @@ unsigned int intro_skip_buttons(unsigned int held) {
 
 void intro_skip_stream_set(void) {
     streaming = 1;
+    cut = 0;
     pending = 0; /* a press between movies has skipped up to this one */
 }
 
-void intro_skip_stream_unset(void) {
+int intro_skip_stream_unset(void) {
+    int was_cut = cut;
+
     streaming = 0;
+    cut = 0;
     pending = 0; /* a press the movie's last frames did not take is not carried to the logo */
     start_left = 0;
+    return was_cut;
 }
 
 int intro_skip_take_stream_end(void) {
@@ -80,6 +88,7 @@ int intro_skip_take_stream_end(void) {
         return 0;
     }
     pending = 0;
+    cut = 1;
     return 1;
 }
 
