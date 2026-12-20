@@ -113,8 +113,7 @@ typedef struct {
                              the status timers by the minimap: icon, bar and seconds left (1, default; display only;
                              port/include/port/status_hud.h); 0 or the PS1 look: retail's icons */
     int tick_rate;        /* the game's ticks a second: 12, 15, 20 (retail's limit) or 30; 0 until the options are
-                             read: then 15 (a typical rate on the console) with a window, 20 headless (the tests,
-                             timed as retail) */
+                             read: then 20 */
     int gpu;              /* RENDER_GPU_*: read once, when the window opens */
     int smooth_texture_anim; /* native, modern, interpolating: the game's scrolling textures (the lava) move between the
                              ticks (1, default; display only); 0: in the ticks' steps */
