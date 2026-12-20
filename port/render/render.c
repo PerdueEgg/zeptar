@@ -47,8 +47,8 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #endif
 
 /* texture sharpness (docs/M2_TEXTURES.md): the 3D's defaults */
-#define FILTER_3D_DEFAULT RF_BICUBIC
-#define FILTER_3D_DEFAULT_NAME "bicubic"
+#define FILTER_3D_DEFAULT RF_SHARP
+#define FILTER_3D_DEFAULT_NAME "sharp"
 #define TEXTURE_AA_DEFAULT 4
 #define TEXTURE_AA_DEFAULT_NAME "4"
 #define SHARPNESS_DEFAULT 100
@@ -105,7 +105,7 @@ RenderSettings render_settings = {
     0,             /* ps1_look */
     FILTER_3D_DEFAULT, /* filter_3d */
     RF_NEAREST,    /* filter_2d */
-    RF_BILINEAR,   /* filter_picture */
+    RF_SHARP,      /* filter_picture */
     RENDER_DEBUG_NONE,
     R_PATH_ALL,    /* draw_only */
     NULL, 1, 0.03, /* compare_dir, compare_every, compare_limit */
@@ -147,7 +147,7 @@ RenderSettings render_settings = {
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
-    0,             /* tick_rate: 15 with a window, 20 headless (render_options_done) */
+    0,             /* tick_rate: 20 (render_options_done) */
     RENDER_GPU_UNSET, /* gpu: vulkan with a window, gl headless (render_options_done) */
     1,             /* smooth_texture_anim: on */
     1,             /* potions_first: on */
@@ -1079,11 +1079,11 @@ const char *render_usage(void) {
            "                    title (default 1; display only; 0 or the PS1 look: the PS1's black; docs/GAMEPLAY.md)\n"
            "  --status-display 0|1  native: the status icons as timers by the minimap (icon, bar, seconds left;\n"
            "                    default 1; display only; 0 or the PS1 look: the PS1's icons; docs/AUTOMAP.md)\n"
-           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 15, a\n"
-           "                    typical rate on the console; headless 20, the PS1's limit; docs/GAMEPLAY.md)\n"
+           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 20,\n"
+           "                    the PS1's limit; 15 is a typical rate on the console; docs/GAMEPLAY.md)\n"
            "  --render-filter-2d nearest|bilinear  native: 2D (HUD, text, menus) filtering (default nearest)\n"
            "  --render-filter-picture nearest|bilinear|sharp  native: movies and pictures shown from VRAM (the title,\n"
-           "                    the logos, the loading picture) scaled to the window (default bilinear)\n"
+           "                    the logos, the loading picture) scaled to the window (default sharp)\n"
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
@@ -1172,7 +1172,7 @@ static const char settings_template[] =
     "# pictures shown from VRAM (movies, the title, the loading picture) nearest|bilinear|sharp\n"
     "filter = " FILTER_3D_DEFAULT_NAME "\n"
     "filter_2d = nearest\n"
-    "filter_picture = bilinear\n"
+    "filter_picture = sharp\n"
     "# 1 (retail's fog and map range) .. 16: the fog and the map's range extend N times\n"
     "draw_distance = 1\n"
     "# horizontal field of view in degrees, measured at 4:3 (wider screens see more at the sides),\n"
@@ -1259,8 +1259,8 @@ static const char settings_template[] =
     "stats_side = auto\n"
     "stats_scale = 100\n"
     "# the game's ticks a second, and so its speed (walking, turning, enemies, timers; not the music): 12, 15, 20 or\n"
-    "# 30. The PS1 caps it at 20 and fell below wherever a frame took longer than 50 ms; 15 is a typical rate there\n"
-    "tick_rate = 15\n"
+    "# 30. 20 is the PS1's limit; it fell below wherever a frame took longer than 50 ms, and 15 is a typical rate there\n"
+    "tick_rate = 20\n"
     "# the sound's volume in percent (Master), over the three below\n"
     "volume = 100\n"
     "# the music's volume in percent (the title's, the opening text's)\n"
@@ -1893,7 +1893,7 @@ int render_options_done(void) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
     }
     if (render_settings.tick_rate == 0) {
-        render_settings.tick_rate = port_options.headless ? 20 : 15;
+        render_settings.tick_rate = 20; /* (the PS1's limit) */
     }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;

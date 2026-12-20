@@ -427,7 +427,7 @@ The owner's request (12-07): the area's name above the minimap, in the game's ow
   `area_state.loading` or `area_state.entry_fade_start` set, from the load through the blackout and the game's own
   title card, `src/game/gfx/fade.c`), then faded in over a fifth of a second. It follows the minimap in the PS1 look
   and the oracle too. Display only: it reads the game's memory and writes nothing.
-- **The switch:** `automap_minimap_area_name` (default 1), the Map tab's Area Name row, `--automap-area-name 0|1`.
+- **The switch:** `automap_minimap_area_name` (default 1), the Area Name row (F1 > Interface > Minimap), `--automap-area-name 0|1`.
 - **The log:** `[automap] minimap name: "SHOWN" for "TITLE" (whole|short|cut), T px a texel, W of B px wide (B: the
   frame's inside), at X,Y in WxH; world "WORLD" at X,Y` (the world's line, "" none) whenever any of it changes (the tests read it).
 
@@ -484,7 +484,7 @@ inferred from the disc (`automap_area_depth`, `port/automap/automap.c`):
 ### Settings
 
 The keys follow the renderer's pattern: `port_automap_set_option` and `port_automap_get_option` behind `set_option`
-and `render_get_option` (`port/render/render.c`). They are in `settings.ini` and the F1 menu's Map tab, and the
+and `render_get_option` (`port/render/render.c`). They are in `settings.ini` and F1 > Interface (Map and Minimap), and the
 command line wins over the file.
 
 | Key | Values | Default | Meaning |
@@ -810,7 +810,7 @@ count ("area NN items: N on the ground, M more with the items cheat"): 43 over 1
 
 ## The cheats
 
-Six settings (`automap_cheat_*`, the F1 menu's Map tab under "Cheats", `settings.ini`), all off by default, meant to
+Six settings (`automap_cheat_*`, F1 > Cheats, or the developers' menu's Interface tab, `settings.ini`), all off by default, meant to
 stand in for an online guide as KF4 holyland's do. `--automap-cheats` turns all six on for a run and
 `--automap-cheat NAME[,...]` some; both are settings, so the command line wins over the file (`port/render/render.c`
 takes them). The map only reads the game: no cheat changes what the game does.
@@ -856,7 +856,7 @@ creature (table A). The entry's index is its place in the area's file, so it is 
 
 **To add a hint:**
 
-1. turn on the `ids` and `hints` cheats (the Map tab, or `--automap-cheat ids,hints`);
+1. turn on the `ids` and `hints` cheats (the developers' menu's Interface tab, or `--automap-cheat ids,hints`);
 2. open the full map (M) and point at the door, item or creature: its label ends "(object #N in area A)" (or
    "item #N", "creature #N");
 3. add a line to the `hints` table in `port/automap/automap_guide.c`:
@@ -988,7 +988,7 @@ save state holds.
 ### The trail
 
 The walked floor ("Walked" above) is the trail the player leaves. The owner's call: it is optional, in three modes
-(`automap_trail`, the Map tab's Trail row):
+(`automap_trail`, the Trail row):
 
 | Mode | Shows |
 |---|---|
@@ -1151,7 +1151,7 @@ higher, coloured as follows:
   (`tools/automap/cheat_settings.ini`), the hints cheat from the command line (it wins), and a hint for area 12's
   object #2 from the test's hints file (`tools/automap/test_hints.txt`, not the shipped table): the door's label is
   "Door", the hint's two lines and its id. Picture in `test_automap/cheats/oracle`.
-- `automap_menu_cheats` (native, 1280x960): the Map tab, and the same scrolled to its end (`--ui-shot map:end@V`) with
+- `automap_menu_cheats` (native, 1280x960): the Map rows (`map`, now Interface), and the same scrolled to its end (`--ui-shot map:end@V`) with
   the cheat rows, two of them on from the command line.
 - `st_automap_test` (`port/automap/tests/test_plan.c`) builds plans from synthetic collision parts. It checks:
   - a room: the floor, the walls on its edges, the open cells;
@@ -1242,7 +1242,7 @@ higher, coloured as follows:
   every cheat, the key events); the second loads its first state without the map and reaches the same second
   state. The map and its keys change nothing in the game.
 - `menu_settings` also writes `automap`, `automap_minimap_corner`, `automap_fog_reach`, `automap_cheat_ids`,
-  `automap_cheat_secrets`, `automap_trail` and `automap_trail_steps` as the Map tab does.
+  `automap_cheat_secrets`, `automap_trail` and `automap_trail_steps` as the F1 menu does.
 - `state_automap` and the other state round trips compare states with `st_state_tool same`, which leaves out the
   `amap` section (a run with the map and one without hold the same game).
 - The state comparison with PCSX-Redux (`tools/state-compare`, every schedule, `--port-only`) runs with

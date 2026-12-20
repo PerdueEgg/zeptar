@@ -157,9 +157,9 @@ picture is N x 240 lines at that shape.
 
 | Setting | Values | Default | |
 | --- | --- | --- | --- |
-| `filter` (3D) | nearest, bilinear, 3point, sharp, bicubic | bicubic (was bilinear; [M2_TEXTURES.md](M2_TEXTURES.md)) | sharp, bicubic and `texture_aa`: [M2_TEXTURES.md](M2_TEXTURES.md). 3point: the N64's three-tap filter (the triangle of the texel square the sample falls in; three CLUT lookups; transparent texels weighed out and the taps kept inside the face's texel rectangle, as bilinear does) |
+| `filter` (3D) | nearest, bilinear, 3point, sharp, bicubic | sharp (was bicubic, bilinear before that; [M2_TEXTURES.md](M2_TEXTURES.md)) | sharp, bicubic and `texture_aa`: [M2_TEXTURES.md](M2_TEXTURES.md). 3point: the N64's three-tap filter (the triangle of the texel square the sample falls in; three CLUT lookups; transparent texels weighed out and the taps kept inside the face's texel rectangle, as bilinear does) |
 | `filter_2d` | nearest, bilinear | nearest | unchanged (M2e) |
-| `filter_picture` | nearest, bilinear, sharp | bilinear | sharp: sharp bilinear in `vram_fs`: each texel an integer-scaled block, blended only across the last output pixel of its edge (no blur, no uneven pixels at non-integer scales); for the movies, the title, the loading picture, the saved screen's fallback |
+| `filter_picture` | nearest, bilinear, sharp | sharp (was bilinear) | sharp: sharp bilinear in `vram_fs`: each texel an integer-scaled block, blended only across the last output pixel of its edge (no blur, no uneven pixels at non-integer scales); for the movies, the title, the loading picture, the saved screen's fallback |
 
 The PS1 look is nearest everywhere, as before.
 
@@ -178,13 +178,13 @@ Every key of `set_option` (`render.c`) is a command-line option and a line of th
 | `scale` | `--render-scale` | 0 (the window's), N (N x 240) | 0 |
 | `msaa` | `--msaa` | 0 (off), 2, 4, 8 | 4 |
 | `supersample` | `--supersample` | 1 (off) .. 4 | 1 |
-| `filter` | `--render-filter` | nearest, bilinear, 3point, sharp, bicubic | bicubic ([M2_TEXTURES.md](M2_TEXTURES.md)) |
+| `filter` | `--render-filter` | nearest, bilinear, 3point, sharp, bicubic | sharp ([M2_TEXTURES.md](M2_TEXTURES.md)) |
 | `shield_size` | `--shield-size` | 60 .. 100 | 100 | the first-person shield's size in percent (modern): scaled about its grip so a raised shield covers less of the screen; 100 is the PS1's |
 | `shield_ghost` | `--shield-ghost` | 0, 1 | 0 | the first-person shield drawn 65% opaque (modern), whatever its texels' STP bits, and unlit (no lighting highlights) |
 | `sharpness` | `--sharpness` | 0 .. 100 (filter sharp: 100 crispest, 0 bilinear) | 100 |
 | `texture_aa` | `--texture-aa` | 1 (off), 2, 4, 8, 16 | 4 |
 | `filter_2d` | `--render-filter-2d` | nearest, bilinear | nearest |
-| `filter_picture` | `--render-filter-picture` | nearest, bilinear, sharp | bilinear |
+| `filter_picture` | `--render-filter-picture` | nearest, bilinear, sharp | sharp |
 | `draw_distance` | `--draw-distance` | 1 .. 16 | 1 (retail's fog and range) |
 | `smooth_shading`, `texture_deband`, `dither`, `ssao`, `darkness`, `fog_shape`, `vignette`, `film_grain` | `--smooth-shading` ... | see [M2_LIGHTING.md](M2_LIGHTING.md) | 1, 1, 1, 0, 0, planar, 0, 0 |
 | `crt` | `--crt` | off, subtle, strong, custom (section 12) | off |

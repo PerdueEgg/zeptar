@@ -1,0 +1,14 @@
+# Quit to Desktop (player_menu_quit; --ui-open quit): one press only asks; a double press at once, and a press after
+# leaving the section and coming back, ask again; then a second press a moment later quits.
+420 key down Return
+422 key up Return
+426 key down Return
+428 key up Return
+480 key down E
+482 key up E
+500 key down Q
+502 key up Q
+520 key down Return
+522 key up Return
+580 key down Return
+582 key up Return

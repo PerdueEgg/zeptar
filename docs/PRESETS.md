@@ -116,11 +116,11 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `scale` | Display > Internal Resolution | a | 1 | 0 | 0 | Classic: the PS1's 240 lines, also with the PS1 look turned off later. |
 | `msaa` | Graphics > MSAA | a | 0 | 4 | 4 | |
 | `supersample` | Graphics > Supersampling | c | - | - | - | Hardware: costs N x N the pixels, so it stays the player's call. |
-| `filter` | Graphics > 3D Textures | a | nearest | bicubic | bicubic | |
+| `filter` | Graphics > 3D Textures | a | nearest | sharp | sharp | Crisp texels with smooth edges: the pixel art kept, without the stair steps. The default too (the owner's choice, 12-19; bicubic before). |
 | `sharpness` | Graphics > Sharpness | a | 100 | 100 | 100 | Only with Sharp; its default everywhere. |
 | `texture_aa` | Graphics > Anisotropic Filtering | a | 1 | 4 | 4 | |
 | `filter_2d` | Graphics > 2D Graphics | a | nearest | nearest | nearest | Nearest is the better look for the pixel art too. |
-| `filter_picture` | Graphics > Movies | a | nearest | bilinear | bilinear | |
+| `filter_picture` | Graphics > Movies | a | nearest | sharp | sharp | The same reason: no blur, and no uneven pixels at sizes that are not whole. The default too (12-19; bilinear before). |
 | `draw_distance` | Graphics > Draw Distance | a\* | 1 | 1 | 1 | Borderline. The fog is the tower's atmosphere, and the M2 decision was retail fog by default. |
 | `fov` | Graphics > Field of View | a\* | 56 | 56 | 56 | Borderline. Wider changes what you see around you; 56 is the PS1's. |
 | `smooth_shading` | Graphics > Smooth Shading | a | 0 | 1 | 1 | |
@@ -137,55 +137,55 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `crt_mask_kind` | Display > Mask Type | c | - | - | - | Personal: as Scanlines. |
 | `crt_curvature` | Display > Curvature | c | - | - | - | Personal: as Scanlines. |
 | `crt_glow` | Display > Glow | c | - | - | - | Personal: as Scanlines. |
-| `status_display` | Graphics > Status Timers | b | 0 | 0 | 1 | Borderline: display only, but it tells you more (seconds left) than the PS1 did. |
+| `status_display` | Interface > Status Timers | b | 0 | 0 | 1 | Borderline: display only, but it tells you more (seconds left) than the PS1 did. |
 | `message_dim` | Graphics > Inscription Dimming | a | 0 | 1 | 1 | Fixes a PS1 flash; reads the same. |
-| `interpolate` | Frame Rate > Interpolate | a | 0 | 1 | 1 | The high frame rate. The game still ticks at its own rate. Classic sets it off itself: the PS1 look no longer does (12-13), so Classic's 20 fps is this row's. |
-| `vsync` | Frame Rate > V-Sync | c | - | - | - | Hardware. |
-| `frame_cap` | Frame Rate > Frame Cap | c | - | - | - | Hardware. |
-| `extrapolate_camera` | Frame Rate > Extrapolate Camera | a\* | 0 | 0 | 0 | Borderline: can overshoot, and is one of the mouse-jitter suspects (WRAPUP). |
-| `smooth_texture_anim` | Frame Rate > Smooth Texture Animation | a | 0 | 1 | 1 | Borderline but picture only: the lava moves between the ticks. |
-| `show_fps` | Frame Rate > FPS Counter | c | - | - | - | Personal. |
+| `interpolate` | Display > Interpolate | a | 0 | 1 | 1 | The high frame rate. The game still ticks at its own rate. Classic sets it off itself: the PS1 look no longer does (12-13), so Classic's 20 fps is this row's. |
+| `vsync` | Display > V-Sync | c | - | - | - | Hardware. |
+| `frame_cap` | Display > Frame Cap | c | - | - | - | Hardware. |
+| `extrapolate_camera` | Display > Extrapolate Camera | a\* | 0 | 0 | 0 | Borderline: can overshoot, and is one of the mouse-jitter suspects (WRAPUP). |
+| `smooth_texture_anim` | Display > Smooth Texture Animation | a | 0 | 1 | 1 | Borderline but picture only: the lava moves between the ticks. |
+| `show_fps` | Display > FPS Counter | c | - | - | - | Personal. |
 | `volume` | Audio > Master Volume | c | - | - | - | Personal. |
 | `music_volume` | Audio > Music | c | - | - | - | Personal. |
 | `sfx_volume` | Audio > Sound Effects | c | - | - | - | Personal. |
 | `video_volume` | Audio > Video and Voices | c | - | - | - | Personal. |
 | `mute_footsteps` | Audio > Mute Footsteps | c | - | - | - | Personal. |
-| `tick_rate` | Gameplay > Tick Rate | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is the PS1's typical 15. |
+| `tick_rate` | Gameplay > Game Speed | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is 20, the PS1's limit (15 until 12-19). |
 | `skip_area_blackout` | Gameplay > Skip Blackout | b | 0 | 0 | 1 | A convenience, though display only. |
 | `auto_key` | Gameplay > Auto Unlock | b | 0 | 0 | 1 | |
-| `potions_first` | Gameplay > Potions First | b | 0 | 0 | 1 | |
-| `two_handed_note` | Gameplay > Two-Handed Note | b | 0 | 0 | 1 | |
-| `fast_menu_loads` | Gameplay > Instant Menus | b | 0 | 0 | 1 | |
+| `potions_first` | Interface > Potions First | b | 0 | 0 | 1 | |
+| `two_handed_note` | Interface > Two-Handed Note | b | 0 | 0 | 1 | |
+| `fast_menu_loads` | Interface > Instant Menus | b | 0 | 0 | 1 | |
 | `shield_size` | Gameplay > Shield Size | a\* | 100 | 100 | 100 | Borderline: a smaller shield shows more of the screen while blocking. |
 | `shield_ghost` | Gameplay > Transparent Shield | a\* | 0 | 0 | 0 | Borderline: as Shield Size. |
-| `stats_overlay` | Gameplay > Stats Panels | b | 0 | 0 | 1 | The extended stats. |
-| `stats_compare` | Gameplay > Compare | b | 1 | 1 | 1 | What the panels show once on: on in every preset, so turning the panels on later shows them whole. |
-| `stats_special` | Gameplay > Special | b | 1 | 1 | 1 | As Compare. |
+| `stats_overlay` | Interface > Stats Panels | b | 0 | 0 | 1 | The extended stats. |
+| `stats_compare` | Interface > Compare | b | 1 | 1 | 1 | What the panels show once on: on in every preset, so turning the panels on later shows them whole. |
+| `stats_special` | Interface > Special | b | 1 | 1 | 1 | As Compare. |
 | `stats_spoilers` | Cheats > Spoilers | cheat | - | - | - | Level 2 tells creatures' weaknesses before you meet them. |
-| `stats_side` | Gameplay > Panel Position | c | - | - | - | Personal layout. |
-| `stats_scale` | Gameplay > Panel Text Size | c | - | - | - | Personal. |
+| `stats_side` | Interface > Panel Position | c | - | - | - | Personal layout. |
+| `stats_scale` | Interface > Panel Text Size | c | - | - | - | Personal. |
 | `fix_weapon_element` | Gameplay > Weapon Elements | b | 0 | 0 | 1 | Changes play: a retail bug fixed. |
 | `fix_focus_speed` | Gameplay > Focus and Speed Gauges | b | 0 | 0 | 1 | Changes play: a retail bug fixed. |
 | `fix_magic_attack_display` | Gameplay > Magic Attack Display | b | 0 | 0 | 1 | Display only, but a stat fix. |
-| `menu_pause` | Gameplay > Pause While Open | c | - | - | - | Personal. |
-| `ui_scale` | Gameplay > Menu Size | c | - | - | - | Personal. |
+| `menu_pause` | General > Pause While Open | c | - | - | - | Personal. |
+| `ui_scale` | Interface > Menu Size | c | - | - | - | Personal. |
 | `stick_controls` | Controls > Stick Controls | b | tank | twin | twin | Both are analog. Classic keeps the PS1's layout; the others take the modern one (the owner's choice, though it changes how a controller plays in Classic + Visuals). |
 | `stick_turn_speed` | Controls > Stick Turn Speed | c | - | - | - | Personal. |
 | `stick_invert_x` | Controls > Invert Right Stick X | c | - | - | - | Personal. |
 | `stick_invert_y` | Controls > Invert Right Stick Y | c | - | - | - | Personal. |
 | `pad_glyphs` | Controls > Button Prompts | c | - | - | - | Personal (the controller in hand). |
-| `automap` | Map > Automap | b | 0 | 0 | 1 | |
-| `automap_minimap` | Map > Minimap | b | 1 | 1 | 1 | Shown only with the automap on: on in every preset, so turning the automap on later brings the minimap. |
-| `automap_pause` | Map > Pause While Open | c | - | - | - | Personal. |
-| `automap_full_opacity` | Map > Full Map Opacity | c | - | - | - | Personal. |
-| `automap_fog_reach` | Map > Fog Reach | c | - | - | - | Personal. |
-| `automap_trail` | Map > Trail | c | - | - | - | Personal. |
-| `automap_trail_steps` | Map > Recent Trail Length | c | - | - | - | Personal. |
-| `automap_minimap_corner` | Map > Position | c | - | - | - | Personal layout. |
-| `automap_minimap_size` | Map > Size | c | - | - | - | Personal layout. |
-| `automap_minimap_zoom` | Map > Range | c | - | - | - | Personal layout. |
-| `automap_minimap_opacity` | Map > Opacity | c | - | - | - | Personal layout. |
-| `automap_minimap_area_name` | Map > Area Name | c | - | - | - | Borderline: part of the minimap's look; on by default. |
+| `automap` | Interface > Automap | b | 0 | 0 | 1 | |
+| `automap_minimap` | Interface > Minimap | b | 1 | 1 | 1 | Shown only with the automap on: on in every preset, so turning the automap on later brings the minimap. |
+| `automap_pause` | Interface > Pause While Open | c | - | - | - | Personal. |
+| `automap_full_opacity` | Interface > Full Map Opacity | c | - | - | - | Personal. |
+| `automap_fog_reach` | Interface > Fog Reach | c | - | - | - | Personal. |
+| `automap_trail` | Interface > Trail | c | - | - | - | Personal. |
+| `automap_trail_steps` | Interface > Recent Trail Length | c | - | - | - | Personal. |
+| `automap_minimap_corner` | Interface > Position | c | - | - | - | Personal layout. |
+| `automap_minimap_size` | Interface > Size | c | - | - | - | Personal layout. |
+| `automap_minimap_zoom` | Interface > Range | c | - | - | - | Personal layout. |
+| `automap_minimap_opacity` | Interface > Opacity | c | - | - | - | Personal layout. |
+| `automap_minimap_area_name` | Interface > Area Name | c | - | - | - | Borderline: part of the minimap's look; on by default. |
 | `automap_cheat_reveal` | Cheats > Reveal Map | cheat | - | - | - | |
 | `automap_cheat_items` | Cheats > Items | cheat | - | - | - | |
 | `automap_cheat_creatures` | Cheats > Creatures | cheat | - | - | - | |
@@ -207,7 +207,7 @@ Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`),
 - Status timers: Remake only (they tell more than the PS1 did).
 - Smooth texture animation: picture only, so on in Classic + Visuals.
 - Extrapolate camera: off everywhere until the mouse jitter is understood.
-- Tick rate: never touched (game speed).
+- Game speed (`tick_rate`): never touched.
 - Area name over the minimap: never touched.
 - Supersampling: never touched (hardware).
 - The PS1 look and the frame rate (WRAPUP "PS1 mode: allow an fps unlock", decided 12-13): the PS1 look is the

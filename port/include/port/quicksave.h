@@ -56,6 +56,12 @@ typedef struct {
 /* Requests (the keys, the F1 menu): F2 into the current save slot's ring, F4 its newest */
 void port_quick_request_save(void);
 void port_quick_request_load(void);
+/* The F1 menu's General (port/ui/general_rows.cpp), in a slot it names: Quick Save into that slot's ring (only the
+ * current slot, or one with no saves in it: another playthrough's ring is never written), Quick Load of that slot's
+ * newest (path NULL) or of one member of its ring. The slot becomes the current one once the save is written or the
+ * load is done, as on the Save and Load screens */
+void port_quick_request_save_in(int slot);
+void port_quick_request_load_from(int slot, const char *path);
 /* F9/Shift+F9: the next or previous teleport target (shown on screen); F10: go there */
 void port_teleport_cycle(int step);
 void port_teleport_go(void);

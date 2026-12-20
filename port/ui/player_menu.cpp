@@ -19,6 +19,7 @@
 
 #include "game_art.h"
 #include "game_font.h"
+#include "general_rows.h"
 #include "guide.h"
 #include "menu_fonts.h"
 #include "key_caps.h"
@@ -214,6 +215,8 @@ struct Menu {
     bool guide_reading = false;
     float guide_scroll_logged = -1.0f;
     bool end_wanted = false;    // (show_end) the rows scrolled to their end
+    int scrolled_page = -1;     // the section the rows' scroll is of (scroll_to_focus)
+    int top_row = -1;           // (an older section's id opened) the heading kept at the top until any input, or -1
     Device device = Device::keyboard;
     // (the save screens) keys and controller buttons held as a screen, its next page or a question showed: their
     // presses are ignored until they are let go, so the press that opened it does not also choose in it
@@ -458,10 +461,10 @@ void click_logo() {
     }
     menu.logo_count = 0;
     menu.logo_flash_for_ms = logo_flash_done_ms;
+    const std::string shown = menu.rows->section_id(menu.model->section());
     menu::menu_apply("cheats_shown", PlayerRows::cheats_shown() ? "0" : "1");
     port_menu_sound(PORT_MENU_SOUND_CONFIRM);
-    int section = menu.model->section();
-    menu.model->open_at(section < menu.rows->section_count() ? section : 0); // (on Cheats as it hides: the first)
+    menu.model->open_at(menu.rows->section_of(shown.c_str())); // (the same section; on Cheats as it hides: the first)
     log_cheat_rows();
 }
 
@@ -895,7 +898,7 @@ void value_rml(std::string &out, const ViewRows &rows, int s, int r, const RowSh
                       4.0f + rows.number_fraction(s, r) * 83.0f);
         out += focused ? arrow_left : "<arrow class=\"unlit\">&lt;</arrow>";
         out += "<slider" + attr("data-row", r) + attr("data-bar", 1) + "><img class=\"bar\" src=\"game-art:slider\"/>" +
-               std::string(knob) + "</slider><number>";
+               std::string(knob) + "<lit/></slider><number>";
         escaped(out, rows.value_text(s, r));
         out += "</number>";
         out += focused ? arrow_right : "<arrow class=\"unlit\">&gt;</arrow>";
@@ -940,7 +943,9 @@ std::string rows_rml() {
     for (int r = 0; r < rows.row_count(s); r++) {
         RowShape shape = rows.shape(s, r);
         if (shape.kind == RowKind::heading || shape.kind == RowKind::note) {
-            out += shape.kind == RowKind::heading ? (r == 0 ? "<heading class=\"first\">" : "<heading>") : "<note>";
+            out += shape.kind == RowKind::note ? "<note"
+                                               : r == 0 ? "<heading class=\"first\"" : "<heading";
+            out += " id=\"row-" + std::to_string(r) + "\">";
             escaped(out, rows.label(s, r));
             out += shape.kind == RowKind::heading ? "</heading>" : "</note>";
             continue;
@@ -1008,6 +1013,11 @@ std::string help_rml() {
     escaped(out, rows.help(s, r));
     out += "</p>";
     std::string note = rows.help_note(s, r);
+    if (model().list_open() && r == model().row()) {
+        if (std::string marked = rows.choice_note(s, r, model().list_choice()); !marked.empty()) {
+            note = marked;
+        }
+    }
     if (!note.empty()) {
         out += "<n>";
         escaped(out, note);
@@ -1372,6 +1382,9 @@ void write_page() {
     }
     menu.rows->tick();
     model().rows_changed();
+    if (menu.in_setup || std::strcmp(menu.rows->section_id(menu.model->section()), "quit") != 0) {
+        quit_let_go();
+    }
     if (menu.body_setup != menu.in_setup) {
         menu.document->SetClass("setup", menu.in_setup);
         menu.body_setup = menu.in_setup;
@@ -1418,6 +1431,11 @@ void write_page() {
 // The focused row (and its open list) into view after a key moved it; not after the pointer did
 void scroll_to_focus() {
     Rml::Element *rows = menu.document->GetElementById("rows");
+    int page = menu.in_saves ? -2 : menu.in_setup ? -3 - model().section() : model().section();
+    if (rows != nullptr && page != menu.scrolled_page) {
+        menu.scrolled_page = page;
+        rows->SetScrollTop(0.0f); // (another section starts at its top, not where the last one was scrolled to)
+    }
     if (menu.end_wanted && guide_shown()) {
         // (--ui-shot guide:end: the page at its end, the topics as they are)
         if (Rml::Element *page = guide_page()) {
@@ -1443,6 +1461,14 @@ void scroll_to_focus() {
         if (Rml::Element *element = menu.document->GetElementById("row-" + std::to_string(menu.saves->focused_row()))) {
             element->ScrollIntoView(nearest);
         }
+        return;
+    }
+    if (menu.top_row >= 0 && !menu.in_setup) {
+        // (an older section's id: the heading over its rows at the top, where the focus has not moved since)
+        if (Rml::Element *heading = menu.document->GetElementById("row-" + std::to_string(menu.top_row))) {
+            heading->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Start, Rml::ScrollAlignment::Nearest));
+        }
+        menu.scroll_wanted = false;
         return;
     }
     int row = model().row();
@@ -1750,9 +1776,19 @@ bool open(const char *section_id) {
         if (section < 0) {
             return false;
         }
-        if (section != menu.model->section() || !menu.open) {
+        int heading = menu.rows->heading_of(section, section_id);
+        if (section != menu.model->section() || !menu.open || heading >= 0) {
             menu.model->open_at(section);
         }
+        // (an older section's id: its first row that can be used, under its heading)
+        for (int row = heading + 1; heading >= 0 && row < menu.rows->row_count(section); row++) {
+            RowShape shape = menu.rows->shape(section, row);
+            if (shape.enabled && shape.kind != RowKind::heading && shape.kind != RowKind::note) {
+                menu.model->open_at_slot(section, row, 0);
+                break;
+            }
+        }
+        menu.top_row = heading;
     }
     if (!menu.open) {
         menu.open = true;
@@ -1763,6 +1799,7 @@ bool open(const char *section_id) {
         menu.hover_row = -1;
         menu.opened_ms = SDL_GetTicks();
         hint_done();
+        general_rows_opened();
         if (!menu.in_setup) {
             log_cheat_rows();
         }
@@ -1865,7 +1902,9 @@ void close() {
     menu.shown_ms = 0;
     show_menu(1.0f);
     menu.end_wanted = false;
+    menu.top_row = -1;
     menu.guide_reading = false;
+    quit_let_go();
     menu.model->release_number(); // (a held bar: its value kept)
     if (menu.model->list_open()) {
         menu.model->press(MenuInput::back);
@@ -1982,6 +2021,10 @@ bool has_section(const char *section_id) {
     return player_section_exists(section_id);
 }
 
+const char *section_now(const char *section_id) {
+    return player_section_now(section_id);
+}
+
 const char *section_ids() {
     return player_section_ids();
 }
@@ -1993,6 +2036,9 @@ bool event_open(const SDL_Event &e);
 bool event(const SDL_Event &e) {
     if (!menu.open) {
         return false;
+    }
+    if (is_input(e.type)) {
+        menu.top_row = -1;
     }
     PreviewWatch watch;
     bool taken = event_open(e);
@@ -2037,6 +2083,9 @@ bool event_now(const SDL_Event &e) {
         int input = key_input(e.key.scancode, e.key.mod);
         if (e.key.scancode == SDL_SCANCODE_C && on_lighting() && !e.key.repeat) {
             input = int(MenuInput::clear); // (Compare)
+        }
+        if (e.key.repeat && input == int(MenuInput::confirm)) {
+            break; // (a key held down confirms once)
         }
         if (input >= 0) {
             menu.device = Device::keyboard;
@@ -2188,7 +2237,7 @@ void draw(int w, int h, float size) {
         open_setup(true, nullptr); // (Display's Run Setup)
     }
     if (take_close_request()) {
-        close(); // (Cheats' Teleport)
+        close(); // (Quick Save, Quick Load, Teleport)
         return;
     }
     {

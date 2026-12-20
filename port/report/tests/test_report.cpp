@@ -213,6 +213,72 @@ std::string newer_now() {
     return port_update_newer();
 }
 
+std::string status_now() {
+    port_update_reload();
+    return port_update_status();
+}
+
+bool says(const std::string &text, const char *part) {
+    return text.find(part) != std::string::npos;
+}
+
+// Check for Updates, the test in the launcher's place (launcher/update_request.h)
+void update_checks(const fs::path &data, const std::string &page) {
+    const fs::path ask = data / "update-check.json", answer = data / "update-checked.json";
+    std::error_code error;
+    auto asked = [&] { return launcher::update_ask_take(ask); };
+
+    set_env("ZEPTAR_UPDATE_TEST_VERSION", "");
+    check("a developer's build does not check", says(port_update_check_blocked(), "release build"));
+    set_env("ZEPTAR_UPDATE_TEST_VERSION", "0.1.0");
+    set_env("ZEPTAR_LAUNCHER", "");
+    check("nor one without the launcher", says(port_update_check_blocked(), "Requires the launcher"));
+    port_update_check_start();
+    check("... and asks nothing", !fs::exists(ask) && !port_update_checking());
+    set_env("ZEPTAR_LAUNCHER", "1");
+    set_env("ZEPTAR_UPDATE_CHECK", "0");
+    check("nor with ZEPTAR_UPDATE_CHECK=0", says(port_update_check_blocked(), "turned off"));
+    set_env("ZEPTAR_UPDATE_CHECK", "");
+
+    std::ofstream(data / "update.json", std::ios::binary) << "{}";
+    check("no check yet: it does not say up to date", says(status_now(), "No update check"));
+    write_cache(data, "v0.2.0", page, "v0.2.0");
+    check("a skipped release: it says so", says(status_now(), "v0.2.0 was skipped") && newer_now().empty());
+
+    // the skipped release found again by a check
+    check("a check can be asked for", port_update_check_blocked()[0] == 0);
+    (void)launcher::update_answer_write(answer, "an earlier run's", true);
+    port_update_check_start();
+    const std::optional<std::string> first = asked();
+    check("the launcher reads the request", first.has_value() && !fs::exists(ask));
+    check("checking", port_update_checking() && says(status_now(), "Checking") &&
+                          says(port_update_check_blocked(), "Checking"));
+    port_update_check_start();
+    check("a second press while checking asks nothing", !asked());
+    set_env("ZEPTAR_UPDATE_TEST_WAIT_MS", "0"); // (the next look at once; the wait runs out, the answer is late)
+    check("no answer in time", !port_update_checking() && says(status_now(), "did not answer"));
+    check("the launcher's answer is written", launcher::update_answer_write(answer, *first, true));
+    check("a late answer counts, the skipped release shows", !port_update_checking() && newer_now() == "v0.2.0" &&
+                                                                 says(status_now(), "v0.2.0 is available"));
+    set_env("ZEPTAR_UPDATE_TEST_WAIT_MS", "");
+    check("not again at once", says(port_update_check_blocked(), "Available again in"));
+    port_update_check_start();
+    check("... and nothing is asked", !asked());
+
+    // up to date, then a failure
+    set_env("ZEPTAR_UPDATE_TEST_WAIT_MS", "0");
+    write_cache(data, "v0.1.0", page, "");
+    for (bool ok : {true, false}) {
+        port_update_check_start();
+        const std::optional<std::string> id = asked();
+        check("asked again", id.has_value());
+        (void)launcher::update_answer_write(answer, id.value_or(""), ok);
+        (void)port_update_checking();
+        check(ok ? "up to date" : "a failed check says so", says(status_now(), ok ? "up to date" : "check failed"));
+    }
+    set_env("ZEPTAR_UPDATE_TEST_WAIT_MS", "");
+}
+
 void updates(const fs::path &root) {
     const fs::path data = root / "update_data";
     std::error_code error;
@@ -272,6 +338,7 @@ void updates(const fs::path &root) {
     check("Update under the launcher asks the game to quit", port_update_quit_wanted() == 1);
     const std::optional<std::string> taken = launcher::update_request_take(data / "update-request.json");
     check("the launcher reads the request: v0.2.0", taken && *taken == "v0.2.0");
+    update_checks(data, page);
     set_env("ZEPTAR_LAUNCHER", "");
     set_env("ZEPTAR_UPDATE_TEST_VERSION", "");
     set_env("ST_DATA_DIR", "");

@@ -310,13 +310,13 @@ void platform_pump(void) {
         if (port_controls_event(&e)) {
             continue; /* (the controls' own: a rebinding press, the click that takes the mouse back) */
         }
-        if (headless) {
-            continue;
+        if (headless && e.type != SDL_EVENT_QUIT) {
+            continue; /* (but for the F1 menu's Quit to Desktop, and Ctrl+C) */
         }
         switch (e.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            port_exit(0, "the window was closed");
+            port_exit(0, "the window was closed, or Quit to Desktop");
         case SDL_EVENT_KEY_DOWN:
             if (!e.key.repeat && (e.key.scancode == SDL_SCANCODE_F11 ||
                                      (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {

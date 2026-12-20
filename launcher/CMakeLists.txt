@@ -32,7 +32,7 @@ target_compile_options(st_monocypher PRIVATE -w -O2)
 # The launcher's parts without a window (no SDL): tested on their own (tests/launcher_test.cpp)
 add_library(st_launcher_core STATIC
     process.cpp game_process.cpp game_stopped.cpp report_lines.cpp setup_flow.cpp sha256.cpp release_update.cpp
-    curl_download.cpp)
+    curl_download.cpp update_check_thread.cpp)
 target_include_directories(st_launcher_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(st_launcher_core PRIVATE ${ST_LAUNCHER_FLAGS})
 target_compile_definitions(st_launcher_core PRIVATE ZEPTAR_VERSION="${ZEPTAR_VERSION}")
