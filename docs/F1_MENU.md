@@ -143,7 +143,7 @@ under the build while one is known; Report a Problem is Create Report and Includ
 ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
 `--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates,
 report`, and `cheats` while it is shown; the older `menu` opens
-Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
+Gameplay. `setup` and `setup-PAGE` (welcome, lighting, controls, display, ready) open the first-start setup's pages.
 
 ### The Guide
 

@@ -34,6 +34,7 @@
 #include "menu_rows.h"
 #include "pad_glyph_fonts.h"
 #include "player_menu.h"
+#include "setup_preview.h"
 #include "stats_view.h"
 
 #include <port/automap.h>
@@ -1055,6 +1056,10 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
     if (next == nullptr) {
         return 0;
     }
+    if (std::strcmp(arg, "--setup-preview-test") == 0 && player_menu::preview_test(next)) {
+        ++*i;
+        return 1;
+    }
     if (stats_view_parse_option(argc, argv, i)) {
         return 1; // (--stats-shot: port/ui/stats_view.cpp)
     }
@@ -1155,7 +1160,7 @@ extern "C" const char *menu_usage(void) {
            "                    framerate, audio, controls, bindings, gameplay, map, guide, updates, report,\n"
            "                    cheats), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
            "                    has: dev-display), or the first-start setup (setup, or setup-PAGE: welcome,\n"
-           "                    controls, display, ready)\n"
+           "                    lighting, controls, display, ready)\n"
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
            "                    over the game, as DIR/ui_TAB_VBLANK.png a few pictures later (headless too;\n"
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
@@ -1166,6 +1171,7 @@ extern "C" const char *menu_usage(void) {
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
            "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
            "                    screens' test); --kbm-events' clock goes on through the pause\n"
+           "  --setup-preview-test loading|fail  the setup's lighting preview never comes, or cannot be made (tests)\n"
            "  --ui-set VBLANK:KEY=VALUE[,...]  change a setting at that vblank as the menu does (tests);\n"
            "                    controls.KEY: a [controls] key as the F1 menu changes it\n"
            "  --automap-shot full@VBLANK|mini@VBLANK|tower@VBLANK[,...]  with --automap: open the full map (or wait\n"

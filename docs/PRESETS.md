@@ -1,6 +1,7 @@
 # The first-start setup and its presets
 
-On the first start Zeptar shows a short setup in the F1 menu's window: pick a preset, check the controls and the
+On the first start Zeptar shows a short setup in the F1 menu's window: pick a preset, tune the lighting over a still
+view of the game, check the controls and the
 display, and play. The other ports do the same (holyland, citadel and verdite1 all have one; this one copies their
 shape). Code: `port/ui/setup.h` (the pages and their flow), `port/render/presets.c` (the values below).
 
@@ -22,6 +23,7 @@ preset was picked (`preset = remake`) for F1 to show; it sets nothing by itself.
 | Page | What it asks |
 | --- | --- |
 | Presets | the three presets as cards; **Current Settings** (when there was a settings file); **Skip** (first start) or **Cancel** (run again) |
+| Lighting | Ambient Occlusion, Deeper Shadows, Darkness Shape, Smooth Shading, Vignette, Film Grain (the F1 rows themselves), and Compare: a panel at the left, a view of the game beside it (below). Not in the PS1 look, which turns them all off: Classic goes on to Controls, and the page stays dim in the sidebar |
 | Controls | Input Device: Keyboard and Mouse, Keyboard Only or Controller ([CONTROLS.md](CONTROLS.md) section 1). Picking one puts that scheme's default keys (or controller buttons) into Key Bindings at once, keeping the other kind's, and saves; it starts on the scheme picked last (on Controller when a controller was used). Then the mouse's sensitivity, look and invert (Keyboard and Mouse), a note naming the turn, look and examine keys as bound (Keyboard Only), or Stick Controls, Button Prompts and a note on the controller (Controller). Cancel puts the bindings back too |
 | Display | Fullscreen, PS1 Look, Aspect Ratio, Interpolate, MSAA (the F1 rows themselves) |
 | Finish | Finish |
@@ -51,7 +53,7 @@ game's plates as OPTIONS, port/ui/game_art.cpp), first start and Run Setup alike
   shows again next time. Raise `PORT_SETUP_VERSION` (`port/include/port/presets.h`) to show it to everyone again.
 - **Never in tests**: not headless, not under a test's input (`--kbm-events`, `--input`), not with `--ui-shot` or
   `--ui-open`, as the hint. `--first-start` shows it in any run; `--ui-shot setup@V` / `setup-PAGE@V` takes its
-  picture (pages: welcome, controls, display, ready).
+  picture (pages: welcome, lighting, controls, display, ready).
 - **`--preset classic|visuals|remake`** applies a preset over the settings file at the start and saves it there, as a
   card does (and marks the setup as done). The command line's own options still win over it.
 
@@ -60,10 +62,37 @@ game's plates as OPTIONS, port/ui/game_art.cpp), first start and Run Setup alike
 | Up / Down, W / S, d-pad, left stick | the row before / after |
 | Left / Right, A / D | change a value |
 | Enter, Space, F, Cross / A, a click | a card, Next, Finish; open a choice's list |
-| E / Q, Page Down / Up, Tab, R1 / L1 | the next / previous page (the Presets page is left by a card) |
+| E / Q, Page Down / Up, Tab, R1 / L1 | the next / previous page (the Presets page is left by a card the first time; come back to it, E goes on with nothing reset) |
+| C, Delete, Square / X | on the Lighting page: Compare on or off, whatever row has the focus |
 | Start | the next page |
 | Escape, Backspace, Circle / B, a right click | the page before; on the Presets page run again: Cancel |
 | a click on a page in the sidebar | that page, once reached |
+
+## The lighting preview
+
+The setup comes before the intro, when the game has no 3D view to show the lighting on. So the Lighting page shows a
+still one: the chapel of area 4, from the place and angle in `port/platform/setup_preview_child.c`. Only those
+numbers are in Zeptar; the scene is made from the player's disc each time.
+
+- **How**: a second, hidden Zeptar (`zeptar --setup-preview DISC`, started by Zeptar alone) runs the real game from
+  the disc with no window, sound, GPU, memory card, settings or files, teleports there, holds the view, and writes the
+  newest frame record and the VRAM to its output (`render_record_pack`, port/render/render_frame.c): the world and its
+  models, without creatures, their shadows, the hands or anything 2D. Then it ends. Zeptar reads it on a thread
+  (port/ui/setup_preview.cpp) and the native renderer draws that record under the page with the settings as they are
+  (`render_preview_show`), so each change shows at once.
+- **The player's own game** takes no part: it stays held where it was, and nothing of it is saved, swapped or put
+  back. That is why the boot goes on exactly as with no preview.
+- **When**: started as the setup opens, behind the Presets page, at a low priority. A page opened before it is ready
+  says "Loading preview..." and works as usual.
+- **In play** (Run Setup) the page shows the player's own view, with no second Zeptar.
+- **Without it** (it ended badly, took over 60 seconds or could not start): "Preview unavailable.", black beside the
+  page, every row usable. The log has the reason (`[menu] setup preview: none, ...`). With the oracle renderer the page
+  is passed, as in the PS1 look.
+- **Closing** the setup or the game ends a hidden Zeptar still running (on Windows also if Zeptar crashes: a job
+  object).
+- **Compare** draws the view with the page's six settings off (`render_lighting_bypass`); no setting is changed, and
+  a change of any of them or leaving the page ends it.
+- Draw Distance is not on the page: 3x changes this view by at most 8 of 255 steps.
 
 ## Every setting, by class
 
@@ -192,6 +221,11 @@ Not in the list: the developers' menu's own keys (`debug`, `automap_cheat_ids`),
   settings file; the keys pick each card in turn and walk to Finish; the written file must hold every value of this
   table's column for that preset, `setup_version = 1` and `preset = NAME`. A fourth run picks Skip and checks nothing
   of the table was written.
+- `setup_lighting_picture`, `_state`, `_again`, `_classic` (`cmake/setup_lighting_check.cmake`): the view follows Ambient
+  Occlusion and Deeper Shadows, and is black with no preview (`--setup-preview-test loading|fail`); the game's state
+  and the files written are the same with the preview, without it and (from the boot) without the setup, in the
+  opening movie and in a new game; Run Setup in play shows the game's view and Cancel puts every setting back;
+  Classic passes the page.
 - `setup_at_launch` (`tools/kbm/setup_at_launch.txt`): `--first-start` from the boot, no `--skip-frontend`: the
   setup opens at vblank 1 in STR.EXE, its sounds come from the disc's bank, Classic and Finish go through before the
   title.

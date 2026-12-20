@@ -849,6 +849,85 @@ row.focused detail {
 	color: #b8b8b8;
 }
 
+/* the Lighting page (body.lighting; `view` once there is a view beside it, undimmed): a panel at the left (its width:
+   player_menu.cpp panel_dp_w) with the rows, the focused row's help under them and the keys in two lines */
+body.lighting.view #shade {
+	display: none;
+}
+
+body.lighting #side {
+	display: none;
+}
+
+body.lighting #top {
+	left: 16dp;
+	right: 12dp;
+}
+
+/* (a change that could not be saved: two lines of the reading text in the panel's width) */
+body.lighting #status {
+	left: 134dp;
+	top: 0;
+	height: 20dp;
+	white-space: normal;
+	font-family: text;
+	font-size: 7dp;
+	line-height: 9dp;
+}
+
+body.lighting #rows {
+	left: 12dp;
+	right: 12dp;
+	bottom: 140dp;
+	padding-right: 4dp;
+}
+
+body.lighting #rows row label {
+	width: 35%;
+}
+
+body.lighting #rows row value {
+	width: 65%;
+	padding-left: 0;
+}
+
+body.lighting #rows row.action label {
+	width: 100%;
+}
+
+body.lighting #rows list {
+	margin-left: 35%;
+}
+
+body.lighting #help {
+	left: 12dp;
+	right: 12dp;
+	width: auto;
+	top: auto;
+	bottom: 46dp;
+	height: 88dp;
+	padding: 4dp 6dp 0 6dp;
+	border-left-width: 0;
+	border-top-width: 1dp;
+	border-top-color: rgba(80, 88, 96, 255);
+}
+
+body.lighting #help h {
+	margin-bottom: 2dp;
+}
+
+body.lighting #prompts {
+	left: 12dp;
+	right: 12dp;
+	height: 34dp;
+	bottom: 8dp;
+	white-space: normal;
+}
+
+body.lighting prompt {
+	margin: 0 4dp;
+}
+
 /* Next and Finish: apart from the rows above */
 row.next {
 	margin-top: 8dp;

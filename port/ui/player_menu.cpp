@@ -28,6 +28,7 @@
 #include "rml_imgui.h"
 #include "save_screen.h"
 #include "setup.h"
+#include "setup_preview.h"
 #include "stats_view.h"
 #include "ui_files.h"
 
@@ -44,6 +45,8 @@
 #define ZEPTAR_STRING(x) ZEPTAR_STRING2(x)
 
 extern "C" {
+int render_view_has_world(void); // (port/render/render.h: the setup's Lighting page)
+void render_lighting_bypass(int on);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
 int render_settings_found(void);
@@ -142,6 +145,7 @@ enum class Device { keyboard, pad };
 // theirs: the window and a margin (600 x 360 dp) as large as fits, so 3 pixels at 1080 lines and 4 at 1440 on a wide
 // picture, and the width's 600th on a 4:3 one (the window then centred with room above and below)
 constexpr int window_dp_w = 576, window_dp_h = 336;
+constexpr int panel_dp_w = 240; // the setup's Lighting page: a panel at the left, the game's view beside it
 constexpr float fit_dp_w = 600.0f, fit_dp_h = 360.0f;
 // The reading text's size (the rows, their lists and the help, menu_fonts.h's `text`) at Menu Size 100%: 25 pixels
 // at 1440 lines (4 a dp), the size the owner chose in play; and a row's line at least, 12dp, so a one-line row's text
@@ -175,6 +179,11 @@ struct Menu {
     std::unique_ptr<SetupFlow> setup;
     bool in_setup = false;
     bool body_setup = false; // the body's class "setup", as last set
+    // the setup's Lighting page (update_lighting): what is behind it in the next picture, and the body's classes
+    // "lighting" (1) and "lighting view" (2), as last set
+    SetupView view = SetupView::none;
+    bool was_lighting = false; // (update_lighting's last)
+    int body_lighting = 0;
     // the Load and Save screens (save_screen.h), in this window while the game waits in card_screen_run
     std::unique_ptr<SaveScreen> saves;
     bool in_saves = false;
@@ -189,6 +198,7 @@ struct Menu {
     // what each part was last given, so RmlUi lays out again only what changed
     std::string sections_rml, heading_rml, rows_rml, help_rml, status_rml, prompts_rml, version_rml, window_art;
     int window_w = 0, window_h = 0;
+    bool narrow = false; // (size_window) the Lighting page's panel
     bool no_help = false;
     float text_size = 0.0f; // the reading text's Menu Size (size_context)
     int mouse_x = -1, mouse_y = -1; // where the mouse last was (mouse_moved)
@@ -240,6 +250,54 @@ MenuModel &model() {
 }
 
 void end_setup();
+
+bool on_lighting() {
+    return menu.open && menu.in_setup && menu.setup->on_lighting();
+}
+
+// The setup's Lighting page: the view behind it. A game that shows its 3D world keeps its own picture (the setup run
+// again in play); else (the first start, the title) the preview's scene. After each input, so that the first picture
+// of the page has it, and each picture, for a preview that is ready since
+void update_lighting() {
+    bool lighting = on_lighting();
+    SetupView view = SetupView::none;
+    if (lighting && render_view_has_world()) {
+        view = SetupView::shown;
+    } else if (lighting) {
+        preview_start();
+        switch (menu.headless ? preview_wait() : preview_state()) {
+        case PreviewState::ready:
+            view = SetupView::shown;
+            break;
+        case PreviewState::loading:
+            view = SetupView::loading;
+            break;
+        default:
+            break;
+        }
+    }
+    preview_show(lighting && view == SetupView::shown && !render_view_has_world());
+    render_lighting_bypass(lighting && menu.setup->comparing());
+    if (view != menu.view || lighting != menu.was_lighting) {
+        menu.view = view;
+        menu.was_lighting = lighting;
+        if (lighting) {
+            port_log("[menu] setup: lighting view %s\n", view == SetupView::loading  ? "loading"
+                                                        : view == SetupView::none     ? "unavailable"
+                                                        : render_view_has_world()     ? "the game's"
+                                                                                      : "the preview");
+        }
+    }
+    if (menu.setup != nullptr) {
+        menu.setup->set_view(view);
+    }
+}
+
+// The setup is over (or closed): the game's own picture, the preview let go of
+void leave_lighting() {
+    update_lighting();
+    preview_stop();
+}
 
 // ---- Input -------------------------------------------------------------------------------------------------------
 void log_focus();
@@ -415,6 +473,7 @@ void end_setup() {
     menu::menu_apply("setup_version", version);
     bool again = menu.setup->again();
     menu.in_setup = false;
+    leave_lighting();
     menu.hover_row = -1;
     char preset[32] = "";
     render_get_option("preset", preset, sizeof preset);
@@ -799,7 +858,7 @@ std::string sections_rml() {
     const ViewRows &rows = view();
     for (int s = 0; s < rows.section_count(); s++) {
         bool lit = s == model().section();
-        bool ahead = menu.in_setup && s > menu.setup->pages_reached();
+        bool ahead = menu.in_setup && !menu.setup->page_open(s);
         // (a title longer than the sidebar's 12 letters, Report a Problem, in a smaller size on one line)
         const char *size = std::strlen(rows.section_title(s)) > 12 ? " long" : "";
         out += "<section" + attr("data-section", s) +
@@ -1000,13 +1059,21 @@ std::string setup_prompts_rml() {
     } else {
         out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
     }
+    if (setup.on_lighting()) {
+        out += prompt_rml({"C"}, {"Pad x"}, "COMPARE");
+    }
     if (s == 0) {
+        if (setup.pages_reached() > 0) { // (a card was picked before: on again without one)
+            out += prompt_rml({"E"}, {"Pad rightshoulder"}, "NEXT");
+        }
         if (setup.again()) {
             out += prompt_rml({"Escape"}, {"Pad b"}, "CANCEL");
         }
         return out;
     }
-    out += prompt_rml({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, "PAGES");
+    if (!setup.on_lighting()) { // (no room in the panel; its keys work, and Next is there)
+        out += prompt_rml({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, "PAGES");
+    }
     out += prompt_rml({"Escape"}, {"Pad b"}, "BACK");
     return out;
 }
@@ -1312,6 +1379,11 @@ void write_page() {
             plate->SetAttribute("src", menu.in_setup ? "game-art:plate-setup" : "game-art:plate-options");
         }
     }
+    if (int body = !on_lighting() ? 0 : menu.view == SetupView::shown ? 2 : 1; body != menu.body_lighting) {
+        menu.document->SetClass("lighting", body != 0);
+        menu.document->SetClass("view", body == 2);
+        menu.body_lighting = body;
+    }
     light_logo();
     set_part("sections", menu.sections_rml, sections_rml());
     set_part("heading", menu.heading_rml, [] {
@@ -1389,20 +1461,22 @@ void scroll_to_focus() {
     }
 }
 
-// The window's size for a view of w x h dp, centred, and its frame at that size
+// The window's size for a view of w x h dp, centred (the Lighting page's panel at the left), and its frame at that size
 void size_window(float w, float h) {
+    bool narrow = on_lighting();
     // (in whole tiles, as the game's windows are)
-    int ww = std::clamp(int(w) - 16, 208, window_dp_w) / 16 * 16;
+    int ww = std::clamp(int(w) - 16, 208, narrow ? panel_dp_w : window_dp_w) / 16 * 16;
     int wh = std::clamp(int(h) - 16, 160, window_dp_h) / 16 * 16;
-    if (ww == menu.window_w && wh == menu.window_h) {
+    if (ww == menu.window_w && wh == menu.window_h && narrow == menu.narrow) {
         return;
     }
+    menu.narrow = narrow;
     menu.window_w = ww;
     menu.window_h = wh;
     if (Rml::Element *window = menu.document->GetElementById("window")) {
         char style[160];
-        std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; left: 50%%; top: 50%%; margin-left: %ddp; "
-                      "margin-top: %ddp;", ww, wh, -ww / 2, -wh / 2);
+        std::snprintf(style, sizeof style, "width: %ddp; height: %ddp; left: %s; top: 50%%; margin-left: %ddp; "
+                      "margin-top: %ddp;", ww, wh, narrow ? "0" : "50%", narrow ? 12 : -ww / 2, -wh / 2);
         window->SetAttribute("style", style);
     }
     if (Rml::Element *art = menu.document->GetElementById("window-art")) {
@@ -1641,6 +1715,7 @@ void stop() {
     }
     menu.started = false;
     menu.open = false;
+    leave_lighting(); // (a hidden run still going ended)
     Rml::Shutdown();
     menu.context = nullptr;
     menu.document = nullptr;
@@ -1728,6 +1803,9 @@ bool open_setup(bool again, const char *page) {
     }
     menu.in_setup = true;
     menu.hover_row = -1;
+    if (!render_view_has_world()) {
+        preview_start(); // (behind the first page, so that it is there by the Lighting page)
+    }
     port_log("[menu] setup opens (%s, page %s, vblank %u)\n", again ? "run again from F1" : "the first start",
              menu.setup->section_id(at), port_vblank_count);
     return open(nullptr);
@@ -1745,6 +1823,7 @@ bool open_saves(int screen) {
         close(); // (the menu open over the game: the screen takes its place)
     }
     menu.in_setup = false;
+    leave_lighting();
     menu.saves->open(screen);
     menu.in_saves = true;
     block_held(); // (the press that opened the screen does not also choose in it)
@@ -1774,6 +1853,7 @@ void close() {
     }
     if (menu.in_setup) {
         menu.in_setup = false; // (closed from outside, by a test's picture: not gone through, shown again next time)
+        leave_lighting();
         port_log("[menu] setup closed unfinished\n");
     }
     if (menu.in_saves) {
@@ -1916,6 +1996,9 @@ bool event(const SDL_Event &e) {
     }
     PreviewWatch watch;
     bool taken = event_open(e);
+    if (menu.in_setup) {
+        update_lighting();
+    }
     watch.done(is_press(e.type));
     return taken;
 }
@@ -1952,6 +2035,9 @@ bool event_now(const SDL_Event &e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN: {
         int input = key_input(e.key.scancode, e.key.mod);
+        if (e.key.scancode == SDL_SCANCODE_C && on_lighting() && !e.key.repeat) {
+            input = int(MenuInput::clear); // (Compare)
+        }
         if (input >= 0) {
             menu.device = Device::keyboard;
             press(MenuInput(input));
@@ -2115,7 +2201,10 @@ void draw(int w, int h, float size) {
     }
     guide_stick();
     size_context(w, h, size);
-    write_page();
+    write_page(); // (the view as the picture under it was drawn)
+    if (menu.in_setup) {
+        update_lighting();
+    }
     menu.context->Update();
     fade_preview(); // (after the layout: the spot goes where the focused row is now)
     menu.context->Update();

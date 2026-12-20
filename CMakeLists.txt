@@ -413,6 +413,7 @@ add_library(st_sdk STATIC
     game/st_overlay.c
     game/st_programs.c
     game/st_quicksave.c
+    game/st_setup_preview.c
     game/st_saves.c
     game/st_teleport.c
     game/st_fdat.c
@@ -624,6 +625,7 @@ add_library(st_platform STATIC
     port/stats/stats_options.c
     port/stats/stats_creatures.c
     port/platform/savestate.c
+    port/platform/setup_preview_child.c
     port/platform/state_file.c
     port/platform/stubs.c
     $<$<BOOL:${ST_ASAN}>:${CMAKE_SOURCE_DIR}/port/platform/asan.c>
@@ -694,7 +696,7 @@ if(ST_SDL3)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp
+        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/setup_preview.cpp port/ui/save_screen.cpp
         port/ui/guide.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set_property(SOURCE port/ui/player_menu.cpp APPEND PROPERTY COMPILE_DEFINITIONS ZEPTAR_BUILD=${ST_BUILD_ID})
     target_sources(st_platform PRIVATE port/ui/menu_tables.cpp ${ST_PLAYER_MENU_SOURCES})
@@ -1376,6 +1378,14 @@ if(ST_SDL3)
     st_disc_test(setup_presets COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
+    # its Lighting page and the preview behind it (docs/PRESETS.md "The lighting preview"): the picture follows the
+    # settings, no trace in the game, run again in play and Cancel, Classic without the page
+    foreach(what picture state again classic)
+        st_disc_test(setup_lighting_${what} COMMAND ${CMAKE_COMMAND} -DWHAT=${what} -DEXE=$<TARGET_FILE:zeptar>
+            -DTOOL=$<TARGET_FILE:st_state_tool> -DDISC=${ST_TEST_DISC}
+            -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_lighting_${what}
+            -P ${CMAKE_SOURCE_DIR}/cmake/setup_lighting_check.cmake)
+    endforeach()
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
     # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend

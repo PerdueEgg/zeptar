@@ -32,6 +32,7 @@
 #include "keys.h"
 #include "data_dir.h"
 #include "save_slots.h"
+#include "setup_preview_child.h"
 #include "saves.h"
 #include <port/savestate.h>
 #include "../render/render.h"
@@ -298,6 +299,9 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "--check-disc") == 0 && i + 1 < argc) {
             return command_check_disc(argv[i + 1]);
         }
+    }
+    if (argc == 3 && strcmp(argv[1], PORT_SETUP_PREVIEW_CHILD) == 0) {
+        return port_setup_preview_run(argv[2], port_programs_run_entry);
     }
     audio_scan_args(argc, argv); /* --headless (port/platform) also means no audio device */
     for (int i = 1; i < argc; i++) {

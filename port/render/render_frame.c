@@ -915,6 +915,134 @@ void render_records_reset(void) {
     need_stamp = 0;
 }
 
+/* ---- A record kept on its own (render.h): the setup's preview ---------------------------------------------------- */
+typedef struct {
+    char magic[8];
+    r_u32 frame_size, chunk_size; /* sizeof RFrame and RChunk: both ends are the same program */
+    r_u32 chunk_count, used;
+} RecordFileHead;
+static const char record_magic[8] = "ZRECRD1";
+
+/* the game's still scene: no creatures and their shadows, no hands, nothing 2D (the HUD, names, fades) */
+static int scene_chunk(const RChunk *c) {
+    int kind = R_ID_KIND(c->id);
+
+    return (c->emitter == R_EMIT_WORLD || c->emitter == R_EMIT_MODEL) && kind != R_KIND_CREATURE &&
+           kind != R_KIND_SHADOW && kind != R_KIND_HANDS;
+}
+
+void *render_record_pack(const RFrame *f, size_t *size) {
+    RecordFileHead head;
+    size_t fixed = offsetof(RFrame, offsets), vram = VRAM_WORDS * sizeof *f->vram;
+    unsigned char *out, *arena;
+    r_u32 i, *offsets;
+
+    memcpy(head.magic, record_magic, sizeof head.magic);
+    head.frame_size = (r_u32)sizeof(RFrame);
+    head.chunk_size = (r_u32)sizeof(RChunk);
+    head.chunk_count = head.used = 0;
+    for (i = 0; i < f->chunk_count; i++) {
+        const RChunk *c = render_chunk(f, i);
+
+        if (scene_chunk(c)) {
+            head.chunk_count++;
+            head.used += (r_u32)sizeof *c + ((c->size + 7u) & ~7u);
+        }
+    }
+    *size = sizeof head + fixed + head.chunk_count * sizeof *offsets + head.used + vram;
+    out = calloc(1, *size);
+    if (out == NULL) {
+        return NULL;
+    }
+    memcpy(out, &head, sizeof head);
+    memcpy(out + sizeof head, f, fixed);
+    arena = out + sizeof head + fixed + head.chunk_count * sizeof *offsets;
+    head.chunk_count = head.used = 0;
+    for (i = 0; i < f->chunk_count; i++) {
+        const RChunk *c = render_chunk(f, i);
+
+        if (scene_chunk(c)) {
+            RChunk kept = *c;
+
+            kept.seq = head.chunk_count;
+            memcpy(out + sizeof head + fixed + head.chunk_count++ * sizeof *offsets, &head.used, sizeof head.used);
+            memcpy(arena + head.used, &kept, sizeof kept);
+            memcpy(arena + head.used + sizeof kept, c + 1, c->size);
+            head.used += (r_u32)sizeof *c + ((c->size + 7u) & ~7u);
+        }
+    }
+    memcpy(arena + head.used, f->vram_valid ? f->vram : vram_store, vram);
+    return out;
+}
+
+void render_record_free(RFrame *f) {
+    if (f != NULL) {
+        free(f->arena);
+        free(f->vram);
+        free(f->pair_slots);
+        free(f->pair_next);
+        free(f->pair_rank);
+        free(f);
+    }
+}
+
+RFrame *render_record_unpack(const void *data, size_t size) {
+    const unsigned char *p = data;
+    size_t fixed = offsetof(RFrame, offsets), vram = VRAM_WORDS * sizeof(unsigned short);
+    RecordFileHead head;
+    RFrame *f;
+    r_u32 i;
+
+    if (size < sizeof head) {
+        return NULL;
+    }
+    memcpy(&head, p, sizeof head);
+    if (memcmp(head.magic, record_magic, sizeof head.magic) != 0 || head.frame_size != sizeof(RFrame) ||
+            head.chunk_size != sizeof(RChunk) || head.chunk_count > RENDER_RECORD_CHUNKS ||
+            head.used > RENDER_RECORD_BYTES ||
+            size != sizeof head + fixed + head.chunk_count * sizeof(r_u32) + head.used + vram) {
+        return NULL;
+    }
+    f = calloc(1, sizeof *f);
+    if (f == NULL) {
+        return NULL;
+    }
+    p += sizeof head;
+    memcpy(f, p, fixed);
+    f->vram = NULL; /* (the packed pointer is the other program's) */
+    p += fixed;
+    memcpy(f->offsets, p, head.chunk_count * sizeof(r_u32));
+    p += head.chunk_count * sizeof(r_u32);
+    f->arena = malloc(head.used ? head.used : 1);
+    f->vram = malloc(vram);
+    if (f->arena == NULL || f->vram == NULL) {
+        render_record_free(f);
+        return NULL;
+    }
+    memcpy(f->arena, p, head.used);
+    memcpy(f->vram, p + head.used, vram);
+    f->chunk_count = head.chunk_count;
+    f->used = head.used;
+    for (i = 0; i < f->chunk_count; i++) {
+        if (f->offsets[i] % 8 != 0 || f->offsets[i] > f->used || f->used - f->offsets[i] < sizeof(RChunk) ||
+                render_chunk(f, i)->size > f->used - f->offsets[i] - sizeof(RChunk) ||
+                render_chunk(f, i)->emitter >= R_EMIT_COUNT) {
+            render_record_free(f);
+            return NULL;
+        }
+    }
+    /* a picture of its own: drawn from a clear, nothing moving, its own textures */
+    f->base = R_BASE_CLEAR;
+    f->clip_empty = 0;
+    f->front_end = 0;
+    f->message_dim = 0;
+    f->entry_fade_dark = -1;
+    f->dropped = 0;
+    f->vram_valid = 1;
+    f->vram_serial = ++vram_serial;
+    return f;
+}
+
 void render_records_stamp(uint64_t now_ns) {
     if (!need_stamp) {
         return;

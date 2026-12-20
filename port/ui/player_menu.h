@@ -46,7 +46,7 @@ bool in_setup();
 bool open_saves(int screen); // PORT_SAVES_SCREEN_ (port/platform/saves.h)
 // a Load or Save screen shows (F1 and Start do not close it; the game holds still, waiting for its choice)
 bool in_saves();
-// "welcome", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
+// "welcome", "lighting", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
 bool has_setup_page(const char *page);
 const char *setup_page_ids();
 // the open section's rows scrolled to their end at the next picture (--ui-shot TAB:end); on the Guide, the focused

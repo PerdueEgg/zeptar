@@ -2371,6 +2371,36 @@ static int saved_screen(int slot, int w, int h, const RenderSettings *s, int msa
     return next;
 }
 
+/* the setup's Lighting page (render.h) */
+static const RFrame *preview;
+static int lighting_bypass;
+
+int render_view_has_world(void) {
+    RCamera cam;
+
+    return render_settings.mode == RENDER_NATIVE && render_camera_of(render_latest(), &cam);
+}
+
+void render_preview_show(const RFrame *f) {
+    static int valid, pillar;
+    static r_u32 shows;
+
+    if (f != NULL && preview == NULL) {
+        valid = slots[0].valid;
+        pillar = slots[0].pillar;
+        shows = slots[0].shows;
+    } else if (f == NULL && preview != NULL) {
+        slots[0].valid = valid; /* (as if the game's picture had been there all along) */
+        slots[0].pillar = pillar;
+        slots[0].shows = shows;
+    }
+    preview = f;
+}
+
+void render_lighting_bypass(int on) {
+    lighting_bypass = on;
+}
+
 /* a record (the newest, or `which`) into target `slot` (0 the picture, 1 the comparison's) at w x h, `wide`
  * times as wide as a 4:3 picture of that height (M2g: Hor+; 1: 4:3) */
 static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_only, uint64_t now_ns, const RFrame *which,
@@ -2382,6 +2412,9 @@ static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_
 
     s.ps1_look = ps1_look;
     s.draw_only = draw_only;
+    if (lighting_bypass) {
+        s.ssao = s.darkness = s.fog_radial = s.smooth_shading = s.vignette = s.film_grain = 0;
+    }
     if (cur != NULL && cur->base == R_BASE_KEEP && slots[slot].valid && slots[slot].shows == cur->index &&
             slots[slot].w == w && slots[slot].h == h) {
         return 0; /* drawn over the last picture once: the target holds it */
@@ -2689,7 +2722,7 @@ static void crt_values(const RenderSettings *s, int vh, int sw, int sh, double h
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;
-    const RFrame *cur = render_latest();
+    const RFrame *cur = preview != NULL ? preview : render_latest();
     RCrt crt;
     double a, hor, t0 = 0.0;
 
@@ -2728,7 +2761,7 @@ void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_n
          * other one at a small render scale: the picture keeps its shape, only its columns are finer */
         w = cur->screen_w;
     }
-    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, NULL,
+    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, preview,
             render_settings.ps1_look ? 1.0f : (float)hor) != 0) {
         return;
     }
