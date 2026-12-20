@@ -28,7 +28,7 @@ int main(void) {
     check(intro_skip_take_stream_end(), "the press ends the movie");
     check(!intro_skip_take_stream_end(), "once");
     check(intro_skip_buttons(START) == 0, "still kept while held");
-    intro_skip_stream_unset();
+    check(intro_skip_stream_unset(), "skipped: its picture is to be cleared");
 
     /* the logo: the held press does not skip it; a new one does, until the next movie */
     check(!intro_skip_fast_forward(), "a held press does not skip the logo");
@@ -42,7 +42,7 @@ int main(void) {
     check(intro_skip_buttons(CROSS) == 0, "still kept while held into OPEN");
     check(intro_skip_buttons(0) == 0, "released");
     check(intro_skip_buttons(START) == 0, "a new press in OPEN");
-    intro_skip_stream_unset();
+    check(!intro_skip_stream_unset(), "not skipped: it ran out");
     check(!intro_skip_fast_forward(), "a press the movie did not take is dropped at its end");
 
     /* other programs: buttons pass, a press held from STR.EXE stays kept until released */
@@ -60,7 +60,7 @@ int main(void) {
     intro_skip_program(0);
     intro_skip_stream_set();
     check(intro_skip_buttons(CIRCLE) == 0 && intro_skip_take_stream_end(), "CIRCLE ends a movie, kept from the game");
-    intro_skip_stream_unset();
+    check(intro_skip_stream_unset(), "CIRCLE's too");
 
     /* the title: Back reaches it as itself */
     intro_skip_buttons(0);
