@@ -110,6 +110,9 @@ typedef struct {
                              the game runs every vblank either way */
     int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
                              default: the Remake preset turns it on) */
+    int draw_to_fog;      /* native, modern: the world drawn until the fog covers it, no pop-in through the fog
+                             (docs/M2_2D.md section 4; 0, default: the Remake preset turns it on); 0: retail's range
+                             (but through an open seamless door and down the tower's shaft) */
     int skip_area_blackout; /* native, modern: the world shows through the 2 seconds of black the area entry fade
                              draws before an area's title (1, default; display only); 0 or the PS1 look: retail's */
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by

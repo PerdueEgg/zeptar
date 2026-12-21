@@ -133,6 +133,10 @@ const Row graphics_rows[] = {
     {"draw_distance", "Draw Distance",
      "How far the world is drawn; fog moves out with it. Creatures and objects keep their original range.",
      RowKind::choice, distances, COUNT(distances), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {"draw_to_fog", "Reduce Pop-In",
+     "Draws the world until the fog hides it, so walls and rocks no longer pop in through the fog. The fog itself "
+     "stays where it is.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {"fov", "Field of View",
      "FOV in degrees, measured at 4:3. Wider screens see more at the sides; 56 is the PS1 default.",
      // (render.h: FOV_MIN, FOV_MAX)
