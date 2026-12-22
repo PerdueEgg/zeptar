@@ -51,6 +51,8 @@ public:
             }
             if (member(record, "copy_of") != nullptr) {
                 start_from(list, index, record);
+            } else if (is_whole(list, record) && area_.is_free(list, index)) {
+                area_.begin(list, index);
             }
             fill(list, index, record);
             if (list.name == std::string_view("item_types")) {
@@ -75,7 +77,10 @@ public:
         const cJSON *record = nullptr;
         cJSON_ArrayForEach(record, records) {
             const auto from = whole(member(record, "copy_of"));
-            if (!from || *from < 0 || *from >= list.count || disc_.here.is_free(list, static_cast<int>(*from))) {
+            const bool is_plain = member(record, "copy_of") == nullptr && is_whole(list, record);
+            if (is_plain) {
+                // (nothing to copy)
+            } else if (!from || *from < 0 || *from >= list.count || disc_.here.is_free(list, static_cast<int>(*from))) {
                 say(list, -1, "a new one is a copy of none");
                 continue;
             }
@@ -87,7 +92,11 @@ public:
                 say(list, -1, "there is no room for another");
                 return;
             }
-            area_.copy(list, disc_.here, static_cast<int>(*from), index);
+            if (is_plain) {
+                area_.begin(list, index);
+            } else {
+                area_.copy(list, disc_.here, static_cast<int>(*from), index);
+            }
             fill(list, index, record);
         }
     }
@@ -110,6 +119,13 @@ public:
     }
 
 private:
+    // Whether it says all a placed thing needs: what it is, and where
+    static bool is_whole(const List &list, const cJSON *record) {
+        const bool is_thing = list.placing == Placing::home || list.placing == Placing::cell;
+        return is_thing && member(record, "position") != nullptr &&
+               (member(record, "type") != nullptr || member(record, "item") != nullptr);
+    }
+
     // A kind that begins as a copy of another: of this area's or, a creature's, of another's ("from_area")
     void start_from(const List &list, int index, const cJSON *record) {
         const auto from = whole(member(record, "copy_of"));

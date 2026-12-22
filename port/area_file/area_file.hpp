@@ -69,6 +69,8 @@ public:
 
     bool is_free(const List &list, int index) const;
     void remove(const List &list, int index);
+    // A free record of a placed list, made a plain one: what it is and where are still to be set
+    void begin(const List &list, int index);
     // Record `from` of another state of the same area
     void copy(const List &list, const Area &source, int from, int to);
     // A kind of creature of another area, with its scripts (what it can do and when), which lie beside the records.

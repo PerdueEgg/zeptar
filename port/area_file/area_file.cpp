@@ -235,6 +235,19 @@ void Area::remove(const List &list, int index) {
     }
 }
 
+void Area::begin(const List &list, int index) {
+    constexpr int kAlways = 100, kNothing = 0xFFFF;
+    std::ranges::fill(record(list, index), std::uint8_t{0});
+    if (list.placing != Placing::home) {
+        return;
+    }
+    set(list, index, field_of(list, "spawn_chance"), 0, kAlways);
+    const Field &drops = field_of(list, "drop_items");
+    for (int i = 0; i < drops.count; i++) {
+        set(list, index, drops, i, kNothing);
+    }
+}
+
 void Area::copy(const List &list, const Area &source, int from, int to) {
     std::ranges::copy(source.record(list, from), record(list, to).begin());
 }

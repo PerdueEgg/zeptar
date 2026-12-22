@@ -150,6 +150,22 @@ void held(Area &area, const Area &disc) {
     CHECK(made.problems.size() == 3 && made.held.empty());
 }
 
+// Things that are a copy of none, as in an area with nothing in it
+void beginning() {
+    Area area = made_area();
+    const Area disc = area;
+    const Changed made = apply_changes(area, {disc, {}}, R"({"format": 1,
+        "changed": {"creatures": {"7": {"type": 3, "position": [262144, 262144, 262144]}, "8": {"facing": 5}},
+                    "items": {"2": {"item": 70, "position": [262144, 262144, 262144]}}},
+        "added": {"objects": [{"type": 5, "position": [266240, 262144, 262144]}], "creatures": [{"type": 3}]}})");
+    CHECK(made.read && made.problems.size() == 1); // (the last: it stands nowhere)
+    CHECK(value(area, "creatures", 7, "spawn_chance") == 100 && value(area, "creatures", 7, "spawn_cost") == 0);
+    CHECK(value(area, "creatures", 7, "block") == 1 && value(area, "creatures", 7, "drop_items", 2) == 0xFFFF);
+    CHECK(area.is_free(list_of("creatures"), 8));
+    CHECK(value(area, "items", 2, "item") == 70 && value(area, "items", 2, "rotation", 1) == 0);
+    CHECK(value(area, "objects", 1, "type") == 5 && value(area, "objects", 1, "params", 7) == 0 && value(area, "objects", 1, "block") == 2);
+}
+
 void copying() {
     Area area = made_area();
     const Area disc = area;
@@ -281,6 +297,7 @@ void disc(const char *path) {
 int main(int argc, char **argv) {
     moving();
     changing();
+    beginning();
     copying();
     scripts();
     damaged();

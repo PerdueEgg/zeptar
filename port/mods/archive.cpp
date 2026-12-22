@@ -57,10 +57,13 @@ std::optional<Archive> Archive::read(std::span<const std::uint8_t> first_sector,
         return std::nullopt;
     }
     const std::uint32_t entries = half_at(first_sector, 0);
-    if (entries < 2 || entries > kMostEntries) {
-        return std::nullopt; // (an area without creatures has an empty table)
+    if (entries == 1 || entries > kMostEntries) {
+        return std::nullopt;
     }
     Archive archive;
+    if (entries == 0) { // an area without creatures: one more start than members, as in the others
+        archive.disc_starts_.push_back(1);
+    }
     for (std::uint32_t entry = 0; entry < entries; entry++) {
         const std::uint32_t start = half_at(first_sector, 2 + entry * 2);
         const std::uint32_t least = archive.disc_starts_.empty() ? 1 : archive.disc_starts_.back();

@@ -108,13 +108,23 @@ void checksums() {
     CHECK(!has_valid_checksum({}) && !has_valid_checksum(Bytes(5)));
 }
 
+// An area without creatures: its archive is there, with nothing in it
+void begun() {
+    const Bytes disc(kSectorBytes, 0);
+    Archive archive = opened(disc);
+    CHECK(archive.members() == 0 && archive.sectors() == 1);
+    CHECK(archive.put(0, Bytes(kSectorBytes, 0xAB), false).empty());
+    CHECK(archive.put(1, {}, false).empty());
+    CHECK(archive.members() == 2 && archive.sectors() == 2);
+    CHECK(archive.place(1).bytes[0] == 0xAB);
+}
+
 void refused() {
     const Bytes disc = made_up({1, 2});
     const auto read = [](const Bytes &from, std::uint32_t sectors) { return Archive::read(from, sectors).has_value(); };
     const Bytes table(disc.begin(), disc.begin() + kSectorBytes);
     CHECK(read(table, 4));
     CHECK(!read(table, 3));                        // past the file's end
-    CHECK(!read(Bytes(kSectorBytes), 1));          // an empty table
     CHECK(!read(Bytes(kSectorBytes, 0xFF), 9999)); // more entries than a sector holds
     CHECK(!read(Bytes(10), 1));
     Bytes backwards = table;
@@ -133,6 +143,7 @@ void refused() {
 
 int main() {
     unchanged();
+    begun();
     replaced();
     added();
     checksums();
