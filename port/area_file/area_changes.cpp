@@ -8,6 +8,8 @@
 #include <optional>
 #include <utility>
 
+#include <port/areas.h>
+
 #include "cJSON.h"
 
 namespace port::area {
@@ -97,6 +99,27 @@ public:
                 area_.begin(list, index);
             }
             fill(list, index, record);
+        }
+    }
+
+    // The parts of the area's own code to switch off, by name
+    void take_events_off(const cJSON *names) {
+        constexpr std::array<std::pair<std::string_view, unsigned>, 7> kParts = {{{"arrival", PORT_AREA_ARRIVAL},
+                                                                                  {"frame", PORT_AREA_FRAME},
+                                                                                  {"examine", PORT_AREA_EXAMINE},
+                                                                                  {"items", PORT_AREA_ITEMS},
+                                                                                  {"objects", PORT_AREA_OBJECTS},
+                                                                                  {"death", PORT_AREA_DEATH},
+                                                                                  {"creatures", PORT_AREA_CREATURES}}};
+        const cJSON *entry = nullptr;
+        cJSON_ArrayForEach(entry, names) {
+            const std::string_view name = cJSON_IsString(entry) ? entry->valuestring : "";
+            const auto *part = std::ranges::find(kParts, name, &std::pair<std::string_view, unsigned>::first);
+            if (part == kParts.end()) {
+                out_.problems.push_back("events_off: an area has no \"" + std::string(name) + "\"");
+            } else {
+                out_.events_off |= part->second;
+            }
         }
     }
 
@@ -326,6 +349,7 @@ Changed apply_changes(Area &area, const Disc &disc, std::string_view json) {
             }
         }
     }
+    changes.take_events_off(member(root.get(), "events_off"));
     changes.take_texts(member(root.get(), "names"));
     return out;
 }

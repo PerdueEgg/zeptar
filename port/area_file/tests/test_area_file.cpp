@@ -1,5 +1,7 @@
 // port/area_file: a made-up area read, moved about in and changed by JSON; damaged files and changes refused. With a disc
 // (argv[1]) every area of it: each record found again where it was, and moved to where it stands without a byte changed.
+#include <port/areas.h>
+
 #include "../area_changes.hpp"
 
 #include <algorithm>
@@ -150,6 +152,14 @@ void held(Area &area, const Area &disc) {
     CHECK(made.problems.size() == 3 && made.held.empty());
 }
 
+void switching_off() {
+    Area area = made_area();
+    const Area disc = area;
+    const Changed made = apply_changes(area, {disc, {}}, R"({"format": 1, "events_off": ["frame", "creatures", "nothing", 3]})");
+    CHECK(made.events_off == (PORT_AREA_FRAME | PORT_AREA_CREATURES) && made.problems.size() == 2);
+    CHECK(apply_changes(area, {disc, {}}, R"({"format": 1, "events_off": true})").events_off == 0);
+}
+
 // Things that are a copy of none, as in an area with nothing in it
 void beginning() {
     Area area = made_area();
@@ -298,6 +308,7 @@ int main(int argc, char **argv) {
     moving();
     changing();
     beginning();
+    switching_off();
     copying();
     scripts();
     damaged();

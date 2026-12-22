@@ -25,6 +25,19 @@ void port_areas_add(const PortAddedArea *area);
 /* NULL: it is not one of the mods' */
 const PortAddedArea *port_areas_added(int area);
 
+/* What an area's own code does, in parts a mod can switch off (docs/MODS.md "events_off"); before the game starts */
+enum {
+    PORT_AREA_ARRIVAL = 1 << 0,   /* once, when it is loaded */
+    PORT_AREA_FRAME = 1 << 1,     /* every frame */
+    PORT_AREA_EXAMINE = 1 << 2,   /* the player examines something */
+    PORT_AREA_ITEMS = 1 << 3,     /* an item is picked up or used */
+    PORT_AREA_OBJECTS = 1 << 4,   /* kinds of object only it has */
+    PORT_AREA_DEATH = 1 << 5,     /* the player dies */
+    PORT_AREA_CREATURES = 1 << 6  /* rules of its own for creatures; off: they do as in any area */
+};
+void port_areas_switch_off(int area, unsigned parts); /* besides those that are off already */
+unsigned port_areas_switched_off(int area);
+
 #ifdef __cplusplus
 }
 #endif

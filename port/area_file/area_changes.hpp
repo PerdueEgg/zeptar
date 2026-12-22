@@ -46,6 +46,7 @@ struct Changed {
     std::vector<Behaviour> behaviours;
     std::vector<Borrowed> borrowed;
     std::vector<Held> held;
+    unsigned events_off = 0; // PORT_AREA_...: the parts of the area's own code that are not to run
     std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
 

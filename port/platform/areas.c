@@ -4,9 +4,11 @@
 #include <port/overlays.h>
 
 #define MOST_ADDED 48
+#define MOST_AREAS 48
 
 static PortAddedArea added[MOST_ADDED];
 static int added_count;
+static unsigned switched_off[MOST_AREAS];
 
 int port_areas_count(void) { return port_overlay_count + added_count; }
 
@@ -41,3 +43,11 @@ const PortAddedArea *port_areas_added(int area) {
     }
     return 0;
 }
+
+void port_areas_switch_off(int area, unsigned parts) {
+    if (area >= 0 && area < MOST_AREAS) {
+        switched_off[area] |= parts;
+    }
+}
+
+unsigned port_areas_switched_off(int area) { return area >= 0 && area < MOST_AREAS ? switched_off[area] : 0; }

@@ -91,6 +91,20 @@ class Runs:
         self.look("additions", log, [r"test: area THE QUIET PLACE", r"test: have 1 MOON BLADE", r"test: MARSH IMP came, hp 77",
                                      r"test: the imp can do \[\d"], [r"\[mods\]   "])
 
+    def switched_off(self) -> None:
+        """Area 17's own code keeps AURIEL (creature 48) away until event flag 14 is set: without the code that is not so"""
+        warp = ["--auto-key-test", "60:warp:17:316720:260544:256900:1156", "--max-vblanks", "600"]
+        mods = self.work / "switched_off_mods"
+        for name, off in (("as_it_is", []), ("switched_off", ["arrival", "frame", "creatures"])):
+            mod = mods / name
+            (mod / "maps").mkdir(parents=True)
+            (mod / "mod.json").write_text('{"game": "zeptar"}')
+            (mod / "auriel.gd").write_text('extends ZeptarCreatureBehavior\n\nfunc on_spawn() -> void:\n\tgame.log("test: %s came" % creature.name)\n')
+            (mod / "maps/017.json").write_text(json.dumps(
+                {"format": 1, "area": 17, "events_off": off, "changed": {"creatures": {"48": {"behaviour": "auriel.gd"}}}}))
+        self.look("as_it_is", self.run("as_it_is", mods, ["as_it_is"], *warp), [r"1 mods' scripts run"], [r"AURIEL came"])
+        self.look("switched_off", self.run("switched_off", mods, ["switched_off"], *warp), [r"test: AURIEL came"])
+
     def reload(self) -> None:
         mod = self.work / "reload_mods" / "changing"
         script = mod / "main.gd"
@@ -114,7 +128,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

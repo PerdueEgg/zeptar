@@ -250,6 +250,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     for (const std::string &problem : changed.problems) {
         say(mod, start + problem);
     }
+    port_areas_switch_off(number, changed.events_off);
     keep_behaviours(mod, number, changed.behaviours);
     for (const auto &one : changed.borrowed) {
         borrow_creature(mod, number, one, owners);

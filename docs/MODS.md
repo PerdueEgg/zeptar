@@ -97,6 +97,27 @@ these numbers: keep them once a mod is out.
   `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
   The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
 
+### An area's own events
+
+What happens in the disc's areas (a scene, a door that opens later, a creature that waits) is code of their own. A mod switches
+parts of it off in `maps/017.json`, and its scripts can do something else instead:
+
+```json
+{"format": 1, "area": 17, "events_off": ["arrival", "frame"]}
+```
+
+| Part | Runs |
+| --- | --- |
+| `arrival` | once on entering: sets the area up as the story has it |
+| `frame` | every frame: the scenes, and what moves by itself |
+| `examine` | when the player examines something |
+| `items` | when an item is picked up or used there |
+| `objects` | for kinds of object only this area has |
+| `death` | when the player dies there |
+| `creatures` | rules of its own for creatures; without them they do as in any area |
+
+Doors, shops and warps that all areas have are not among them. Some scenes are needed to go on with the story: try what comes after.
+
 ### New areas
 
 The disc has no areas 7, 16, 19, 22, 29, 31, 34, 35, 36 and 39, so a mod can add ones with these numbers. Verdot makes the map

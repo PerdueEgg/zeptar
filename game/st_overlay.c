@@ -63,6 +63,44 @@ static void counted_frame_hook(void) {
     frame_hook();
 }
 
+static const FdatHeader *plain_area(void) { /* one whose code only moves its creatures, as most areas' does */
+    enum { PLAIN_AREA = 5 };
+    int i = 0;
+
+    while (port_overlays[i].area != PLAIN_AREA) {
+        i++;
+    }
+    return (const FdatHeader *)port_overlays[i].header;
+}
+
+/* What the mods switch off of the area's own code does nothing, or for creatures what it does in any area */
+static void switch_off(AreaHooks *hooks, unsigned parts) {
+    const AreaHooks *plain = &plain_area()->hooks;
+    const struct {
+        unsigned part;
+        AreaHook *hook;
+        AreaHook instead;
+    } all[] = {
+        { PORT_AREA_ARRIVAL, &hooks->loaded, area_hook_none },
+        { PORT_AREA_FRAME, &hooks->frame, area_hook_none },
+        { PORT_AREA_EXAMINE, &hooks->examine, area_hook_none },
+        { PORT_AREA_ITEMS, &hooks->item_added, area_hook_none },
+        { PORT_AREA_ITEMS, &hooks->item_used, area_hook_none },
+        { PORT_AREA_OBJECTS, &hooks->load_object, area_hook_none },
+        { PORT_AREA_OBJECTS, &hooks->update_object, area_hook_none },
+        { PORT_AREA_DEATH, &hooks->player_died, area_hook_none },
+        { PORT_AREA_CREATURES, &hooks->creature_pick_move, plain->creature_pick_move },
+        { PORT_AREA_CREATURES, &hooks->creature_step_script, plain->creature_step_script },
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof all / sizeof all[0]; i++) {
+        if (parts & all[i].part) {
+            *all[i].hook = all[i].instead;
+        }
+    }
+}
+
 void port_overlay_copied(void *dest, unsigned int bytes) {
     const PortOverlay *overlay = NULL;
     const FdatHeader *header;
@@ -95,6 +133,7 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     }
     header = (const FdatHeader *)overlay->header;
     overlay_hooks = header->hooks;
+    switch_off(&overlay_hooks, port_areas_switched_off(overlay->area));
     frame_hook = overlay_hooks.frame;
     overlay_hooks.frame = counted_frame_hook;
     overlay_area_hooks = (u8 *)&overlay_hooks;

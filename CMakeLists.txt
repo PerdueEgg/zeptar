@@ -588,7 +588,7 @@ target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
 add_library(st_area_core STATIC port/area_file/area_changes.cpp port/area_file/area_file.cpp
     port/area_file/area_images.cpp port/area_file/area_models.cpp port/area_file/glb_file.cpp
     port/area_file/new_area.cpp)
-target_include_directories(st_area_core PUBLIC port/area_file)
+target_include_directories(st_area_core PUBLIC port/area_file port/include)
 target_link_libraries(st_area_core PUBLIC st_cjson)
 set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_area_core PRIVATE -Wall -Wextra -Wshadow)
