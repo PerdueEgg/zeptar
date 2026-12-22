@@ -240,6 +240,15 @@ How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` ru
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
 
+### Pages and texts on the screen
+
+- `var taken: int = await game.choose("The Smith", "What will it be?", ["A sword", "Nothing"])` shows a page in the menu's window
+  while the game holds still, and gives the choice's place from 0, or -1 when it was closed. Without choices it is a page to read.
+  At most 64 choices, and 16 pages waiting. Where there is no menu it gives -1 at once (`port/include/port/mod_pages.h`).
+- `show_text("count", "3 left", Vector2(0.5, 0.15))` keeps a line on the picture during play; "" takes it away. At most 32 for all
+  mods, 127 bytes each; the letters are capitals, digits and signs (`port/include/port/screen_texts.h`).
+- Both are gone when a game is begun or loaded. Native code asks with `ask_page` and `show_text`.
+
 ## Native code
 
 For what scripts cannot do, a mod can have a plugin in C or C++ that Zeptar loads at the start:

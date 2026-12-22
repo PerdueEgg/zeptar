@@ -51,6 +51,8 @@ typedef enum {
     ZT_EVENT_MAGIC_CAST,        /* (magic, magic points about to be taken -> it) */
     ZT_EVENT_OBJECT_USED,       /* (object) */
     ZT_EVENT_KEY_PRESSED,       /* (key) one of this mod's, in play: `key` gives its number (minor 1) */
+    ZT_EVENT_PAGE_ANSWERED,     /* (page, the choice's place or -1: closed) any mod's: compare it with what `ask` gave for
+                                   "ask_page" (title, words, choices one a line) (minor 1) */
     ZT_EVENT_CLOSING = 1000     /* Zeptar ends: () the game is not to be asked anything */
 } ZtEvent;
 

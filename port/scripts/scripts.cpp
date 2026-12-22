@@ -3,9 +3,11 @@
 #include <port/scripts.h>
 
 #include <port/host.h>
+#include <port/mod_pages.h>
 #include <port/mod_settings.h>
 #include <port/plugins.h>
 #include <port/savestate.h>
+#include <port/screen_texts.h>
 
 #include <algorithm>
 #include <array>
@@ -308,6 +310,8 @@ extern "C" char *port_scripts_save(void) {
 extern "C" void port_scripts_game_loaded(const char *save_path) {
     const std::unique_ptr<char, void (*)(void *)> text(save_path != nullptr ? mods_part_read(save_path) : nullptr, std::free);
     running().fresh = true;
+    port_mod_pages_clear();
+    port_screen_texts_clear();
     running().kept = text ? text.get() : "";
 }
 

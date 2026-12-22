@@ -593,7 +593,7 @@ target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
 target_compile_options(st_cjson PRIVATE -w -O2)
 # mods (port/mods, docs/MODS.md), C++20: all but mods.cpp need no game
 enable_language(CXX)
-add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp
+add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp port/mods/mod_pages.cpp
     port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp)
 target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_cjson)
@@ -642,6 +642,7 @@ add_library(st_platform STATIC
     port/platform/memory.c
     port/platform/names.c
     port/platform/osd.c
+    port/platform/screen_texts.c
     port/platform/keys.c
     port/platform/areas.c
     port/platform/quicksave.c
@@ -723,7 +724,7 @@ if(ST_SDL3)
     # The player menu (port/ui/player_menu.h): RmlUi drawn through Dear ImGui, in the game's own art and font
     include(cmake/rmlui.cmake)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
-    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/menu_model.cpp
+    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/mod_page.cpp port/ui/menu_model.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
         port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp
         port/ui/guide.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
@@ -926,7 +927,7 @@ if(NOT WIN32)
     target_link_libraries(st_automap_test PRIVATE m)
 endif()
 add_test(NAME st_automap_test COMMAND st_automap_test)
-add_executable(st_osd_test port/platform/tests/test_osd.c port/platform/osd.c)
+add_executable(st_osd_test port/platform/tests/test_osd.c port/platform/osd.c port/platform/screen_texts.c)
 target_include_directories(st_osd_test PRIVATE port/include)
 add_test(NAME st_osd_test COMMAND st_osd_test)
 # the names decoder (port/platform/names.c, docs/NAMES.md) on a made-up STAT.T; st_names_disc below
@@ -949,6 +950,11 @@ add_executable(st_mods_list_test port/mods/tests/test_mod_list.cpp)
 target_link_libraries(st_mods_list_test PRIVATE st_mods_core)
 set_target_properties(st_mods_list_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_mods_list_test COMMAND st_mods_list_test)
+add_executable(st_mods_pages_test port/mods/tests/test_mod_pages.cpp)
+target_link_libraries(st_mods_pages_test PRIVATE st_mods_core)
+set_target_properties(st_mods_pages_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_pages_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_pages_test COMMAND st_mods_pages_test)
 add_executable(st_mods_package_test port/mods/tests/test_mod_package.cpp port/report/zip_archive.cpp)
 target_link_libraries(st_mods_package_test PRIVATE st_mods_core)
 set_target_properties(st_mods_package_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)

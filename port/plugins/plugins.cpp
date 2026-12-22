@@ -259,7 +259,8 @@ void run_event(void *given) {
     state.in_event = false;
 }
 
-static_assert(static_cast<int>(ZT_EVENT_KEY_PRESSED) == PORT_SCRIPTS_KEY_PRESSED && PORT_SCRIPTS_KEY_PRESSED + 1 == PORT_SCRIPTS_EVENTS &&
+static_assert(static_cast<int>(ZT_EVENT_KEY_PRESSED) == PORT_SCRIPTS_KEY_PRESSED &&
+              static_cast<int>(ZT_EVENT_PAGE_ANSWERED) == PORT_SCRIPTS_PAGE_ANSWERED && PORT_SCRIPTS_PAGE_ANSWERED + 1 == PORT_SCRIPTS_EVENTS &&
               static_cast<int>(ZT_EVENT_PLAYER_HURT) == PORT_SCRIPTS_PLAYER_HURT && static_cast<int>(ZT_EVENT_MAGIC_CAST) == PORT_SCRIPTS_MAGIC_CAST &&
               static_cast<int>(ZT_EVENT_CREATURE_HURT) == PORT_SCRIPTS_CREATURE_HURT);
 

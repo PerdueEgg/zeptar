@@ -2418,7 +2418,7 @@ static const unsigned char *osd_overlay(int *w, int *h) {
     static unsigned char rgba[320 * 240 * 4];
     int i;
 
-    if (port_state_osd_text() == NULL) {
+    if (!port_osd_wanted()) {
         return NULL;
     }
     memset(rgba, 1, sizeof rgba); /* a colour the OSD never draws */

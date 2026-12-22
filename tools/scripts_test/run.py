@@ -124,6 +124,17 @@ class Runs:
         if kept != {"settings": {"on": True, "settings": {"size": 2, "speed": 8}}, "elsewhere": {"on": False, "settings": {"x": 1}}}:
             self.problems.append(f"settings: mods.json has {kept}")
 
+    def pages(self) -> None:
+        """Two pages: the second choice of the first taken with the keys, the second closed; without a menu both close themselves"""
+        presses = self.work / "page_presses.txt"
+        presses.write_text("".join(f"{at} key down {key}\n{at + 3} key up {key}\n" for at, key in
+                                   [(400, "Down"), (420, "Return"), (450, "Escape")]))
+        log = self.run("pages", HERE, ["pages"], "--menu-pause-headless", "--kbm-events", str(presses), "--max-vblanks", "420")
+        self.look("pages", log, [r"test: asked, and the script goes on", r"a mod's page opens: The Smith", r"test: took 1",
+                                 r"a mod's page opens: A Sign", r"test: read -1"])
+        log = self.run("pages_no_menu", HERE, ["pages"], "--max-vblanks", "420")
+        self.look("pages_no_menu", log, [r"test: took -1", r"test: read -1"], [r"page opens"])
+
     def native(self) -> None:
         """The example with native code (modding/examples/hello) before the scripts of `spells`; what it keeps is in the save"""
         mods = self.work / "native_mods"
@@ -161,7 +172,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.settings, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.settings, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

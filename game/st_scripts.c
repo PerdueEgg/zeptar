@@ -29,7 +29,9 @@
 #include <port/areas.h>
 #include <port/controls.h>
 #include <port/host.h>
+#include <port/mod_pages.h>
 #include <port/mod_settings.h>
+#include <port/screen_texts.h>
 #include <port/names.h>
 #include <port/savestate.h>
 #include <port/script_hooks.h>
@@ -125,7 +127,7 @@ static void compare_creatures(void) {
 
 int st_scripts_frame(void) {
     unsigned int since = port_vblank_count - told_vblank;
-    int i;
+    int i, page, choice;
 
     if (port_scripts_take_game()) {
         for (i = 0; i < CREATURES; i++) {
@@ -136,6 +138,7 @@ int st_scripts_frame(void) {
         tell(PORT_SCRIPTS_LOADED, 0, 0, 0, 0, 0);
     }
     told_vblank = port_vblank_count;
+    port_screen_texts_in_play(port_vblank_count);
     if (since > LONGEST_FRAME) {
         since = LONGEST_FRAME;
     }
@@ -155,6 +158,9 @@ int st_scripts_frame(void) {
         while (presses-- > 0) {
             tell(PORT_SCRIPTS_KEY_PRESSED, i, 0, 0, 1, 0);
         }
+    }
+    while (port_mod_pages_take_answer(&page, &choice)) {
+        tell(PORT_SCRIPTS_PAGE_ANSWERED, page, choice, 0, 2, 0);
     }
     tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
     if (warp_asked) {
@@ -333,6 +339,35 @@ static const char *notice(const Value *args, int count, Value *result) {
     }
     port_state_notify("%s", args[0].text);
     return NULL;
+}
+
+/* a page in the menu's window, the game held still: (title, words, choices one a line); its number, for the event that
+ * answers it */
+static const char *ask_page(const Value *args, int count, Value *result) {
+    int page;
+
+    if (count != 3 || args[0].type != PORT_SCRIPTS_TEXT || args[1].type != PORT_SCRIPTS_TEXT || args[2].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a title, words and choices, as texts";
+    }
+    page = port_mod_pages_add(args[0].text, args[1].text, args[2].text);
+    if (page == 0) {
+        return "16 pages wait already, or it has more than 64 choices";
+    }
+    give_int(result, page);
+    return NULL;
+}
+
+/* (the mod, a key, the text, thousandths across and down) */
+static const char *show_text(const Value *args, int count, Value *result) {
+    PortScriptsInt across, down;
+
+    (void)result;
+    if (count != 5 || args[0].type != PORT_SCRIPTS_TEXT || args[1].type != PORT_SCRIPTS_TEXT || args[2].type != PORT_SCRIPTS_TEXT ||
+        !take_int(args, count, 3, 0, PORT_SCREEN_TEXT_WHOLE, &across) || !take_int(args, count, 4, 0, PORT_SCREEN_TEXT_WHOLE, &down)) {
+        return "it takes a mod, a name, a text, and a place within the picture";
+    }
+    return port_screen_text_set(args[0].text, args[1].text, args[2].text, (int)across, (int)down)
+        ? NULL : "32 texts are shown already, or its name is too long";
 }
 
 static const char *give(const Value *args, int count, Value *result) {
@@ -1012,7 +1047,7 @@ static const char *key_bound(const Value *args, int count, Value *result) {
 
 const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
-    {"notice", notice}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, {"magic_name", magic_name},
+    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, {"magic_name", magic_name},
     {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},

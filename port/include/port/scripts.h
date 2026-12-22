@@ -31,6 +31,7 @@ typedef enum {
     PORT_SCRIPTS_MAGIC_CAST,       /* (magic, magic points about to be taken) -> how many are */
     PORT_SCRIPTS_OBJECT_USED,      /* (object) the player examined it */
     PORT_SCRIPTS_KEY_PRESSED,      /* (key: port/mod_settings.h's number) in play; plugins hear of their own only */
+    PORT_SCRIPTS_PAGE_ANSWERED,    /* (page: ask_page's number, the choice's place, -1: closed) */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;
 

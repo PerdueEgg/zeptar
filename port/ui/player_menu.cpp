@@ -24,6 +24,7 @@
 #include "key_caps.h"
 #include "menu_model.h"
 #include "menu_rows.h"
+#include "mod_page.h"
 #include "player_rows.h"
 #include "rml_imgui.h"
 #include "save_screen.h"
@@ -31,6 +32,7 @@
 #include "stats_view.h"
 #include "ui_files.h"
 
+#include <port/mod_pages.h>
 #include <port/controls.h>
 #include <port/menu_sounds.h>
 #include <port/presets.h>
@@ -180,6 +182,9 @@ struct Menu {
     bool in_saves = false;
     int body_saves = 0; // the body's classes "saves" (1) and "saves save" (2), as last set
     std::string dialog_rml;
+    ModPage page; // a mod's page (mod_page.h), in this window while it shows
+    bool in_page = false;
+    bool body_page = false; // the body's classes for it, as last set
     // the clicks on the name (logo_clicks_for_cheats): how many in a row, the last's time, its light
     int logo_count = 0;
     uint64_t logo_last_ms = 0, logo_flash_from_ms = 0, logo_flash_for_ms = 0;
@@ -232,11 +237,11 @@ constexpr unsigned int vblanks_a_second = 60, hint_fade_vblanks = 15;
 
 // the rows shown and their moving about: the setup's while it shows, else the sections'
 ViewRows &view() {
-    return menu.in_setup ? static_cast<ViewRows &>(*menu.setup) : *menu.rows;
+    return menu.in_page ? static_cast<ViewRows &>(menu.page) : menu.in_setup ? static_cast<ViewRows &>(*menu.setup) : *menu.rows;
 }
 
 MenuModel &model() {
-    return menu.in_setup ? menu.setup->model() : *menu.model;
+    return menu.in_page ? menu.page.model() : menu.in_setup ? menu.setup->model() : *menu.model;
 }
 
 void end_setup();
@@ -246,7 +251,7 @@ void log_focus();
 
 // The game's own sound for the inputs since the last one played (the model's cue)
 void play_cue() {
-    switch (menu.in_saves ? menu.saves->take_cue() : menu.in_setup ? menu.setup->take_cue() : menu.model->take_cue()) {
+    switch (menu.in_saves ? menu.saves->take_cue() : menu.in_page ? menu.page.model().take_cue() : menu.in_setup ? menu.setup->take_cue() : menu.model->take_cue()) {
     case MenuCue::move:
         port_menu_sound(PORT_MENU_SOUND_MOVE);
         break;
@@ -299,7 +304,7 @@ void block_held() {
     }
     SDL_free(ids);
     if (!menu.blocked_keys.empty() || menu.blocked_pad != 0) {
-        port_log("[menu] held as the save screen changed: %d keys, buttons %#x (ignored until let go)\n",
+        port_log("[menu] held as the screen changed: %d keys, buttons %#x (ignored until let go)\n",
                  int(menu.blocked_keys.size()), unsigned(menu.blocked_pad));
     }
 }
@@ -312,7 +317,7 @@ bool blocked_event(const SDL_Event &e) {
         bool held = std::find(menu.blocked_keys.begin(), menu.blocked_keys.end(), e.key.scancode) !=
                     menu.blocked_keys.end();
         // (the typing of a slot's name repeats as typing does)
-        return held || (e.key.repeat && acting && !menu.saves->renaming());
+        return held || (e.key.repeat && acting && !(menu.in_saves && menu.saves->renaming()));
     }
     case SDL_EVENT_KEY_UP:
         menu.blocked_keys.erase(std::remove(menu.blocked_keys.begin(), menu.blocked_keys.end(), e.key.scancode),
@@ -338,6 +343,22 @@ bool guide_press(MenuInput input);
 
 void aim_at_value(int row);
 
+float guide_line_px();
+
+// Up and Down on a mod's page: a choice, and past the first and the last its words scroll
+void press_page(MenuInput input) {
+    const int row = menu.page.model().row();
+    const MenuResult result = menu.page.model().press(input);
+    const bool scrolls = (input == MenuInput::up || input == MenuInput::down) && menu.page.model().row() == row;
+    if (Rml::Element *rows = menu.document->GetElementById("rows"); scrolls && rows != nullptr) {
+        rows->SetScrollTop(rows->GetScrollTop() + (input == MenuInput::up ? -1.0f : 1.0f) * guide_key_lines * guide_line_px());
+    }
+    menu.scroll_wanted = !scrolls;
+    if (menu.page.done() || result == MenuResult::close) {
+        close();
+    }
+}
+
 void press(MenuInput input) {
     menu.presses++;
     if (input == MenuInput::left || input == MenuInput::right) {
@@ -351,6 +372,11 @@ void press(MenuInput input) {
     if (menu.in_saves) {
         menu.saves->press(input);
         menu.scroll_wanted = true;
+        log_focus();
+        return;
+    }
+    if (menu.in_page) {
+        press_page(input);
         log_focus();
         return;
     }
@@ -374,7 +400,7 @@ void log_focus() {
     }
     const MenuModel &m = model();
     int row = m.row();
-    port_log("[menu] %s: %s, row %d (%s)%s%s%s\n", menu.in_setup ? "setup" : "player menu",
+    port_log("[menu] %s: %s, row %d (%s)%s%s%s\n", menu.in_page ? "a mod's page" : menu.in_setup ? "setup" : "player menu",
              view().section_id(m.section()), row, row >= 0 ? view().label(m.section(), row).c_str() : "none",
              m.list_open() ? ", its list open" : "", menu.guide_reading ? ", its page scrolling" : "",
              menu.open ? "" : ", closed");
@@ -534,7 +560,7 @@ void PointerEvents::ProcessEvent(Rml::Event &event) {
         aim_at_value(row);
         m.press_number(row, bar_fraction(event.GetParameter<float>("mouse_x", 0.0f)));
     } else if (on_name(target)) {
-        if (!menu.in_setup) {
+        if (!menu.in_setup && !menu.in_page) {
             click_logo();
         }
         return;
@@ -560,6 +586,10 @@ void PointerEvents::ProcessEvent(Rml::Event &event) {
         }
     } else if (find_attribute(target, "data-row", value)) {
         m.click_row(value);
+        if (menu.in_page && menu.page.done()) {
+            play_cue();
+            close();
+        }
     } else {
         m.click_row(-1); // outside the rows: closes an open list
     }
@@ -741,7 +771,7 @@ void right_click() {
     }
     Rml::Element *over = menu.context->GetHoverElement();
     int slot = 0, row = 0;
-    if (!menu.in_setup && find_attribute(over, "data-slot", slot) && find_attribute(over, "data-row", row)) {
+    if (!menu.in_setup && !menu.in_page && find_attribute(over, "data-slot", slot) && find_attribute(over, "data-row", row)) {
         menu.model->click_slot(row, slot);
         menu.model->press(MenuInput::clear);
         return;
@@ -1036,7 +1066,7 @@ Rml::Element *guide_page() {
 }
 
 bool guide_shown() {
-    return !menu.in_setup && !menu.in_saves && menu.rows != nullptr && menu.rows->is_guide(menu.model->section());
+    return !menu.in_setup && !menu.in_saves && !menu.in_page && menu.rows != nullptr && menu.rows->is_guide(menu.model->section());
 }
 
 // the page is longer than its column (the keys can scroll it)
@@ -1162,6 +1192,12 @@ std::string prompts_rml() {
         return setup_prompts_rml();
     }
     std::string out;
+    if (menu.in_page) {
+        out += prompt_rml({"Up", "Down"}, {"Pad dpupdown"}, "MOVE");
+        out += prompt_rml({"Return"}, {"Pad a"}, "CONFIRM");
+        out += prompt_rml({"Escape"}, {"Pad b"}, "CLOSE");
+        return out;
+    }
     const PlayerRows &rows = *menu.rows;
     int s = menu.model->section(), r = menu.model->row();
     if (int left = rows.listen_left_ms(); left > 0) {
@@ -1300,11 +1336,18 @@ void write_page() {
         menu.document->SetClass("new-game", false);
         menu.document->SetClass("dialog", false);
         menu.body_saves = 0;
+        menu.body_page = false;
         menu.body_setup = !menu.in_setup; // (the plate set again below)
         set_part("dialog", menu.dialog_rml, "");
     }
     menu.rows->tick();
     model().rows_changed();
+    if (menu.body_page != menu.in_page) {
+        menu.body_page = menu.in_page;
+        menu.document->SetClass("saves-wide", menu.in_page); // (no sidebar)
+        menu.document->SetClass("new-game", menu.in_page);   // (no plate)
+        menu.document->SetClass("mod-page", menu.in_page);
+    }
     if (menu.body_setup != menu.in_setup) {
         menu.document->SetClass("setup", menu.in_setup);
         menu.body_setup = menu.in_setup;
@@ -1423,7 +1466,7 @@ struct PreviewFocus {
 };
 
 bool can_preview() {
-    return menu.open && !menu.in_setup && !menu.in_saves;
+    return menu.open && !menu.in_setup && !menu.in_saves && !menu.in_page;
 }
 
 // an input aimed at a row's value (-1: the focused row's): noted when the row previews (PreviewWatch)
@@ -1688,7 +1731,7 @@ bool open(const char *section_id) {
         menu.hover_row = -1;
         menu.opened_ms = SDL_GetTicks();
         hint_done();
-        if (!menu.in_setup) {
+        if (!menu.in_setup && !menu.in_page) {
             log_cheat_rows();
         }
     }
@@ -1760,6 +1803,26 @@ bool in_saves() {
     return menu.in_saves;
 }
 
+bool open_mod_page() {
+    if (!menu.started || port_mod_pages_first() == 0) {
+        return false;
+    }
+    menu.page.open();
+    menu.in_page = true;
+    block_held(); // (the press that asked for the page does not also choose in it)
+    if (Rml::Element *rows = menu.document->GetElementById("rows")) {
+        rows->SetScrollTop(0.0f);
+    }
+    port_log("[menu] a mod's page opens: %s (vblank %u)\n", menu.page.section_title(0), port_vblank_count);
+    const bool done = open(nullptr);
+    menu.scroll_wanted = false; // (from its first words)
+    return done;
+}
+
+bool in_mod_page() {
+    return menu.in_page;
+}
+
 bool has_setup_page(const char *page) {
     return SetupFlow::page_of(page) >= 0;
 }
@@ -1779,6 +1842,11 @@ void close() {
     if (menu.in_saves) {
         menu.in_saves = false; // (the game took the screen's choice: port/platform/saves.c)
         port_log("[menu] the save screen closes (vblank %u)\n", port_vblank_count);
+    }
+    if (menu.in_page) {
+        menu.in_page = false;
+        port_mod_pages_answer(menu.page.number(), menu.page.answer());
+        port_log("[menu] the mod's page closes: %d\n", menu.page.answer());
     }
     menu.open = false;
     menu.previewing = false; // (opened again in full; the hint drawn in full)
@@ -1921,6 +1989,9 @@ bool event(const SDL_Event &e) {
 }
 
 bool event_open(const SDL_Event &e) {
+    if (menu.in_page) {
+        return blocked_event(e) || event_now(e);
+    }
     if (!menu.in_saves) {
         return event_now(e);
     }
@@ -2098,7 +2169,7 @@ void draw(int w, int h, float size) {
         }
         return;
     }
-    if (!menu.in_setup && !menu.in_saves && take_setup_request()) {
+    if (!menu.in_setup && !menu.in_saves && !menu.in_page && take_setup_request()) {
         open_setup(true, nullptr); // (Display's Run Setup)
     }
     {

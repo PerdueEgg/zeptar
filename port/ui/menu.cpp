@@ -36,6 +36,7 @@
 #include "player_menu.h"
 #include "stats_view.h"
 
+#include <port/mod_pages.h>
 #include <port/automap.h>
 #include <port/menu.h>
 #include <port/platform.h>
@@ -101,7 +102,7 @@ const char *open_tab_at_start;
 // --ui-shot's two (a menu's page, the hint), --automap-shot's three
 // (and --ui-shot saves...@V: the Load or Save screen once the game has opened it)
 // (and --ui-shot game@V: the window's picture with no menu opened, the CRT filter's screenshots)
-enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES, SHOT_GAME };
+enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES, SHOT_GAME, SHOT_PAGE };
 struct Shot {
     char tab[32];
     unsigned int vblank;
@@ -974,7 +975,7 @@ void shot_write_named(unsigned int fbo, int w, int h, const char *name);
 void shot_write(unsigned int fbo, int w, int h) {
     char name[64];
     std::snprintf(name, sizeof name, "%s_%s%s%s%s_%06u", shots[shot_next].kind == SHOT_MENU || shots[shot_next].kind == SHOT_HINT ||
-                  shots[shot_next].kind == SHOT_SAVES || shots[shot_next].kind == SHOT_GAME ? "ui" : "amap",
+                  shots[shot_next].kind == SHOT_SAVES || shots[shot_next].kind == SHOT_GAME || shots[shot_next].kind == SHOT_PAGE ? "ui" : "amap",
                   shots[shot_next].tab, shots[shot_next].row[0] ? "_" : "", shots[shot_next].row,
                   shots[shot_next].end ? "_end" : "", shots[shot_next].vblank);
     shot_write_named(fbo, w, h, name);
@@ -1086,12 +1087,13 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
             bool hint = std::strcmp(item, "hint") == 0; // (the player menu's hint, over the game)
             bool game = std::strcmp(item, "game") == 0; // (the game's picture alone)
             bool saves = is_saves_shot(item);
-            if (!hint && !game && !saves && !known_tab(item)) {
+            bool page = std::strcmp(item, "mod-page") == 0; // (a page a mod shows)
+            if (!hint && !game && !saves && !page && !known_tab(item)) {
                 unknown_tab("--ui-shot", item);
             }
             std::snprintf(shots[shot_count].tab, sizeof shots[shot_count].tab, "%s", item);
             shots[shot_count].vblank = (unsigned int)std::strtoul(at + 1, nullptr, 10);
-            shots[shot_count].kind = hint ? SHOT_HINT : game ? SHOT_GAME : saves ? SHOT_SAVES : SHOT_MENU;
+            shots[shot_count].kind = hint ? SHOT_HINT : game ? SHOT_GAME : saves ? SHOT_SAVES : page ? SHOT_PAGE : SHOT_MENU;
             shot_count++;
         }
     } else if (std::strcmp(arg, "--automap-shot") == 0) {
@@ -1162,6 +1164,7 @@ extern "C" const char *menu_usage(void) {
            "                    TAB:ROW@VBLANK: the focus on that row (on the Guide, a topic: guide:weight),\n"
            "                    DIR/ui_TAB_ROW_VBLANK.png (TAB:ROW:end: that row's page at its end);\n"
            "                    hint@VBLANK: the player menu's hint of its keys, DIR/ui_hint_VBLANK.png;\n"
+           "                    mod-page@VBLANK: the page a mod shows then, DIR/ui_mod-page_VBLANK.png;\n"
            "                    game@VBLANK: the game's picture alone, DIR/ui_game_VBLANK.png)\n"
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
            "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
@@ -1186,8 +1189,8 @@ extern "C" int menu_init(void *sdl_window, int menu_gpu, int is_headless) {
     }
     headless = is_headless != 0;
     if (headless && open_tab_at_start == nullptr && shot_count == 0 && !stats_view_has_shots() &&
-        !render_setup_forced() && !port_saves_wants_menu()) {
-        return -1; // (headless: only for --ui-open and --ui-shot; tests and comparisons never start it)
+        !render_setup_forced() && !port_saves_wants_menu() && !pause_headless) {
+        return -1; // (headless: only for --ui-open, --ui-shot and --menu-pause-headless; tests and comparisons never start it)
     }
     static const MenuGpu *const gpus[] = {
         &menu_gpu_gl,
@@ -1393,14 +1396,29 @@ extern "C" int menu_paused(void) {
     // card_screen_run's take-over, and closes them; held on, nothing would ever take it, the owner's freeze 12-12)
     bool held = player_menu::in_saves()
                     ? port_saves_waiting() != 0
-                    : ((is_open || player_menu::is_open()) && (int_of("menu_pause") != 0 || player_menu::in_setup())) ||
+                    : ((is_open || player_menu::is_open()) && (int_of("menu_pause") != 0 || player_menu::in_setup() || player_menu::in_mod_page())) ||
                           (port_automap_full_open() && port_automap.pause);
     return held && (!headless || pause_headless) && shot_count == 0 && !port_state_pending() &&
            port_quick_wanted() == PORT_QUICK_NONE;
 }
 
+// The mods' pages, one after another, when nothing else has the input
+static void show_mod_pages() {
+    if (player_menu::in_mod_page() && port_mod_pages_first() == 0) {
+        set_player_open(false); // (another game was loaded: nobody waits for it)
+    }
+    if (port_mod_pages_first() == 0 || menu_holds_input()) {
+        return;
+    }
+    if (!ready || !player_menu::open_mod_page()) {
+        port_mod_pages_answer(port_mod_pages_first(), PORT_MOD_PAGE_CLOSED);
+    }
+    sync_input();
+}
+
 extern "C" void menu_vblank(void) {
     setup_at_launch();
+    show_mod_pages();
     hint_at_start_of_play();
     while (set_next < set_count && sets[set_next].vblank <= port_vblank_count) {
         const char *key = sets[set_next].key;
@@ -1428,6 +1446,10 @@ extern "C" void menu_vblank(void) {
     } else if (shots[shot_next].kind == SHOT_SAVES) {
         if (!player_menu::in_saves()) {
             return; // (until the game opens the screen)
+        }
+    } else if (shots[shot_next].kind == SHOT_PAGE) {
+        if (!player_menu::in_mod_page()) {
+            return; // (until a mod asks for one)
         }
     } else if (shots[shot_next].kind == SHOT_HINT) {
         player_menu::show_hint(HINT_S); // (the picture once it has faded in: menu_draw)
