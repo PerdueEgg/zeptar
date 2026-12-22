@@ -90,15 +90,12 @@ std::string Archive::put(int member, std::vector<std::uint8_t> data, bool checke
     if (added && starts_.size() == kMostEntries) {
         return "the archive's table is full";
     }
-    if (data.empty()) {
-        return "it is empty";
-    }
     if (data.size() > kMostSectors * kSectorBytes) {
         return "it is larger than an archive can be";
     }
     // (whole sectors have the checksum's word already, as a member taken from the disc has)
     const std::size_t room = checked && !whole_sectors(data.size()) ? 4 : 0;
-    data.resize(rounded_up(data.size() + room));
+    data.resize(data.empty() ? 0 : rounded_up(data.size() + room)); // (an empty one keeps its number)
     if (checked) {
         write_checksum(data);
     }

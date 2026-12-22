@@ -238,6 +238,81 @@ void Area::copy(const List &list, const Area &source, int from, int to) {
     std::ranges::copy(source.record(list, from), record(list, to).begin());
 }
 
+namespace {
+
+// Behind the kinds' records: scripts of up to 48 bytes, one after another. A record has 24 offsets into them.
+constexpr std::size_t kScriptBytes = 8192, kLongestScript = 48, kScriptsEach = 24, kScriptsAt = 0x60;
+constexpr std::uint32_t kNoScript = 0xFFFFFFFF;
+
+struct Scripts {
+    std::span<const std::uint8_t> bytes; // the block; empty when the file ends before it
+    std::vector<std::uint32_t> starts;   // of all kinds', in order
+
+    std::size_t length_at(std::uint32_t start) const {
+        const auto next = std::ranges::upper_bound(starts, start);
+        const std::size_t end = next != starts.end() ? *next : bytes.size();
+        return std::min(end - start, kLongestScript);
+    }
+    std::size_t end() const { return starts.empty() ? 0 : starts.back() + length_at(starts.back()); }
+};
+
+Scripts scripts_of(std::span<const std::uint8_t> file, const List &kinds) {
+    const auto records = static_cast<std::size_t>(start_of(kinds, file));
+    const auto record_bytes = static_cast<std::size_t>(kinds.record_size);
+    const std::size_t at = records + record_bytes * static_cast<std::size_t>(kinds.count);
+    Scripts out;
+    if (at > file.size() || file.size() - at < kScriptBytes) {
+        return out;
+    }
+    out.bytes = file.subspan(at, kScriptBytes);
+    for (std::size_t kind = 0; kind < static_cast<std::size_t>(kinds.count); kind++) {
+        for (std::size_t i = 0; i < kScriptsEach; i++) {
+            const std::uint32_t start = load(file, static_cast<int>(records + kind * record_bytes + kScriptsAt + i * 4), 4);
+            if (start < kScriptBytes) {
+                out.starts.push_back(start);
+            }
+        }
+    }
+    std::ranges::sort(out.starts);
+    return out;
+}
+
+} // namespace
+
+bool Area::copy_creature_type(const Area &source, int from, int to) {
+    const List &kinds = *find_list("creature_types");
+    const Scripts theirs = scripts_of(source.bytes(File::tables), kinds);
+    const Scripts ours = scripts_of(bytes(File::tables), kinds);
+    if (theirs.bytes.empty() || ours.bytes.empty()) {
+        return false;
+    }
+    const auto copied = source.record(kinds, from);
+    std::vector<std::uint8_t> kind(copied.begin(), copied.end());
+    std::vector<std::uint8_t> added;
+    const std::size_t end = (ours.end() + 3) / 4 * 4;
+    for (std::size_t i = 0; i < kScriptsEach; i++) {
+        const std::uint32_t start = load(kind, static_cast<int>(kScriptsAt + i * 4), 4);
+        std::uint32_t now = kNoScript;
+        if (start < kScriptBytes) {
+            now = static_cast<std::uint32_t>(end + added.size());
+            const auto script = theirs.bytes.subspan(start, theirs.length_at(start));
+            added.insert(added.end(), script.begin(), script.end());
+            added.resize((added.size() + 3) / 4 * 4);
+        }
+        for (std::size_t byte = 0; byte < 4; byte++) {
+            kind[kScriptsAt + i * 4 + byte] = static_cast<std::uint8_t>(now >> (8 * byte));
+        }
+    }
+    if (end + added.size() > kScriptBytes) {
+        return false;
+    }
+    std::vector<std::uint8_t> &file = files_[static_cast<std::size_t>(File::tables)];
+    const std::ptrdiff_t block = ours.bytes.data() - file.data();
+    std::ranges::copy(added, file.begin() + block + static_cast<std::ptrdiff_t>(end));
+    std::ranges::copy(kind, record(kinds, to).begin());
+    return true;
+}
+
 std::optional<Position> Area::position(const List &list, int index) const {
     Position at{};
     int cells_of = index;

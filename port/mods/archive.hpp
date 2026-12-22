@@ -39,7 +39,8 @@ public:
     };
     Extent on_disc(int member) const;
 
-    // Puts `data` in place of a member, or after the last (member == members()): "" when done, else what is wrong.
+    // Puts `data` in place of a member, or after the last (member == members()): "" when done, else what is wrong. An
+    // empty one keeps its number and has no sectors.
     // `data` is made whole sectors; `checked`: with a checksum in the last word, for which a sector is added when the
     // data leaves no room and is not whole sectors already (then its last word is the checksum's).
     std::string put(int member, std::vector<std::uint8_t> data, bool checked);

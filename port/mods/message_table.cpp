@@ -1,0 +1,142 @@
+#include "message_table.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <optional>
+#include <utility>
+
+namespace port::mods {
+
+namespace {
+
+constexpr std::size_t kMessages = 1536;
+constexpr std::size_t kSizeBytes = 4;                 // before the messages: how many bytes they are
+constexpr std::size_t kOffsetsBytes = kMessages * 2; // (from the first text)
+constexpr unsigned kEnd = 0xFFFF;
+using Codes = std::vector<std::uint16_t>;
+
+constexpr NameTable kTables[] = {
+    {"items", 3, 0, 314, 28},        {"items", 4, 0, 314, 28},    {"descriptions", 3, 374, 314, 40},
+    {"descriptions", 4, 374, 314, 40}, {"creatures", 2, 0, 151, 24}, {"areas", 0, 700, 48, 24},
+};
+
+// Characters in the order of their codes, from `first` on (port/platform/names.c, low_runs and high_runs)
+struct Run {
+    std::uint16_t first;
+    std::string_view characters;
+};
+constexpr std::string_view kCapitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+constexpr std::array<Run, 6> kLowRuns{{{2, "0123456789+-*/.,?!#&'()"}, {26, "|:;<>\""}, {32, " "}, {33, kCapitals}, {59, "[]"}, {62, "=~"}}};
+constexpr std::array<Run, 6> kHighRuns{{{4, "0123456789/~+-."}, {23, kCapitals}, {49, " "}, {50, "'()"}, {0, ""}, {0, ""}}};
+
+unsigned half_at(const std::vector<std::uint8_t> &in, std::size_t at) { return in[at] | static_cast<unsigned>(in[at + 1]) << 8; }
+
+void put_half(std::vector<std::uint8_t> &out, std::size_t at, std::size_t value) {
+    out[at] = static_cast<std::uint8_t>(value);
+    out[at + 1] = static_cast<std::uint8_t>(value >> 8);
+}
+
+// nullopt with `wrong`: the character the font does not have
+std::optional<Codes> codes_of(const std::string &text, bool low_font, char &wrong) {
+    Codes out;
+    for (const char given : text) {
+        if (given == '\n') {
+            out.insert(out.end(), {0, 1}); // (a line's end, and a code the game passes over)
+            continue;
+        }
+        const char c = static_cast<char>(std::toupper(static_cast<unsigned char>(given)));
+        const auto &runs = low_font ? kLowRuns : kHighRuns;
+        const auto run = std::ranges::find_if(runs, [c](const Run &one) { return one.characters.find(c) != std::string_view::npos; });
+        if (run == runs.end()) {
+            wrong = given;
+            return std::nullopt;
+        }
+        out.push_back(static_cast<std::uint16_t>(run->first + run->characters.find(c)));
+    }
+    return out;
+}
+
+std::size_t longest_line(std::string_view text) {
+    std::size_t longest = 0;
+    while (true) {
+        const std::size_t end = text.find('\n');
+        longest = std::max(longest, std::min(end, text.size()));
+        if (end == std::string_view::npos) {
+            return longest;
+        }
+        text.remove_prefix(end + 1);
+    }
+}
+
+// A message without the line ends after its last letter, which draw nothing
+Codes message_at(const std::vector<std::uint8_t> &member, std::size_t at, std::size_t end) {
+    Codes out;
+    for (; at + 2 <= end && half_at(member, at) != kEnd; at += 2) {
+        out.push_back(static_cast<std::uint16_t>(half_at(member, at)));
+    }
+    while (out.size() >= 2 && out[out.size() - 2] == 0 && out.back() == 1) {
+        out.resize(out.size() - 2);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<NameTable> name_tables(std::string_view kind) {
+    std::vector<NameTable> out;
+    std::ranges::copy_if(kTables, std::back_inserter(out), [kind](const NameTable &table) { return table.kind == kind; });
+    return out;
+}
+
+std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table, const std::map<int, std::string> &texts) {
+    constexpr std::size_t kTextAt = kSizeBytes + kOffsetsBytes;
+    const std::size_t bytes = member.size() < kTextAt ? 0 : half_at(member, 0) | static_cast<std::size_t>(half_at(member, 2)) << 16;
+    if (bytes < kOffsetsBytes || bytes > member.size() - kSizeBytes) {
+        return "the disc's table of names is not as expected";
+    }
+    const std::size_t end = kSizeBytes + bytes;
+    std::vector<Codes> messages;
+    messages.reserve(kMessages);
+    for (std::size_t i = 0; i < kMessages; i++) {
+        messages.push_back(message_at(member, kTextAt + half_at(member, kSizeBytes + i * 2), end));
+    }
+    for (const auto &[number, text] : texts) {
+        const std::string which = std::string(table.kind) + " " + std::to_string(number) + ": ";
+        if (number < 0 || number >= table.count) {
+            return which + "there is no such number";
+        }
+        if (longest_line(text) > table.longest) {
+            return which + "a line has over " + std::to_string(table.longest) + " letters";
+        }
+        char wrong = 0;
+        const bool low_font = table.member == 0 || table.member == 3;
+        auto codes = codes_of(text, low_font, wrong);
+        if (!codes) {
+            return which + "the game's font has no \"" + wrong + "\"";
+        }
+        messages[static_cast<std::size_t>(table.first) + static_cast<std::size_t>(number)] = std::move(*codes);
+    }
+    // (each text once, however many messages have it: that is where the room for new ones is)
+    std::map<Codes, std::size_t> places;
+    std::vector<std::uint8_t> out(member.begin(), member.begin() + static_cast<std::ptrdiff_t>(kTextAt));
+    for (std::size_t i = 0; i < kMessages; i++) {
+        const auto [place, fresh] = places.try_emplace(messages[i], out.size() - kTextAt);
+        if (fresh) {
+            for (const unsigned code : messages[i]) {
+                out.push_back(static_cast<std::uint8_t>(code));
+                out.push_back(static_cast<std::uint8_t>(code >> 8));
+            }
+            out.insert(out.end(), {0xFF, 0xFF});
+        }
+        if (out.size() > end) {
+            return "there is no room for so many letters";
+        }
+        put_half(out, kSizeBytes + i * 2, place->second);
+    }
+    std::ranges::copy(out, member.begin());
+    std::fill(member.begin() + static_cast<std::ptrdiff_t>(out.size()), member.begin() + static_cast<std::ptrdiff_t>(end), 0xFF);
+    return "";
+}
+
+} // namespace port::mods

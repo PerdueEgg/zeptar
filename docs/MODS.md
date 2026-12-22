@@ -76,6 +76,27 @@ two change the same field, the later mod's is used.
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
 and an item numbered under 266 can be picked up once in a game.
 
+### New items, creatures and names
+
+There are as many kinds of item and creature as the game has room for, so a new one takes a number that is free. Saves hold
+these numbers: keep them once a mod is out.
+
+```json
+{"format": 1,
+ "changed": {"item_types": {"70": {"copy_of": 3, "weight": 5}}},
+ "names": {"items": {"70": "Moon Blade"}, "descriptions": {"284": "Heals a little."}, "creatures": {"140": "Marsh Imp"}}}
+```
+
+- `copy_of` in a record of `item_types`, `object_types` or `creature_types` makes it a copy of another as the disc has it, with
+  the fields given changed.
+- Free items: 70, 267, 271, 281, 282, 283, 289, 306 to 309 (BLANK in the menus).
+- `"from_area": 1` beside it in `creature_types` takes a kind of creature from another area, with its model, textures, sounds and
+  what it can do. An area has 16 kinds; those without a model in the editor are free. Some areas have rules of their own for
+  their creatures (in area 17 none is seen until an item is used), and those hold for new ones as well.
+- `names` is in `shared.json`: `items` by number (28 letters), `descriptions` of items from 268 on (`\n` begins a line of 40),
+  `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
+  The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
+
 ## Scripts
 
 A mod's scripts are GDScript, run by Godot's own engine (`libverdot`, beside the program), which is loaded only when a mod

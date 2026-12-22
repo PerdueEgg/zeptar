@@ -16,7 +16,8 @@ void port_hook_player_hurt(int *lost);
 void port_hook_creature_hurt(struct Creature *e, int kind, int *lost);
 void port_hook_creature_spawned(struct Creature *e);
 void port_hook_creature_gone(struct Creature *e);
-void port_hook_creature_choosing(struct Creature *e);
+/* KF_PORT_TAKE_OVER(creature_choice, e): 1 when a script started an action, 0: the creature chooses */
+int port_take_over_creature_choice(int *result, struct Creature *e);
 /* `result`: game_progress.item_use_result, 1 used up / 2 not */
 void port_hook_item_used(int item, int *result);
 void port_hook_item_picked_up(int item);

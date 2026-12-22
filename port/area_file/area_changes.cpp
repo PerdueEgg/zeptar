@@ -37,7 +37,7 @@ const cJSON *element_of(const cJSON *value, int element, int count) {
 
 class Changes {
 public:
-    Changes(Area &area, const Area &disc, Changed &out) : area_(area), disc_(disc), out_(out) {}
+    Changes(Area &area, const Disc &disc, Changed &out) : area_(area), disc_(disc), out_(out) {}
 
     void change(const List &list, const cJSON *records) {
         const cJSON *record = nullptr;
@@ -48,6 +48,9 @@ public:
             if (error != std::errc() || end != name.data() + name.size() || index < 0 || index >= list.count) {
                 say(list, -1, "there is no number " + std::string(name));
                 continue;
+            }
+            if (member(record, "copy_of") != nullptr) {
+                start_from(list, index, record);
             }
             fill(list, index, record);
         }
@@ -69,7 +72,7 @@ public:
         const cJSON *record = nullptr;
         cJSON_ArrayForEach(record, records) {
             const auto from = whole(member(record, "copy_of"));
-            if (!from || *from < 0 || *from >= list.count || disc_.is_free(list, static_cast<int>(*from))) {
+            if (!from || *from < 0 || *from >= list.count || disc_.here.is_free(list, static_cast<int>(*from))) {
                 say(list, -1, "a new one is a copy of none");
                 continue;
             }
@@ -81,17 +84,63 @@ public:
                 say(list, -1, "there is no room for another");
                 return;
             }
-            area_.copy(list, disc_, static_cast<int>(*from), index);
+            area_.copy(list, disc_.here, static_cast<int>(*from), index);
             fill(list, index, record);
         }
     }
 
+    void take_texts(const cJSON *kinds) {
+        const cJSON *kind = nullptr;
+        cJSON_ArrayForEach(kind, kinds) {
+            const cJSON *text = nullptr;
+            cJSON_ArrayForEach(text, kind) {
+                const std::string_view name = text->string != nullptr ? text->string : "";
+                int number = -1;
+                const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
+                if (error != std::errc() || end != name.data() + name.size() || !cJSON_IsString(text) || kind->string == nullptr) {
+                    out_.problems.push_back("names: " + std::string(name) + " is not a number with a text");
+                    continue;
+                }
+                out_.texts.push_back({kind->string, number, text->valuestring});
+            }
+        }
+    }
+
 private:
+    // A kind that begins as a copy of another: of this area's or, a creature's, of another's ("from_area")
+    void start_from(const List &list, int index, const cJSON *record) {
+        const auto from = whole(member(record, "copy_of"));
+        if (list.placing != Placing::none || !from || *from < 0 || *from >= list.count) {
+            say(list, index, "it cannot be a copy of that");
+            return;
+        }
+        const cJSON *from_area = member(record, "from_area");
+        if (from_area == nullptr) {
+            area_.copy(list, disc_.here, static_cast<int>(*from), index);
+            if (list.name == std::string_view("creature_types")) {
+                out_.borrowed.push_back({index, -1, static_cast<int>(*from)});
+            }
+            return;
+        }
+        const auto number = whole(from_area);
+        const bool can_be = list.name == std::string_view("creature_types") && number && *number >= 0 && *number < kAreas && disc_.other;
+        const auto other = can_be ? disc_.other(static_cast<int>(*number)) : std::nullopt;
+        if (!other) {
+            say(list, index, "there is no such area to copy from");
+            return;
+        }
+        if (!area_.copy_creature_type(*other, static_cast<int>(*from), index)) {
+            say(list, index, "the area has no room for what it can do");
+            return;
+        }
+        out_.borrowed.push_back({index, static_cast<int>(*number), static_cast<int>(*from)});
+    }
+
     void fill(const List &list, int index, const cJSON *record) {
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
-            if (name == "copy_of") {
+            if (name == "copy_of" || name == "from_area") {
                 continue;
             }
             if (name == "behaviour" && cJSON_IsString(value)) {
@@ -147,7 +196,7 @@ private:
     }
 
     Area &area_;
-    const Area &disc_;
+    const Disc &disc_;
     Changed &out_;
 };
 
@@ -212,7 +261,7 @@ void add_names(cJSON *to, const char *key, int count, const std::function<std::s
 
 } // namespace
 
-Changed apply_changes(Area &area, const Area &disc, std::string_view json) {
+Changed apply_changes(Area &area, const Disc &disc, std::string_view json) {
     Changed out;
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
     if (whole(member(root.get(), "format")) != 1) {
@@ -238,6 +287,7 @@ Changed apply_changes(Area &area, const Area &disc, std::string_view json) {
             }
         }
     }
+    changes.take_texts(member(root.get(), "names"));
     return out;
 }
 

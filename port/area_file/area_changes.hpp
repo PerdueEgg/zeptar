@@ -4,6 +4,7 @@
 #define PORT_AREA_CHANGES_HPP
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,14 +20,30 @@ struct Behaviour {
     int number;       // its place in the list
     std::string script;
 };
+// A kind of creature that is a copy of another: its model, textures and sounds have to be put in this area's archive
+struct Borrowed {
+    int type;       // its number here
+    int area, from; // where it is on the disc; area -1: this one
+};
+struct Text {
+    std::string kind; // "items", "descriptions", "creatures", "areas": as in the file, not checked
+    int number;
+    std::string text;
+};
+// The disc's own lists, which new records are copies from
+struct Disc {
+    const Area &here;
+    std::function<std::optional<Area>(int area)> other; // another area; nullopt, or no function: there is none
+};
 struct Changed {
     bool read = false;                 // false: it is not a file of changes
     std::vector<std::string> problems; // a line for each change that cannot be made and is left out
     std::vector<Behaviour> behaviours;
+    std::vector<Borrowed> borrowed;
+    std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
 
-// Makes the changes. `disc`: the area with no mod's changes, which the new records are copies from.
-Changed apply_changes(Area &area, const Area &disc, std::string_view json);
+Changed apply_changes(Area &area, const Disc &disc, std::string_view json);
 
 // Names for the editor, from the disc's own text; "" when there is none
 struct Names {

@@ -2,7 +2,9 @@
 // (argv[1]) every area of it: each record found again where it was, and moved to where it stands without a byte changed.
 #include "../area_changes.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <utility>
 #include <cstdlib>
 #include <string>
 
@@ -98,7 +100,7 @@ void moving() {
 void changing() {
     Area area = made_area();
     const Area disc = area;
-    const auto apply = [&area, &disc](std::string_view json) { return apply_changes(area, disc, json); };
+    const auto apply = [&area, &disc](std::string_view json) { return apply_changes(area, {disc, {}}, json); };
     Changed made = apply(R"({"format": 1,
         "changed": {"creatures": {"0": {"position": [266250, 262144, 262144], "facing": 1024, "drop_items": [1, 2, 65535]}},
                     "item_types": {"5": {"bonus_kind_0": 3, "bonus_amount_0": 9, "weight": 500}}},
@@ -132,6 +134,80 @@ void changing() {
     }
     CHECK(apply(many + "]}}").problems.size() == 1);
     CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
+}
+
+void copying() {
+    Area area = made_area();
+    const Area disc = area;
+    Area elsewhere = made_area();
+    elsewhere.set(list_of("creature_types"), 4, *find_field(list_of("creature_types"), "max_hp"), 0, 321);
+    const auto other = [&elsewhere](int number) { return number == 2 ? std::optional(elsewhere) : std::nullopt; };
+    area.set(list_of("item_types"), 3, *find_field(list_of("item_types"), "weight"), 0, 44); // (another mod's: not copied)
+    Changed made = apply_changes(area, {disc, other}, R"({"format": 1,
+        "changed": {"item_types": {"70": {"copy_of": 3, "price": 9}}, "creature_types": {"7": {"from_area": 2, "copy_of": 4, "kind": 5}}},
+        "names": {"items": {"70": "Moon Blade"}, "creatures": {"5": "Imp"}}})");
+    CHECK(made.read && made.problems.empty());
+    CHECK(value(area, "item_types", 70, "price") == 9 && value(area, "item_types", 70, "weight") == 0);
+    CHECK(value(area, "creature_types", 7, "max_hp") == 321 && value(area, "creature_types", 7, "kind") == 5);
+    CHECK(made.borrowed.size() == 1 && made.borrowed[0].type == 7 && made.borrowed[0].area == 2 && made.borrowed[0].from == 4);
+    CHECK(made.texts.size() == 2 && made.texts[0].kind == "items" && made.texts[0].number == 70 && made.texts[0].text == "Moon Blade");
+
+    // a kind of this area's: its files are wanted too
+    made = apply_changes(area, {disc, other}, R"({"format": 1, "changed": {"creature_types": {"8": {"copy_of": 4}}}})");
+    CHECK(made.problems.empty() && made.borrowed.size() == 1 && made.borrowed[0].area == -1 && made.borrowed[0].from == 4);
+
+    made = apply_changes(area, {disc, other}, R"({"format": 1,
+        "changed": {"creatures": {"0": {"copy_of": 0}}, "item_types": {"1": {"copy_of": 314}, "2": {"copy_of": 1, "from_area": 2}},
+                    "creature_types": {"1": {"copy_of": 1, "from_area": 3}, "2": {"copy_of": 1, "from_area": -1}}},
+        "names": {"items": {"x": "a", "4": 5}}})");
+    CHECK(made.problems.size() == 7 && made.borrowed.empty() && made.texts.empty());
+    CHECK(apply_changes(area, {disc, {}}, R"({"format": 1, "names": 5})").read);
+}
+
+// Kinds' records with scripts: 4 bytes to a section's size, 16 records of 192, then the scripts
+std::uint32_t script_start(const Area &area, std::size_t kind, std::size_t which) {
+    const Bytes &file = area.bytes(File::tables);
+    const std::size_t at = 4 + kind * 192 + 0x60 + which * 4;
+    return file[at] | file[at + 1] << 8 | file[at + 2] << 16 | static_cast<std::uint32_t>(file[at + 3]) << 24;
+}
+
+// Every kind has scripts at `starts`, and script `start` is filled with start / 4
+Area with_scripts(const std::vector<std::uint32_t> &starts) {
+    Bytes tables = made_tables();
+    for (std::size_t kind = 0; kind < 16; kind++) {
+        for (std::size_t which = 0; which < 24; which++) {
+            const std::uint32_t start = which < starts.size() ? starts[which] : 0xFFFFFFFF;
+            for (std::size_t i = 0; i < 4; i++) {
+                tables[4 + kind * 192 + 0x60 + which * 4 + i] = static_cast<std::uint8_t>(start >> (8 * i));
+            }
+        }
+    }
+    for (std::size_t i = 0; i < 8192; i++) {
+        const auto script = std::ranges::upper_bound(starts, i);
+        tables[4 + std::size_t{16} * 192 + i] = script == starts.begin() ? 0 : static_cast<std::uint8_t>(*(script - 1) / 4);
+    }
+    auto area = Area::open(Bytes(kBlockListBytes), tables, made_shared());
+    if (!area) {
+        std::printf("FAIL: the made-up area cannot be read\n");
+        std::exit(1);
+    }
+    return std::move(*area);
+}
+
+void scripts() {
+    const Area theirs = with_scripts({0, 20, 100});
+    Area ours = with_scripts({0, 40});
+    CHECK(ours.copy_creature_type(theirs, 3, 7));
+    // ours end at 40 + 48; theirs are 20, 48 and 48 long
+    CHECK(script_start(ours, 7, 0) == 88 && script_start(ours, 7, 1) == 108 && script_start(ours, 7, 2) == 156);
+    CHECK(script_start(ours, 7, 3) == 0xFFFFFFFF && script_start(ours, 6, 1) == 40);
+    const std::span<const std::uint8_t> block = std::span(ours.bytes(File::tables)).subspan(4 + 16 * 192, 8192);
+    CHECK(block[40] == 10 && block[87] == 10 && block[88] == 0 && block[108] == 5 && block[155] == 5 && block[156] == 25 && block[203] == 25);
+    Area full = with_scripts({0, 8100});
+    const Bytes before = full.bytes(File::tables);
+    CHECK(!full.copy_creature_type(theirs, 3, 7) && full.bytes(File::tables) == before);
+    Area wild = with_scripts({8190}); // (a script cut off by the block's end)
+    CHECK(!wild.copy_creature_type(theirs, 0, 1) && ours.copy_creature_type(wild, 0, 2));
 }
 
 void damaged() {
@@ -190,6 +266,8 @@ void disc(const char *path) {
 int main(int argc, char **argv) {
     moving();
     changing();
+    copying();
+    scripts();
     damaged();
     if (argc > 1) {
         disc(argv[1]);

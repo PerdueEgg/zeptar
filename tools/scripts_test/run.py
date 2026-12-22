@@ -86,6 +86,11 @@ class Runs:
         log = self.run("endless", HERE, ["endless"], "--max-vblanks", "500")
         self.look("endless", log, [r"the endless loop begins", r"a script ran for 2 s: stopped", r"and the game went on"])
 
+    def additions(self) -> None:
+        log = self.run("additions", HERE, ["additions"], "--auto-key-test", WARP, "--max-vblanks", "700")
+        self.look("additions", log, [r"test: area THE QUIET PLACE", r"test: have 1 MOON BLADE", r"test: MARSH IMP came, hp 77",
+                                     r"test: the imp can do \[\d"], [r"\[mods\]   "])
+
     def reload(self) -> None:
         mod = self.work / "reload_mods" / "changing"
         script = mod / "main.gd"
@@ -109,7 +114,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

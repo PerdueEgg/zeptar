@@ -71,6 +71,9 @@ public:
     void remove(const List &list, int index);
     // Record `from` of another state of the same area
     void copy(const List &list, const Area &source, int from, int to);
+    // A kind of creature of another area, with its scripts (what it can do and when), which lie beside the records.
+    // false: there is no room for them, and nothing is changed
+    bool copy_creature_type(const Area &source, int from, int to);
 
     // Where a record of a placed list stands, in the game's units; nullopt: a creature whose home block is none
     std::optional<Position> position(const List &list, int index) const;

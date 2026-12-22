@@ -10,8 +10,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,7 +21,9 @@
 
 #include "../area_file/area_changes.hpp"
 #include "../platform/data_dir.h"
+#include "archive.hpp"
 #include "delta.hpp"
+#include "message_table.hpp"
 #include "mod_list.hpp"
 #include "mod_package.hpp"
 #include "used_mods.hpp"
@@ -79,10 +83,10 @@ void say(std::size_t mod, const std::string &problem) {
     all += (all.empty() ? "" : "\n") + problem;
 }
 
-// Puts it on the disc; what is wrong, "" nothing
-std::string put_on_disc(const std::string &archive, int member, const std::vector<std::uint8_t> &data) {
+// Puts it on the disc; what is wrong, "" nothing. A member that is added has a checksum when `checksum_added`.
+std::string put_on_disc(const std::string &archive, int member, std::span<const std::uint8_t> data, bool checksum_added) {
     std::array<char, 200> why{};
-    port_disc_put_member(archive.c_str(), member, data.data(), data.size(), 1, why.data(), why.size());
+    port_disc_put_member(archive.c_str(), member, data.data(), data.size(), checksum_added ? 1 : 0, why.data(), why.size());
     if (why[0] == 0) {
         const std::string what = archive + " " + std::to_string(member);
         std::uint64_t &all = loaded().fingerprint;
@@ -126,6 +130,64 @@ void keep_behaviours(std::size_t mod, int area, const std::vector<port::area::Be
     }
 }
 
+// Area 17 -> "CHR1/M17.T"
+std::string creature_archive(int area) {
+    std::array<char, 16> name{};
+    std::snprintf(name.data(), name.size(), "CHR%d/M%02d.T", area / 10, area);
+    return name.data();
+}
+
+// The five files of a kind of creature (model, textures, sounds, a second model) put with this area's
+void borrow_creature(std::size_t mod, int area, const port::area::Borrowed &one) {
+    constexpr int kFilesEach = 5;
+    const std::string from = creature_archive(one.area < 0 ? area : one.area);
+    const std::string to = creature_archive(area);
+    for (int file = 0; file < kFilesEach; file++) {
+        std::size_t size = 0;
+        const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_original(from.c_str(), one.from * kFilesEach + file, &size));
+        const std::span<const std::uint8_t> data(bytes.get(), size);
+        const int member = one.type * kFilesEach + file;
+        std::string problem;
+        for (int count = port_disc_member_count(to.c_str()); count >= 0 && count < member && problem.empty(); count++) {
+            problem = put_on_disc(to, count, {}, false); // (the numbers before it, which are no creature's)
+        }
+        if (problem.empty() && (size > 0 || member < port_disc_member_count(to.c_str()))) {
+            problem = put_on_disc(to, member, data, has_valid_checksum(data));
+        }
+        if (!problem.empty()) {
+            say(mod, "creature_types " + std::to_string(one.type) + ": its model is left out: " + problem);
+            return;
+        }
+    }
+}
+
+void apply_names(std::size_t mod, const std::vector<port::area::Text> &texts) {
+    constexpr const char *kNames = "COM/STAT.T";
+    std::map<std::string, std::map<int, std::string>> kinds;
+    for (const auto &[kind, number, text] : texts) {
+        kinds[kind][number] = text;
+    }
+    for (const auto &[kind, given] : kinds) {
+        const std::vector<NameTable> tables = name_tables(kind);
+        if (tables.empty()) {
+            say(mod, "names: there are none for " + kind);
+        }
+        for (const NameTable &table : tables) {
+            std::size_t size = 0;
+            const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kNames, table.member, &size));
+            std::vector<std::uint8_t> member(bytes.get(), bytes.get() + size);
+            std::string problem = put_names(member, table, given);
+            if (problem.empty()) {
+                problem = put_on_disc(kNames, table.member, member, true);
+            }
+            if (!problem.empty()) {
+                say(mod, "names: " + problem);
+                break; // (the same for its other font)
+            }
+        }
+    }
+}
+
 // `number`: the area, -1 the shared lists
 void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
     using port::area::File;
@@ -139,7 +201,8 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
         return;
     }
     const auto before = *area;
-    const auto changed = port::area::apply_changes(*area, *disc, {reinterpret_cast<const char *>(json->data()), json->size()});
+    const auto changed = port::area::apply_changes(
+        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, {reinterpret_cast<const char *>(json->data()), json->size()});
     if (!changed.read) {
         say(mod, name + ": it is not a file of changes");
     }
@@ -148,9 +211,13 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
         say(mod, start + problem);
     }
     keep_behaviours(mod, number, changed.behaviours);
+    for (const auto &one : changed.borrowed) {
+        borrow_creature(mod, number, one);
+    }
+    apply_names(mod, changed.texts);
     for (const File file : {File::blocks, File::tables, File::shared}) {
         if (area->bytes(file) != before.bytes(file)) {
-            const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file));
+            const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file), true);
             if (!problem.empty()) {
                 say(mod, std::string(start).append("it is left out: ").append(problem));
             }
@@ -203,7 +270,7 @@ private:
         std::string problem;
         const std::vector<std::uint8_t> data = contents(file, problem);
         if (problem.empty()) {
-            problem = put_on_disc(file.archive, file.member, data);
+            problem = put_on_disc(file.archive, file.member, data, true);
         }
         if (!problem.empty()) {
             say(mod, what + " is left out: " + problem);

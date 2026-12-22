@@ -44,6 +44,7 @@
 #define TURN 4096
 #define SCRIPT_DONE 255     /* Creature.script_state: no script runs */
 #define SCRIPT_KEPT 240     /* one that is not to be replaced */
+#define SCRIPT_BEGUN 0
 #define NO_OBJECT 0xffff    /* AreaObject.type: a free place */
 
 static struct {
@@ -180,13 +181,16 @@ void port_hook_creature_gone(Creature *e) {
     forget(place_of(e));
 }
 
-void port_hook_creature_choosing(Creature *e) {
-    if (e->script_state != SCRIPT_KEPT && e->script_state != 0) {
-        meet(place_of(e));
-        if (places[place_of(e)].told) {
-            tell(PORT_SCRIPTS_CREATURE_CHOOSING, handle_of(place_of(e)), 0, 0, 1, 0);
-        }
+int port_take_over_creature_choice(int *result, Creature *e) {
+    if (e->script_state == SCRIPT_KEPT || e->script_state == SCRIPT_BEGUN) {
+        return 0;
     }
+    meet(place_of(e));
+    if (places[place_of(e)].told) {
+        tell(PORT_SCRIPTS_CREATURE_CHOOSING, handle_of(place_of(e)), 0, 0, 1, 0);
+    }
+    *result = 1;
+    return e->script_state == SCRIPT_BEGUN; /* (creature_act was called) */
 }
 
 void port_hook_item_used(int item, int *result) {
@@ -783,7 +787,7 @@ static const char *creature_act(const Value *args, int count, Value *result) {
     e->anim = scripts[n]->anim;
     e->anim_step = scripts[n]->anim_step;
     e->anim_frame = 0;
-    e->script_state = 0;
+    e->script_state = SCRIPT_BEGUN;
     return NULL;
 }
 

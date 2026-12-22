@@ -121,7 +121,7 @@ void refused() {
     std::swap(backwards[2], backwards[4]);
     CHECK(!read(backwards, 4));
     Archive archive = opened(disc);
-    CHECK(!archive.put(-1, Bytes(1), false).empty() && !archive.put(0, {}, false).empty());
+    CHECK(!archive.put(-1, Bytes(1), false).empty());
     CHECK(!archive.put(0, Bytes(65535 * kSectorBytes), false).empty()); // more than 16 bits of sectors
     CHECK(whole(archive, disc) == disc);                                // (and nothing was changed)
     const Bytes full = made_up(std::vector<int>(kMostEntries - 1, 1));

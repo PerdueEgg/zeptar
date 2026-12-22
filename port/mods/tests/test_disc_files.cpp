@@ -143,7 +143,7 @@ void made_up() {
     CHECK(port_disc_read_original("COM/B.T", 2, &length) == nullptr && length == 0);
     CHECK(member("COM/A.T", 1) == Bytes(3 * kSector, 0xAA) && member("COM/B.T", 0) == Bytes(kSector, 20));
 
-    CHECK(put("COM/C.T", 0, Bytes(1)) != 0 && put("COM/A.T", 9, Bytes(1)) != 0 && put("COM/A.T", 0, {}) != 0);
+    CHECK(put("COM/C.T", 0, Bytes(1)) != 0 && put("COM/A.T", 9, Bytes(1)) != 0);
     std::array<unsigned char, 2340> raw;
     CHECK(port_disc_read_raw(32 + 7 + 4, raw.data()) != 0); // past the last archive
     port_disc_files_forget();
