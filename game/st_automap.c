@@ -43,7 +43,7 @@ void st_automap_read(PortAutomapGame *out) {
     out->area = area_state.area;
     out->records = (const unsigned char *)vis_records;
     out->collision = (const unsigned char *)area_collision_buffer;
-    out->collision_size = 0x9800; /* (bss_heap_arena.c: u_long area_collision_buffer[0x9800 / 4]) */
+    out->collision_size = AREA_COLLISION_BYTES;
     out->position[0] = viewer.position.vx;
     out->position[1] = viewer.position.vy;
     out->position[2] = viewer.position.vz;
@@ -66,7 +66,7 @@ static unsigned short drop_of(unsigned int id) {
 }
 
 /* ---- The door models off the disc (st_automap_model_extent, st_automap_door_wall_share) ------------------------- */
-static u8 share_world[0x20000]; /* area_world_buffer's size */
+static u8 share_world[AREA_WORLD_BYTES];
 static int share_world_area = -1, share_world_size;
 static u8 share_model[0x20000];
 

@@ -42,6 +42,7 @@
 #include <game/world/world_ids.h>
 #include <port/host.h>
 #include <port/overlays.h>
+#include <port/areas.h>
 #include <port/quicksave.h>
 #include <port/replay.h>
 
@@ -264,6 +265,10 @@ int st_quick_frame(void) {
         port_quick_teleport_target(&area, &place);
         if (!port_quick_teleport_exact(&p) && place >= st_teleport_place(area, place, &p)) {
             port_quick_fail("no such arrival point");
+            return 0;
+        }
+        if (!port_areas_has(p.area)) {
+            port_quick_fail("there is no such area");
             return 0;
         }
         to.area = p.area;

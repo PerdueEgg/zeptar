@@ -30,6 +30,7 @@
 #include <port/automap.h>
 #include <port/host.h>
 #include <port/scripts.h>
+#include <port/areas.h>
 #include <port/overlays.h>
 #include <port/quicksave.h>
 #include <port/savestate.h>
@@ -154,8 +155,8 @@ static int target_area = -1, target_place;
 static int area_index(int area) {
     int i;
 
-    for (i = 0; i < port_overlay_count; i++) {
-        if (port_overlays[i].area == area) {
+    for (i = 0; i < port_areas_count(); i++) {
+        if (port_areas_at(i) == area) {
             return i;
         }
     }
@@ -187,7 +188,7 @@ void port_teleport_cycle(int step) {
         return;
     }
     if (target_area < 0 || step == 0) {
-        target_area = port_overlays[0].area;
+        target_area = port_areas_at(0);
         target_place = -1;
         step = 1;
     }
@@ -199,8 +200,8 @@ void port_teleport_cycle(int step) {
         if (target_place >= 0 && target_place < n) {
             break;
         }
-        i = (area_index(target_area) + (step < 0 ? port_overlay_count - 1 : 1)) % port_overlay_count;
-        target_area = port_overlays[i].area;
+        i = (area_index(target_area) + (step < 0 ? port_areas_count() - 1 : 1)) % port_areas_count();
+        target_area = port_areas_at(i);
         target_place = step < 0 ? st_teleport_place(target_area, 0, NULL) : -1;
     }
     describe_place(text, sizeof(text), target_area, target_place);
@@ -236,18 +237,12 @@ void port_teleport_go(void) {
     active.place = target_place;
 }
 
-/* fills `out` with an exact position's teleport; 0 with a message when it cannot be a target */
+/* fills `out` with an exact position's teleport; 0 with a message when it is outside the world. Whether there is such an
+ * area is known once the mods are in, after the command line is read */
 static int exact_target(int area, const int position[3], int heading, Request *out) {
     PortTeleportPlace p;
-    int i, known = 0;
+    int i;
 
-    for (i = 0; i < port_overlay_count; i++) {
-        known |= port_overlays[i].area == area;
-    }
-    if (!known) {
-        port_state_notify("Teleport: there is no area %d", area);
-        return 0;
-    }
     for (i = 0; i < 3; i++) {
         if (position[i] < 0 || position[i] >= 256 << 12) {
             port_state_notify("Teleport: %d is outside the world (0..%d)", position[i], (256 << 12) - 1);
@@ -275,6 +270,10 @@ static int exact_target(int area, const int position[3], int heading, Request *o
 int port_teleport_exact(int area, const int position[3], int heading) {
     Request target = { 0 };
 
+    if (!port_areas_has(area)) {
+        port_state_notify("Teleport: there is no area %d", area);
+        return 0;
+    }
     if (!exact_target(area, position, heading, &target)) {
         return 0;
     }

@@ -67,6 +67,30 @@ Bytes made_file() {
     return out;
 }
 
+// An image longer than a run of the game's reading: the row cut off at its end is there again after it
+void images_in_runs() {
+    constexpr int kWide = 128, kHigh = 200;
+    constexpr std::size_t kRun = 0x8000;
+    Bytes images;
+    const auto put_row = [&images](int row) {
+        for (int x = 0; x < kWide; x++) {
+            put_all(images, {row << 8 | x});
+        }
+    };
+    put_all(images, {0, 0, kWide, kHigh, 0, 0, kWide, kHigh});
+    for (int row = 0; row < kHigh; row++) {
+        if (images.size() < kRun && images.size() + kWide * 2 > kRun) {
+            images.resize(kRun, 0xEE);
+        }
+        put_row(row);
+    }
+    VideoMemory memory;
+    memory.load_images(images);
+    const int page = 1 << 7;
+    CHECK(memory.picture(page, 0, {0, kHigh - 1, 6, kHigh}).pixels == Bytes({0, kHigh - 1, 1, kHigh - 1, 2, kHigh - 1}));
+    CHECK(memory.picture(page, 0, {0, 127, 4, 128}).pixels == Bytes({0, 127, 1, 127}));
+}
+
 void pictures() {
     Bytes images;
     put_all(images, {0, 0, 1, 4, 0, 0, 1, 4, 0x3210, 0x3210, 0x3210, 0x3210}); // 4 x 4 pixels: 0 1 2 3 in each row
@@ -89,6 +113,7 @@ void pictures() {
     put_all(outside, {1000, 500, 100, 100, 1000, 500, 100, 100});
     outside.resize(30000);
     memory.load_images(outside);
+    images_in_runs();
 
     GlbFile glb;
     glb.add("part_0", drawn_part(made_model(), 0), memory);

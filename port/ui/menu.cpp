@@ -50,6 +50,7 @@ const char *port_state_message(void);
 int port_state_pending(void);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
+#include <port/areas.h>
 #include <port/overlays.h>
 int port_controls_synthetic(void); // (port/include/port/controls.h)
 // port/render/render.h's settings side (render.h itself is C only)
@@ -724,7 +725,7 @@ void teleport_section() {
         return;
     }
     if (area < 0) {
-        area = port_overlays[0].area;
+        area = port_areas_at(0);
     }
     const float label_w = ImGui::GetFontSize() * 13.0f;
     ImGui::AlignTextToFramePadding();
@@ -734,8 +735,8 @@ void teleport_section() {
     std::snprintf(text, sizeof text, "Area %d", area);
     if (ImGui::BeginCombo("##area", text)) {
         int last = -1;
-        for (int i = 0; i < port_overlay_count; i++) {
-            int a = port_overlays[i].area;
+        for (int i = 0; i < port_areas_count(); i++) {
+            int a = port_areas_at(i);
             if (a == last) {
                 continue;
             }

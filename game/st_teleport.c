@@ -28,7 +28,7 @@
 #include <game/world/world_ids.h>
 #include <port/automap.h>
 #include <port/host.h>
-#include <port/overlays.h>
+#include <port/areas.h>
 #include <port/quicksave.h>
 #include <port/savestate.h>
 
@@ -138,8 +138,8 @@ static void scan(void) {
 
         add_place(0, &start);
     }
-    for (i = 0; i < port_overlay_count; i++) {
-        int area = port_overlays[i].area;
+    for (i = 0; i < port_areas_count(); i++) {
+        int area = port_areas_at(i);
         const u8 *types = NULL;
         const u8 *rec = area_objects(area, buf, &types);
 
@@ -171,10 +171,23 @@ static void scan(void) {
             add_place(p.area, &p);
         }
     }
+    /* a mod's area, where the mod has one come in */
+    for (i = 0; i < port_areas_count(); i++) {
+        const PortAddedArea *added = port_areas_added(port_areas_at(i));
+
+        if (added != NULL && added->has_start) {
+            const int eye = added->start[1] - 1600;
+            PortTeleportPlace start = { (u8)added->area, (u8)(added->start[0] >> 12), (u8)(eye >> 12), (u8)(added->start[2] >> 12),
+                (short)(added->start[0] & 0xfff), (short)(eye & 0xfff), (short)(added->start[2] & 0xfff),
+                (unsigned short)added->heading, -2 };
+
+            add_place(added->area, &start);
+        }
+    }
     /* an area no warp leads to (entered by a lift, a seamless passage or a script): by its own
      * objects, the eye 1600 above each: its save points and healing points, else its exits, else any */
-    for (i = 0; i < port_overlay_count; i++) {
-        int area = port_overlays[i].area;
+    for (i = 0; i < port_areas_count(); i++) {
+        int area = port_areas_at(i);
         int pass;
 
         int records_size = place_count[area] == 0 ? st_fdat_read_member(area * 10 + 1, records, MAX_MEMBER) : 0;
@@ -237,8 +250,8 @@ static void scan(void) {
             }
         }
     }
-    for (i = 0; i < port_overlay_count; i++) {
-        int area = port_overlays[i].area;
+    for (i = 0; i < port_areas_count(); i++) {
+        int area = port_areas_at(i);
 
         if (port_options.verbose || place_count[area] == 0) {
             port_log("[teleport] area %d: %d arrival points\n", area, place_count[area]);

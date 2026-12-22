@@ -8,6 +8,7 @@ namespace {
 
 constexpr int kWide = 1024, kHigh = 512;
 constexpr std::size_t kImageHeader = 16; // the rectangle, twice
+constexpr std::size_t kImageRun = 0x8000;
 
 int word(std::span<const std::uint8_t> from, std::size_t at) { return from[at] | from[at + 1] << 8; }
 
@@ -48,13 +49,37 @@ std::size_t VideoMemory::put(std::span<const std::uint8_t> pixels, const std::ar
     return bytes;
 }
 
+// The game reads such a file a run of sectors at a time. A row that a run cuts off begins again in the next one, and no
+// header lies across two.
 void VideoMemory::load_images(std::span<const std::uint8_t> file) {
-    while (file.size() >= kImageHeader && rectangle(file, 0) == rectangle(file, 8)) {
-        const std::size_t bytes = put(file.subspan(kImageHeader), rectangle(file, 0));
-        if (bytes == 0) {
-            return;
+    constexpr int kLast = 0xFFFF;
+    std::array<int, 4> rest{}; // of the image being read: its rows still to come
+    for (; !file.empty(); file = file.subspan(std::min(file.size(), kImageRun))) {
+        std::span<const std::uint8_t> run = file.first(std::min(file.size(), kImageRun));
+        while (true) {
+            auto &[left, top, width, height] = rest;
+            if (height == 0) {
+                if (run.size() < kImageHeader) {
+                    break;
+                }
+                rest = rectangle(run, 0);
+                if (rest != rectangle(run, 8) || width == 0 || height == 0 || left == kLast) {
+                    return;
+                }
+                run = run.subspan(kImageHeader);
+            }
+            const std::size_t row = static_cast<std::size_t>(width) * 2;
+            const int rows = static_cast<int>(std::min(static_cast<std::size_t>(height), run.size() / row));
+            if (rows > 0 && put(run, {left, top, width, rows}) == 0) {
+                return;
+            }
+            run = run.subspan(row * static_cast<std::size_t>(rows));
+            top += rows;
+            height -= rows;
+            if (height > 0) {
+                break;
+            }
         }
-        file = file.subspan(kImageHeader + bytes);
     }
 }
 

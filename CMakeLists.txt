@@ -128,6 +128,8 @@ set(ST_GAME_DEFINES "NULL=((void *)0)")
 # the C GTE's DMPSX packet stores (gte_stsxy3_*) write the port's LIBGPU.H POLY_* members by name
 # and its headers take their fixed-width types from the compiler, not the host's <stdint.h>
 list(APPEND ST_GAME_DEFINES STGTE_HAVE_LIBGPU STGTE_NO_HOST_HEADERS)
+# room for the maps of mods, which the PlayStation had not (port/area_file/new_area.hpp has the same numbers)
+list(APPEND ST_GAME_DEFINES AREA_WORLD_BYTES=0x80000 AREA_COLLISION_BYTES=0x20000)
 # The SDK's and the game's `long` is a 32-bit word (VECTOR, MATRIX.t, player_hit's `long *`), as it
 # is on Windows. On an LP64 host (Linux) the game side is compiled with long as int. Game-side code
 # (the game, port/sdk, and the port/gte headers they include) therefore never includes a host header
@@ -584,7 +586,8 @@ set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUI
 target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
 # an area's lists (port/area_file, docs/AREA_FILES.md), C++20: the mods' changes to them and the editor's export
 add_library(st_area_core STATIC port/area_file/area_changes.cpp port/area_file/area_file.cpp
-    port/area_file/area_images.cpp port/area_file/area_models.cpp port/area_file/glb_file.cpp)
+    port/area_file/area_images.cpp port/area_file/area_models.cpp port/area_file/glb_file.cpp
+    port/area_file/new_area.cpp)
 target_include_directories(st_area_core PUBLIC port/area_file)
 target_link_libraries(st_area_core PUBLIC st_cjson)
 set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -620,6 +623,7 @@ add_library(st_platform STATIC
     port/platform/names.c
     port/platform/osd.c
     port/platform/keys.c
+    port/platform/areas.c
     port/platform/quicksave.c
     port/platform/sticks.c
     port/platform/save_slots.c
@@ -926,6 +930,11 @@ add_executable(st_area_test port/area_file/tests/test_area_file.cpp port/platfor
 target_link_libraries(st_area_test PRIVATE st_area_core st_mods_core)
 set_target_properties(st_area_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_area_test COMMAND st_area_test)
+add_executable(st_area_new_test port/area_file/tests/test_new_area.cpp)
+target_link_libraries(st_area_new_test PRIVATE st_area_core)
+set_target_properties(st_area_new_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_area_new_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_area_new_test COMMAND st_area_new_test)
 add_executable(st_area_models_test port/area_file/tests/test_area_models.cpp)
 target_link_libraries(st_area_models_test PRIVATE st_area_core)
 set_target_properties(st_area_models_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)

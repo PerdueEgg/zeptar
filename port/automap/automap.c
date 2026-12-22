@@ -30,7 +30,7 @@
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/names.h>
-#include <port/overlays.h>
+#include <port/areas.h>
 
 #include <port/savestate.h>
 #include <port/status_hud.h>
@@ -88,24 +88,12 @@ static int markers_log;            /* --automap-markers-log: every marker's labe
 static char census_last[256];
 static unsigned int census_vblank;
 static unsigned int labels_last;   /* --automap-markers-log: the labels' and flags' hash last logged */
-/* an area of the game (one of the overlays' areas: 39 and the other gaps have none, their name slots hold a
- * neighbour's) */
-static int real_area(int area) {
-    int i;
-
-    for (i = 0; i < port_overlay_count; i++) {
-        if (port_overlays[i].area == area) {
-            return 1;
-        }
-    }
-    return 0;
-}
 
 /* a way out's area as the markers name it: "FIRE WORLD - BURNING CAVERN", the world first as the full map's title has
  * it; the area's name alone when it is in no world */
 static const char *marker_area_name(int area) {
     static char name[160];
-    const char *s = real_area(area) ? st_names_area(area) : NULL; /* (NULL: "Area N") */
+    const char *s = port_areas_has(area) ? st_names_area(area) : NULL; /* (NULL: "Area N") */
     const char *world = automap_area_world(area);
 
     if (s == NULL || s[0] == 0 || world == NULL) {
@@ -572,7 +560,7 @@ static void update_markers(const PortAutomapGame *g) {
         PORT_AUTOMAP_THINGS - marker_count);
     for (int i = 0; i < marker_count; i++) { /* (a way into another area: the full map can show it, M5) */
         if (markers[i].kind == PORT_AUTOMAP_MARK_EXIT && markers[i].area != g->area && markers[i].area >= 0 &&
-            markers[i].area < 48 && real_area(markers[i].area)) {
+            markers[i].area < 48 && port_areas_has(markers[i].area)) {
             markers[i].flags |= PORT_AUTOMAP_MARK_BROWSE;
         }
     }
@@ -952,7 +940,7 @@ static int disc_census(int area, char *line, size_t size, PortAutomapPlan *plan)
         if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && marks[i].area == area) {
             continue; /* (a passage within the area) */
         }
-        if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && !real_area(marks[i].area)) {
+        if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && !port_areas_has(marks[i].area)) {
             port_log("[automap] area %02d: a way out to area %d, which the game does not have (labelled \"%s\")\n",
                 area, marks[i].area, first_text_line(marks[i].text));
         } else if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT) {
@@ -1222,8 +1210,8 @@ static void run_dump(const PortAutomapGame *g) {
     if (records == NULL || collision == NULL) {
         port_exit(1, "--automap-dump: out of memory");
     }
-    for (i = 0; i < port_overlay_count; i++) {
-        if (dump_area(port_overlays[i].area, records, collision, g) == 0) {
+    for (i = 0; i < port_areas_count(); i++) {
+        if (dump_area(port_areas_at(i), records, collision, g) == 0) {
             done++;
         } else {
             failed++;
@@ -1242,7 +1230,7 @@ static void run_dump(const PortAutomapGame *g) {
         for (a = 0; a < 48; a++) {
             for (b = 0; b < 48; b++) {
                 /* (the shops 44-47 are left by their menu, not a way) */
-                if (disc_links[a][b] && !disc_links[b][a] && a != b && b < 44 && real_area(b)) {
+                if (disc_links[a][b] && !disc_links[b][a] && a != b && b < 44 && port_areas_has(b)) {
                     port_log("[automap] a way from area %d to %d has no way back\n", a, b);
                     one_way++;
                 }
@@ -1604,7 +1592,7 @@ static int browse_build(const BrowseStop *s) {
         PortAutomapMarker *m = &browse_marks[i];
 
         if (m->kind == PORT_AUTOMAP_MARK_EXIT && m->area != s->area && m->area >= 0 && m->area < 48 &&
-            real_area(m->area)) {
+            port_areas_has(m->area)) {
             m->flags |= PORT_AUTOMAP_MARK_BROWSE;
         }
     }
@@ -1690,7 +1678,7 @@ static int browse_build(const BrowseStop *s) {
 int port_automap_browse(int area, int from) {
     BrowseStop stop;
 
-    if (!port_automap.enabled || area < 0 || area >= 48 || !real_area(area)) {
+    if (!port_automap.enabled || area < 0 || area >= 48 || !port_areas_has(area)) {
         return 0;
     }
     if (area == player.area) { /* (the way back into the player's own area: home) */

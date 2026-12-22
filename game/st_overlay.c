@@ -17,11 +17,13 @@
 #include <game/area/area.h>
 #include <game/area/hooks.h>
 #include <game/core/data.h>
+#include <game/world/lighting.h>
 #include <maps/fdat_header.h>
 #include <MEMORY.H>
 #include <port/host.h>
 #include <port/images.h>
 #include <port/overlays.h>
+#include <port/areas.h>
 #include <port/script_hooks.h>
 #include <port/gameplay.h>
 #include <port/fx_test.h>
@@ -64,6 +66,7 @@ static void counted_frame_hook(void) {
 void port_overlay_copied(void *dest, unsigned int bytes) {
     const PortOverlay *overlay = NULL;
     const FdatHeader *header;
+    const PortAddedArea *added;
     s32 id;
     int i;
 
@@ -84,6 +87,12 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     port_log("[overlay] %s (area %d) loaded at vblank %u\n", overlay->file, overlay->area, port_vblank_count);
     port_image_reset(overlay->image);
     port_overlay_area = overlay->area;
+    /* a mod's area runs a disc area's code (port/mods/mods.cpp) and brings its own light */
+    added = port_areas_added(area_state.request_area);
+    if (added != NULL) {
+        port_overlay_area = added->area;
+        lighting.area_mode[added->area] = (s16)added->light;
+    }
     header = (const FdatHeader *)overlay->header;
     overlay_hooks = header->hooks;
     frame_hook = overlay_hooks.frame;

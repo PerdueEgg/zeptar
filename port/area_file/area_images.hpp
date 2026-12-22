@@ -24,7 +24,7 @@ struct Picture {
 class VideoMemory {
 public:
     VideoMemory();
-    // An area's images one after another (FDAT.T area*10, +6 and 481); stops at the first that is not whole
+    // An area's images one after another (FDAT.T area*10, +6 and 481); stops at the first that does not say what it is
     void load_images(std::span<const std::uint8_t> file);
     // A creature's or an item's: TIM files one after another
     void load_tims(std::span<const std::uint8_t> file);

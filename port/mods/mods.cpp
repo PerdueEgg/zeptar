@@ -1,6 +1,7 @@
 // Mods applied to the game at start (port/include/port/mods.h). Main thread.
 #include <port/mods.h>
 
+#include <port/areas.h>
 #include <port/disc_files.h>
 #include <port/host.h>
 #include <port/script_hooks.h>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "../area_file/area_changes.hpp"
+#include "../area_file/new_area.hpp"
 #include "../platform/data_dir.h"
 #include "../render/vram_store.h"
 #include "added_textures.hpp"
@@ -230,8 +232,11 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     const std::string name = path.filename().string();
     const auto json = read_file(path, kMostBytes);
     auto area = open_area(port_disc_read_member, number);
-    const auto disc = open_area(port_disc_read_original, number);
-    if (!json || !area || !disc) {
+    auto disc = open_area(port_disc_read_original, number);
+    if (!disc) {
+        disc = area; // (an area of the mods' own: as it was made)
+    }
+    if (!json || !area) {
         say(mod, name + " is left out: " + (json ? "there is no such area" : "it cannot be read"));
         return;
     }
@@ -263,6 +268,92 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     }
 }
 
+// ---- Areas the disc does not have -----------------------------------------------------------------------------------
+
+std::vector<std::uint8_t> read_bytes(ReadMember read, int member) {
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(read(kAreaArchive, member, &size));
+    return {bytes.get(), bytes.get() + size};
+}
+
+fs::path list_changes_of(const Mod &mod, int area) {
+    std::array<char, 16> name{};
+    std::snprintf(name.data(), name.size(), "%03d.json", area);
+    return mod.folder / "maps" / name.data();
+}
+
+// Everything an area has besides the map the mod brings, but what the mod has files of its own for. What is wrong, "" nothing.
+std::string complete_area(int area, const port::area::NewArea &wanted) {
+    using namespace port::area;
+    // An area whose code only moves its creatures: a new one runs it, and has scripts for what happens in it
+    constexpr int kPlainArea = 5;
+    constexpr int kTitle = 0, kCode = 2, kLists = 3, kSounds = 7, kMusic = 8;
+    const std::pair<int, std::vector<std::uint8_t>> parts[] = {
+        {kTitle, empty_title()},
+        {kCode, read_bytes(port_disc_read_original, kPlainArea * 10 + kCode)},
+        {kLists, empty_tables()},
+        {kSounds, read_bytes(port_disc_read_original, wanted.sounds * 10 + kSounds)},
+        {kMusic, read_bytes(port_disc_read_original, wanted.music * 10 + kMusic)},
+    };
+    for (const auto &[part, bytes] : parts) {
+        const int member = area * 10 + part;
+        if (part != kCode && !read_bytes(port_disc_read_member, member).empty()) {
+            continue;
+        }
+        if (bytes.empty()) {
+            return "there is no area whose sounds or music it asks for";
+        }
+        if (std::string problem = put_on_disc(kAreaArchive, member, bytes, part != kTitle); !problem.empty()) {
+            return problem;
+        }
+    }
+    return "";
+}
+
+void add_area(std::size_t mod, int number) {
+    using namespace port::area;
+    constexpr int kBlocks = 1, kDrawn = 4, kWalked = 5, kPictures = 6;
+    const auto part = [number](int file) { return read_bytes(port_disc_read_member, number * 10 + file); };
+    const std::vector<std::uint8_t> blocks = part(kBlocks), drawn = part(kDrawn), walked = part(kWalked);
+    const std::string start = "area " + std::to_string(number) + " is left out: ";
+    std::string problem = number > kMostNewArea ? "a new area's number is " + std::to_string(kMostNewArea) + " at most"
+                          : part(kPictures).empty() ? "it has no pictures"
+                                                    : map_problem({blocks, drawn, walked});
+    if (!problem.empty()) {
+        say(mod, start + problem);
+        return;
+    }
+    const auto json = read_file(list_changes_of(loaded().mods[mod], number), kMostMemberBytes);
+    std::vector<std::string> problems;
+    const NewArea wanted = read_new_area(
+        json ? std::string_view(reinterpret_cast<const char *>(json->data()), json->size()) : std::string_view(), problems);
+    for (const std::string &one : problems) {
+        say(mod, one);
+    }
+    problem = complete_area(number, wanted);
+    if (!problem.empty()) {
+        say(mod, start + problem);
+        return;
+    }
+    PortAddedArea added{number, wanted.light, wanted.start ? 1 : 0, {}, wanted.start ? wanted.start->heading : 0};
+    if (wanted.start) {
+        std::ranges::copy(wanted.start->feet, std::begin(added.start));
+    }
+    port_areas_add(&added);
+    port_log("[mods]   area %d is new\n", number);
+}
+
+// Those with a map of a mod's where the disc has none
+void add_areas(const Owners &owners) {
+    constexpr int kDrawn = 4, kFilesEach = 10;
+    for (const auto &[archive, member, mod] : owners) {
+        if (archive == kAreaArchive && member % kFilesEach == kDrawn && member / kFilesEach < port::area::kAreas &&
+            read_bytes(port_disc_read_original, member).empty()) {
+            add_area(mod, member / kFilesEach);
+        }
+    }
+}
+
 // Several mods' changes to one area are all made: the later mod's where they are of the same field
 void apply_lists(std::size_t mod, Owners &owners) {
     const fs::path &folder = loaded().mods[mod].folder;
@@ -271,10 +362,8 @@ void apply_lists(std::size_t mod, Owners &owners) {
         apply_list_changes(mod, folder / "shared.json", -1, owners);
     }
     for (int number = 0; number < port::area::kAreas; number++) {
-        std::array<char, 16> name{};
-        std::snprintf(name.data(), name.size(), "%03d.json", number);
-        if (fs::exists(folder / "maps" / name.data(), error)) {
-            apply_list_changes(mod, folder / "maps" / name.data(), number, owners);
+        if (const fs::path path = list_changes_of(loaded().mods[mod], number); fs::exists(path, error)) {
+            apply_list_changes(mod, path, number, owners);
         }
     }
 }
@@ -475,6 +564,7 @@ extern "C" void port_mods_open(int headless) {
         port_log("[mods] %s %s\n", mod.id.c_str(), mod.version.c_str());
         apply_files(i, owners);
     }
+    add_areas(owners);
     for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
         if (state.mods[i].standing == Standing::used) {
             apply_lists(i, owners);
