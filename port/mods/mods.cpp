@@ -2,8 +2,10 @@
 #include <port/mods.h>
 
 #include <port/areas.h>
+#include <port/controls.h>
 #include <port/disc_files.h>
 #include <port/host.h>
+#include <port/mod_settings.h>
 #include <port/script_hooks.h>
 
 #include <algorithm>
@@ -47,12 +49,18 @@ struct Weapon {
     std::vector<std::uint8_t> model, picture;
 };
 
+struct KeyInUse {
+    std::string mod, key;
+    int action; // port/controls.h's
+};
+
 struct Loaded {
     std::string given;  // --mods, "" none
     std::string folder; // "" no mods
     fs::path choices_file;
     Choices choices;
     std::vector<Mod> mods;
+    std::vector<KeyInUse> keys;
     std::vector<std::string> problems;    // by mod, as the Mods page shows them
     std::vector<std::string> replaced_by; // by mod
     std::vector<ScriptedRecord> scripted;
@@ -530,8 +538,45 @@ void install_packages(const fs::path &folder) {
 }
 
 bool chosen_on(const Mod &mod) {
+    return is_on(mod, loaded().choices);
+}
+
+// ---- What the player sets (port/include/port/mod_settings.h) ----
+
+const Mod *used_mod(const char *id) {
+    const auto &mods = loaded().mods;
+    const auto found = std::ranges::find_if(mods, [id](const Mod &mod) { return mod.id == id && mod.standing == Standing::used; });
+    return found != mods.end() ? &*found : nullptr;
+}
+
+const Setting *setting_named(const Mod *mod, const char *key) {
+    if (mod == nullptr) {
+        return nullptr;
+    }
+    const auto found = std::ranges::find(mod->settings, key, &Setting::key);
+    return found != mod->settings.end() ? &*found : nullptr;
+}
+
+int value_of(const Mod &mod, const Setting &setting) {
     const auto choice = loaded().choices.find(mod.id);
-    return choice != loaded().choices.end() ? choice->second : !mod.has_code;
+    if (choice == loaded().choices.end()) {
+        return setting.otherwise;
+    }
+    const auto value = choice->second.settings.find(setting.key);
+    return value != choice->second.settings.end() ? allowed(setting, value->second) : setting.otherwise;
+}
+
+// The mod's keys as actions of the controls, which are read from settings.ini after this
+void add_keys(const Mod &mod) {
+    for (const Key &key : mod.keys) {
+        const int action = port_controls_add_action(("mod." + mod.id + "." + key.key).c_str(), key.label.c_str(), key.bound.c_str());
+        if (action < 0) {
+            port_log("[mods] %s: the key \"%s\" is left out: all mods together have %d at most, and a mod's folder no = or #\n",
+                     mod.id.c_str(), key.key.c_str(), PORT_CONTROLS_MOST_ADDED);
+            continue;
+        }
+        loaded().keys.push_back({mod.id, key.key, action});
+    }
 }
 
 bool can_use(const Mod &mod) { return mod.standing != Standing::other_game && mod.standing != Standing::unreadable; }
@@ -586,6 +631,10 @@ extern "C" void port_mods_open(int headless) {
             continue;
         }
         port_log("[mods] %s %s\n", mod.id.c_str(), mod.version.c_str());
+        for (const std::string &problem : mod.problems) {
+            port_log("[mods]   %s\n", problem.c_str());
+        }
+        add_keys(mod);
         apply_files(i, owners);
     }
     add_areas(owners);
@@ -666,7 +715,7 @@ extern "C" PortMod port_mods_get(int index) {
 
 extern "C" int port_mods_set_on(int index, int on) {
     Loaded &state = loaded();
-    state.choices[state.mods.at(static_cast<std::size_t>(index)).id] = on != 0;
+    state.choices[state.mods.at(static_cast<std::size_t>(index)).id].on = on != 0;
     return write_choices(state.choices_file, state.choices) ? 0 : -1;
 }
 
@@ -711,3 +760,64 @@ extern "C" int port_mods_restart_needed(void) {
         return can_use(mod) && chosen_on(mod) == (mod.standing == Standing::off);
     }) ? 1 : 0;
 }
+
+extern "C" int port_mods_setting(const char *mod, const char *key, int *value) {
+    const Mod *found = used_mod(mod);
+    const Setting *setting = setting_named(found, key);
+    if (setting == nullptr) {
+        return 0;
+    }
+    *value = value_of(*found, *setting);
+    return 1;
+}
+
+extern "C" int port_mods_set_setting(const char *mod, const char *key, int value) {
+    Loaded &state = loaded();
+    const Mod *found = used_mod(mod);
+    const Setting *setting = setting_named(found, key);
+    if (setting == nullptr) {
+        return 0;
+    }
+    value = allowed(*setting, value);
+    if (value == value_of(*found, *setting)) {
+        return 1; // (nothing to write)
+    }
+    state.choices[found->id].settings[setting->key] = value;
+    if (!write_choices(state.choices_file, state.choices)) {
+        port_log("[mods] %s: mods.json could not be written\n", found->id.c_str());
+    }
+    return 1;
+}
+
+extern "C" int port_mods_key_count(void) { return static_cast<int>(loaded().keys.size()); }
+
+extern "C" PortModKey port_mods_key(int number) {
+    const KeyInUse &key = loaded().keys.at(static_cast<std::size_t>(number));
+    return {key.mod.c_str(), key.key.c_str(), key.action};
+}
+
+extern "C" int port_mods_key_action(const char *mod, const char *key) {
+    const auto &keys = loaded().keys;
+    const auto found = std::ranges::find_if(keys, [mod, key](const KeyInUse &one) { return one.mod == mod && one.key == key; });
+    return found != keys.end() ? found->action : -1;
+}
+
+extern "C" int port_mods_setting_count(int mod) {
+    const Mod &one = loaded().mods.at(static_cast<std::size_t>(mod));
+    return one.standing == Standing::used ? static_cast<int>(one.settings.size()) : 0;
+}
+
+extern "C" PortModSetting port_mods_setting_get(int mod, int setting) {
+    const Mod &one = loaded().mods.at(static_cast<std::size_t>(mod));
+    const Setting &its = one.settings.at(static_cast<std::size_t>(setting));
+    return {its.key.c_str(), its.label.c_str(), its.help.c_str(), static_cast<PortModSettingKind>(its.kind),
+            its.least, its.most, its.step, value_of(one, its)};
+}
+
+extern "C" const char *port_mods_setting_choice(int mod, int setting, int choice) {
+    const Setting &its = loaded().mods.at(static_cast<std::size_t>(mod)).settings.at(static_cast<std::size_t>(setting));
+    return its.choices.at(static_cast<std::size_t>(choice)).c_str();
+}
+
+static_assert(static_cast<int>(SettingKind::toggle) == PORT_MOD_TOGGLE && static_cast<int>(SettingKind::choice) == PORT_MOD_CHOICE &&
+              static_cast<int>(SettingKind::number) == PORT_MOD_NUMBER);

@@ -3,6 +3,7 @@
 #include <port/scripts.h>
 
 #include <port/host.h>
+#include <port/mod_settings.h>
 #include <port/plugins.h>
 #include <port/savestate.h>
 
@@ -125,6 +126,10 @@ void give_scripts(GodotRuntime &godot) {
         }
         const std::string path = good && !mod.script.empty() ? resource(mod.id, mod.script) : "";
         godot.call("add_mod", {text_value(mod.id.c_str()), text_value(path.c_str())});
+    }
+    for (int i = 0; i < port_mods_key_count(); i++) {
+        const PortModKey key = port_mods_key(i);
+        godot.call("add_key", {int_value(i), text_value(key.mod), text_value(key.key)});
     }
     for (const port::mods::ScriptedRecord &record : port::mods::scripted_records()) {
         if (runs(record.mod)) {

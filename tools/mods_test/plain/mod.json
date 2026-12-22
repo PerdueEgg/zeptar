@@ -1,1 +1,5 @@
-{"game": "zeptar", "name": "Plain Mod", "version": "1.2", "author": "Zeptar", "description": "A mod that changes nothing."}
+{"game": "zeptar", "name": "Plain Mod", "version": "1.2", "author": "Zeptar", "description": "A mod that changes nothing.",
+ "settings": [{"key": "show", "label": "Show Everything", "help": "It shows nothing.", "type": "toggle", "default": 1},
+              {"key": "size", "label": "Size", "type": "choice", "choices": ["Small", "Large"], "default": 1},
+              {"key": "speed", "label": "Speed", "type": "number", "min": 1, "max": 8, "default": 3}],
+ "keys": [{"key": "open", "label": "Open the Plain Mod", "default": "K"}]}

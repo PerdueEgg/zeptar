@@ -142,6 +142,7 @@ private:
         const OwnRow *own = nullptr;        // a row of the player menu's own
         int action = -1;                   // a binding's PORT_ACT_*; a topic's number (guide.h)
         int mod = -1;                      // a mod's toggle: its number (port/include/port/mods.h)
+        int mod_setting = -1;              // one of that mod's settings (port/include/port/mod_settings.h)
     };
     struct Section {
         const char *id, *title;
@@ -151,6 +152,12 @@ private:
     bool blocked(const Line &line) const;
     static bool toggle_on(const Line &line);
     static void set_toggle(const Line &line, bool on);
+    struct Range {
+        int least, most, step;
+    };
+    static Range range_of(const Line &line);
+    static int number_of(const Line &line);
+    static void set_number(const Line &line, int value); // applied and saved
     // a number's value: the one a held bar shows, else the setting's
     int number_now(int section, int row, const Line &line) const;
 

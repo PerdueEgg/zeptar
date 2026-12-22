@@ -30,6 +30,7 @@ typedef enum {
     PORT_SCRIPTS_CREATURE_CHOOSING, /* (creature) it is free to begin an action: creature_act now is its choice */
     PORT_SCRIPTS_MAGIC_CAST,       /* (magic, magic points about to be taken) -> how many are */
     PORT_SCRIPTS_OBJECT_USED,      /* (object) the player examined it */
+    PORT_SCRIPTS_KEY_PRESSED,      /* (key: port/mod_settings.h's number) in play; plugins hear of their own only */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;
 

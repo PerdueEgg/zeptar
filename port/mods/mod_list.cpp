@@ -96,6 +96,8 @@ Mod read_mod(const fs::path &folder) {
             mod.plugins[plugin->string] = plugin->valuestring;
         }
     }
+    mod.settings = read_settings(json.get(), mod.problems);
+    mod.keys = read_keys(json.get(), mod.problems);
     mod.has_code = cJSON_HasObjectItem(json.get(), "plugin") || mod.has_scripts;
     return mod;
 }
@@ -165,9 +167,18 @@ Choices read_choices(const fs::path &file) {
     const Json json = read_json(file);
     const cJSON *mod = nullptr;
     cJSON_ArrayForEach(mod, json.get()) {
-        const cJSON *on = cJSON_GetObjectItemCaseSensitive(mod, "on");
-        if (mod->string != nullptr && cJSON_IsBool(on)) {
-            out[mod->string] = cJSON_IsTrue(on);
+        if (mod->string == nullptr) {
+            continue;
+        }
+        Choice &choice = out[mod->string];
+        if (const cJSON *on = cJSON_GetObjectItemCaseSensitive(mod, "on"); cJSON_IsBool(on)) {
+            choice.on = cJSON_IsTrue(on) != 0;
+        }
+        const cJSON *setting = nullptr;
+        cJSON_ArrayForEach(setting, cJSON_GetObjectItemCaseSensitive(mod, "settings")) {
+            if (setting->string != nullptr && cJSON_IsNumber(setting)) {
+                choice.settings[setting->string] = setting->valueint;
+            }
         }
     }
     return out;
@@ -175,8 +186,15 @@ Choices read_choices(const fs::path &file) {
 
 bool write_choices(const fs::path &file, const Choices &choices) {
     const Json json(cJSON_CreateObject());
-    for (const auto &[id, on] : choices) {
-        cJSON_AddBoolToObject(cJSON_AddObjectToObject(json.get(), id.c_str()), "on", on);
+    for (const auto &[id, choice] : choices) {
+        cJSON *mod = cJSON_AddObjectToObject(json.get(), id.c_str());
+        if (choice.on) {
+            cJSON_AddBoolToObject(mod, "on", *choice.on);
+        }
+        cJSON *settings = choice.settings.empty() ? nullptr : cJSON_AddObjectToObject(mod, "settings");
+        for (const auto &[key, value] : choice.settings) {
+            cJSON_AddNumberToObject(settings, key.c_str(), value);
+        }
     }
     const std::unique_ptr<char, void (*)(void *)> text(cJSON_Print(json.get()), cJSON_free);
     if (text == nullptr) {
@@ -194,6 +212,11 @@ bool write_choices(const fs::path &file, const Choices &choices) {
     return out && !error;
 }
 
+bool is_on(const Mod &mod, const Choices &choices) {
+    const auto choice = choices.find(mod.id);
+    return choice != choices.end() && choice->second.on ? *choice->second.on : !mod.has_code;
+}
+
 std::vector<Mod> read_mods(const fs::path &folder, const Choices &choices) {
     std::vector<Mod> found;
     std::error_code error;
@@ -202,9 +225,7 @@ std::vector<Mod> read_mods(const fs::path &folder, const Choices &choices) {
             continue;
         }
         Mod mod = read_mod(path);
-        const auto choice = choices.find(mod.id);
-        const bool on = choice != choices.end() ? choice->second : !mod.has_code;
-        if (mod.standing == Standing::off && on) {
+        if (mod.standing == Standing::off && is_on(mod, choices)) {
             mod.standing = Standing::used;
         }
         found.push_back(std::move(mod));

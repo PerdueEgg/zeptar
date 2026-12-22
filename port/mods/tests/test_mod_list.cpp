@@ -55,7 +55,7 @@ void list(const fs::path &root) {
     write(mods / "_hidden/mod.json", R"({"game": "zeptar"})");
     write(mods / "a file", "");
 
-    const std::vector<Mod> all = read_mods(mods, {{"d-off", false}});
+    const std::vector<Mod> all = read_mods(mods, {{"d-off", {false, {}}}});
     CHECK(all.size() == 10);
     CHECK(standing(all, "b-plain") == Standing::used && standing(all, "a-late") == Standing::used);
     CHECK(find(all, "b-plain") < find(all, "a-late"));
@@ -68,13 +68,36 @@ void list(const fs::path &root) {
 
     const fs::path file = root / "mods.json";
     CHECK(read_choices(file).empty());
-    CHECK(write_choices(file, {{"d-off", true}, {"e-code", true}, {"b \"quoted\"", false}}));
+    CHECK(write_choices(file, {{"d-off", {true, {{"size", 2}}}}, {"e-code", {true, {}}}, {"b \"quoted\"", {false, {}}}, {"k", {{}, {{"x", -4}}}}}));
     const Choices choices = read_choices(file);
-    CHECK(choices.size() == 3 && !choices.at("b \"quoted\""));
+    CHECK(choices.size() == 4 && choices.at("b \"quoted\"").on == false && choices.at("d-off").settings.at("size") == 2);
+    CHECK(!choices.at("k").on && choices.at("k").settings.at("x") == -4);
     const std::vector<Mod> now = read_mods(mods, choices);
     CHECK(standing(now, "c-needs") == Standing::used && standing(now, "e-code") == Standing::used);
     CHECK(find(now, "d-off") < find(now, "c-needs"));
     CHECK(read_mods(root / "nowhere", {}).empty());
+}
+
+void settings(const fs::path &root) {
+    write(root / "set/mod.json", R"({"game": "zeptar", "settings": [
+        {"key": "show", "label": "Show Everything", "help": "All of it.", "type": "toggle", "default": true},
+        {"key": "size", "type": "choice", "choices": ["Small", "Large"], "default": 7},
+        {"key": "speed", "type": "number", "min": -2, "max": 8, "step": 0, "default": 1e99},
+        {"key": "show", "type": "toggle"}, {"key": "a=b", "type": "toggle"}, {"key": "none", "type": "choice"},
+        {"key": "flat", "type": "number", "min": 3, "max": 3}, {"key": "what", "type": "colour"}, 5],
+        "keys": [{"key": "open", "label": "Journal", "default": "B, Pad y"}, {"key": "open"}, {"label": "x"}]})");
+    write(root / "none/mod.json", R"({"game": "zeptar", "settings": 3, "keys": "open"})");
+    const std::vector<Mod> mods = read_mods(root, {});
+    CHECK(mods.size() == 2 && find(mods, "none")->settings.empty() && find(mods, "none")->keys.empty());
+    const Mod &mod = *find(mods, "set");
+    CHECK(mod.settings.size() == 3 && mod.keys.size() == 1 && mod.problems.size() == 8);
+    if (mod.settings.size() != 3 || mod.keys.size() != 1) {
+        return;
+    }
+    CHECK(mod.settings[0].label == "Show Everything" && mod.settings[0].otherwise == 1);
+    CHECK(mod.settings[1].kind == SettingKind::choice && mod.settings[1].label == "size" && mod.settings[1].otherwise == 1);
+    CHECK(mod.settings[2].otherwise == 8 && mod.settings[2].step == 1 && allowed(mod.settings[2], -100) == -2);
+    CHECK(mod.keys[0].label == "Journal" && mod.keys[0].bound == "B, Pad y");
 }
 
 void files(const fs::path &root) {
@@ -155,6 +178,7 @@ int main() {
     const fs::path root = fs::temp_directory_path() / "st_mods_list_test";
     fs::remove_all(root);
     list(root);
+    settings(root / "with settings");
     files(root);
     changes();
     script_paths();

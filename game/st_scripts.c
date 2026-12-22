@@ -27,7 +27,9 @@
 #include <game/player/player_ids.h>
 #include <game/sound/sound.h>
 #include <port/areas.h>
+#include <port/controls.h>
 #include <port/host.h>
+#include <port/mod_settings.h>
 #include <port/names.h>
 #include <port/savestate.h>
 #include <port/script_hooks.h>
@@ -146,6 +148,13 @@ int st_scripts_frame(void) {
     }
     if (told_area >= 0) {
         compare_creatures();
+    }
+    for (i = 0; i < port_mods_key_count(); i++) {
+        int presses = port_controls_take_presses(port_mods_key(i).action);
+
+        while (presses-- > 0) {
+            tell(PORT_SCRIPTS_KEY_PRESSED, i, 0, 0, 1, 0);
+        }
     }
     tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
     if (warp_asked) {
@@ -946,7 +955,63 @@ static const char *object_locked(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* ---- What the player sets of a mod: (its folder's name, the key in its mod.json) ---- */
+
+static const char kNoSetting[] = "the mod has no such setting";
+static const char kNoKey[] = "the mod has no such key";
+
+static int names_one(const Value *args, int count) {
+    return count >= 2 && args[0].type == PORT_SCRIPTS_TEXT && args[1].type == PORT_SCRIPTS_TEXT;
+}
+
+static const char *setting(const Value *args, int count, Value *result) {
+    int value;
+
+    if (!names_one(args, count) || !port_mods_setting(args[0].text, args[1].text, &value)) {
+        return kNoSetting;
+    }
+    give_int(result, value);
+    return NULL;
+}
+
+static const char *set_setting(const Value *args, int count, Value *result) {
+    PortScriptsInt value;
+
+    (void)result;
+    if (!take_int(args, count, 2, -1000000, 1000000, &value)) {
+        return "it takes a whole number, -1000000 to 1000000";
+    }
+    return names_one(args, count) && port_mods_set_setting(args[0].text, args[1].text, (int)value) ? NULL : kNoSetting;
+}
+
+/* the key's action, -1 */
+static int take_key(const Value *args, int count) {
+    return names_one(args, count) ? port_mods_key_action(args[0].text, args[1].text) : -1;
+}
+
+static const char *key_held(const Value *args, int count, Value *result) {
+    int action = take_key(args, count);
+
+    if (action < 0) {
+        return kNoKey;
+    }
+    give_bool(result, port_controls_action_held(action));
+    return NULL;
+}
+
+/* what it is bound to now, for a message: "B" */
+static const char *key_bound(const Value *args, int count, Value *result) {
+    int action = take_key(args, count);
+
+    if (action < 0) {
+        return kNoKey;
+    }
+    give_text(result, port_controls_first_bound(action));
+    return NULL;
+}
+
 const PortScriptsEntry st_scripts_functions[] = {
+    {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
     {"notice", notice}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, {"magic_name", magic_name},
     {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},

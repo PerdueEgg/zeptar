@@ -134,9 +134,18 @@ static const struct {
     [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0 },
 };
 
+/* the mods' (port_controls_add_action): their numbers follow the table's */
+#define MOST_ACTIONS (PORT_ACT_COUNT + PORT_CONTROLS_MOST_ADDED)
+static struct {
+    char id[320], label[80], binds[80];
+    int presses; /* in play, not taken yet */
+} added[PORT_CONTROLS_MOST_ADDED];
+static int action_total = PORT_ACT_COUNT;
+static char *others_lines; /* the settings file's lines for mods that are not here now: written again (malloc'd, or NULL) */
+
 #define DEFAULT_SENSITIVITY 1.0
 
-static int binds[PORT_ACT_COUNT][PORT_CONTROLS_MAX_BINDS];
+static int binds[MOST_ACTIONS][PORT_CONTROLS_MAX_BINDS];
 static int scheme = PORT_SCHEME_KEYBOARD_MOUSE; /* the scheme picked last (port/include/port/control_schemes.h) */
 static int scheme_seen;                          /* the settings file has `scheme` (written since the standard) */
 static unsigned char old_default[PORT_ACT_COUNT]; /* the file's line for the action is its default from before the
@@ -360,7 +369,7 @@ static int parse_binds(int action, const char *text) {
         }
         code = code_of(item);
         if (code == CODE_NONE) {
-            port_log("[controls] %s: no key or button named \"%s\"\n", actions[action].id, item);
+            port_log("[controls] %s: no key or button named \"%s\"\n", port_controls_action_id(action), item);
             bad = 1;
             continue;
         }
@@ -375,20 +384,47 @@ static int parse_binds(int action, const char *text) {
 
 /* ---- the API ------------------------------------------------------------------------------------ */
 
+int port_controls_add_action(const char *id, const char *label, const char *defaults) {
+    int i = action_total - PORT_ACT_COUNT;
+
+    if (i >= PORT_CONTROLS_MOST_ADDED || strlen(id) >= sizeof added[i].id || strpbrk(id, "=#\r\n") != NULL) {
+        return -1;
+    }
+    snprintf(added[i].id, sizeof added[i].id, "%s", id);
+    snprintf(added[i].label, sizeof added[i].label, "%s", label);
+    snprintf(added[i].binds, sizeof added[i].binds, "%s", defaults);
+    return action_total++;
+}
+
+static int is_added(int action) {
+    return action >= PORT_ACT_COUNT && action < action_total;
+}
+
+int port_controls_take_presses(int action) {
+    int presses = 0;
+
+    if (is_added(action)) {
+        presses = added[action - PORT_ACT_COUNT].presses;
+        added[action - PORT_ACT_COUNT].presses = 0;
+    }
+    return presses;
+}
+
 int port_controls_action_count(void) {
-    return PORT_ACT_COUNT;
+    return action_total;
 }
 
 const char *port_controls_action_id(int action) {
-    return action >= 0 && action < PORT_ACT_COUNT ? actions[action].id : "";
+    return is_added(action) ? added[action - PORT_ACT_COUNT].id : action >= 0 && action < PORT_ACT_COUNT ? actions[action].id : "";
 }
 
 const char *port_controls_action_label(int action) {
-    return action >= 0 && action < PORT_ACT_COUNT ? actions[action].label : "";
+    return is_added(action) ? added[action - PORT_ACT_COUNT].label
+                            : action >= 0 && action < PORT_ACT_COUNT ? actions[action].label : "";
 }
 
 const char *port_controls_binding(int action, int slot) {
-    if (action < 0 || action >= PORT_ACT_COUNT || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
+    if (action < 0 || action >= action_total || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
         return "";
     }
     return binds[action][slot] == CODE_NONE ? "" : code_name(binds[action][slot]);
@@ -397,7 +433,7 @@ const char *port_controls_binding(int action, int slot) {
 int port_controls_set_binding(int action, int slot, const char *name) {
     int code = code_of(name);
 
-    if (action < 0 || action >= PORT_ACT_COUNT || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
+    if (action < 0 || action >= action_total || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
         return -1;
     }
     if (code == CODE_NONE && name != NULL && *name != 0) {
@@ -411,6 +447,10 @@ int port_controls_set_binding(int action, int slot, const char *name) {
 static void default_binds(int action) {
     char text[256];
 
+    if (is_added(action)) {
+        parse_binds(action, added[action - PORT_ACT_COUNT].binds);
+        return;
+    }
     snprintf(text, sizeof text, "%s, %s", port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, action),
         port_scheme_binds(PORT_SCHEME_CONTROLLER, action));
     parse_binds(action, text);
@@ -451,7 +491,7 @@ void port_controls_apply_scheme(int s) {
 const char *port_controls_first_key(int action) {
     int slot;
 
-    for (slot = 0; action >= 0 && action < PORT_ACT_COUNT && slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+    for (slot = 0; action >= 0 && action < action_total && slot < PORT_CONTROLS_MAX_BINDS; slot++) {
         int code = binds[action][slot];
 
         if (code != CODE_NONE && code < CODE_PAD) {
@@ -461,10 +501,20 @@ const char *port_controls_first_key(int action) {
     return "";
 }
 
+const char *port_controls_first_bound(int action) {
+    const char *name = port_controls_first_key(action);
+    int slot;
+
+    for (slot = 0; *name == 0 && slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+        name = port_controls_binding(action, slot);
+    }
+    return name;
+}
+
 void port_controls_reset_defaults(void) {
     int a;
 
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
+    for (a = 0; a < action_total; a++) {
         default_binds(a);
     }
     scheme = PORT_SCHEME_KEYBOARD_MOUSE;
@@ -528,7 +578,7 @@ static int listen_vblanks(void) {
 }
 
 void port_controls_listen_kind(int action, int slot, int kind) {
-    if (action >= 0 && action < PORT_ACT_COUNT && slot >= 0 && slot < PORT_CONTROLS_MAX_BINDS) {
+    if (action >= 0 && action < action_total && slot >= 0 && slot < PORT_CONTROLS_MAX_BINDS) {
         listen_action = action;
         listen_slot = slot;
         listen_kind = kind;
@@ -702,14 +752,14 @@ static int listen_take(int code) {
         port_log("[controls] rebinding cancelled\n");
     } else if (code == SDL_SCANCODE_DELETE) {
         binds[listen_action][listen_slot] = CODE_NONE;
-        port_log("[controls] %s slot %d emptied\n", actions[listen_action].id, listen_slot);
+        port_log("[controls] %s slot %d emptied\n", port_controls_action_id(listen_action), listen_slot);
     } else if ((listen_kind == PORT_LISTEN_KEYS && pad) || (listen_kind == PORT_LISTEN_PAD && !pad)) {
         held[code] = 1;
         swallowed[code] = 1;
         return 1; /* (still waiting) */
     } else {
         binds[listen_action][listen_slot] = code;
-        port_log("[controls] %s slot %d = %s\n", actions[listen_action].id, listen_slot, code_name(code));
+        port_log("[controls] %s slot %d = %s\n", port_controls_action_id(listen_action), listen_slot, code_name(code));
     }
     listen_action = -1;
     held[code] = 1;
@@ -730,8 +780,18 @@ static int bound_to(int code, int action) {
     return 0;
 }
 
+/* the mods' actions the press is of (only in play, with the game's input) */
+static void count_presses(int code) {
+    int a;
+
+    for (a = PORT_ACT_COUNT; a < action_total && !blocked && !swallowed[code] && port_controls_in_play(); a++) {
+        added[a - PORT_ACT_COUNT].presses += bound_to(code, a);
+    }
+}
+
 static void press(int code) {
     held[code] = 1;
+    count_presses(code);
     if (bound_to(code, PORT_ACT_RELEASE_MOUSE) && !swallowed[code]) {
         wants_capture = !wants_capture;
         update_capture();
@@ -763,7 +823,7 @@ static int press_code(const SDL_Event *e) {
 int port_controls_event_is(const void *sdl_event, int action) {
     int code = press_code(sdl_event);
 
-    return code != CODE_NONE && action >= 0 && action < PORT_ACT_COUNT && bound_to(code, action);
+    return code != CODE_NONE && action >= 0 && action < action_total && bound_to(code, action);
 }
 
 int port_controls_pad_reserved(int sdl_button) {
@@ -775,6 +835,11 @@ int port_controls_pad_reserved(int sdl_button) {
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         if (actions[a].game == GAME_NONE && actions[a].play == 0 && actions[a].menu == 0 && !is_combo(a) &&
             a != PORT_ACT_LOOK_CENTER && bound_to(code, a)) {
+            return 1;
+        }
+    }
+    for (a = PORT_ACT_COUNT; a < action_total; a++) {
+        if (bound_to(code, a)) {
             return 1;
         }
     }
@@ -880,6 +945,7 @@ int port_controls_event(const void *sdl_event) {
             }
         } else if (mouse_live()) {
             wheel_until[code - CODE_WHEEL_UP] = port_vblank_count + WHEEL_VBLANKS;
+            count_presses(code);
         }
         return 0;
     case SDL_EVENT_MOUSE_MOTION:
@@ -955,6 +1021,9 @@ static int code_live(int code) {
 
 /* the buttons action `a` presses (not the magic keys) in play or out of it */
 static unsigned int action_bits(int a, int play) {
+    if (is_added(a)) {
+        return 0;
+    }
     if (!play) {
         return actions[a].menu;
     }
@@ -987,7 +1056,7 @@ static unsigned int code_bits(int code, int play, int casts) {
     if (!play && code == CODE_MOUSE + SDL_BUTTON_RIGHT) {
         return PAD_CIRCLE;
     }
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
+    for (a = 0; a < action_total; a++) {
         for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
             if (binds[a][s] == code) {
                 bits |= is_combo(a) ? (casts && play ? PAD_CIRCLE : 0) : action_bits(a, play);
@@ -1002,7 +1071,7 @@ static unsigned int code_bits(int code, int play, int casts) {
 static int code_is_movement(int code) {
     int a, s, found = 0;
 
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
+    for (a = 0; a < action_total; a++) {
         for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
             if (binds[a][s] == code) {
                 if (a > PORT_ACT_LOOK_DOWN) {
@@ -1026,8 +1095,12 @@ static int action_held(int action) {
     return 0;
 }
 
+int port_controls_action_held(int action) {
+    return action >= 0 && action < action_total && !blocked && listen_action < 0 && action_held(action);
+}
+
 int port_controls_fast_forward(void) {
-    return !blocked && listen_action < 0 && action_held(PORT_ACT_FAST_FORWARD);
+    return port_controls_action_held(PORT_ACT_FAST_FORWARD);
 }
 
 /* the combination keys. pad_read (src/game/input/pad.c) makes a combination of two presses of the hand, event and
@@ -1522,6 +1595,11 @@ int port_controls_lead(double *yaw, double *pitch) {
 }
 
 void port_controls_state_loaded(void) {
+    int a;
+
+    for (a = PORT_ACT_COUNT; a < action_total; a++) {
+        port_controls_take_presses(a);
+    }
     release_all();
     swallow_all();
     look_seen = 0;
@@ -1539,6 +1617,20 @@ void port_controls_state_loaded(void) {
 
 /* ---- the settings file ------------------------------------------------------------------------------- */
 
+#define MOD_ACTION "mod." /* how the id of a mod's action begins */
+
+static void keep_line(const char *key, const char *value) {
+    size_t have = others_lines != NULL ? strlen(others_lines) : 0, more = strlen(key) + strlen(value) + sizeof " = \n";
+    char *all = realloc(others_lines, have + more);
+
+    if (all == NULL) {
+        port_log("[controls] no memory to keep %s\n", key);
+        return;
+    }
+    others_lines = all;
+    snprintf(others_lines + have, more, "%s = %s\n", key, value);
+}
+
 static const char *settings_path(void) {
     const char *p = render_settings.settings_path;
 
@@ -1552,12 +1644,12 @@ int port_controls_is_key(const char *key) {
         || strcmp(key, "mouse_lead") == 0 || strcmp(key, "menu_mouse") == 0 || strcmp(key, "scheme") == 0) {
         return 1;
     }
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
-        if (strcmp(key, actions[a].id) == 0) {
+    for (a = 0; a < action_total; a++) {
+        if (strcmp(key, port_controls_action_id(a)) == 0) {
             return 1;
         }
     }
-    return 0;
+    return strncmp(key, MOD_ACTION, strlen(MOD_ACTION)) == 0;
 }
 
 /* "key = value" of the [controls] section (value: the rest of the line, trimmed) */
@@ -1602,6 +1694,16 @@ static void set_key(const char *path, const char *key, const char *value) {
             memcpy(binds[a], read, sizeof read);
             return;
         }
+    }
+    for (a = PORT_ACT_COUNT; a < action_total; a++) {
+        if (strcmp(key, port_controls_action_id(a)) == 0) {
+            parse_binds(a, value);
+            return;
+        }
+    }
+    if (strncmp(key, MOD_ACTION, strlen(MOD_ACTION)) == 0) {
+        keep_line(key, value);
+        return;
     }
     port_log("[controls] %s: ignoring %s = %s\n", path, key, value);
 }
@@ -1675,16 +1777,19 @@ void port_controls_write_section(void *file) {
                "# setup or Key Bindings puts its default keys or buttons back; the lines below are what is bound now\n"
                "scheme = %s\n",
         PORT_CONTROLS_MAX_BINDS, sensitivity, invert_y, mouse_look, mouse_lead, menu_mouse, port_scheme_id(scheme));
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
+    for (a = 0; a < action_total; a++) {
         int n = 0;
 
-        fprintf(f, "%s =", actions[a].id);
+        fprintf(f, "%s =", port_controls_action_id(a));
         for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
             if (binds[a][s] != CODE_NONE) {
                 fprintf(f, "%s %s", n++ > 0 ? "," : "", code_name(binds[a][s]));
             }
         }
         fprintf(f, "\n");
+    }
+    if (others_lines != NULL) {
+        fputs(others_lines, f);
     }
 }
 
@@ -1894,7 +1999,7 @@ void port_controls_init(void) {
     const char *path = settings_path();
     int a, has_section = 0;
 
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
+    for (a = 0; a < action_total; a++) {
         default_binds(a);
     }
     if (path != NULL) {

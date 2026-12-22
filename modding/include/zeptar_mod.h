@@ -24,7 +24,7 @@ extern "C" {
 #endif
 
 #define ZT_API_MAJOR 1
-#define ZT_API_MINOR 0
+#define ZT_API_MINOR 1
 
 #ifdef _WIN32
 #define ZT_EXPORT __declspec(dllexport)
@@ -50,6 +50,7 @@ typedef enum {
     ZT_EVENT_CREATURE_CHOOSING, /* (creature) it is free to begin an action: ask creature_act for its choice */
     ZT_EVENT_MAGIC_CAST,        /* (magic, magic points about to be taken -> it) */
     ZT_EVENT_OBJECT_USED,       /* (object) */
+    ZT_EVENT_KEY_PRESSED,       /* (key) one of this mod's, in play: `key` gives its number (minor 1) */
     ZT_EVENT_CLOSING = 1000     /* Zeptar ends: () the game is not to be asked anything */
 } ZtEvent;
 
@@ -93,6 +94,17 @@ typedef struct ZtApi {
      * function as it was: the game's, or the replacement of a mod before this one. Only within zt_mod_init. 1 when done; else
      * 0, and the log says why. */
     int (*hook)(ZtMod *mod, const char *name, void *replacement, void **original);
+
+    /* ---- Minor 1: what the player sets of this mod (its mod.json's "settings" and "keys") ---- */
+    /* A toggle's 0 or 1, a choice's place, a number; 0 when it has no such setting */
+    int (*setting)(ZtMod *mod, const char *key);
+    /* The nearest value it can have, kept at once in the player's file: not for every frame */
+    void (*set_setting)(ZtMod *mod, const char *key, int value);
+    /* The number of one of its keys, -1 none */
+    int (*key)(ZtMod *mod, const char *key);
+    int (*key_held)(int key);
+    /* What it is bound to now, for a message: "B"; "" nothing */
+    const char *(*key_bound)(int key);
 } ZtApi;
 
 #define ZT_MOD_INIT_NAME "zt_mod_init"

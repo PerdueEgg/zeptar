@@ -35,6 +35,26 @@ change the same file, the one applied later is used, and the log says so.
 A mod is on until the player turns it off. One with code in it is off until the player turns it on. The choices are kept in
 `mods.json` in the data folder and take effect at the next start.
 
+### Settings and keys
+
+```json
+"settings": [
+  {"key": "loud", "label": "Loud", "help": "...", "type": "toggle", "default": 1},
+  {"key": "size", "label": "Size", "type": "choice", "choices": ["Small", "Large"], "default": 0},
+  {"key": "speed", "label": "Speed", "type": "number", "min": 1, "max": 8, "step": 1, "default": 2}
+],
+"keys": [{"key": "open", "label": "Open the Journal", "default": "B, Pad y"}]
+```
+
+- **settings** are on the Mods page under the mod's name while it is on, and change at once. A toggle is 0 or 1, a choice its
+  place in the list from 0, a number a whole one in its range. What the player changed is in `mods.json`, up to 64 a mod.
+- **keys** are on Key Bindings under Mods, and kept in `settings.ini` as `mod.<mod>.<key>`, also while the mod is off. The
+  default is written as there: up to two keys or mouse buttons and two controller buttons. 16 for all mods together. A press
+  counts in play only; one that is also another action's does both.
+- A `key` is letters, digits, `_` and `-`. An entry that cannot be used is left out, and the log says why.
+- Scripts have `setting("speed")`, `set_setting`, `key_held("open")`, `key_bound("open")` and, for the whole mod's,
+  `on_key_pressed(key)`. Native code has `setting`, `set_setting`, `key`, `key_held`, `key_bound` and `ZT_EVENT_KEY_PRESSED`.
+
 ## Files
 
 Most of the game's data is in archives on the disc (`\ST\CHR1\M17.T`), each a list of numbered members.

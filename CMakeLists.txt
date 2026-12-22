@@ -593,7 +593,7 @@ target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
 target_compile_options(st_cjson PRIVATE -w -O2)
 # mods (port/mods, docs/MODS.md), C++20: all but mods.cpp need no game
 enable_language(CXX)
-add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp
+add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp
     port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp)
 target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_cjson)
@@ -1551,6 +1551,11 @@ if(ST_SDL3)
     set_tests_properties(player_menu_mods PROPERTIES PASS_REGULAR_EXPRESSION
         "another-game: This mod is for another game.\n.*needs-another: It needs not-here, which is not on.\n.*plain 1.2\n.*with-code: off\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|Sanitizer")
+    # a mod's settings there, changed with the keys and kept (tools/kbm/player_menu_mod_settings.txt)
+    st_disc_test(player_menu_mod_settings COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_mod_settings -DMODS=${CMAKE_SOURCE_DIR}/tools/mods_test
+        -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mod_settings.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_mod_settings_check.cmake)
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
     # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
@@ -1600,6 +1605,12 @@ if(ST_SDL3)
     set_tests_properties(controls_scheme_kept PROPERTIES PASS_REGULAR_EXPRESSION
         "mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right\n.*interact = F\n"
         FAIL_REGULAR_EXPRESSION "before the standard binds")
+    # a mod's key bound in the settings file, and one of a mod that is not here now, which is kept
+    st_disc_test(controls_mods_keys COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --mods ${CMAKE_SOURCE_DIR}/tools/mods_test --max-vblanks 30
+        --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_mods.ini --print-settings 1)
+    set_tests_properties(controls_mods_keys PROPERTIES PASS_REGULAR_EXPRESSION
+        "mod.plain.open = J, Pad x\nmod.gone.jump = Space\n")
     # the settings file's format version: an older file's renderer = oracle (its template's) reads as native, a
     # current file's is kept; the menu's save moves an old file to the current format (docs/M2_FEATURES.md)
     st_disc_test(settings_migration

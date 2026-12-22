@@ -17,7 +17,9 @@
 #include <dlfcn.h>
 #endif
 
+#include <port/controls.h>
 #include <port/host.h>
+#include <port/mod_settings.h>
 #include <port/savestate.h>
 
 #include "../../modding/include/zeptar_mod.h"
@@ -136,7 +138,36 @@ int hook(ZtMod *mod, const char *name, void *replacement, void **original) {
     return problem.empty() ? 1 : 0;
 }
 
-constexpr ZtApi kApi = {sizeof(ZtApi), ZT_API_MAJOR, ZT_API_MINOR, log_line, mod_id, mod_folder, mod_used, on, ask, kept, keep, symbol, hook};
+int setting(ZtMod *mod, const char *key) {
+    int value = 0;
+    if (key == nullptr || port_mods_setting(mod->id.c_str(), key, &value) == 0) {
+        log_line(mod, "it has no setting \"%s\"", key != nullptr ? key : "");
+    }
+    return value;
+}
+
+void set_setting(ZtMod *mod, const char *key, int value) {
+    if (key == nullptr || port_mods_set_setting(mod->id.c_str(), key, value) == 0) {
+        log_line(mod, "it has no setting \"%s\"", key != nullptr ? key : "");
+    }
+}
+
+int key(ZtMod *mod, const char *name) {
+    for (int i = 0; name != nullptr && i < port_mods_key_count(); i++) {
+        const PortModKey one = port_mods_key(i);
+        if (mod->id == one.mod && std::string_view(name) == one.key) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int action_of(int key) { return key >= 0 && key < port_mods_key_count() ? port_mods_key(key).action : -1; }
+int key_held(int key) { return port_controls_action_held(action_of(key)); }
+const char *key_bound(int key) { return port_controls_first_bound(action_of(key)); }
+
+constexpr ZtApi kApi = {sizeof(ZtApi), ZT_API_MAJOR, ZT_API_MINOR, log_line, mod_id, mod_folder, mod_used, on, ask, kept, keep, symbol, hook,
+                        setting, set_setting, key, key_held, key_bound};
 
 // ---- Loading ------------------------------------------------------------------------------------------------------
 
@@ -211,6 +242,9 @@ void run_event(void *given) {
     Plugins &state = plugins();
     state.in_event = true;
     for (ZtMod &mod : state.loaded) {
+        if (call.event == ZT_EVENT_KEY_PRESSED && mod.id != port_mods_key(static_cast<int>(call.args[0])).mod) {
+            continue; // (another mod's)
+        }
         for (std::size_t i = 0; i < mod.handlers.size(); i++) { // (a handler may ask for more events)
             const Handler handler = mod.handlers[i];
             if (handler.event != call.event) {
@@ -225,7 +259,7 @@ void run_event(void *given) {
     state.in_event = false;
 }
 
-static_assert(static_cast<int>(ZT_EVENT_OBJECT_USED) == PORT_SCRIPTS_OBJECT_USED && PORT_SCRIPTS_OBJECT_USED + 1 == PORT_SCRIPTS_EVENTS &&
+static_assert(static_cast<int>(ZT_EVENT_KEY_PRESSED) == PORT_SCRIPTS_KEY_PRESSED && PORT_SCRIPTS_KEY_PRESSED + 1 == PORT_SCRIPTS_EVENTS &&
               static_cast<int>(ZT_EVENT_PLAYER_HURT) == PORT_SCRIPTS_PLAYER_HURT && static_cast<int>(ZT_EVENT_MAGIC_CAST) == PORT_SCRIPTS_MAGIC_CAST &&
               static_cast<int>(ZT_EVENT_CREATURE_HURT) == PORT_SCRIPTS_CREATURE_HURT);
 

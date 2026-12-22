@@ -1,3 +1,6 @@
 {"game": "zeptar", "name": "Hello", "version": "1.0", "author": "Zeptar",
  "description": "An example of a mod with native code: magic costs half, the first hit on a creature kills it, and it counts them.",
+ "settings": [{"key": "cost", "label": "Magic Costs", "help": "In hundredths of what it does without the mod.", "type": "number",
+               "min": 0, "max": 100, "step": 10, "default": 50}],
+ "keys": [{"key": "count", "label": "How Many Were Killed", "default": "K"}],
  "plugin": {"linux-x64": "bin/linux-x64/hello.so", "windows-x64": "bin/windows-x64/hello.dll"}}

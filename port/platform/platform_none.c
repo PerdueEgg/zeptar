@@ -104,6 +104,26 @@ void menu_saves_close(void) {
 void port_controls_init(void) {
 }
 
+int port_controls_add_action(const char *id, const char *label, const char *binds) {
+    (void)id, (void)label, (void)binds;
+    return -1;
+}
+
+int port_controls_take_presses(int action) {
+    (void)action;
+    return 0;
+}
+
+int port_controls_action_held(int action) {
+    (void)action;
+    return 0;
+}
+
+const char *port_controls_first_bound(int action) {
+    (void)action;
+    return "";
+}
+
 int port_controls_is_key(const char *key) {
     (void)key;
     return 0;

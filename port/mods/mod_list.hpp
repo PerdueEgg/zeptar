@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include "mod_settings.hpp"
+
 namespace port::mods {
 
 inline constexpr std::string_view kGame = "zeptar"; // mod.json's "game", which every mod for Zeptar says
@@ -33,14 +35,22 @@ struct Mod {
     std::vector<std::string> after; // mods applied before it when they are used
     std::string script;             // the whole mod's (mod.json "script"), "" none
     std::map<std::string, std::string> plugins; // its native code by system: "linux-x64" -> "bin/linux-x64/hello.so"
+    std::vector<Setting> settings;
+    std::vector<Key> keys;
+    std::vector<std::string> problems; // what its mod.json has that is not used, for the log
     bool has_scripts = false;       // it has .gd files
     bool has_code = false;          // it has scripts or a plugin: off until the player turns it on
     Standing standing = Standing::unreadable;
     std::string missing;
 };
 
-// The player's choices, by mod: mods.json in the data folder. Mods without one are on, unless they have code.
-using Choices = std::map<std::string, bool>;
+// What the player chose of a mod: mods.json in the data folder
+struct Choice {
+    std::optional<bool> on;              // none: on, unless the mod has code
+    std::map<std::string, int> settings; // those changed, by key; kept for one the mod has no more
+};
+using Choices = std::map<std::string, Choice>; // by mod
+bool is_on(const Mod &mod, const Choices &choices);
 Choices read_choices(const std::filesystem::path &file);
 bool write_choices(const std::filesystem::path &file, const Choices &choices);
 

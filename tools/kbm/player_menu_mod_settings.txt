@@ -1,0 +1,18 @@
+# A mod's settings on the Mods page (player_menu_mod_settings; tools/mods_test's Plain Mod): Down five times from the
+# first row that can be used to Speed, Right raises it by a step, Up to Size, Left takes the choice before.
+460 key down Down
+463 key up Down
+470 key down Down
+473 key up Down
+480 key down Down
+483 key up Down
+490 key down Down
+493 key up Down
+500 key down Down
+503 key up Down
+510 key down Right
+513 key up Right
+520 key down Up
+523 key up Up
+530 key down Left
+533 key up Left
