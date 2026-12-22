@@ -825,14 +825,19 @@ add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SO
 # the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
 # mods (port/mods): the parts that need no game, C++20
 enable_language(CXX)
-add_library(st_mods_core STATIC port/mods/archive.cpp)
-target_include_directories(st_mods_core PUBLIC port/mods)
+add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/disc_files.cpp)
+target_include_directories(st_mods_core PUBLIC port/mods port/include)
 set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
 add_executable(st_mods_archive_test port/mods/tests/test_archive.cpp)
 target_link_libraries(st_mods_archive_test PRIVATE st_mods_core)
 set_target_properties(st_mods_archive_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_mods_archive_test COMMAND st_mods_archive_test)
+# mods' files on a made-up disc; with the game's (st_mods_disc below), every archive of it
+add_executable(st_mods_disc_test port/mods/tests/test_disc_files.cpp port/platform/disc.c)
+target_link_libraries(st_mods_disc_test PRIVATE st_mods_core)
+set_target_properties(st_mods_disc_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_mods_disc_test COMMAND st_mods_disc_test)
 add_executable(st_sticks_test port/platform/tests/test_sticks.c port/platform/sticks.c)
 target_include_directories(st_sticks_test PRIVATE port/include)
 target_compile_options(st_sticks_test PRIVATE -Wall -Wextra)
@@ -964,6 +969,7 @@ endfunction()
 # the game's names off the disc (port/platform/names.c): known names, no unknown glyph, the glyph
 # tables line up with the disc's fonts; the list in test_names/names.txt
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_names)
+st_disc_test(st_mods_disc COMMAND st_mods_disc_test ${ST_TEST_DISC})
 st_disc_test(st_names_disc COMMAND st_names_test --disc ${ST_TEST_DISC} --dump ${CMAKE_BINARY_DIR}/test_names/names.txt)
 st_disc_test(dump_names COMMAND zeptar --disc ${ST_TEST_DISC} --dump-names ${CMAKE_BINARY_DIR}/test_names/names_cli.txt)
 # the launcher's questions to the game (docs/LAUNCHER.md): the disc check on the retail disc and on a file that is
