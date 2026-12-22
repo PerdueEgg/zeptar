@@ -38,6 +38,9 @@ typedef enum {
 /* `otherwise`: the answer when no script runs, or one gives none. What a script's own call causes is not told. */
 PortScriptsInt port_scripts_event(PortScriptsEvent event, const PortScriptsInt *args, int count, PortScriptsInt otherwise);
 
+/* Which argument of an event its answer is of, -1 when it has none (port/plugins/plugins.cpp) */
+int port_scripts_changed_argument(PortScriptsEvent event);
+
 /* ---- What a script may ask of the game ---- */
 typedef enum {
     PORT_SCRIPTS_NIL,

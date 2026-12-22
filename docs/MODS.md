@@ -220,6 +220,32 @@ How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` ru
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
 
+## Native code
+
+For what scripts cannot do, a mod can have a plugin in C or C++ that Zeptar loads at the start:
+
+```json
+{"game": "zeptar", "name": "Hello", "plugin": {"linux-x64": "bin/linux-x64/hello.so", "windows-x64": "bin/windows-x64/hello.dll"}}
+```
+
+It builds against one header, `modding/include/zeptar_mod.h`, which says what there is. `modding/examples/hello` uses all of it:
+
+- **Events**: what the scripts are told, before they are, and answers can be changed in the same places.
+- **`ask`**: every function the scripts' classes have, by its name.
+- **`kept` and `keep`**: a text in the player's save.
+- **`symbol`**: any function or variable of the game by its name in the decompilation (`viewer`, `vis_table_a`). Their types are in
+  `decomp/include`; the game's `long` is 32 bits, so build with `-Dlong=int` on Linux when you include those headers.
+- **`hook`**: a function of the game replaced by yours, which may call the one it was. Every one of the game's functions can be,
+  those of the areas too (`fdat_172_...`); functions of Zeptar itself cannot. Hooks of several mods on one function chain, each if
+  the later calls the original; the log says so.
+
+A mod without a plugin for the player's system still has its other parts used. The game's functions may change with a release of
+Zeptar, so build a plugin that uses `symbol` or `hook` again for each. An exact state saved with a plugin loads only until Zeptar is
+closed; after that F4 loads the quick save.
+
+How it works: `port/plugins/` loads them (`plugins.cpp`), finds names in a table made from the game's object files
+(`cmake/game_names.cmake`) and writes the jumps (`hooks.hpp`).
+
 ## Saves
 
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,

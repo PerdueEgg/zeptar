@@ -3,6 +3,7 @@
 #include <port/scripts.h>
 
 #include <port/host.h>
+#include <port/plugins.h>
 #include <port/savestate.h>
 
 #include <algorithm>
@@ -268,10 +269,18 @@ extern "C" void port_scripts_stop(void) {
 
 extern "C" PortScriptsInt port_scripts_event(PortScriptsEvent event, const PortScriptsInt *args, int count, PortScriptsInt otherwise) {
     const Running &state = running();
-    if (!state.godot || state.godot->in_call()) {
+    if (state.godot && state.godot->in_call()) {
         return otherwise;
     }
-    Call call{event, {args, static_cast<std::size_t>(count)}, otherwise};
+    std::vector<PortScriptsInt> now(args, args + count);
+    otherwise = port_plugins_event(event, args, count, otherwise); // (first: the scripts see what they made of it)
+    if (!state.godot) {
+        return otherwise;
+    }
+    if (const int changed = port_scripts_changed_argument(event); changed >= 0) {
+        now[static_cast<std::size_t>(changed)] = otherwise;
+    }
+    Call call{event, now, otherwise};
     port_fiber_call_host(run_event, &call); // (none of Godot's or the C library's frames on the game's own stack)
     return call.answer;
 }
@@ -279,7 +288,8 @@ extern "C" PortScriptsInt port_scripts_event(PortScriptsEvent event, const PortS
 extern "C" char *port_scripts_save(void) {
     const Running &state = running();
     // (until the scripts are given what the save loaded had, that is what there is)
-    const std::string text = state.godot && !state.fresh ? state.godot->call("save_json", {}).text : state.kept;
+    const std::string of_scripts = state.godot && !state.fresh ? state.godot->call("save_json", {}).text : state.kept;
+    const std::string text = state.fresh ? of_scripts : port::plugins::with_kept(of_scripts);
     if (text.empty()) {
         return nullptr;
     }
@@ -298,8 +308,12 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
 
 extern "C" int port_scripts_take_game(void) {
     Running &state = running();
-    if (!state.godot || !std::exchange(state.fresh, false)) {
+    if ((!state.godot && port_plugins_any() == 0) || !std::exchange(state.fresh, false)) {
         return 0;
+    }
+    port::plugins::take_kept(state.kept);
+    if (!state.godot) {
+        return 1;
     }
     port_fiber_call_host([](void *) { running().godot->call("load_json", {text_value(running().kept.c_str())}); }, nullptr);
     return 1;

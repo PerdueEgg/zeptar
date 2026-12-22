@@ -13,6 +13,7 @@
 
 #include <port/area_export.h>
 #include <port/mods.h>
+#include <port/plugins.h>
 #include <port/scripts.h>
 #include <port/script_hooks.h>
 #include <port/asan.h>
@@ -521,6 +522,7 @@ int main(int argc, char **argv) {
     }
     audio_init(0);
     port_state_check_options();
+    port_plugins_start();
     port_scripts_start(); /* (last: a mod's scripts may ask of anything above) */
     /* the game on its own stack, so that save states can take it (port/platform/savestate.c) */
     port_state_run_game(port_programs_run_entry);

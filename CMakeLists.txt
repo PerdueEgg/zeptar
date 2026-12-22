@@ -58,6 +58,20 @@ else()
     # the image markers bracket .data and .bss: keep pointer data out of .data.rel*
     list(APPEND ST_GAME_FLAGS -fno-pic -fno-pie)
 endif()
+# The mods' plugins can hook any function of the decomp's (port/plugins/hooks.hpp): each begins with 16 bytes that do nothing,
+# which a hook writes a jump over, and only what is declared `inline` is inlined, so that a hook catches every call.
+set(ST_HOOK_FLAGS)
+set(ST_HOOK_EVERY_CALL_FLAGS)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(ST_HOOK_FLAGS -fpatchable-function-entry=16)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(ST_HOOK_EVERY_CALL_FLAGS -fno-inline-functions -fno-inline-small-functions -fno-inline-functions-called-once
+            -fno-partial-inlining -fno-ipa-cp -fno-ipa-cp-clone -fno-ipa-sra -fno-ipa-icf -fno-ipa-ra -fno-ipa-pure-const
+            -fno-ipa-modref -fno-ipa-reference -fno-ipa-vrp -fno-ipa-bit-cp -fno-ipa-stack-alignment)
+    else()
+        set(ST_HOOK_EVERY_CALL_FLAGS -finline-hint-functions)
+    endif()
+endif()
 # Nothing may squeeze a 64-bit pointer into 32 bits silently or call a function it has not declared.
 # The exceptions still in the game are listed in docs/ARCHITECTURE.md ("Known 64-bit gaps").
 set(ST_GAME_ERRORS
@@ -142,6 +156,7 @@ function(st_game_target target)
     target_include_directories(${target} PRIVATE ${ST_GAME_INCLUDES})
     target_compile_definitions(${target} PRIVATE ${ST_GAME_DEFINES})
     target_compile_options(${target} PRIVATE ${ST_GAME_FLAGS} ${ST_GAME_ERRORS} ${ST_GAME_WARNINGS}
+        ${ST_HOOK_FLAGS} ${ST_HOOK_EVERY_CALL_FLAGS}
         # retail's sources call memcpy and memset without a declaration in scope (the PS1 compiler's builtins)
         -include ${CMAKE_SOURCE_DIR}/port/sdk/include/MEMORY.H)
 endfunction()
@@ -592,6 +607,11 @@ target_include_directories(st_area_core PUBLIC port/area_file port/include)
 target_link_libraries(st_area_core PUBLIC st_cjson)
 set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_area_core PRIVATE -Wall -Wextra -Wshadow)
+# mods' native code (port/plugins, docs/MODS.md "Native code"), C++20
+add_library(st_plugins_core STATIC port/plugins/hooks.cpp)
+target_include_directories(st_plugins_core PUBLIC port/plugins port/include)
+set_target_properties(st_plugins_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_plugins_core PRIVATE -Wall -Wextra -Wshadow)
 # mods' scripts (port/scripts, docs/MODS.md "Scripts"), C++20: the project they run in, made of plain files, and Godot run
 # from libverdot, which is loaded only when a mod has scripts
 add_library(st_scripts_core STATIC port/scripts/scripts_project.cpp port/scripts/godot_runtime.cpp)
@@ -766,15 +786,36 @@ if(ST_ASAN)
         "ST_UBSAN_SUPPRESSIONS=\"${CMAKE_SOURCE_DIR}/tools/sanitizers/ubsan.supp\"")
 endif()
 target_include_directories(st_platform PRIVATE port/audio)
-target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp)
-set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
-target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core)
+target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/plugins/plugins.cpp
+        game/hook_probe.c)
+set_source_files_properties(game/hook_probe.c PROPERTIES COMPILE_OPTIONS "${ST_HOOK_FLAGS}")
+set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/plugins/plugins.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core st_plugins_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
 target_link_libraries(st_platform PUBLIC Threads::Threads)
 target_compile_options(st_platform PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-add_executable(zeptar port/platform/main.c ${ST_LINK_OBJECTS})
+# The game's functions and variables by name, for the mods' plugins (port/plugins/game_names.hpp)
+set(ST_GAME_NAMES ${CMAKE_BINARY_DIR}/gen/game_names.cpp)
+set(ST_NAMED_OBJECTS $<TARGET_OBJECTS:st_game>)
+foreach(prg IN LISTS ST_FRONTEND_PROGRAMS)
+    list(APPEND ST_NAMED_OBJECTS ${ST_PROGRAM_${prg}_OBJECTS})
+endforeach()
+foreach(n IN LISTS ST_OVERLAYS)
+    list(APPEND ST_NAMED_OBJECTS ${ST_OVERLAY_${n}_OBJECTS})
+endforeach()
+add_custom_command(OUTPUT ${ST_GAME_NAMES}.stamp BYPRODUCTS ${ST_GAME_NAMES}
+    COMMAND ${CMAKE_COMMAND} -DNM=${ST_NM} "-DOBJECTS=${ST_NAMED_OBJECTS}" -DOUT=${ST_GAME_NAMES}
+        -P ${CMAKE_SOURCE_DIR}/cmake/game_names.cmake
+    DEPENDS ${ST_NAMED_OBJECTS} ${CMAKE_SOURCE_DIR}/cmake/game_names.cmake
+    COMMENT "Listing the game's functions and variables"
+    VERBATIM)
+add_custom_target(st_game_names DEPENDS ${ST_GAME_NAMES}.stamp)
+set_source_files_properties(${ST_GAME_NAMES} PROPERTIES GENERATED TRUE
+    COMPILE_OPTIONS "-std=c++20;-w" INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR})
+add_executable(zeptar port/platform/main.c ${ST_GAME_NAMES} ${ST_LINK_OBJECTS})
+add_dependencies(zeptar st_game_names)
 target_link_libraries(zeptar PRIVATE st_sdk st_gte st_mdec st_movie st_platform st_audio st_spu st_sdk)
 # Two ST.EXE objects each define a variable retail's linker merged as COMMON (cmake/check_duplicates.cmake):
 # the first definition takes every reference. The st_duplicates test allows only those.
@@ -916,6 +957,25 @@ add_test(NAME st_mods_names_test COMMAND st_mods_names_test)
 add_executable(st_mods_part_test port/platform/tests/test_mods_part.c port/platform/mods_part.c)
 target_compile_options(st_mods_part_test PRIVATE -Wall -Wextra)
 add_test(NAME st_mods_part_test COMMAND st_mods_part_test ${CMAKE_CURRENT_BINARY_DIR}/mods_part_test.tmp)
+add_executable(st_plugins_hooks_test port/plugins/tests/test_hooks.cpp port/plugins/tests/hooked.c)
+set_source_files_properties(port/plugins/tests/hooked.c PROPERTIES COMPILE_OPTIONS "${ST_HOOK_FLAGS}")
+target_link_libraries(st_plugins_hooks_test PRIVATE st_plugins_core)
+set_target_properties(st_plugins_hooks_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_plugins_hooks_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_plugins_hooks_test COMMAND st_plugins_hooks_test)
+# the example of a mod with native code, as the mods_scripts test runs it
+if(WIN32)
+    set(ST_MOD_SYSTEM windows-x64)
+else()
+    set(ST_MOD_SYSTEM linux-x64)
+endif()
+set(ST_EXAMPLE_MOD ${CMAKE_BINARY_DIR}/example_mods/hello)
+add_library(st_example_mod MODULE modding/examples/hello/src/hello.c)
+target_include_directories(st_example_mod PRIVATE modding/include)
+target_compile_options(st_example_mod PRIVATE -Wall -Wextra)
+set_target_properties(st_example_mod PROPERTIES PREFIX "" OUTPUT_NAME hello LIBRARY_OUTPUT_DIRECTORY ${ST_EXAMPLE_MOD}/bin/${ST_MOD_SYSTEM})
+add_custom_command(TARGET st_example_mod POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/modding/examples/hello/mod.json ${ST_EXAMPLE_MOD})
 add_executable(st_scripts_project_test port/scripts/tests/test_scripts_project.cpp)
 target_link_libraries(st_scripts_project_test PRIVATE st_scripts_core)
 set_target_properties(st_scripts_project_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)

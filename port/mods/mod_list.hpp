@@ -32,6 +32,7 @@ struct Mod {
     std::vector<std::string> needs; // mods that must be used too, applied before it
     std::vector<std::string> after; // mods applied before it when they are used
     std::string script;             // the whole mod's (mod.json "script"), "" none
+    std::map<std::string, std::string> plugins; // its native code by system: "linux-x64" -> "bin/linux-x64/hello.so"
     bool has_scripts = false;       // it has .gd files
     bool has_code = false;          // it has scripts or a plugin: off until the player turns it on
     Standing standing = Standing::unreadable;
@@ -47,6 +48,8 @@ bool write_choices(const std::filesystem::path &file, const Choices &choices);
 // name starts with "." or "_" are passed over.
 std::vector<Mod> read_mods(const std::filesystem::path &folder, const Choices &choices);
 
+// Whether it names a place in the mod's own folder: no way out of it, nor another drive or root
+bool is_path_within(std::string_view path);
 // Where a mod may have a script: in its own folder, "scripts/maid.gd"
 bool is_script_path(std::string_view path);
 

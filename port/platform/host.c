@@ -16,6 +16,7 @@
 #include <port/platform.h>
 #include <port/stubs.h>
 #include <port/gameplay.h>
+#include <port/plugins.h>
 #include <port/scripts.h>
 
 #ifdef PORT_STATE_COMPARE
@@ -168,6 +169,7 @@ _Noreturn void port_exit(int code, const char *why) {
     port_stubs_report();
     port_snd_footsteps_report();
     port_scripts_stop();
+    port_plugins_stop();
     audio_shutdown(); /* before SDL quits: the audio device is SDL's */
     platform_shutdown();
 #ifdef PORT_STATE_COMPARE

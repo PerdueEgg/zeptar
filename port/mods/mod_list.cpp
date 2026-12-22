@@ -90,6 +90,12 @@ Mod read_mod(const fs::path &folder) {
     mod.needs = texts_of(json.get(), "needs");
     mod.after = texts_of(json.get(), "after");
     mod.has_scripts = has_scripts(folder);
+    const cJSON *plugin = nullptr;
+    cJSON_ArrayForEach(plugin, cJSON_GetObjectItemCaseSensitive(json.get(), "plugin")) {
+        if (plugin->string != nullptr && cJSON_IsString(plugin)) {
+            mod.plugins[plugin->string] = plugin->valuestring;
+        }
+    }
     mod.has_code = cJSON_HasObjectItem(json.get(), "plugin") || mod.has_scripts;
     return mod;
 }
@@ -208,11 +214,13 @@ std::vector<Mod> read_mods(const fs::path &folder, const Choices &choices) {
     return mods;
 }
 
-bool is_script_path(std::string_view path) {
+bool is_path_within(std::string_view path) {
     const auto normal = fs::path(path).lexically_normal().generic_string();
-    return path.ends_with(".gd") && normal == path && !path.starts_with('/') && !path.starts_with("..")
+    return !path.empty() && normal == path && !path.starts_with('/') && !path.starts_with("..")
            && path.find_first_of("\\:\"") == std::string_view::npos;
 }
+
+bool is_script_path(std::string_view path) { return path.ends_with(".gd") && is_path_within(path); }
 
 std::vector<MemberFile> member_files(const Mod &mod, std::vector<std::string> &problems) {
     std::vector<MemberFile> out;

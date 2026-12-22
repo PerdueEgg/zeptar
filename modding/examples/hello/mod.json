@@ -1,0 +1,3 @@
+{"game": "zeptar", "name": "Hello", "version": "1.0", "author": "Zeptar",
+ "description": "An example of a mod with native code: magic costs half, the first hit on a creature kills it, and it counts them.",
+ "plugin": {"linux-x64": "bin/linux-x64/hello.so", "windows-x64": "bin/windows-x64/hello.dll"}}

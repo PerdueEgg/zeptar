@@ -140,6 +140,8 @@ void changes() {
 }
 
 void script_paths() {
+    CHECK(is_path_within("bin/linux-x64/hello.so") && !is_path_within("") && !is_path_within("/lib/a.so") && !is_path_within("../a.so") &&
+          !is_path_within("bin/../../a.so") && !is_path_within("C:/a.dll") && !is_path_within("bin\\a.dll"));
     CHECK(is_script_path("main.gd") && is_script_path("scripts/deep/maid.gd"));
     for (const char *wrong : {"", "main.txt", "/main.gd", "../other/main.gd", "a/../../b.gd", "./main.gd", "a//b.gd", "C:/a.gd", "a\\b.gd",
                               "res://a.gd", "a\"b.gd"}) {

@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -595,6 +596,13 @@ extern "C" void port_mods_open(int headless) {
         }
     }
     place_pictures(owners);
+    // A plugin is somewhere else in memory at each start, and an exact state has what it hooked: only this start's own load
+    if (std::ranges::any_of(state.mods, [](const Mod &mod) { return mod.standing == Standing::used && !mod.plugins.empty(); })) {
+        std::random_device random;
+        const std::array<std::uint8_t, 4> this_start = {static_cast<std::uint8_t>(random()), static_cast<std::uint8_t>(random()),
+                                                        static_cast<std::uint8_t>(random()), static_cast<std::uint8_t>(random())};
+        state.fingerprint = hash_of(this_start, state.fingerprint);
+    }
 }
 
 extern "C" int port_mods_make_changes(const char *what) {
