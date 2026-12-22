@@ -140,8 +140,8 @@ private:
     }
 
     void fill(const List &list, int index, const cJSON *record) {
-        // ("model_file" and "icon_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 5> kNotFields = {"copy_of", "from_area", "held_model", "model_file", "icon_file"};
+        // (those ending in "_file" are the editor's own notes)
+        constexpr std::array<std::string_view, 6> kNotFields = {"copy_of", "from_area", "held_model", "model_file", "held_file", "icon_file"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";

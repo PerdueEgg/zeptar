@@ -1,5 +1,7 @@
 #include "added_textures.hpp"
 
+#include "model_parts.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <optional>
@@ -8,14 +10,9 @@ namespace port::mods {
 
 namespace {
 
-using Bytes = std::span<const std::uint8_t>;
-
 constexpr int kColours = 256, kPageWidth = 64, kPageHeight = 256; // (a page is 256 of a picture's pixels, 4 kPageWidth)
 constexpr int kAskedY = kMemoryHeight;                            // where such a picture says it lies
 constexpr std::size_t kPictureHeader = 8, kBlockHeader = 12;
-
-std::uint32_t half(Bytes from, std::size_t at) { return from[at] | std::uint32_t{from[at + 1]} << 8; }
-std::uint32_t word(Bytes from, std::size_t at) { return half(from, at) | half(from, at + 2) << 16; }
 
 struct Block {
     int x, y, width, height;
@@ -28,10 +25,10 @@ std::optional<Block> block_at(Bytes file, std::size_t at) {
     if (at + kBlockHeader > file.size()) {
         return std::nullopt;
     }
-    Block out{static_cast<int>(half(file, at + 4)), static_cast<int>(half(file, at + 6)), static_cast<int>(half(file, at + 8)),
-              static_cast<int>(half(file, at + 10)), {}, 0};
+    Block out{static_cast<int>(half_at(file, at + 4)), static_cast<int>(half_at(file, at + 6)), static_cast<int>(half_at(file, at + 8)),
+              static_cast<int>(half_at(file, at + 10)), {}, 0};
     const std::size_t bytes = static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 2;
-    if (bytes == 0 || word(file, at) != kBlockHeader + bytes || bytes > file.size() - at - kBlockHeader) {
+    if (bytes == 0 || word_at(file, at) != kBlockHeader + bytes || bytes > file.size() - at - kBlockHeader) {
         return std::nullopt;
     }
     out.pixels = file.subspan(at + kBlockHeader, bytes);
@@ -45,7 +42,7 @@ struct Picture {
 
 std::optional<Picture> read_picture(Bytes file) {
     constexpr std::uint32_t kMark = 0x10, kPaletted256 = 9;
-    if (file.size() < kPictureHeader || word(file, 0) != kMark || word(file, 4) != kPaletted256) {
+    if (file.size() < kPictureHeader || word_at(file, 0) != kMark || word_at(file, 4) != kPaletted256) {
         return std::nullopt;
     }
     const auto palette = block_at(file, kPictureHeader);
@@ -56,48 +53,21 @@ std::optional<Picture> read_picture(Bytes file) {
     return Picture{*palette, *pixels};
 }
 
-// Where each face's texture words begin in a model file (port/area_file/area_models.cpp has the format); empty with
-// `whole` false when the file is cut short or damaged
+// Where each face's texture words begin in a model file
 struct Face {
     std::size_t at;
     int corners;
 };
-std::vector<Face> faces_of(Bytes model, bool &whole) {
-    constexpr std::size_t kFileHeader = 12, kModelHeader = 12, kPartHeader = 40;
-    struct Kind {
-        std::size_t count_at, bytes;
-        int corners;
-    };
-    constexpr std::array<Kind, 4> kKinds = {{{0x18, 20, 3}, {0x1C, 28, 4}, {0x1A, 24, 3}, {0x1E, 32, 4}}};
+std::vector<Face> faces_of(Bytes file, const Model &model) {
     std::vector<Face> out;
-    whole = false;
-    if (model.size() < kFileHeader) {
-        return out;
-    }
-    const std::size_t start = word(model, 8);
-    if (start > model.size() || model.size() - start < kModelHeader) {
-        return out;
-    }
-    const Bytes body = model.subspan(start + kModelHeader);
-    const std::size_t parts = word(model, start + 8);
-    if (parts > body.size() / kPartHeader) {
-        return out;
-    }
-    for (std::size_t part = 0; part < parts; part++) {
-        const std::size_t header = part * kPartHeader;
-        std::size_t at = word(body, header + 0x10);
-        for (const Kind &kind : kKinds) {
-            const std::size_t count = half(body, header + kind.count_at);
-            if (at > body.size() || count * kind.bytes > body.size() - at) {
-                out.clear();
-                return out;
-            }
-            for (std::size_t i = 0; i < count; i++, at += kind.bytes) {
-                out.push_back({start + kModelHeader + at, kind.corners});
+    for (const Part &part : model.parts) {
+        std::size_t at = part.faces;
+        for (const FaceKind &kind : kFaceKinds) {
+            for (std::uint32_t left = half_at(file, part.header + kind.count_at); left > 0; left--, at += kind.bytes) {
+                out.push_back({at, kind.corners});
             }
         }
     }
-    whole = true;
     return out;
 }
 
@@ -157,11 +127,11 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
         return "its picture is not one of 256 colours for a mod's model";
     }
     const Block &pixels = picture->pixels;
-    bool whole = false;
-    const std::vector<Face> faces = faces_of(model, whole);
-    if (!whole) {
+    const auto parts = read_model(model);
+    if (!parts) {
         return "the model is damaged";
     }
+    const std::vector<Face> faces = faces_of(model, *parts);
     for (const Face &face : faces) {
         for (int corner = 0; corner < face.corners; corner++) {
             const std::size_t at = face.at + kCorners[static_cast<std::size_t>(corner)];
@@ -182,7 +152,7 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
             for (int x = 0; x < from.width; x++) {
                 const std::size_t source = (static_cast<std::size_t>(y) * static_cast<std::size_t>(from.width) + static_cast<std::size_t>(x)) * 2;
                 memory_[static_cast<std::size_t>(to.y + y) * kMemoryWidth + static_cast<std::size_t>(to.x + x)] =
-                    static_cast<std::uint16_t>(half(from.pixels, source));
+                    static_cast<std::uint16_t>(half_at(from.pixels, source));
             }
         }
     };
@@ -192,7 +162,7 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
     const int left = place.x % kPageWidth * 2, top = place.y % kPageHeight;
     for (const Face &face : faces) {
         put_half(model, face.at + 2, static_cast<unsigned>(palette.x / 16) | static_cast<unsigned>(palette.y) << 6 | kAddedPalette);
-        put_half(model, face.at + 6, page | k256Colours | kAddedPage | (half(model, face.at + 6) & kBlend));
+        put_half(model, face.at + 6, page | k256Colours | kAddedPage | (half_at(model, face.at + 6) & kBlend));
         for (int corner = 0; corner < face.corners; corner++) {
             const std::size_t at = face.at + kCorners[static_cast<std::size_t>(corner)];
             model[at] = static_cast<std::uint8_t>(model[at] + left);

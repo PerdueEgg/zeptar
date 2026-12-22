@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include "../platform/data_dir.h"
 #include "../render/vram_store.h"
 #include "added_textures.hpp"
+#include "held_weapon.hpp"
 #include "archive.hpp"
 #include "delta.hpp"
 #include "message_table.hpp"
@@ -36,6 +38,12 @@ namespace {
 namespace fs = std::filesystem;
 using namespace port::mods;
 
+// A mod's own mesh for a weapon or shield in the hand (held/0070.bin and .tim)
+struct Weapon {
+    std::size_t mod;
+    std::vector<std::uint8_t> model, picture;
+};
+
 struct Loaded {
     std::string given;  // --mods, "" none
     std::string folder; // "" no mods
@@ -46,6 +54,7 @@ struct Loaded {
     std::vector<std::string> replaced_by; // by mod
     std::vector<ScriptedRecord> scripted;
     std::map<int, int> held; // item -> the number of its weapon or shield in the hand, where a mod changed the item's model
+    std::map<int, Weapon> weapons; // by item
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -306,6 +315,43 @@ void apply_files(std::size_t mod, Owners &owners) {
     }
 }
 
+void keep_weapons(std::size_t mod) {
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(loaded().mods[mod].folder / "held", error)) {
+        const fs::path &path = entry.path();
+        const std::string item = path.stem().string();
+        int number = 0;
+        const auto [end, wrong] = std::from_chars(item.data(), item.data() + item.size(), number);
+        if (path.extension() != ".bin" || wrong != std::errc() || end != item.data() + item.size()) {
+            continue;
+        }
+        auto model = read_file(path, kMostMemberBytes);
+        auto picture = read_file(fs::path(path).replace_extension(".tim"), kMostMemberBytes);
+        if (!model || !picture) {
+            say(mod, "held/" + item + " is left out: its .bin or .tim cannot be read");
+            continue;
+        }
+        loaded().weapons.insert_or_assign(number, Weapon{mod, std::move(*model), std::move(*picture)});
+    }
+}
+
+// Those whose picture cannot be placed are left out
+void place_weapons(AddedTextures &textures) {
+    auto &weapons = loaded().weapons;
+    for (auto one = weapons.begin(); one != weapons.end();) {
+        auto &[item, weapon] = *one;
+        const std::string problem = textures.add(weapon.model, weapon.picture);
+        if (!problem.empty()) {
+            say(weapon.mod, "held/" + std::to_string(item) + " is left out: " + problem);
+            one = weapons.erase(one);
+            continue;
+        }
+        std::uint64_t &all = loaded().fingerprint;
+        all = hash_of(weapon.model, hash_of(weapon.picture, all + static_cast<std::uint64_t>(item)));
+        ++one;
+    }
+}
+
 // Which member after a model its picture is in, by how many files its archive has for each model
 struct ModelFiles {
     std::string_view archive; // how its name begins
@@ -344,6 +390,7 @@ void place_pictures(const Owners &owners) {
             say(mod, std::string(archive).append(" ").append(std::to_string(member - files->picture)).append(": ").append(problem));
         }
     }
+    place_weapons(textures);
     std::ranges::copy(textures.memory(), std::begin(vram_added));
 }
 
@@ -431,6 +478,7 @@ extern "C" void port_mods_open(int headless) {
     for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
         if (state.mods[i].standing == Standing::used) {
             apply_lists(i, owners);
+            keep_weapons(i);
         }
     }
     place_pictures(owners);
@@ -466,6 +514,19 @@ extern "C" int port_mods_make_changes(const char *what) {
 extern "C" int port_mods_held_model(int item, int model) {
     const auto found = loaded().held.find(item);
     return found != loaded().held.end() ? found->second : model;
+}
+
+extern "C" void port_mods_hold(int item, unsigned char *hand, int room) {
+    const auto found = loaded().weapons.find(item);
+    if (found == loaded().weapons.end()) {
+        return;
+    }
+    const auto made = with_weapon({hand, static_cast<std::size_t>(room)}, found->second.model);
+    if (made.empty() || made.size() > static_cast<std::size_t>(room)) {
+        port_log("[mods] the weapon of item %d is not used: %s\n", item, made.empty() ? "no hand can hold it" : "it is too large");
+        return;
+    }
+    std::ranges::copy(made, hand);
 }
 
 extern "C" unsigned long long port_mods_fingerprint(void) { return loaded().fingerprint; }

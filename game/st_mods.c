@@ -12,6 +12,10 @@ void port_hook_held_model(int item, unsigned char *model) {
     *model = (unsigned char)port_mods_held_model(item, *model);
 }
 
+void port_hook_held_model_read(int item, void *hand, int room) {
+    port_mods_hold(item, (unsigned char *)hand, room);
+}
+
 /* Every face of such a model says so: the first one of the first part is asked */
 int port_skip_model_offset_textures(const void *model) {
     const MeshHeader *part = MODEL_PARTS(model);

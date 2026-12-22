@@ -108,6 +108,7 @@ void models() {
     CHECK(drawn.size() == 1 && drawn[0].triangles.size() == 6 && drawn[0].vertices.size() == 4 && drawn[0].see_through);
     CHECK(drawn.size() == 1 && drawn[0].vertices[3].position == (std::array<float, 3>{1000, 0, 1000}));
     CHECK(drawn.size() == 1 && drawn[0].vertices[3].uv == (std::array<std::uint8_t, 2>{3, 3}));
+    CHECK(drawn.size() == 1 && drawn[0].triangles == (std::vector<std::uint32_t>{0, 2, 1, 1, 2, 3})); // (glTF's faces go around the other way)
     CHECK(walked.size() == 1 && walked[0].kind == "floor" && walked[0].triangles.size() == 6);
     CHECK(standing.size() == 1 && standing[0].vertices[0].position == (std::array<float, 3>{10, 0, 0}));
     for (std::size_t size = 0; size < file.size(); size++) { // cut short anywhere

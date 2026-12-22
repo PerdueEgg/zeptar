@@ -25,9 +25,13 @@ void port_hook_magic_cast(int magic, int hand);
 
 /* (port/mods/mods.cpp) the number of the weapon or shield `item` is in the player's hand; `model`: what the game takes, the item's own */
 int port_mods_held_model(int item, int model);
+/* puts the mods' own mesh for `item`, if there is one, in the file of the hand that holds it; `room`: bytes at `hand` */
+void port_mods_hold(int item, unsigned char *hand, int room);
 
 /* (game/st_mods.c) the model an item is in the hand, which the game takes from the item on the floor */
 void port_hook_held_model(int item, unsigned char *model);
+/* ... and its file, just read into `hand` */
+void port_hook_held_model_read(int item, void *hand, int room);
 /* KF_PORT_SKIP(model_offset_textures, model): 1 for a mod's model whose texture is not in the game's memory, so not moved */
 int port_skip_model_offset_textures(const void *model);
 

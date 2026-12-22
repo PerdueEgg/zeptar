@@ -55,7 +55,7 @@ constexpr FaceKind kFaceKinds[] = {
     {32, 4, 0x1E, {18, 22, 26, 30}, {16, 20, 24, 28}},
 };
 constexpr std::array<std::size_t, 4> kTexturePlaces = {0, 4, 8, 12};
-constexpr std::array<std::array<std::size_t, 3>, 2> kHalves = {{{0, 1, 2}, {1, 3, 2}}}; // a quad's triangles
+constexpr std::array<std::array<std::size_t, 3>, 2> kHalves = {{{0, 2, 1}, {1, 2, 3}}}; // a quad's triangles, around the way glTF has them: the other way than the game
 
 struct Part {
     std::size_t points, normals, faces, header;

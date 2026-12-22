@@ -112,6 +112,11 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
 - An item is one mesh of up to 2048 points with a picture of up to 128 by 128 pixels. Free model numbers: 35, 73, 74,
   76, 80, 90 to 92, 98, 115 to 119, 121 to 126.
 - An object is the same, and can have poses. Free kinds: 87, 104, 124, 125, 176, 223 to 299.
+- A mod's own mesh in the hand is `held/0070.bin` (a model of one part) and `held/0070.tim` (its picture), by the item's number:
+  it takes the place of the weapon in the game's model of the hand (`port/mods/held_weapon.hpp`), so the arm, the swing and
+  the sounds stay. In the glTF file (Held With) the grip is at the origin, the blade points up, its edge or an axe's head to
+  +X, a shield's front to +Z. About 10 KB, some 200 triangles. The four heaviest weapons (hand models 31 to 34) have the
+  arms in the same mesh and cannot be changed this way.
 - A weapon or shield in the hand is another model, which the game finds by the item's `model`. An item given another `model`
   keeps the one it had (or that of its `copy_of`); `"held_model": 12` takes another (weapons 0 to 34, shields 36 to 54).
 - A creature is one mesh with poses the game blends between, and a picture of up to 256 by 128 pixels (`vram_tag_count` 1). All
