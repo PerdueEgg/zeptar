@@ -95,6 +95,27 @@ std::string put_on_disc(const std::string &archive, int member, std::span<const 
     return why.data();
 }
 
+// Makes the archive's numbers go up to the one before `member`, with empty ones
+std::string make_room(const std::string &archive, int member) {
+    std::string problem;
+    for (int count = port_disc_member_count(archive.c_str()); count >= 0 && count < member && problem.empty(); count++) {
+        problem = put_on_disc(archive, count, {}, false);
+    }
+    return problem;
+}
+
+// A member of an archive that a mod's file is used for
+struct Owner {
+    std::string archive;
+    int member;
+    std::size_t mod;
+};
+using Owners = std::vector<Owner>;
+
+Owners::iterator owner_of(Owners &owners, const std::string &archive, int member) {
+    return std::ranges::find_if(owners, [&](const Owner &owner) { return owner.archive == archive && owner.member == member; });
+}
+
 // ---- Changes to the areas' lists (maps/017.json) and the shared ones (shared.json) ----------------------------------
 
 constexpr const char *kAreaArchive = "COM/FDAT.T";
@@ -137,8 +158,9 @@ std::string creature_archive(int area) {
     return name.data();
 }
 
-// The five files of a kind of creature (model, textures, sounds, a second model) put with this area's
-void borrow_creature(std::size_t mod, int area, const port::area::Borrowed &one) {
+// The five files of a kind of creature (model, textures, sounds, a second model) put with this area's, but where a mod
+// has a file of its own
+void borrow_creature(std::size_t mod, int area, const port::area::Borrowed &one, Owners &owners) {
     constexpr int kFilesEach = 5;
     const std::string from = creature_archive(one.area < 0 ? area : one.area);
     const std::string to = creature_archive(area);
@@ -147,10 +169,10 @@ void borrow_creature(std::size_t mod, int area, const port::area::Borrowed &one)
         const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_original(from.c_str(), one.from * kFilesEach + file, &size));
         const std::span<const std::uint8_t> data(bytes.get(), size);
         const int member = one.type * kFilesEach + file;
-        std::string problem;
-        for (int count = port_disc_member_count(to.c_str()); count >= 0 && count < member && problem.empty(); count++) {
-            problem = put_on_disc(to, count, {}, false); // (the numbers before it, which are no creature's)
+        if (owner_of(owners, to, member) != owners.end()) {
+            continue;
         }
+        std::string problem = make_room(to, member);
         if (problem.empty() && (size > 0 || member < port_disc_member_count(to.c_str()))) {
             problem = put_on_disc(to, member, data, has_valid_checksum(data));
         }
@@ -189,7 +211,7 @@ void apply_names(std::size_t mod, const std::vector<port::area::Text> &texts) {
 }
 
 // `number`: the area, -1 the shared lists
-void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
+void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owners &owners) {
     using port::area::File;
     constexpr std::uintmax_t kMostBytes = 16u << 20;
     const std::string name = path.filename().string();
@@ -212,7 +234,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
     }
     keep_behaviours(mod, number, changed.behaviours);
     for (const auto &one : changed.borrowed) {
-        borrow_creature(mod, number, one);
+        borrow_creature(mod, number, one, owners);
     }
     apply_names(mod, changed.texts);
     for (const File file : {File::blocks, File::tables, File::shared}) {
@@ -226,67 +248,56 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
 }
 
 // Several mods' changes to one area are all made: the later mod's where they are of the same field
-void apply_lists(std::size_t mod) {
+void apply_lists(std::size_t mod, Owners &owners) {
     const fs::path &folder = loaded().mods[mod].folder;
     std::error_code error;
     if (fs::exists(folder / "shared.json", error)) {
-        apply_list_changes(mod, folder / "shared.json", -1);
+        apply_list_changes(mod, folder / "shared.json", -1, owners);
     }
     for (int number = 0; number < port::area::kAreas; number++) {
         std::array<char, 16> name{};
         std::snprintf(name.data(), name.size(), "%03d.json", number);
         if (fs::exists(folder / "maps" / name.data(), error)) {
-            apply_list_changes(mod, folder / "maps" / name.data(), number);
+            apply_list_changes(mod, folder / "maps" / name.data(), number, owners);
         }
     }
 }
 
-// The files of every mod that is used, the later over the earlier
-class Applied {
-public:
-    void apply(std::size_t mod) {
-        std::vector<std::string> problems;
-        const std::vector<MemberFile> files = member_files(loaded().mods[mod], problems);
-        for (const std::string &problem : problems) {
-            say(mod, problem);
-        }
-        for (const MemberFile &file : files) {
-            put(mod, file);
-        }
+void apply_file(std::size_t mod, const MemberFile &file, Owners &owners) {
+    const std::string what = file.archive + " " + std::to_string(file.member);
+    std::string problem;
+    const std::vector<std::uint8_t> data = contents(file, problem);
+    if (problem.empty()) {
+        problem = make_room(file.archive, file.member);
     }
-
-private:
-    struct Owner {
-        std::string archive;
-        int member;
-        std::size_t mod;
-    };
-
-    void put(std::size_t mod, const MemberFile &file) {
-        const std::string what = file.archive + " " + std::to_string(file.member);
-        const auto before = std::find_if(owners_.begin(), owners_.end(), [&file](const Owner &owner) {
-            return owner.archive == file.archive && owner.member == file.member;
-        });
-        std::string problem;
-        const std::vector<std::uint8_t> data = contents(file, problem);
-        if (problem.empty()) {
-            problem = put_on_disc(file.archive, file.member, data, true);
-        }
-        if (!problem.empty()) {
-            say(mod, what + " is left out: " + problem);
-            return;
-        }
-        if (before == owners_.end()) {
-            owners_.push_back({file.archive, file.member, mod});
-        } else {
-            port_log("[mods]   %s is used, not the one from %s\n", what.c_str(), loaded().mods[before->mod].id.c_str());
-            loaded().replaced_by[before->mod] = loaded().mods[mod].name;
-            before->mod = mod;
-        }
+    if (problem.empty()) {
+        problem = put_on_disc(file.archive, file.member, data, true);
     }
+    if (!problem.empty()) {
+        say(mod, what + " is left out: " + problem);
+        return;
+    }
+    const auto before = owner_of(owners, file.archive, file.member);
+    if (before == owners.end()) {
+        owners.push_back({file.archive, file.member, mod});
+        return;
+    }
+    port_log("[mods]   %s is used, not the one from %s\n", what.c_str(), loaded().mods[before->mod].id.c_str());
+    loaded().replaced_by[before->mod] = loaded().mods[mod].name;
+    before->mod = mod;
+}
 
-    std::vector<Owner> owners_;
-};
+// The files of a mod, over those of the mods before it
+void apply_files(std::size_t mod, Owners &owners) {
+    std::vector<std::string> problems;
+    const std::vector<MemberFile> files = member_files(loaded().mods[mod], problems);
+    for (const std::string &problem : problems) {
+        say(mod, problem);
+    }
+    for (const MemberFile &file : files) {
+        apply_file(mod, file, owners);
+    }
+}
 
 std::string why_not_used(const Mod &mod) {
     switch (mod.standing) {
@@ -358,7 +369,7 @@ extern "C" void port_mods_open(int headless) {
     state.mods = read_mods(state.folder, state.choices);
     state.problems.resize(state.mods.size());
     state.replaced_by.resize(state.mods.size());
-    Applied applied;
+    Owners owners;
     for (std::size_t i = 0; i < state.mods.size(); i++) {
         const Mod &mod = state.mods[i];
         if (mod.standing != Standing::used) {
@@ -367,11 +378,11 @@ extern "C" void port_mods_open(int headless) {
             continue;
         }
         port_log("[mods] %s %s\n", mod.id.c_str(), mod.version.c_str());
-        applied.apply(i);
+        apply_files(i, owners);
     }
     for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
         if (state.mods[i].standing == Standing::used) {
-            apply_lists(i);
+            apply_lists(i, owners);
         }
     }
 }

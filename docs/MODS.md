@@ -97,6 +97,23 @@ these numbers: keep them once a mod is out.
   `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
   The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
 
+### Models
+
+Verdot makes the game's models from glTF files (Drawn With, of a kind of item or creature) and writes them to `files`: an
+item's are members `model * 2` and the one after of `COM/ITEM.T`, a creature's `type * 5` and the one after of its area's
+`CHR1/M17.T`. The game's side of it:
+
+- A number the archive does not have yet is made, with the ones before it empty. A mod's own file is used over a borrowed
+  creature's.
+- An item is one mesh of up to 2048 points with a picture of 128 by 32 pixels in 256 colours. Free model numbers: 35, 73, 74,
+  76, 80, 90 to 92, 98, 115 to 119, 121 to 126.
+- A creature is one mesh with poses the game blends between, and a picture of 128 by 224 pixels (`vram_tag_count` 1). All
+  the models in view share 345 KB: keep one under 128 KB.
+- 1000 units are a metre, a creature stands on its origin and looks along glTF's +Z.
+- What it does names its animation by number (0 to 13 in the disc's own). A glTF animation called `3 Walk` is number 3; those
+  with no number take the ones left, in order; a missing number stands still.
+- `model_file` in a record is Verdot's own note of the glTF file; the game passes over it.
+
 ## Scripts
 
 A mod's scripts are GDScript, run by Godot's own engine (`libverdot`, beside the program), which is loaded only when a mod

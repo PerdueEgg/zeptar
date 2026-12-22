@@ -17,6 +17,7 @@ constexpr Field kBlockFields[] = {
 constexpr Field kCreatureTypeFields[] = {
     {"alert_range", 0x01, Type::u8},  {"aggression", 0x02, Type::u8},   {"move_mode", 0x05, Type::u8},
     {"talk_id", 0x09, Type::u8},      {"gravity", 0x0E, Type::s16},     {"kind", 0x10, Type::u16},
+    {"vram_tag_count", 0x04, Type::u8}, // columns of 128 pixels its textures take
     {"near_range", 0x14, Type::u16},  {"radius", 0x16, Type::u16},      {"height", 0x18, Type::u16},
     {"shadow_size", 0x1A, Type::u16}, {"actions", 0x1C, Type::u32},     {"flags", 0x20, Type::u32},
     {"kill_bonus", 0x24, Type::s8, 14}, {"max_hp", 0x32, Type::u16},    {"resistances", 0x4A, Type::u16, 9},

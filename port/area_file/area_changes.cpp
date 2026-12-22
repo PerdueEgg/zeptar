@@ -140,7 +140,7 @@ private:
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
-            if (name == "copy_of" || name == "from_area") {
+            if (name == "copy_of" || name == "from_area" || name == "model_file") { // (the last: the editor's own note)
                 continue;
             }
             if (name == "behaviour" && cJSON_IsString(value)) {
