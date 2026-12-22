@@ -85,13 +85,13 @@ int size_of(Type type) {
 std::uint32_t load(std::span<const std::uint8_t> from, int at, int bytes) {
     std::uint32_t value = 0;
     for (int i = 0; i < bytes; i++) {
-        value |= static_cast<std::uint32_t>(from[static_cast<std::size_t>(at + i)]) << (8 * i);
+        value |= std::uint32_t{from[static_cast<std::size_t>(at) + static_cast<std::size_t>(i)]} << (8 * i);
     }
     return value;
 }
 
 // Where section `number` of a file starts: each is a length and that many bytes; -1 when the file has none, or a shorter one
-int section_start(std::span<const std::uint8_t> file, int number, int needed) {
+int section_start(std::span<const std::uint8_t> file, int number, std::size_t needed) {
     std::size_t at = 0;
     for (int i = 0;; i++) {
         if (file.size() < 4 || at > file.size() - 4) {
@@ -102,16 +102,16 @@ int section_start(std::span<const std::uint8_t> file, int number, int needed) {
             return -1;
         }
         if (i == number) {
-            return length >= static_cast<std::size_t>(needed) ? static_cast<int>(at + 4) : -1;
+            return length >= needed ? static_cast<int>(at + 4) : -1;
         }
         at += 4 + length;
     }
 }
 
 int start_of(const List &list, std::span<const std::uint8_t> file) {
-    const int needed = list.record_size * list.count;
+    const std::size_t needed = static_cast<std::size_t>(list.record_size) * static_cast<std::size_t>(list.count);
     if (list.file == File::blocks) {
-        return file.size() >= static_cast<std::size_t>(needed) ? 0 : -1;
+        return file.size() >= needed ? 0 : -1;
     }
     return section_start(file, list.section, needed);
 }
@@ -208,7 +208,7 @@ bool Area::set(const List &list, int index, const Field &field, int element, lon
         raw = field.type == Type::low4 ? (now & 0xF0U) | raw : (now & 0x0FU) | raw << 4;
     }
     for (int i = 0; i < bytes; i++) {
-        to[static_cast<std::size_t>(at + i)] = static_cast<std::uint8_t>(raw >> (8 * i));
+        to[static_cast<std::size_t>(at) + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(raw >> (8 * i));
     }
     return true;
 }
@@ -234,7 +234,9 @@ void Area::remove(const List &list, int index) {
     }
 }
 
-void Area::copy(const List &list, int from, int to) { std::ranges::copy(record(list, from), record(list, to).begin()); }
+void Area::copy(const List &list, const Area &source, int from, int to) {
+    std::ranges::copy(source.record(list, from), record(list, to).begin());
+}
 
 std::optional<Position> Area::position(const List &list, int index) const {
     Position at{};
@@ -266,10 +268,11 @@ int Area::block_at(const Position &at, int now) const {
     int best = -1;
     int best_away = std::numeric_limits<int>::max();
     for (int i = 0; i < kBlocks.count; i++) {
-        if (is_free(kBlocks, i)) {
+        const auto place = is_free(kBlocks, i) ? std::nullopt : position(kBlocks, i);
+        if (!place) {
             continue;
         }
-        const Position block = *position(kBlocks, i);
+        const Position &block = *place;
         const int up = block[1] - at[1]; // (a block's faces go up a cell from its floor)
         if (std::abs(block[0] - at[0]) > kHalfCell || std::abs(block[2] - at[2]) > kHalfCell) {
             continue;

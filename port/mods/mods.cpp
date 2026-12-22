@@ -10,6 +10,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -87,10 +88,21 @@ std::string put_on_disc(const std::string &archive, int member, const std::vecto
 
 constexpr const char *kAreaArchive = "COM/FDAT.T";
 
-std::vector<std::uint8_t> area_member(port::area::File file, int area) {
-    std::size_t size = 0;
-    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kAreaArchive, port::area::member_of(file, area), &size));
-    return {bytes.get(), bytes.get() + size};
+using ReadMember = unsigned char *(*)(const char *archive, int member, size_t *size);
+
+// The area's files by `read`: as they are now, or as the disc has them. `number`: the area, -1 the shared lists.
+std::optional<port::area::Area> open_area(ReadMember read, int number) {
+    using port::area::File;
+    const auto bytes_of = [read, number](File file) -> std::vector<std::uint8_t> {
+        std::size_t size = 0;
+        const std::unique_ptr<unsigned char, Freed> bytes(read(kAreaArchive, port::area::member_of(file, number), &size));
+        return {bytes.get(), bytes.get() + size};
+    };
+    if (number < 0) {
+        return port::area::Area::open({}, {}, bytes_of(File::shared));
+    }
+    auto tables = bytes_of(File::tables);
+    return tables.empty() ? std::nullopt : port::area::Area::open(bytes_of(File::blocks), std::move(tables), {});
 }
 
 // `number`: the area, -1 the shared lists
@@ -99,15 +111,15 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
     constexpr std::uintmax_t kMostBytes = 16u << 20;
     const std::string name = path.filename().string();
     const auto json = read_file(path, kMostBytes);
-    auto area = number < 0 ? port::area::Area::open({}, {}, area_member(File::shared, 0))
-                           : port::area::Area::open(area_member(File::blocks, number), area_member(File::tables, number), {});
-    if (!json || !area || (number >= 0 && area->bytes(File::tables).empty())) {
+    auto area = open_area(port_disc_read_member, number);
+    const auto disc = open_area(port_disc_read_original, number);
+    if (!json || !area || !disc) {
         say(mod, name + " is left out: " + (json ? "there is no such area" : "it cannot be read"));
         return;
     }
     const auto before = *area;
     std::vector<std::string> problems;
-    if (!port::area::apply_changes(*area, {reinterpret_cast<const char *>(json->data()), json->size()}, problems)) {
+    if (!port::area::apply_changes(*area, *disc, {reinterpret_cast<const char *>(json->data()), json->size()}, problems)) {
         problems.emplace_back("it is not a file of changes");
     }
     for (const std::string &problem : problems) {

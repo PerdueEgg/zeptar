@@ -16,11 +16,11 @@ namespace port::area {
 inline constexpr int kAreas = 48;
 inline constexpr int kUnitsPerCell = 4096; // the player's eyes are 1600 over the floor; y grows downward
 
-enum class File { blocks, tables, shared }; // members area*10+1, area*10+3 and 480 of COM\FDAT.T
+enum class File : std::uint8_t { blocks, tables, shared }; // members area*10+1, area*10+3 and 480 of COM\FDAT.T
 inline constexpr int kFiles = 3;
 int member_of(File file, int area);
 
-enum class Type { u8, s8, u16, s16, u32, low4, high4 }; // (low4, high4: half a byte)
+enum class Type : std::uint8_t { u8, s8, u16, s16, u32, low4, high4 }; // (low4, high4: half a byte)
 
 struct Field {
     const char *name;
@@ -30,7 +30,7 @@ struct Field {
 };
 
 // How a list's records say where they stand
-enum class Placing {
+enum class Placing : std::uint8_t {
     none,
     block, // a map block: its own cell
     home,  // a creature: from its home block's cell
@@ -69,7 +69,8 @@ public:
 
     bool is_free(const List &list, int index) const;
     void remove(const List &list, int index);
-    void copy(const List &list, int from, int to);
+    // Record `from` of another state of the same area
+    void copy(const List &list, const Area &source, int from, int to);
 
     // Where a record of a placed list stands, in the game's units; nullopt: a creature whose home block is none
     std::optional<Position> position(const List &list, int index) const;

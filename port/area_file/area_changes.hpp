@@ -14,7 +14,8 @@
 namespace port::area {
 
 // Makes the changes; those that cannot be made are left out, with a line each in `problems`. false: not such a file.
-bool apply_changes(Area &area, std::string_view json, std::vector<std::string> &problems);
+// `disc`: the area with no mod's changes, which the new records are copies from.
+bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vector<std::string> &problems);
 
 // Names for the editor, from the disc's own text; "" when there is none
 struct Names {

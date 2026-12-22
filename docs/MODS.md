@@ -61,7 +61,8 @@ two change the same field, the later mod's is used.
 - `position` is in the game's units: 4096 a cell, y downward, a floor 1600 under the player's eyes. The block a thing
   belongs to is worked out from it. A creature must stand on a part of the map.
 - `facing` is in 4096ths of a turn.
-- A new one is a copy of one in the same area, with the fields given changed. There is room for creatures up to number
+- A new one is a copy of one in the same area as the disc has it (which may itself be removed), with the fields given
+  changed. There is room for creatures up to number
   55, 240 objects and items up to number 27.
 - What cannot be done is left out, with the reason in the log and on the Mods page.
 

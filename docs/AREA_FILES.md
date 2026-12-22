@@ -18,3 +18,23 @@ go by it: a field added there can be changed by mods and is shown in the editor.
 counted from. A thing keeps its block while it is within it (2048 units from its middle, borders included); otherwise it
 gets the block there whose floor is nearest below. Checked with `st_area_disc`: 12108 things in 36 areas are found where
 they stand, and moving each to its own place changes nothing.
+
+## The editor's export
+
+`--area-export AREA:DIR` writes two files from the disc (mods play no part), `--area-export list:DIR` writes `areas.json`,
+every area there is. They hold the game's own data: they stay with the person whose disc it is.
+
+- `area.json`: every list with its fields and records.
+- `area.glb`: the models, each a node at the origin. 1000 units are a metre; y is up, so the game's (x, y, z) is
+  (x, -y, -z) / 1000.
+
+| Node | Is | Number |
+| --- | --- | --- |
+| `part_N` | a drawn part of the area | a block's `part` |
+| `walked_N` | a part the player walks on; its materials are `walked_floor`, `_wall`, `_ceiling`, `_water`, `_hazard` | the same |
+| `creature_N` | a creature type | a creature's `type` |
+| `object_N` | an object type; none when it has no model | an object's `type` |
+| `item_N` | an item's model | an item type's `model` |
+
+Creatures, objects and items stand as their first animation begins. A drawn material's name says how it is drawn: `solid`,
+`cutout` (with holes), `mixed` (half of what is behind shows), `added` (added to what is behind).

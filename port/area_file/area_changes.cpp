@@ -36,7 +36,7 @@ const cJSON *element_of(const cJSON *value, int element, int count) {
 
 class Changes {
 public:
-    Changes(Area &area, std::vector<std::string> &problems) : area_(area), problems_(problems) {}
+    Changes(Area &area, const Area &disc, std::vector<std::string> &problems) : area_(area), disc_(disc), problems_(problems) {}
 
     void change(const List &list, const cJSON *records) {
         const cJSON *record = nullptr;
@@ -68,7 +68,7 @@ public:
         const cJSON *record = nullptr;
         cJSON_ArrayForEach(record, records) {
             const auto from = whole(member(record, "copy_of"));
-            if (!from || *from < 0 || *from >= list.count) {
+            if (!from || *from < 0 || *from >= list.count || disc_.is_free(list, static_cast<int>(*from))) {
                 say(list, -1, "a new one is a copy of none");
                 continue;
             }
@@ -80,7 +80,7 @@ public:
                 say(list, -1, "there is no room for another");
                 return;
             }
-            area_.copy(list, static_cast<int>(*from), index);
+            area_.copy(list, disc_, static_cast<int>(*from), index);
             fill(list, index, record);
         }
     }
@@ -133,6 +133,7 @@ private:
     }
 
     Area &area_;
+    const Area &disc_;
     std::vector<std::string> &problems_;
 };
 
@@ -197,12 +198,12 @@ void add_names(cJSON *to, const char *key, int count, const std::function<std::s
 
 } // namespace
 
-bool apply_changes(Area &area, std::string_view json, std::vector<std::string> &problems) {
+bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vector<std::string> &problems) {
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
     if (whole(member(root.get(), "format")) != 1) {
         return false;
     }
-    Changes changes(area, problems);
+    Changes changes(area, disc, problems);
     // (blocks first, so that what stands on them finds them; things taken out before others come in their places)
     const std::pair<const char *, void (Changes::*)(const List &, const cJSON *)> steps[] = {
         {"changed", &Changes::change}, {"removed", &Changes::remove}, {"added", &Changes::add}};

@@ -95,8 +95,9 @@ void moving() {
 
 void changing() {
     Area area = made_area();
+    const Area disc = area;
     std::vector<std::string> problems;
-    CHECK(apply_changes(area, R"({"format": 1,
+    CHECK(apply_changes(area, disc, R"({"format": 1,
         "changed": {"creatures": {"0": {"position": [266250, 262144, 262144], "facing": 1024, "drop_items": [1, 2, 65535]}},
                     "item_types": {"5": {"bonus_kind_0": 3, "bonus_amount_0": 9, "weight": 500}}},
         "added": {"objects": [{"copy_of": 0, "position": [262144, 262144, 262200]}]}})", problems));
@@ -105,28 +106,28 @@ void changing() {
     CHECK(value(area, "item_types", 5, "bonus_kind_0") == 3 && value(area, "item_types", 5, "bonus_amount_0") == 9);
     CHECK(value(area, "objects", 1, "type") == 38 && value(area, "objects", 1, "offset", 2) == 56);
 
-    CHECK(apply_changes(area, R"({"format": 1, "removed": {"objects": [0]}, "added": {"objects": [{"copy_of": 1}]}})", problems));
-    CHECK(problems.empty() && value(area, "objects", 0, "type") == 38); // (in the place that came free)
+    CHECK(apply_changes(area, disc, R"({"format": 1, "removed": {"objects": [0]}, "added": {"objects": [{"copy_of": 0}]}})", problems));
+    CHECK(problems.empty() && value(area, "objects", 0, "type") == 38); // (a copy of the one taken away, in its place)
 
     // each of these is left out and said, and the rest is still made
-    CHECK(apply_changes(area, R"({"format": 1,
+    CHECK(apply_changes(area, disc, R"({"format": 1,
         "changed": {"creatures": {"99": {}, "0x": {}, "0": {"facing": 70000, "nothing": 1, "position": [1, 2], "type": 1.5,
                                   "drop_items": [1], "spawn_cost": 7}}, "nowhere": {}},
         "removed": {"blocks": [1], "creatures": [64, "a"]},
         "added": {"creatures": [{"copy_of": 70}], "items": [{}], "blocks": [{"copy_of": 1}]}})", problems));
     CHECK(problems.size() == 14 && value(area, "creatures", 0, "spawn_cost") == 7);
     for (const char *wrong : {"", "[]", "{}", "{\"format\": 2}", "{\"format\": 1"}) {
-        CHECK(!apply_changes(area, wrong, problems));
+        CHECK(!apply_changes(area, disc, wrong, problems));
     }
     problems.clear();
-    CHECK(apply_changes(area, R"({"format": 1, "changed": 5, "removed": {"items": {"a": 1}}, "added": {"items": 7}})", problems));
+    CHECK(apply_changes(area, disc, R"({"format": 1, "changed": 5, "removed": {"items": {"a": 1}}, "added": {"items": 7}})", problems));
 
     problems.clear(); // more than there is room for
     std::string many = R"({"format": 1, "added": {"creatures": [{"copy_of": 0})";
     for (int i = 0; i < 60; i++) {
         many += R"(,{"copy_of": 0})";
     }
-    CHECK(apply_changes(area, many + "]}}", problems) && problems.size() == 1);
+    CHECK(apply_changes(area, disc, many + "]}}", problems) && problems.size() == 1);
     CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
 }
 

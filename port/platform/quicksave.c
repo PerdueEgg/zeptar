@@ -235,7 +235,8 @@ void port_teleport_go(void) {
     active.place = target_place;
 }
 
-int port_teleport_exact(int area, const int position[3], int heading) {
+/* fills `out` with an exact position's teleport; 0 with a message when it cannot be a target */
+static int exact_target(int area, const int position[3], int heading, Request *out) {
     PortTeleportPlace p;
     int i, known = 0;
 
@@ -263,11 +264,24 @@ int port_teleport_exact(int area, const int position[3], int heading) {
     p.dz = (short)(position[2] & 0xfff);
     p.yaw = (unsigned short)(heading & 0xfff);
     p.from_area = -3;
+    out->area = area;
+    out->place = -1;
+    out->exact = 1;
+    out->to = p;
+    return 1;
+}
+
+int port_teleport_exact(int area, const int position[3], int heading) {
+    Request target = { 0 };
+
+    if (!exact_target(area, position, heading, &target)) {
+        return 0;
+    }
     start(PORT_QUICK_TELEPORT, 0, NULL);
-    active.area = area;
-    active.place = -1;
-    active.exact = 1;
-    active.to = p;
+    active.area = target.area;
+    active.place = target.place;
+    active.exact = target.exact;
+    active.to = target.to;
     return 1;
 }
 
@@ -812,6 +826,17 @@ int port_quick_parse_option(int argc, char **argv, int *i) {
         a->request.place = place > 0 ? place - 1 : 0;
         return 1;
     }
+    if (strcmp(arg, "--teleport-to") == 0) {
+        const char *text = argv[++*i];
+        int area, position[3], heading, end = 0;
+
+        if (sscanf(text, "%d:%d:%d:%d:%d%n", &area, &position[0], &position[1], &position[2], &heading, &end) != 5
+            || text[end] != '\0' || !exact_target(area, position, heading, &add_at(PORT_QUICK_TELEPORT, 0)->request)) {
+            fprintf(stderr, "--teleport-to wants AREA:X:Y:Z:HEADING, not %s\n", text);
+            exit(1);
+        }
+        return 1;
+    }
     return 0;
 }
 
@@ -824,5 +849,6 @@ const char *port_quick_usage(void) {
            "                    save image)\n"
            "  --quick-image-only  quick loads load the save image even when the exact state would do\n"
            "  --teleport [VBLANK:]AREA[:PLACE]  warp to arrival point PLACE (from 1) of AREA once in play\n"
-           "                    (F9/Shift+F9 pick one, F10 goes)\n";
+           "                    (F9/Shift+F9 pick one, F10 goes)\n"
+           "  --teleport-to AREA:X:Y:Z:HEADING  warp to that place once in play (4096 a cell, y down; 4096 a turn)\n";
 }

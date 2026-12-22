@@ -11,6 +11,7 @@
 #include <libgen.h> /* dirname, basename */
 #endif
 
+#include <port/area_export.h>
 #include <port/mods.h>
 #include <port/asan.h>
 #include <port/controls.h>
@@ -66,6 +67,7 @@ static void usage(void) {
         "  --headless        no window and no real-time pacing (tests; implied by the comparison)\n"
         "  --dump-frames DIR write each frame shown as DIR/frame_NNNNNN.png (the display area)\n"
         "  --dump-every N    only every Nth frame shown (default 1)\n"
+        "  --area-export AREA|list:DIR  write an area's lists and models for the editor (docs/AREA_FILES.md), then exit\n"
         "  --dump-names FILE write the game's area, world, creature and item names (decoded from\n"
         "                    the disc's STAT.T) to FILE as text, then exit without running the game\n"
 #ifdef PORT_STATE_COMPARE
@@ -279,6 +281,7 @@ static void port_programs_run_entry(void) {
 int main(int argc, char **argv) {
     const char *dump_names = NULL;
     const char *mod_changes = NULL;
+    const char *area_export = NULL;
     int card_given[2] = {0, 0}; /* --card, --card2 was given (a file, or none) */
 
     if (getenv("ZEPTAR_LAUNCHER") != NULL) {
@@ -366,6 +369,8 @@ int main(int argc, char **argv) {
             port_options.dump_frames = argv[++i];
         } else if (strcmp(arg, "--dump-every") == 0 && i + 1 < argc) {
             port_options.dump_every = (int)strtol(argv[++i], NULL, 10);
+        } else if (strcmp(arg, "--area-export") == 0 && i + 1 < argc) {
+            area_export = argv[++i];
         } else if (strcmp(arg, "--mod-changes") == 0 && i + 1 < argc) {
             mod_changes = argv[++i];
         } else if (strcmp(arg, "--dump-names") == 0 && i + 1 < argc) {
@@ -442,6 +447,9 @@ int main(int argc, char **argv) {
     }
     if (mod_changes != NULL) {
         return port_mods_make_changes(mod_changes) == 0 ? 0 : 1;
+    }
+    if (area_export != NULL) {
+        return port_area_export(area_export) == 0 ? 0 : 1;
     }
     port_mods_open(port_options.headless); /* (before anything reads the disc's files) */
     /* the names list (port/platform/names.c): read off the disc, no game run */
