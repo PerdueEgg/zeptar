@@ -8,7 +8,7 @@ What `port/area_file` reads and writes. All are members of `\ST\COM\FDAT.T`.
 | area * 10 + 3 | six parts, each a u32 length and its bytes: creature types, creatures, object types of its own, objects, items, placements |
 | area * 10 + 4 | the model the blocks' parts are drawn from |
 | area * 10 + 5 | the model the player walks on ([AUTOMAP.md](AUTOMAP.md)) |
-| area * 10 + 6 | its textures |
+| area * 10 + 6 | its textures (area * 10: its title's), one image after another |
 | 480 | the shared lists: part 0 the object types, part 7 the item types |
 
 The lists' places and fields are one table, `kLists` in `area_file.cpp`. The mods' changes and the editor's export both
@@ -18,6 +18,10 @@ go by it: a field added there can be changed by mods and is shown in the editor.
 counted from. A thing keeps its block while it is within it (2048 units from its middle, borders included); otherwise it
 gets the block there whose floor is nearest below. Checked with `st_area_disc`: 12108 things in 36 areas are found where
 they stand, and moving each to its own place changes nothing.
+
+**Images.** Each is its rectangle in video memory twice (x, y, width, height as u16), then its rows; FFFF in place of a
+rectangle ends them. The game reads the file in runs of 0x8000 bytes: a row that would lie across two runs is cut off and is
+there again, whole, at the beginning of the next, and no rectangle lies across two.
 
 ## The editor's export
 
@@ -35,6 +39,9 @@ every area there is. They hold the game's own data: they stay with the person wh
 | `creature_N` | a creature type | a creature's `type` |
 | `object_N` | an object type; none when it has no model | an object's `type` |
 | `item_N` | an item's model | an item type's `model` |
+
+A number the disc has no area for (up to 41) gives an empty area for a mod to fill, with every item and the objects whose
+textures are not an area's own.
 
 Creatures, objects and items stand as their first animation begins. A drawn material's name says how it is drawn: `solid`,
 `cutout` (with holes), `mixed` (half of what is behind shows), `added` (added to what is behind).

@@ -25,6 +25,7 @@
 #include <game/player/equip_slots.h>
 #include <game/player/player_ids.h>
 #include <game/sound/sound.h>
+#include <port/areas.h>
 #include <port/host.h>
 #include <port/names.h>
 #include <port/savestate.h>
@@ -434,7 +435,7 @@ static const char *warp_to(const Value *args, int count, Value *result) {
     VECTOR at;
 
     (void)result;
-    if (!take_int(args, count, 0, 0, AREAS - 1, &to_area) || st_names_area((int)to_area) == NULL ||
+    if (!take_int(args, count, 0, 0, AREAS - 1, &to_area) || !port_areas_has((int)to_area) ||
         !take_place(args, count, 1, &at) || !take_int(args, count, 2, 0, TURN - 1, &heading)) {
         return "it takes an area, a place in it and a heading";
     }

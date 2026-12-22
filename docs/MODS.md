@@ -69,8 +69,8 @@ two change the same field, the later mod's is used.
   belongs to is worked out from it. A creature must stand on a part of the map.
 - `facing` is in 4096ths of a turn.
 - A new one is a copy of one in the same area as the disc has it (which may itself be removed), with the fields given
-  changed. There is room for creatures up to number
-  55, 240 objects and items up to number 27.
+  changed. Without `copy_of` it is a plain one, and says at least its `type` (an item its `item`) and `position`. There is room
+  for creatures up to number 55, 240 objects and items up to number 27.
 - What cannot be done is left out, with the reason in the log and on the Mods page.
 
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
@@ -96,6 +96,26 @@ these numbers: keep them once a mod is out.
 - `names` is in `shared.json`: `items` by number (28 letters), `descriptions` of items from 268 on (`\n` begins a line of 40),
   `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
   The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
+
+### New areas
+
+The disc has no areas 7, 16, 19, 22, 29, 31, 34, 35, 36 and 39, so a mod can add ones with these numbers. Verdot makes the map
+from a glTF file (its `docs/zeptar/new-areas.md`):
+
+```json
+{"format": 1, "area": 7,
+ "new_area": {"light": "cave", "sounds": 17, "music": 17, "start": {"position": [262144, 262144, 262144], "heading": 0}},
+ "names": {"areas": {"7": "SUNKEN HALL"}}}
+```
+
+- The map is four members of `COM/FDAT.T`: `files/COM/FDAT.T/0071.bin`, `0074`, `0075` and `0076` for area 7. They are checked
+  before the game sees them; an area whose map is damaged is left out.
+- `light` is `tower`, `cave` or `fire`; `sounds` and `music` are the areas of the disc they are taken from.
+- `start` is where the player's feet are on coming in, for the teleport list. A script brings the player there with `game.warp`.
+- Such an area begins with nothing in it: fill it with `changed` and `added` as above, and `creature_types` with `from_area`.
+- The other files the game wants (lists, code, title, sounds) come from the player's own disc or are made empty. What
+  happens in the area is for the mod's scripts.
+- The program has room for 512 KB of the drawn model and 128 KB of the one walked on.
 
 ### Models
 
