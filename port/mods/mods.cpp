@@ -225,6 +225,27 @@ void apply_names(std::size_t mod, const std::vector<port::area::Text> &texts) {
     }
 }
 
+void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &given) {
+    constexpr const char *kNames = "COM/STAT.T";
+    if (given.empty()) {
+        return;
+    }
+    std::map<int, unsigned> rings;
+    for (const auto &[item, spells] : given) {
+        rings[item] = spells;
+    }
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kNames, kRingsMember, &size));
+    std::vector<std::uint8_t> member(bytes.get(), bytes.get() + size);
+    std::string problem = put_ring_spells(member, rings);
+    if (problem.empty()) {
+        problem = put_on_disc(kNames, kRingsMember, member, true);
+    }
+    if (!problem.empty()) {
+        say(mod, "spells: " + problem);
+    }
+}
+
 // `number`: the area, -1 the shared lists
 void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owners &owners) {
     using port::area::File;
@@ -256,6 +277,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
         borrow_creature(mod, number, one, owners);
     }
     apply_names(mod, changed.texts);
+    apply_rings(mod, changed.rings);
     for (const auto &[item, model] : changed.held) {
         loaded().held[item] = model;
     }

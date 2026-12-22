@@ -2,6 +2,7 @@
 // more letters than there is room for, and damaged tables.
 #include "../message_table.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -70,6 +71,31 @@ void names() {
     CHECK(put_names(described, name_tables("descriptions")[0], {{2, "A"}}).empty() && read(described, 376) == Codes({33}));
 }
 
+void magic() {
+    const NameTable table = name_tables("magic").at(0);
+    Bytes member = made();
+    CHECK(put_names(member, table, {{4, "A"}, {16, "BB"}}).empty() && read(member, 919) == Codes({33}) && read(member, 927) == Codes({34, 34}));
+    CHECK(!put_names(member, table, {{5, "A"}}).empty() && !put_names(member, table, {{18, "A"}}).empty());
+}
+
+void rings() {
+    constexpr std::size_t kRings = 36;
+    Bytes member{2, 0, 0, 0, 7, 7, 3, 0, 0, 0, 7, 7, 7, 144, 0, 0, 0};
+    const std::size_t first = member.size();
+    member.resize(first + kRings * 4 + 5, 7);
+    Bytes wanted = member;
+    const Bytes last{0x21, 0x43, 1, 0};
+    std::ranges::copy(last, wanted.begin() + static_cast<std::ptrdiff_t>(first + (kRings - 1) * 4));
+    CHECK(put_ring_spells(member, {{231, 0x14321}}).empty() && member == wanted);
+    CHECK(!put_ring_spells(member, {{195, 1}}).empty() && !put_ring_spells(member, {{232, 1}}).empty() && member == wanted);
+    for (std::size_t size = 0; size < first + kRings * 4; size++) {
+        Bytes cut(member.begin(), member.begin() + static_cast<std::ptrdiff_t>(size));
+        CHECK(!put_ring_spells(cut, {{196, 1}}).empty());
+    }
+    Bytes wild(200, 0xFF);
+    CHECK(!put_ring_spells(wild, {{196, 1}}).empty());
+}
+
 void refused() {
     const NameTable table = name_tables("items")[0];
     const Bytes before = made();
@@ -95,6 +121,8 @@ void refused() {
 
 int main() {
     names();
+    magic();
+    rings();
     refused();
     std::printf(failures == 0 ? "ok\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;

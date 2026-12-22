@@ -6,6 +6,8 @@
 #include <optional>
 #include <utility>
 
+#include <port/names.h>
+
 namespace port::mods {
 
 namespace {
@@ -18,7 +20,7 @@ using Codes = std::vector<std::uint16_t>;
 
 constexpr NameTable kTables[] = {
     {"items", 3, 0, 314, 28},        {"items", 4, 0, 314, 28},    {"descriptions", 3, 374, 314, 40},
-    {"descriptions", 4, 374, 314, 40}, {"creatures", 2, 0, 151, 24}, {"areas", 0, 700, 48, 24},
+    {"descriptions", 4, 374, 314, 40}, {"creatures", 2, 0, 151, 24}, {"areas", 0, 700, 48, 24}, {"magic", 0, 916, 18, 24},
 };
 
 // Characters in the order of their codes, from `first` on (port/platform/names.c, low_runs and high_runs)
@@ -106,6 +108,10 @@ std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table,
         if (number < 0 || number >= table.count) {
             return which + "there is no such number";
         }
+        const int message = table.kind == "magic" ? st_names_spell_message(number) : table.first + number;
+        if (message < 0) {
+            return which + "it has no name in the game";
+        }
         if (longest_line(text) > table.longest) {
             return which + "a line has over " + std::to_string(table.longest) + " letters";
         }
@@ -115,7 +121,7 @@ std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table,
         if (!codes) {
             return which + "the game's font has no \"" + wrong + "\"";
         }
-        messages[static_cast<std::size_t>(table.first) + static_cast<std::size_t>(number)] = std::move(*codes);
+        messages[static_cast<std::size_t>(message)] = std::move(*codes);
     }
     // (each text once, however many messages have it: that is where the room for new ones is)
     std::map<Codes, std::size_t> places;
@@ -136,6 +142,27 @@ std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table,
     }
     std::ranges::copy(out, member.begin());
     std::fill(member.begin() + static_cast<std::ptrdiff_t>(out.size()), member.begin() + static_cast<std::ptrdiff_t>(end), 0xFF);
+    return "";
+}
+
+// (the member is three parts, each after how many bytes it has: the messages, a picture, a word for each ring)
+std::string put_ring_spells(std::vector<std::uint8_t> &member, const std::map<int, unsigned> &rings) {
+    constexpr std::size_t kWordBytes = 4;
+    std::size_t at = 0;
+    for (int part = 0; part < 2 && at + kSizeBytes <= member.size(); part++) {
+        at += kSizeBytes + (half_at(member, at) | static_cast<std::size_t>(half_at(member, at + 2)) << 16);
+    }
+    if (at + kSizeBytes + ST_NAMES_RINGS * kWordBytes > member.size()) {
+        return "the disc's table of rings is not as expected";
+    }
+    for (const auto &[item, spells] : rings) {
+        if (item < ST_NAMES_FIRST_RING || item >= ST_NAMES_FIRST_RING + ST_NAMES_RINGS) {
+            return std::to_string(item) + " is not a ring";
+        }
+        const std::size_t word = at + kSizeBytes + static_cast<std::size_t>(item - ST_NAMES_FIRST_RING) * kWordBytes;
+        put_half(member, word, spells & 0xFFFFU);
+        put_half(member, word + 2, spells >> 16);
+    }
     return "";
 }
 

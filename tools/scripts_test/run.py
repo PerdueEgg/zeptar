@@ -105,6 +105,12 @@ class Runs:
         self.look("as_it_is", self.run("as_it_is", mods, ["as_it_is"], *warp), [r"1 mods' scripts run"], [r"AURIEL came"])
         self.look("switched_off", self.run("switched_off", mods, ["switched_off"], *warp), [r"test: AURIEL came"])
 
+    def magic(self) -> None:
+        """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
+        cast = ["--fx-test", "300:magic:0:0,450:magic:0", "--max-vblanks", "560"]
+        log = self.run("magic", HERE, ["spells"], "--auto-key-test", WARP, *cast)
+        self.look("magic", log, [r"test: SPARK costs 9", r"test: the mod saw 0 cast for 2", r"test: 2 taken", r"test: 0 hits OBLID, by magic true"], [r"\[mods\]   "])
+
     def reload(self) -> None:
         mod = self.work / "reload_mods" / "changing"
         script = mod / "main.gd"
@@ -128,7 +134,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

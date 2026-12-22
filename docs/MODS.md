@@ -97,6 +97,20 @@ these numbers: keep them once a mod is out.
   `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
   The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
 
+### Magic
+
+```json
+{"format": 1,
+ "changed": {"magic": {"3": {"mp_cost": 12, "element_damage": [0, 30, 0, 0, 0, 0]}}, "item_types": {"196": {"spells": [0, 3]}}},
+ "names": {"magic": {"3": "Ice Needles"}}}
+```
+
+- `magic` in `shared.json` has the magic points a spell takes and its damage: three kinds as a weapon's (slash, smash, pierce) and
+  six elements (fire, cold, poison, acid, holy, dark). 0 to 17 are the player's; those with a name are 0, 1, 3, 4 and so on to 16.
+  44 to 47 are the shots of bows, and from 48 on the magic creatures attack with.
+- `spells` of a ring (items 196 to 231) is the magic it lets the player choose.
+- How a spell looks and flies is in the game's code. A script can do more when it is cast or hits (`ZeptarMagicBehavior`).
+
 ### An area's own events
 
 What happens in the disc's areas (a scene, a door that opens later, a creature that waits) is code of their own. A mod switches
@@ -179,6 +193,7 @@ that is on has a `.gd` file. Each script extends one of the classes in `verdot/a
 | --- | --- | --- |
 | the whole mod | `script` in `mod.json` | `ZeptarModBehavior` |
 | an item | `"behaviour": "scripts/sword.gd"` of an `item_types` record in `shared.json` | `ZeptarItemBehavior` |
+| one of the player's magics | the same of a `magic` record in `shared.json` | `ZeptarMagicBehavior` |
 | a kind of creature in an area, or one creature | the same of a `creature_types` or `creatures` record in `maps/017.json` | `ZeptarCreatureBehavior` |
 | an object | the same of an `objects` record | `ZeptarObjectBehavior` |
 

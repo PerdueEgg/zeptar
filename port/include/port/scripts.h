@@ -23,12 +23,12 @@ typedef enum {
     PORT_SCRIPTS_ITEM_USED,        /* (item, 1: used up / 2: not) -> the same, as the scripts have it */
     PORT_SCRIPTS_ITEM_PICKED_UP,   /* (item) */
     PORT_SCRIPTS_PLAYER_HURT,      /* (hit points about to be lost) -> how many are */
-    PORT_SCRIPTS_CREATURE_HURT,    /* (creature, hit points about to be lost, 1: by magic) -> how many are */
+    PORT_SCRIPTS_CREATURE_HURT,    /* (creature, hit points about to be lost, the magic it is by, -1: the weapon) -> how many are */
     PORT_SCRIPTS_CREATURE_KILLED,  /* (creature) */
     PORT_SCRIPTS_CREATURE_SPAWNED, /* (creature, its place in the area's list, its type there) */
     PORT_SCRIPTS_CREATURE_GONE,    /* (creature) dead and cleared away, or its area left */
     PORT_SCRIPTS_CREATURE_CHOOSING, /* (creature) it is free to begin an action: creature_act now is its choice */
-    PORT_SCRIPTS_MAGIC_CAST,       /* (magic, hand) */
+    PORT_SCRIPTS_MAGIC_CAST,       /* (magic, magic points about to be taken) -> how many are */
     PORT_SCRIPTS_OBJECT_USED,      /* (object) the player examined it */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;

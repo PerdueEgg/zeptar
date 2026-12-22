@@ -21,7 +21,8 @@ int port_take_over_creature_choice(int *result, struct Creature *e);
 /* `result`: game_progress.item_use_result, 1 used up / 2 not */
 void port_hook_item_used(int item, int *result);
 void port_hook_item_picked_up(int item);
-void port_hook_magic_cast(int magic, int hand);
+/* `cost`: the magic points it is about to take, which may be changed */
+void port_hook_magic_cast(int magic, int *cost);
 
 /* (port/mods/mods.cpp) the number of the weapon or shield `item` is in the player's hand; `model`: what the game takes, the item's own */
 int port_mods_held_model(int item, int model);

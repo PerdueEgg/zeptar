@@ -9,6 +9,7 @@
 #include <utility>
 
 #include <port/areas.h>
+#include <port/names.h>
 
 #include "cJSON.h"
 
@@ -59,6 +60,7 @@ public:
             fill(list, index, record);
             if (list.name == std::string_view("item_types")) {
                 hold(list, index, record);
+                teach(list, index, member(record, "spells"));
             }
         }
     }
@@ -179,7 +181,7 @@ private:
 
     void fill(const List &list, int index, const cJSON *record) {
         // (those ending in "_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 6> kNotFields = {"copy_of", "from_area", "held_model", "model_file", "held_file", "icon_file"};
+        constexpr std::array<std::string_view, 7> kNotFields = {"copy_of", "from_area", "held_model", "spells", "model_file", "held_file", "icon_file"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
@@ -219,8 +221,31 @@ private:
         out_.held.push_back({item, static_cast<int>(*number)});
     }
 
+    // "spells": [0, 3], the magic a ring gives
+    void teach(const List &list, int item, const cJSON *numbers) {
+        if (numbers == nullptr) {
+            return;
+        }
+        const bool is_ring = item >= ST_NAMES_FIRST_RING && item < ST_NAMES_FIRST_RING + ST_NAMES_RINGS;
+        if (!is_ring || !cJSON_IsArray(numbers)) {
+            say(list, item, "only a ring has spells, a list of numbers");
+            return;
+        }
+        unsigned spells = 0;
+        const cJSON *entry = nullptr;
+        cJSON_ArrayForEach(entry, numbers) {
+            const auto number = whole(entry);
+            if (!number || *number < 0 || *number >= ST_NAMES_SPELLS) {
+                say(list, item, "one of its spells is not a number from 0 to 17");
+                continue;
+            }
+            spells |= 1U << static_cast<unsigned>(*number);
+        }
+        out_.rings.push_back({item, spells});
+    }
+
     void give(const List &list, int index, const char *script) {
-        constexpr std::array<std::string_view, 4> kScripted = {"creatures", "objects", "creature_types", "item_types"};
+        constexpr std::array<std::string_view, 5> kScripted = {"creatures", "objects", "creature_types", "item_types", "magic"};
         if (std::find(kScripted.begin(), kScripted.end(), list.name) == kScripted.end()) {
             say(list, index, "it cannot have a behaviour");
             return;
@@ -321,6 +346,23 @@ void add_names(cJSON *to, const char *key, int count, const std::function<std::s
     }
 }
 
+// The rings' numbers with the numbers of their spells
+void add_rings(cJSON *to, const std::function<int(int)> &ring_spells) {
+    cJSON *out = cJSON_AddObjectToObject(to, "rings");
+    for (int item = ST_NAMES_FIRST_RING; ring_spells && item < ST_NAMES_FIRST_RING + ST_NAMES_RINGS; item++) {
+        const int spells = ring_spells(item);
+        if (spells < 0) {
+            continue;
+        }
+        cJSON *numbers = cJSON_AddArrayToObject(out, std::to_string(item).c_str());
+        for (int i = 0; i < ST_NAMES_SPELLS; i++) {
+            if ((static_cast<unsigned>(spells) >> static_cast<unsigned>(i) & 1U) != 0) {
+                cJSON_AddItemToArray(numbers, cJSON_CreateNumber(i));
+            }
+        }
+    }
+}
+
 } // namespace
 
 Changed apply_changes(Area &area, const Disc &disc, std::string_view json) {
@@ -377,6 +419,8 @@ std::string export_json(const Area &area, int number, const Names &names) {
     constexpr int kCreatureKinds = 151;
     add_names(named, "creatures", kCreatureKinds, names.creature);
     add_names(named, "items", find_list("item_types")->count, names.item);
+    add_names(named, "magic", ST_NAMES_SPELLS, names.magic);
+    add_rings(root.get(), names.ring_spells);
     const std::unique_ptr<char, void (*)(void *)> text(cJSON_PrintUnformatted(root.get()), cJSON_free);
     return text ? text.get() : "";
 }

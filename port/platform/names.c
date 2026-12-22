@@ -564,6 +564,8 @@ const char *st_names_item_description(int item) {
     return ready() && item >= ST_NAMES_DESCRIBED_FIRST && item < ST_NAMES_ITEMS ? descriptions[item] : NULL;
 }
 
+const char *st_names_spell(int spell) { return st_names_message(0, st_names_spell_message(spell)); }
+
 int st_names_ring_spells(int item) {
     if (!ready() || !have_ring_spells || item < ST_NAMES_FIRST_RING || item >= ST_NAMES_FIRST_RING + ST_NAMES_RINGS) {
         return -1;

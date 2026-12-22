@@ -41,6 +41,12 @@ const char *st_names_item(int item);
  * that is no real item is the slot's filler: the caller picks the items (stats_item_described)
  */
 const char *st_names_item_description(int item);
+/* the player's magic `spell` (0..17) as the equip screen shows it; NULL for the six that have none */
+const char *st_names_spell(int spell);
+/* where that name is in member 0's messages, -1 for those that have none (magic_name_messages, menu/equip.h) */
+static inline int st_names_spell_message(int spell) {
+    return spell >= 0 && spell < ST_NAMES_SPELLS && spell % 3 != 2 ? 916 + spell / 3 * 2 + spell % 3 : -1; /* (every third has none) */
+}
 /*
  * the spells ring `item` (ST_NAMES_FIRST_RING..+35) lets you equip: bit k = spell k (effect definition k), as the
  * equip screen's magic list and EQUIP INFO's ring grid read them (STAT.T member 1's block after its font picture,

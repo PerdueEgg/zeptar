@@ -476,10 +476,8 @@ const char *element_name(int e) { // FIRE .. DARK (member 0, 26..31)
     return s != nullptr && s[0] != 0 ? s : fallback[e];
 }
 
-// a spell's name as the equip screen shows it (STAT.T member 0, MSG_MAGIC_NAMES 916 + magic_name_messages[kind])
 const char *spell_name(int kind) {
-    static const int message[18] = {0, 1, -1, 2, 3, -1, 4, 5, -1, 6, 7, -1, 8, 9, -1, 10, 11, -1};
-    const char *s = kind >= 0 && kind < 18 && message[kind] >= 0 ? st_names_message(0, 916 + message[kind]) : nullptr;
+    const char *s = st_names_spell(kind);
     return s != nullptr && s[0] != 0 ? s : "?";
 }
 

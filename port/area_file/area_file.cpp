@@ -50,6 +50,11 @@ constexpr Field kItemTypeFields[] = {
     {"max_durability", 0x27, Type::u8}, {"durability", 0x28, Type::u8},
 };
 
+constexpr Field kMagicFields[] = {
+    {"mp_cost", 0x02, Type::u16}, {"physical_damage", 0x04, Type::u16, 3}, {"element_damage", 0x0A, Type::u16, 6},
+    {"hit_effect", 0x16, Type::u16},
+};
+
 // Room: creatures 56 to 63 are the doors a passage opens; the game keeps items 28 to 31 for its scenes
 constexpr List kLists[] = {
     {"blocks", File::blocks, 0, 12, 512, 0, Placing::block, kBlockFields},
@@ -59,6 +64,7 @@ constexpr List kLists[] = {
     {"items", File::tables, 4, 24, 32, 28, Placing::cell, kItemFields},
     {"object_types", File::shared, 0, 24, 300, 0, Placing::none, kObjectTypeFields},
     {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields},
+    {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields}, // the player's, bows' shots, creatures' attacks
 };
 
 constexpr const List &kBlocks = kLists[0];

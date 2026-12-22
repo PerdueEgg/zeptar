@@ -52,7 +52,7 @@ Bytes made_tables() {
 
 Bytes made_shared() {
     Bytes out;
-    for (const int size : {7200, 4, 4, 4, 4, 4, 4, 314 * 44}) {
+    for (const int size : {7200, 4, 4, 170 * 24, 4, 4, 4, 314 * 44}) {
         add_section(out, static_cast<std::size_t>(size), 0);
     }
     return out;
@@ -150,6 +150,18 @@ void held(Area &area, const Area &disc) {
     made = apply_changes(area, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
         "3": {"held_model": 64}, "4": {"held_model": -1}, "5": {"held_model": "a"}}}})");
     CHECK(made.problems.size() == 3 && made.held.empty());
+}
+
+void spells() {
+    Area shared = made_area();
+    const Area disc = shared;
+    const Changed made = apply_changes(shared, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+        "196": {"spells": [0, 4, 18]}, "231": {"spells": []}, "3": {"spells": [1]}},
+        "magic": {"4": {"mp_cost": 7, "element_damage": [1, 2, 3, 4, 5, 6], "behaviour": "ice.gd"}}}})");
+    CHECK(made.rings.size() == 2 && made.rings[0].item == 196 && made.rings[0].spells == 0x11 && made.rings[1].spells == 0);
+    CHECK(made.problems.size() == 2 && made.behaviours.size() == 1 && made.behaviours[0].list == "magic");
+    const List &magic = *find_list("magic");
+    CHECK(shared.get(magic, 4, *find_field(magic, "mp_cost")) == 7 && shared.get(magic, 4, *find_field(magic, "element_damage"), 5) == 6);
 }
 
 void switching_off() {
@@ -308,6 +320,7 @@ int main(int argc, char **argv) {
     moving();
     changing();
     beginning();
+    spells();
     switching_off();
     copying();
     scripts();

@@ -169,7 +169,8 @@ int export_area(int number, const std::filesystem::path &folder) {
         return -1;
     }
     const Names names{text_or_none(st_names_area(number)), [](int kind) { return text_or_none(st_names_creature(kind)); },
-                      [](int item) { return text_or_none(st_names_item(item)); }};
+                      [](int item) { return text_or_none(st_names_item(item)); },
+                      [](int magic) { return text_or_none(st_names_spell(magic)); }, st_names_ring_spells};
     return write(folder / "area.json", export_json(*area, number, names)) && write(folder / "area.glb", models_of(*area, number, is_new ? shown_in_new_area() : shown_in(*area))) ? 0 : -1;
 }
 

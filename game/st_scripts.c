@@ -18,6 +18,7 @@
 #include <game/world/vis.h>
 #include <game/world/world_ids.h>
 #include <game/creature/creature.h>
+#include <game/effect/effect.h>
 #include <game/item/item.h>
 #include <game/menu/menu.h>
 #include <game/menu/menu_ids.h>
@@ -164,13 +165,20 @@ void port_hook_player_hurt(int *lost) {
     }
 }
 
+/* -1: the weapon's, or the shot of a bow in the hand. An effect hurts while it is the one being run (effect_emit_current). */
+static int magic_of_hit(int kind) {
+    const int by_effect = 1;
+
+    return kind == by_effect && effects.cur != NULL && effects.cur->kind < ST_NAMES_SPELLS ? effects.cur->kind : -1;
+}
+
 void port_hook_creature_hurt(Creature *e, int kind, int *lost) {
     if (forced_damage >= 0) {
         *lost = forced_damage;
         return;
     }
     if (places[place_of(e)].told) {
-        *lost = (int)tell(PORT_SCRIPTS_CREATURE_HURT, handle_of(place_of(e)), *lost, kind == 1, 3, *lost);
+        *lost = (int)tell(PORT_SCRIPTS_CREATURE_HURT, handle_of(place_of(e)), *lost, magic_of_hit(kind), 3, *lost);
     }
 }
 
@@ -202,8 +210,10 @@ void port_hook_item_picked_up(int item) {
     tell(PORT_SCRIPTS_ITEM_PICKED_UP, item, 0, 0, 1, 0);
 }
 
-void port_hook_magic_cast(int magic, int hand) {
-    tell(PORT_SCRIPTS_MAGIC_CAST, magic, hand, 0, 2, 0);
+void port_hook_magic_cast(int magic, int *cost) {
+    int now = (int)tell(PORT_SCRIPTS_MAGIC_CAST, magic, *cost, 0, 2, *cost);
+
+    *cost = now < 0 ? 0 : now > viewer.mp ? viewer.mp : now;
 }
 
 void st_scripts_object_used(int index) {
@@ -353,6 +363,16 @@ static const char *count_of(const Value *args, int count, Value *result) {
         return kNoItem;
     }
     give_int(result, inventory.counts[item].count);
+    return NULL;
+}
+
+static const char *magic_name(const Value *args, int count, Value *result) {
+    PortScriptsInt magic;
+
+    if (!take_int(args, count, 0, 0, ST_NAMES_SPELLS - 1, &magic)) {
+        return "the player's magic is 0 to 17";
+    }
+    give_text(result, st_names_spell((int)magic));
     return NULL;
 }
 
@@ -927,7 +947,7 @@ static const char *object_locked(const Value *args, int count, Value *result) {
 }
 
 const PortScriptsEntry st_scripts_functions[] = {
-    {"notice", notice}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name},
+    {"notice", notice}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, {"magic_name", magic_name},
     {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
