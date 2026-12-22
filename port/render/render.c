@@ -147,6 +147,7 @@ RenderSettings render_settings = {
     1,             /* auto_key: on */
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
     0,             /* seamless_doors: off (the Remake preset turns it on) */
+    0,             /* draw_to_fog: off (the Remake preset turns it on) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
     100,           /* game_speed: the PS1's */
@@ -499,6 +500,8 @@ static int set_option(const char *key, const char *value) {
         render_settings.fov = (int)n;
     } else if (strcmp(key, "seamless_doors") == 0) {
         return on_off(value, &render_settings.seamless_doors);
+    } else if (strcmp(key, "draw_to_fog") == 0) {
+        return on_off(value, &render_settings.draw_to_fog);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         return on_off(value, &render_settings.skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -604,7 +607,7 @@ static int set_option(const char *key, const char *value) {
  * lacks, render_get_option formats each */
 static const char *const option_names[] = {
     "renderer", "ps1_look", "window", "fullscreen", "aspect", "scale", "msaa", "supersample", "filter", "filter_2d",
-    "filter_picture", "draw_distance", "debug", "interpolate", "vsync", "frame_cap", "extrapolate_camera",
+    "filter_picture", "draw_distance", "draw_to_fog", "debug", "interpolate", "vsync", "frame_cap", "extrapolate_camera",
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
     "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
@@ -820,6 +823,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->fov);
     } else if (strcmp(key, "seamless_doors") == 0) {
         snprintf(out, (size_t)size, "%d", s->seamless_doors);
+    } else if (strcmp(key, "draw_to_fog") == 0) {
+        snprintf(out, (size_t)size, "%d", s->draw_to_fog);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         snprintf(out, (size_t)size, "%d", s->skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -906,7 +911,7 @@ static const struct {
 } option_keys[] = {
     { "--renderer", "renderer" }, { "--render-scale", "scale" }, { "--render-filter", "filter" },
     { "--render-filter-2d", "filter_2d" }, { "--render-filter-picture", "filter_picture" },
-    { "--render-debug", "debug" }, { "--draw-distance", "draw_distance" }, { "--msaa", "msaa" },
+    { "--render-debug", "debug" }, { "--draw-distance", "draw_distance" }, { "--draw-to-fog", "draw_to_fog" }, { "--msaa", "msaa" },
     { "--supersample", "supersample" }, { "--aspect", "aspect" }, { "--window", "window" },
     { "--interpolate", "interpolate" }, { "--vsync", "vsync" }, { "--frame-cap", "frame_cap" },
     { "--extrapolate-camera", "extrapolate_camera" }, { "--display-hz", "display_hz" },
@@ -1108,6 +1113,8 @@ const char *render_usage(void) {
            "                    the logos, the loading picture) scaled to the window (default sharp)\n"
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
+           "  --draw-to-fog 0|1 native, modern: the world drawn until the fog hides it, no pop-in through the fog\n"
+           "                    (default 0: retail's range; the Remake preset turns it on)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
            "                    depth cue alone on gray textures (lighting), its textures alone, unlit (albedo), or\n"
            "                    the ambient occlusion alone (occlusion, with --ssao)\n"
@@ -1197,6 +1204,9 @@ static const char settings_template[] =
     "filter_picture = sharp\n"
     "# 1 (retail's fog and map range) .. 16: the fog and the map's range extend N times\n"
     "draw_distance = 1\n"
+    "# the world drawn until the fog hides it, so walls and rocks do not pop in through the fog (1; the native\n"
+    "# renderer, display only); 0 (default): the map's range cut, as on the PS1. The PS1 look restores the PS1's\n"
+    "draw_to_fog = 0\n"
     "# horizontal field of view in degrees, measured at 4:3 (wider screens see more at the sides),\n"
     "# 40 .. 110; 56 is the PS1's\n"
     "fov = 56\n"
