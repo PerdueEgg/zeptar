@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "../area_file/area_changes.hpp"
 #include "../platform/data_dir.h"
 #include "delta.hpp"
 #include "mod_list.hpp"
@@ -64,6 +65,80 @@ std::vector<std::uint8_t> contents(const MemberFile &file, std::string &problem)
     return apply_delta({now.get(), size}, *bytes, problem).value_or(std::vector<std::uint8_t>());
 }
 
+void say(std::size_t mod, const std::string &problem) {
+    port_log("[mods]   %s\n", problem.c_str());
+    std::string &all = loaded().problems[mod];
+    all += (all.empty() ? "" : "\n") + problem;
+}
+
+// Puts it on the disc; what is wrong, "" nothing
+std::string put_on_disc(const std::string &archive, int member, const std::vector<std::uint8_t> &data) {
+    std::array<char, 200> why{};
+    port_disc_put_member(archive.c_str(), member, data.data(), data.size(), 1, why.data(), why.size());
+    if (why[0] == 0) {
+        const std::string what = archive + " " + std::to_string(member);
+        std::uint64_t &all = loaded().fingerprint;
+        all = hash_of(data, hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, all));
+    }
+    return why.data();
+}
+
+// ---- Changes to the areas' lists (maps/017.json) and the shared ones (shared.json) ----------------------------------
+
+constexpr const char *kAreaArchive = "COM/FDAT.T";
+
+std::vector<std::uint8_t> area_member(port::area::File file, int area) {
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kAreaArchive, port::area::member_of(file, area), &size));
+    return {bytes.get(), bytes.get() + size};
+}
+
+// `number`: the area, -1 the shared lists
+void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
+    using port::area::File;
+    constexpr std::uintmax_t kMostBytes = 16u << 20;
+    const std::string name = path.filename().string();
+    const auto json = read_file(path, kMostBytes);
+    auto area = number < 0 ? port::area::Area::open({}, {}, area_member(File::shared, 0))
+                           : port::area::Area::open(area_member(File::blocks, number), area_member(File::tables, number), {});
+    if (!json || !area || (number >= 0 && area->bytes(File::tables).empty())) {
+        say(mod, name + " is left out: " + (json ? "there is no such area" : "it cannot be read"));
+        return;
+    }
+    const auto before = *area;
+    std::vector<std::string> problems;
+    if (!port::area::apply_changes(*area, {reinterpret_cast<const char *>(json->data()), json->size()}, problems)) {
+        problems.emplace_back("it is not a file of changes");
+    }
+    for (const std::string &problem : problems) {
+        say(mod, name + ": " + problem);
+    }
+    for (const File file : {File::blocks, File::tables, File::shared}) {
+        if (area->bytes(file) != before.bytes(file)) {
+            const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file));
+            if (!problem.empty()) {
+                say(mod, name + " is left out: " + problem);
+            }
+        }
+    }
+}
+
+// Several mods' changes to one area are all made: the later mod's where they are of the same field
+void apply_lists(std::size_t mod) {
+    const fs::path &folder = loaded().mods[mod].folder;
+    std::error_code error;
+    if (fs::exists(folder / "shared.json", error)) {
+        apply_list_changes(mod, folder / "shared.json", -1);
+    }
+    for (int number = 0; number < port::area::kAreas; number++) {
+        std::array<char, 16> name{};
+        std::snprintf(name.data(), name.size(), "%03d.json", number);
+        if (fs::exists(folder / "maps" / name.data(), error)) {
+            apply_list_changes(mod, folder / "maps" / name.data(), number);
+        }
+    }
+}
+
 // The files of every mod that is used, the later over the earlier
 class Applied {
 public:
@@ -93,15 +168,12 @@ private:
         std::string problem;
         const std::vector<std::uint8_t> data = contents(file, problem);
         if (problem.empty()) {
-            std::array<char, 200> why{};
-            port_disc_put_member(file.archive.c_str(), file.member, data.data(), data.size(), 1, why.data(), why.size());
-            problem = why.data();
+            problem = put_on_disc(file.archive, file.member, data);
         }
         if (!problem.empty()) {
             say(mod, what + " is left out: " + problem);
             return;
         }
-        loaded().fingerprint = hash_of(data, hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, loaded().fingerprint));
         if (before == owners_.end()) {
             owners_.push_back({file.archive, file.member, mod});
         } else {
@@ -109,12 +181,6 @@ private:
             loaded().replaced_by[before->mod] = loaded().mods[mod].name;
             before->mod = mod;
         }
-    }
-
-    static void say(std::size_t mod, const std::string &problem) {
-        port_log("[mods]   %s\n", problem.c_str());
-        std::string &all = loaded().problems[mod];
-        all += (all.empty() ? "" : "\n") + problem;
     }
 
     std::vector<Owner> owners_;
@@ -183,6 +249,11 @@ extern "C" void port_mods_open(int headless) {
         }
         port_log("[mods] %s %s\n", mod.id.c_str(), mod.version.c_str());
         applied.apply(i);
+    }
+    for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
+        if (state.mods[i].standing == Standing::used) {
+            apply_lists(i);
+        }
     }
 }
 

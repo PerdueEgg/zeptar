@@ -43,6 +43,31 @@ zeptar --disc DISC --mod-changes CHR1/M17.T:5:model.bin:0005.delta
 
 A `.delta` works only on the disc it was made from. It always applies to the disc's own member, not to another mod's.
 
+## Areas and shared lists
+
+`maps/017.json` changes what is in area 17: its creatures, objects and items, where they stand and what they are.
+`shared.json` changes the lists every area shares. Only what differs is written, so several mods can change one area; where
+two change the same field, the later mod's is used.
+
+```json
+{"format": 1, "area": 17,
+ "changed": {"creatures": {"48": {"position": [312320, 262144, 257600], "facing": 3072}}},
+ "removed": {"items": [3]},
+ "added": {"creatures": [{"copy_of": 48, "position": [311800, 262144, 255000]}]}}
+```
+
+- The lists are `blocks`, `creature_types`, `creatures`, `objects` and `items` in an area, and `object_types` and
+  `item_types` in `shared.json`. Their fields are in `port/area_file/area_file.cpp`, named as in the decompiled source.
+- `position` is in the game's units: 4096 a cell, y downward, a floor 1600 under the player's eyes. The block a thing
+  belongs to is worked out from it. A creature must stand on a part of the map.
+- `facing` is in 4096ths of a turn.
+- A new one is a copy of one in the same area, with the fields given changed. There is room for creatures up to number
+  55, 240 objects and items up to number 27.
+- What cannot be done is left out, with the reason in the log and on the Mods page.
+
+The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
+and an item numbered under 266 can be picked up once in a game.
+
 ## Saves
 
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,

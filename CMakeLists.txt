@@ -579,6 +579,12 @@ target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_cjson)
 set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
+# an area's lists (port/area_file, docs/AREA_FILES.md), C++20: the mods' changes to them and the editor's export
+add_library(st_area_core STATIC port/area_file/area_changes.cpp port/area_file/area_file.cpp)
+target_include_directories(st_area_core PUBLIC port/area_file)
+target_link_libraries(st_area_core PUBLIC st_cjson)
+set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_area_core PRIVATE -Wall -Wextra -Wshadow)
 add_library(st_platform STATIC
     port/platform/menu_sound.c
     port/platform/menu_sound_finish.c
@@ -744,7 +750,7 @@ endif()
 target_include_directories(st_platform PRIVATE port/audio)
 target_sources(st_platform PRIVATE port/mods/mods.cpp)
 set_source_files_properties(port/mods/mods.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
-target_link_libraries(st_platform PUBLIC st_mods_core)
+target_link_libraries(st_platform PUBLIC st_mods_core st_area_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
 target_link_libraries(st_platform PUBLIC Threads::Threads)
@@ -847,6 +853,11 @@ add_executable(st_mods_disc_test port/mods/tests/test_disc_files.cpp port/platfo
 target_link_libraries(st_mods_disc_test PRIVATE st_mods_core)
 set_target_properties(st_mods_disc_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_mods_disc_test COMMAND st_mods_disc_test)
+# an area's lists, made up; with the game's disc (st_area_disc below), every area's
+add_executable(st_area_test port/area_file/tests/test_area_file.cpp port/platform/disc.c)
+target_link_libraries(st_area_test PRIVATE st_area_core st_mods_core)
+set_target_properties(st_area_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_area_test COMMAND st_area_test)
 add_executable(st_sticks_test port/platform/tests/test_sticks.c port/platform/sticks.c)
 target_include_directories(st_sticks_test PRIVATE port/include)
 target_compile_options(st_sticks_test PRIVATE -Wall -Wextra)
@@ -979,6 +990,7 @@ endfunction()
 # tables line up with the disc's fonts; the list in test_names/names.txt
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_names)
 st_disc_test(st_mods_disc COMMAND st_mods_disc_test ${ST_TEST_DISC})
+st_disc_test(st_area_disc COMMAND st_area_test ${ST_TEST_DISC})
 st_disc_test(st_names_disc COMMAND st_names_test --disc ${ST_TEST_DISC} --dump ${CMAKE_BINARY_DIR}/test_names/names.txt)
 st_disc_test(dump_names COMMAND zeptar --disc ${ST_TEST_DISC} --dump-names ${CMAKE_BINARY_DIR}/test_names/names_cli.txt)
 # the launcher's questions to the game (docs/LAUNCHER.md): the disc check on the retail disc and on a file that is
