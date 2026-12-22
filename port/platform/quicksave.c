@@ -26,6 +26,7 @@
 #include <windows.h>
 #endif
 
+#include <port/mods.h>
 #include <port/automap.h>
 #include <port/host.h>
 #include <port/overlays.h>
@@ -432,6 +433,8 @@ int port_quick_exact_check(const char *quick, char *why, int size) {
             }
         } else if (s.version != STATE_VERSION || s.header_size != sizeof(s) || s.build_id != port_build_id()) {
             reason = "state from another build";
+        } else if (s.mods != port_mods_fingerprint()) {
+            reason = "state with other mods";
         } else if (s.time != h.time || s.vblank != h.vblank) {
             /* not this quick save's: an earlier F2's left beside it (or a later one's, its quick save not written) */
             reason = s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"

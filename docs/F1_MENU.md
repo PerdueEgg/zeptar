@@ -139,10 +139,10 @@ Run Setup (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mo
 the keys in the game's menus (named from the bindings as they are now); Gameplay ends with the Interface rows (Pause While Open, on by default; Menu Size); the Guide is how the
 game works, with the true numbers (`port/ui/guide.h`, "The Guide" below); Updates is the version, a newer release and Update / Skip This Version
 ([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "NEW: V0.2.0"
-under the build while one is known; Report a Problem is Create Report and Include Quick Save
+under the build while one is known; Mods lists the mods found, each on or off ([MODS.md](MODS.md)); Report a Problem is Create Report and Include Quick Save
 ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
-`--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates,
-report`, and `cheats` while it is shown; the older `menu` opens
+`--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, mods,
+updates, report`, and `cheats` while it is shown; the older `menu` opens
 Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
 
 ### The Guide

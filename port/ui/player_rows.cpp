@@ -16,6 +16,7 @@ extern "C" {
 #include "../platform/save_slots.h"
 #include <port/control_schemes.h>
 #include <port/controls.h>
+#include <port/mods.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
 #include <port/update_notice.h>
@@ -35,6 +36,7 @@ enum class Source {
     controls, // the mouse and the controller
     bindings, // the keys and buttons of each action
     guide,    // the Guide's topics (port/ui/guide.h), each page beside the list
+    mods,     // the mods found, each on or off (port/include/port/mods.h)
     updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
     report,   // Create Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
@@ -53,8 +55,9 @@ const SectionSpec section_specs[] = {
     {"framerate", "Frame Rate", Source::tab},    {"audio", "Audio", Source::tab},
     {"controls", "Controls", Source::controls},  {"bindings", "Key Bindings", Source::bindings},
     {"gameplay", "Gameplay", Source::gameplay},  {"map", "Map", Source::tab},
-    {"guide", "Guide", Source::guide},          {"updates", "Updates", Source::updates},
-    {"report", "Report a Problem", Source::report}, {"cheats", "Cheats", Source::cheats},
+    {"guide", "Guide", Source::guide},          {"mods", "Mods", Source::mods},
+    {"updates", "Updates", Source::updates},    {"report", "Report a Problem", Source::report},
+    {"cheats", "Cheats", Source::cheats},
 };
 
 // the Cheats section's heading for each shared tab's cheat rows
@@ -296,8 +299,21 @@ const OwnRow run_setup = {
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { setup_requested = true; },
 };
 
-// the save slots' folder (<data>/saves) in the file manager (headless: only named in the log)
+// a folder in the file manager (headless: only named in the log)
 bool headless_rows = false;
+void open_folder(const char *what, const std::string &folder) {
+    port_log("[menu] the %s folder: %s%s\n", what, folder.c_str(), headless_rows ? " (headless: not opened)" : "");
+    if (headless_rows) {
+        return;
+    }
+    std::string url = "file:///" + folder;
+    for (char &c : url) {
+        c = c == '\\' ? '/' : c;
+    }
+    SDL_OpenURL(url.c_str());
+}
+
+// the save slots' folder (<data>/saves)
 const OwnRow open_saves_folder = {
     "Open Saves Folder",
     "Opens the save slot folders in your file manager.",
@@ -306,15 +322,7 @@ const OwnRow open_saves_folder = {
         port_save_slot_folder(folder, sizeof folder, nullptr, 1);
         std::string root = folder;
         size_t cut = root.find_last_of("/\\");
-        root = cut == std::string::npos ? root : root.substr(0, cut); // (slotNN's parent)
-        port_log("[menu] the saves folder: %s%s\n", root.c_str(), headless_rows ? " (headless: not opened)" : "");
-        if (!headless_rows) {
-            std::string url = "file:///" + root;
-            for (char &c : url) {
-                c = c == '\\' ? '/' : c;
-            }
-            SDL_OpenURL(url.c_str());
-        }
+        open_folder("saves", cut == std::string::npos ? root : root.substr(0, cut)); // (slotNN's parent)
     },
 };
 
@@ -372,6 +380,42 @@ const OwnRow include_quick = {
     "Adds the current slot's latest quick save to the report, posted with the issue. Turns off at the next start.",
     RowKind::toggle, [] { return port_report_include_quick(); }, [](int v) { port_report_set_include_quick(v); },
 };
+
+// ---- Mods ---------------------------------------------------------------------------------------------------------
+const OwnRow mods_now = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, []() -> std::string {
+        if (port_mods_count() == 0) {
+            return "No mods installed. Put each mod's folder in the mods folder, then restart Zeptar.";
+        }
+        return port_mods_restart_needed() ? "Restart Zeptar to apply your changes." : "Changes take effect after a restart.";
+    },
+};
+
+const OwnRow open_mods_folder = {
+    "Open Mods Folder",
+    "Opens the mods folder in your file manager.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { open_folder("mods", port_mods_folder()); }, nullptr,
+    [] { return port_mods_folder()[0] != 0; },
+};
+
+// "Version 1.2 by Someone", then its own words
+std::string mod_about(const PortMod &mod) {
+    std::string out = mod.version[0] != 0 ? std::string("Version ") + mod.version : "";
+    if (mod.author[0] != 0) {
+        out += (out.empty() ? "By " : " by ") + std::string(mod.author);
+    }
+    return out + (out.empty() ? "" : ". ") + mod.description;
+}
+
+std::string mod_note(const PortMod &mod) {
+    if (mod.problem[0] != 0) {
+        return mod.problem;
+    }
+    if (mod.can_use && mod.on != mod.used) {
+        return "Requires restart.";
+    }
+    return mod.replaced_by[0] != 0 ? std::string(mod.replaced_by) + " replaces some of its files." : "";
+}
 
 constexpr int binding_slots = PORT_CONTROLS_MAX_BINDS; // (two keys or mouse buttons, then two controller buttons)
 constexpr int key_slots = 2;
@@ -465,6 +509,14 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             break;
         }
+        case Source::mods:
+            own(mods_now);
+            for (int i = 0; i < port_mods_count(); i++) {
+                section.lines.push_back(Line{RowKind::toggle, "", port_mods_get(i).name, nullptr, nullptr, -1, i});
+            }
+            words(RowKind::heading, "Folder");
+            own(open_mods_folder);
+            break;
         case Source::updates:
             own(update_status);
             own(update_now);
@@ -497,7 +549,29 @@ const PlayerRows::Line &PlayerRows::line(int section, int row) const {
     return sections_[size_t(section)].lines[size_t(row)];
 }
 
+bool PlayerRows::toggle_on(const Line &l) {
+    if (l.mod >= 0) {
+        return port_mods_get(l.mod).on != 0;
+    }
+    return (l.setting != nullptr ? int_of(l.setting->key) : l.own->get()) != 0;
+}
+
+void PlayerRows::set_toggle(const Line &l, bool on) {
+    if (l.mod >= 0) {
+        const int written = port_mods_set_on(l.mod, on ? 1 : 0);
+        port_log("[mods] %s: %s at the next start%s\n", port_mods_get(l.mod).id, on ? "on" : "off",
+            written == 0 ? "" : " (mods.json could not be written)");
+    } else if (l.setting != nullptr) {
+        menu::menu_apply(l.setting->key, on ? "1" : "0");
+    } else {
+        l.own->set(on ? 1 : 0);
+    }
+}
+
 bool PlayerRows::blocked(const Line &l) const {
+    if (l.mod >= 0) {
+        return !port_mods_get(l.mod).can_use;
+    }
     if (l.own != nullptr && l.own->enabled != nullptr) {
         return !l.own->enabled();
     }
@@ -578,7 +652,7 @@ RowShape PlayerRows::shape(int section, int row) const {
         s.choice_count = l.setting->choice_count;
         s.current = choice_index(*l.setting);
     } else if (l.kind == RowKind::toggle) {
-        s.current = l.setting != nullptr ? (int_of(l.setting->key) != 0 ? 1 : 0) : (l.own->get() != 0 ? 1 : 0);
+        s.current = toggle_on(l) ? 1 : 0;
     } else if (l.kind == RowKind::binding) {
         s.choice_count = binding_slots;
     }
@@ -592,10 +666,8 @@ void PlayerRows::choose(int section, int row, int choice) {
     }
     if (l.kind == RowKind::choice && l.setting != nullptr && choice >= 0 && choice < l.setting->choice_count) {
         menu::menu_apply(l.setting->key, l.setting->choices[choice].value);
-    } else if (l.kind == RowKind::toggle && l.setting != nullptr) {
-        menu::menu_apply(l.setting->key, choice ? "1" : "0");
-    } else if (l.kind == RowKind::toggle && l.own != nullptr) {
-        l.own->set(choice ? 1 : 0);
+    } else if (l.kind == RowKind::toggle) {
+        set_toggle(l, choice != 0);
     }
 }
 
@@ -791,6 +863,9 @@ std::string PlayerRows::help(int section, int row) const {
     if (l.setting != nullptr) {
         return l.setting->help != nullptr ? l.setting->help : "";
     }
+    if (l.mod >= 0) {
+        return mod_about(port_mods_get(l.mod));
+    }
     if (l.own == &update_now && !port_update_by_launcher()) {
         return "Opens the release page in your browser. Start Zeptar from the launcher to update automatically.";
     }
@@ -812,6 +887,9 @@ std::string PlayerRows::help_note(int section, int row) const {
         if (l.setting->needs & menu::NEEDS_RESTART) {
             return "Requires restart.";
         }
+    }
+    if (l.mod >= 0) {
+        return mod_note(port_mods_get(l.mod));
     }
     if (l.own == &open_saves_folder) {
         char name[128], folder[1000];

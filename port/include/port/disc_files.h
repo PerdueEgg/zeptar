@@ -28,6 +28,9 @@ int port_disc_member_count(const char *archive);
 /* A member as it is now, malloc'd, whole sectors (*size 0 and NULL for an empty one, or when it cannot be read) */
 unsigned char *port_disc_read_member(const char *archive, int member, size_t *size);
 
+/* A member as the disc has it, whatever was put in its place; as port_disc_read_member */
+unsigned char *port_disc_read_original(const char *archive, int member, size_t *size);
+
 /* Every change undone (tests) */
 void port_disc_files_forget(void);
 

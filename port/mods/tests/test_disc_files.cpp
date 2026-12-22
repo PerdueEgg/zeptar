@@ -3,6 +3,7 @@
 // member of every archive that was not changed must read as before.
 #include <port/disc.h>
 #include <port/disc_files.h>
+#include <port/host.h>
 
 #include <algorithm>
 #include <array>
@@ -16,7 +17,6 @@
 #include <string>
 #include <vector>
 
-extern "C" void port_log(const char *format, ...); // (port/host.h is for C)
 extern "C" void port_log(const char *format, ...) {
     va_list args;
     va_start(args, format);
@@ -136,6 +136,11 @@ void made_up() {
     CHECK(member("COM/B.T", 1) == Bytes(kSector, 21));
     CHECK(port_disc_member_count("COM/B.T") == 3 && checksum_right(member("COM/B.T", 2)));
     CHECK(put("COM/A.T", 0, Bytes(kSector * 2, 0xCC)) == 0); // (B.T moves on)
+    std::size_t length = 0;
+    unsigned char *original = port_disc_read_original("COM/A.T", 1, &length);
+    CHECK(Bytes(original, original + length) == Bytes(kSector, 11));
+    std::free(original);
+    CHECK(port_disc_read_original("COM/B.T", 2, &length) == nullptr && length == 0);
     CHECK(member("COM/A.T", 1) == Bytes(3 * kSector, 0xAA) && member("COM/B.T", 0) == Bytes(kSector, 20));
 
     CHECK(put("COM/C.T", 0, Bytes(1)) != 0 && put("COM/A.T", 9, Bytes(1)) != 0 && put("COM/A.T", 0, {}) != 0);

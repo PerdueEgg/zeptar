@@ -45,6 +45,7 @@
 #include <link.h>
 #endif
 
+#include <port/mods.h>
 #include <port/asan.h>
 #include <port/automap.h>
 #include <port/status_hud.h>
@@ -556,6 +557,7 @@ static int save(int slot, const char *file, int quick, int64_t stamp) {
     w->header.version = STATE_VERSION;
     w->header.header_size = sizeof(StateHeader);
     w->header.build_id = port_build_id();
+    w->header.mods = port_mods_fingerprint();
     w->header.time = quick ? stamp : (int64_t)time(NULL);
     w->header.vblank = port_vblank_count;
     w->header.frames = port_frame_hook_calls;
@@ -621,6 +623,15 @@ static int load(int slot, const char *file, const char *quick_name) {
         free(body);
         port_state_notify("Cannot load %s: it was saved by another build (states load only in the build that saved "
                           "them)", name);
+        return 0;
+    }
+    if (header.mods != port_mods_fingerprint()) {
+        free(body);
+        if (quick_name != NULL) {
+            port_quick_exact_failed("state with other mods");
+        } else {
+            port_state_notify("Cannot load %s: it was saved with other mods on", name);
+        }
         return 0;
     }
     memset(&b, 0, sizeof(b));

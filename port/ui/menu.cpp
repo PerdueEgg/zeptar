@@ -1151,7 +1151,7 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
 extern "C" const char *menu_usage(void) {
     return "the menus (docs/F1_MENU.md): F1 the player menu, Shift+F1 the developers' menu\n"
            "  --ui-open TAB     open a menu at the start on TAB: a player menu section (display, graphics,\n"
-           "                    framerate, audio, controls, bindings, gameplay, map, guide, updates, report,\n"
+           "                    framerate, audio, controls, bindings, gameplay, map, guide, mods, updates, report,\n"
            "                    cheats), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
            "                    has: dev-display), or the first-start setup (setup, or setup-PAGE: welcome,\n"
            "                    controls, display, ready)\n"

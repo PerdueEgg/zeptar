@@ -29,6 +29,7 @@ stood). Otherwise the quick save's image, and the message says why, briefly:
 | Message | Why |
 | --- | --- |
 | `Loaded quick save (state from another build)` | the state was made by another build (after an update) |
+| `Loaded quick save (state with other mods)` | other mods were on when the state was made ([MODS.md](MODS.md)) |
 | `Loaded quick save (no state)` | there is no state beside the quick save |
 | `Loaded quick save (state damaged)` | the state file does not read (cut short, its hash does not match) |
 | `Loaded quick save (state from an earlier save)` | the state is left from an earlier F2 (say an old build's next to a newer quick save) |

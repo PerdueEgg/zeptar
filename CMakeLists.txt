@@ -567,6 +567,18 @@ if(ST_VULKAN)
     target_compile_definitions(st_render PUBLIC ST_HAVE_VULKAN=1)
 endif()
 
+# cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice, the mods'
+# mod.json
+add_library(st_cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
+target_compile_options(st_cjson PRIVATE -w -O2)
+# mods (port/mods, docs/MODS.md), C++20: all but mods.cpp need no game
+enable_language(CXX)
+add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp)
+target_include_directories(st_mods_core PUBLIC port/mods port/include)
+target_link_libraries(st_mods_core PUBLIC st_cjson)
+set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
 add_library(st_platform STATIC
     port/platform/menu_sound.c
     port/platform/menu_sound_finish.c
@@ -681,10 +693,6 @@ if(ST_SDL3)
     set_property(SOURCE port/ui/menu_fonts.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/third_party/rmlui/Source/Core")
     target_link_libraries(st_platform PUBLIC st_rmlui)
-    # cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice
-    add_library(st_cjson STATIC third_party/cjson/cJSON.c)
-    target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
-    target_compile_options(st_cjson PRIVATE -w -O2)
     # the release check's kept answer (update.json) and the request for an update (update-request.json): the
     # launcher's (launcher/update_check.h, update_request.h), read and written by the game too
     add_library(st_update_core STATIC launcher/update_check.cpp launcher/update_request.cpp)
@@ -734,6 +742,9 @@ if(ST_ASAN)
         "ST_UBSAN_SUPPRESSIONS=\"${CMAKE_SOURCE_DIR}/tools/sanitizers/ubsan.supp\"")
 endif()
 target_include_directories(st_platform PRIVATE port/audio)
+target_sources(st_platform PRIVATE port/mods/mods.cpp)
+set_source_files_properties(port/mods/mods.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+target_link_libraries(st_platform PUBLIC st_mods_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
 target_link_libraries(st_platform PUBLIC Threads::Threads)
@@ -823,16 +834,14 @@ target_include_directories(st_control_schemes_test PRIVATE port/include)
 target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
 add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
 # the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
-# mods (port/mods): the parts that need no game, C++20
-enable_language(CXX)
-add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/disc_files.cpp)
-target_include_directories(st_mods_core PUBLIC port/mods port/include)
-set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
 add_executable(st_mods_archive_test port/mods/tests/test_archive.cpp)
 target_link_libraries(st_mods_archive_test PRIVATE st_mods_core)
 set_target_properties(st_mods_archive_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_mods_archive_test COMMAND st_mods_archive_test)
+add_executable(st_mods_list_test port/mods/tests/test_mod_list.cpp)
+target_link_libraries(st_mods_list_test PRIVATE st_mods_core)
+set_target_properties(st_mods_list_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_mods_list_test COMMAND st_mods_list_test)
 # mods' files on a made-up disc; with the game's (st_mods_disc below), every archive of it
 add_executable(st_mods_disc_test port/mods/tests/test_disc_files.cpp port/platform/disc.c)
 target_link_libraries(st_mods_disc_test PRIVATE st_mods_core)
@@ -1354,13 +1363,20 @@ if(ST_SDL3)
     st_disc_test(setup_presets COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
+    # the Mods section, with tools/mods_test's mods: what is said of each, and its picture
+    st_disc_test(player_menu_mods COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --mods ${CMAKE_SOURCE_DIR}/tools/mods_test --max-vblanks 460 --renderer native --window 1280x720
+        --render-settings none --ui-open mods --ui-shot mods@440 --ui-shot-dir ${CMAKE_BINARY_DIR}/test_render)
+    set_tests_properties(player_menu_mods PROPERTIES PASS_REGULAR_EXPRESSION
+        "another-game: This mod is for another game.\n.*needs-another: It needs not-here, which is not on.\n.*plain 1.2\n.*with-code: off\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|Sanitizer")
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
     # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: mods, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish

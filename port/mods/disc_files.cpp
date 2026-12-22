@@ -163,6 +163,19 @@ std::string put_member(const std::string &name, int member, std::vector<std::uin
     return "";
 }
 
+// For C: malloc'd, NULL when there is nothing
+unsigned char *handed_out(const std::optional<std::vector<std::uint8_t>> &data, std::size_t *size) {
+    if (!data || data->empty()) {
+        return nullptr;
+    }
+    auto *out = static_cast<unsigned char *>(std::malloc(data->size()));
+    if (out != nullptr) {
+        std::memcpy(out, data->data(), data->size());
+        *size = data->size();
+    }
+    return out;
+}
+
 } // namespace
 
 extern "C" int port_disc_put_member(const char *archive, int member, const void *data, size_t size, int checksum_added,
@@ -199,13 +212,17 @@ extern "C" unsigned char *port_disc_read_member(const char *archive, int member,
         const auto at = 2 + static_cast<std::size_t>(entry) * 2;
         return static_cast<unsigned>((*table)[at]) | static_cast<unsigned>((*table)[at + 1]) << 8;
     };
-    const auto data = read_sectors(lba + start(member), start(member + 1) - start(member));
-    auto *out = data && !data->empty() ? static_cast<unsigned char *>(std::malloc(data->size())) : nullptr;
-    if (out != nullptr) {
-        std::memcpy(out, data->data(), data->size());
-        *size = data->size();
+    return handed_out(read_sectors(lba + start(member), start(member + 1) - start(member)), size);
+}
+
+extern "C" unsigned char *port_disc_read_original(const char *archive, int member, size_t *size) {
+    *size = 0;
+    const std::string name = archive_name(archive);
+    if (const Changed *c = find_changed(name)) {
+        return handed_out(disc_member(*c, member), size);
     }
-    return out;
+    const auto on_disc = open_archive(name);
+    return on_disc ? handed_out(disc_member(*on_disc, member), size) : nullptr;
 }
 
 extern "C" void port_disc_files_forget(void) {

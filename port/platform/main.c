@@ -11,6 +11,7 @@
 #include <libgen.h> /* dirname, basename */
 #endif
 
+#include <port/mods.h>
 #include <port/asan.h>
 #include <port/controls.h>
 #include <port/disc.h>
@@ -95,6 +96,7 @@ static void usage(void) {
         "  --data-status     the data folder and the remembered disc, and whether it is still the game's\n"
         "  --check-disc PATH is PATH the game's disc (Shadow Tower, SLUS-00863); if so, remember it\n");
     fputs(audio_usage(), stderr);
+    fputs(port_mods_usage(), stderr);
     fputs(port_state_usage(), stderr);
     fputs(port_quick_usage(), stderr);
     fputs(port_save_slot_usage(), stderr);
@@ -276,6 +278,7 @@ static void port_programs_run_entry(void) {
 
 int main(int argc, char **argv) {
     const char *dump_names = NULL;
+    const char *mod_changes = NULL;
     int card_given[2] = {0, 0}; /* --card, --card2 was given (a file, or none) */
 
     if (getenv("ZEPTAR_LAUNCHER") != NULL) {
@@ -363,6 +366,8 @@ int main(int argc, char **argv) {
             port_options.dump_frames = argv[++i];
         } else if (strcmp(arg, "--dump-every") == 0 && i + 1 < argc) {
             port_options.dump_every = (int)strtol(argv[++i], NULL, 10);
+        } else if (strcmp(arg, "--mod-changes") == 0 && i + 1 < argc) {
+            mod_changes = argv[++i];
         } else if (strcmp(arg, "--dump-names") == 0 && i + 1 < argc) {
             dump_names = argv[++i];
         } else if (strcmp(arg, "--card") == 0 && i + 1 < argc) {
@@ -394,6 +399,8 @@ int main(int argc, char **argv) {
             /* port/platform/fx_test.c: --fx-test */
         } else if (port_stats_parse_option(argc, argv, &i)) {
             /* port/stats/stats_options.c: --stats-test, --stats-log */
+        } else if (port_mods_parse_option(argc, argv, &i)) {
+            /* port/mods/mods.cpp: --mods */
         } else if (port_state_parse_option(argc, argv, &i)) {
             /* port/platform/savestate.c: --load-state, --save-state-at, --build-id */
         } else if (audio_parse_option(argc, argv, &i)) {
@@ -433,6 +440,10 @@ int main(int argc, char **argv) {
     if (port_disc_open(port_options.disc) != 0) {
         return 1;
     }
+    if (mod_changes != NULL) {
+        return port_mods_make_changes(mod_changes) == 0 ? 0 : 1;
+    }
+    port_mods_open(port_options.headless); /* (before anything reads the disc's files) */
     /* the names list (port/platform/names.c): read off the disc, no game run */
     if (dump_names != NULL) {
         if (st_names_load() != 0 || st_names_dump(dump_names) != 0) {

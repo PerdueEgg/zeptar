@@ -1,0 +1,241 @@
+// Mods applied to the game at start (port/include/port/mods.h). Main thread.
+#include <port/mods.h>
+
+#include <port/disc_files.h>
+#include <port/host.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../platform/data_dir.h"
+#include "delta.hpp"
+#include "mod_list.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace port::mods;
+
+struct Loaded {
+    std::string given;  // --mods, "" none
+    std::string folder; // "" no mods
+    fs::path choices_file;
+    Choices choices;
+    std::vector<Mod> mods;
+    std::vector<std::string> problems;    // by mod, as the Mods page shows them
+    std::vector<std::string> replaced_by; // by mod
+    std::uint64_t fingerprint = 0;
+};
+
+Loaded &loaded() {
+    static Loaded state;
+    return state;
+}
+
+fs::path data_folder() {
+    std::array<char, 1100> path{};
+    port_data_folder(path.data(), path.size(), nullptr, 1);
+    return fs::path(path.data());
+}
+
+struct Freed {
+    void operator()(unsigned char *bytes) const { std::free(bytes); }
+};
+
+// What the file puts in the archive; empty with `problem` when it cannot be used
+std::vector<std::uint8_t> contents(const MemberFile &file, std::string &problem) {
+    auto bytes = read_file(file.path, kMostMemberBytes);
+    if (!bytes || bytes->empty()) {
+        problem = "it cannot be read";
+        return {};
+    }
+    if (file.path.extension() != ".delta") {
+        return std::move(*bytes);
+    }
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> now(port_disc_read_original(file.archive.c_str(), file.member, &size));
+    return apply_delta({now.get(), size}, *bytes, problem).value_or(std::vector<std::uint8_t>());
+}
+
+// The files of every mod that is used, the later over the earlier
+class Applied {
+public:
+    void apply(std::size_t mod) {
+        std::vector<std::string> problems;
+        const std::vector<MemberFile> files = member_files(loaded().mods[mod], problems);
+        for (const std::string &problem : problems) {
+            say(mod, problem);
+        }
+        for (const MemberFile &file : files) {
+            put(mod, file);
+        }
+    }
+
+private:
+    struct Owner {
+        std::string archive;
+        int member;
+        std::size_t mod;
+    };
+
+    void put(std::size_t mod, const MemberFile &file) {
+        const std::string what = file.archive + " " + std::to_string(file.member);
+        const auto before = std::find_if(owners_.begin(), owners_.end(), [&file](const Owner &owner) {
+            return owner.archive == file.archive && owner.member == file.member;
+        });
+        std::string problem;
+        const std::vector<std::uint8_t> data = contents(file, problem);
+        if (problem.empty()) {
+            std::array<char, 200> why{};
+            port_disc_put_member(file.archive.c_str(), file.member, data.data(), data.size(), 1, why.data(), why.size());
+            problem = why.data();
+        }
+        if (!problem.empty()) {
+            say(mod, what + " is left out: " + problem);
+            return;
+        }
+        loaded().fingerprint = hash_of(data, hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, loaded().fingerprint));
+        if (before == owners_.end()) {
+            owners_.push_back({file.archive, file.member, mod});
+        } else {
+            port_log("[mods]   %s is used, not the one from %s\n", what.c_str(), loaded().mods[before->mod].id.c_str());
+            loaded().replaced_by[before->mod] = loaded().mods[mod].name;
+            before->mod = mod;
+        }
+    }
+
+    static void say(std::size_t mod, const std::string &problem) {
+        port_log("[mods]   %s\n", problem.c_str());
+        std::string &all = loaded().problems[mod];
+        all += (all.empty() ? "" : "\n") + problem;
+    }
+
+    std::vector<Owner> owners_;
+};
+
+std::string why_not_used(const Mod &mod) {
+    switch (mod.standing) {
+    case Standing::other_game:
+        return "This mod is for another game.";
+    case Standing::unreadable:
+        return "Its mod.json is missing or cannot be read.";
+    case Standing::needs_other:
+        return "It needs " + mod.missing + ", which is not on.";
+    case Standing::used:
+    case Standing::off:
+        break;
+    }
+    return "";
+}
+
+bool chosen_on(const Mod &mod) {
+    const auto choice = loaded().choices.find(mod.id);
+    return choice != loaded().choices.end() ? choice->second : !mod.has_code;
+}
+
+bool can_use(const Mod &mod) { return mod.standing != Standing::other_game && mod.standing != Standing::unreadable; }
+
+} // namespace
+
+extern "C" int port_mods_parse_option(int argc, char **argv, int *i) {
+    if (std::strcmp(argv[*i], "--mods") != 0 || *i + 1 >= argc) {
+        return 0;
+    }
+    loaded().given = argv[++*i];
+    return 1;
+}
+
+extern "C" const char *port_mods_usage(void) {
+    return "mods (docs/MODS.md):\n"
+           "  --mods DIR|none   the mods folder (default with a window: mods in the data folder; headless: none)\n"
+           "  --mod-changes ARCHIVE:MEMBER:FILE:OUT  write FILE as its differences from the disc's, then exit\n";
+}
+
+extern "C" void port_mods_open(int headless) {
+    Loaded &state = loaded();
+    if (state.given == "none" || (state.given.empty() && headless)) {
+        return;
+    }
+    state.choices_file = data_folder() / "mods.json";
+    state.choices = read_choices(state.choices_file);
+    state.folder = state.given.empty() ? (data_folder() / "mods").string() : state.given;
+    if (state.given.empty()) {
+        std::error_code error; // (one that cannot be made has no mods)
+        fs::create_directories(state.folder, error);
+    }
+    state.mods = read_mods(state.folder, state.choices);
+    state.problems.resize(state.mods.size());
+    state.replaced_by.resize(state.mods.size());
+    Applied applied;
+    for (std::size_t i = 0; i < state.mods.size(); i++) {
+        const Mod &mod = state.mods[i];
+        if (mod.standing != Standing::used) {
+            state.problems[i] = why_not_used(mod);
+            port_log("[mods] %s: %s\n", mod.id.c_str(), mod.standing == Standing::off ? "off" : state.problems[i].c_str());
+            continue;
+        }
+        port_log("[mods] %s %s\n", mod.id.c_str(), mod.version.c_str());
+        applied.apply(i);
+    }
+}
+
+extern "C" int port_mods_make_changes(const char *what) {
+    const std::string text = what;
+    const std::size_t archive_end = text.find(':');
+    const std::size_t member_end = archive_end == std::string::npos ? archive_end : text.find(':', archive_end + 1);
+    const std::size_t file_end = text.rfind(':'); // (a Windows path of FILE has a ":" of its own; OUT may not)
+    if (member_end == std::string::npos || file_end <= member_end) {
+        port_log("[mods] --mod-changes ARCHIVE:MEMBER:FILE:OUT\n");
+        return -1;
+    }
+    const std::string archive = text.substr(0, archive_end);
+    const std::string number = text.substr(archive_end + 1, member_end - archive_end - 1);
+    const auto made = read_file(text.substr(member_end + 1, file_end - member_end - 1), kMostMemberBytes);
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> original(
+        port_disc_read_original(archive.c_str(), static_cast<int>(std::strtol(number.c_str(), nullptr, 10)), &size));
+    if (!made || original == nullptr) {
+        port_log("[mods] %s\n", made ? "the disc has no such member" : "the file cannot be read");
+        return -1;
+    }
+    const std::vector<std::uint8_t> changes = make_delta({original.get(), size}, *made);
+    std::ofstream out(text.substr(file_end + 1), std::ios::binary);
+    out.write(reinterpret_cast<const char *>(changes.data()), static_cast<std::streamsize>(changes.size()));
+    out.close();
+    port_log("[mods] %s %s: %zu bytes, %zu of them changes\n", archive.c_str(), number.c_str(), made->size(), changes.size());
+    return out ? 0 : -1;
+}
+
+extern "C" unsigned long long port_mods_fingerprint(void) { return loaded().fingerprint; }
+
+extern "C" const char *port_mods_folder(void) { return loaded().folder.c_str(); }
+
+extern "C" int port_mods_count(void) { return static_cast<int>(loaded().mods.size()); }
+
+extern "C" PortMod port_mods_get(int index) {
+    const auto at = static_cast<std::size_t>(index);
+    const Mod &mod = loaded().mods.at(at);
+    return {mod.id.c_str(), mod.name.c_str(), mod.version.c_str(), mod.author.c_str(), mod.description.c_str(),
+            can_use(mod) && chosen_on(mod) ? 1 : 0, mod.standing == Standing::used ? 1 : 0, can_use(mod) ? 1 : 0,
+            loaded().problems[at].c_str(), loaded().replaced_by[at].c_str()};
+}
+
+extern "C" int port_mods_set_on(int index, int on) {
+    Loaded &state = loaded();
+    state.choices[state.mods.at(static_cast<std::size_t>(index)).id] = on != 0;
+    return write_choices(state.choices_file, state.choices) ? 0 : -1;
+}
+
+extern "C" int port_mods_restart_needed(void) {
+    const auto &mods = loaded().mods;
+    return std::any_of(mods.begin(), mods.end(), [](const Mod &mod) {
+        return can_use(mod) && chosen_on(mod) == (mod.standing == Standing::off);
+    }) ? 1 : 0;
+}
