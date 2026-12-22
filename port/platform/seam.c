@@ -58,7 +58,7 @@ int port_seam_available(void) {
 }
 
 int port_geometry_fixes(void) {
-    return render_settings.geometry_fixes > 0 && !render_settings.ps1_look;
+    return render_settings.geometry_fixes > 0 && render_settings.mode == RENDER_NATIVE && !render_settings.ps1_look;
 }
 
 int port_seam_sight(int near, int far) {

@@ -19,7 +19,8 @@ is moved too: the block is given a copy of its collision part, with those vertic
 empty (255 down), the copy's vertices past the collision file's end in its buffer. Whether a block has its copy is in its
 own record, so turning the setting off, a load or a quick load leaves nothing behind (`st_render_fix_floors`, once a frame). A
 door swaps its two blocks' parts (its shut and open make): a copy's slot that went over to the other block is given
-back as the fix's part there, and the renderer draws a slot as its fix's part.
+back as the fix's part there, and the renderer draws a slot as its fix's part. The automap reads a slot in a door's run as
+its fix's part too, to tell the door open from shut (`map_records`, game/st_automap.c).
 
 | Where | What |
 | --- | --- |
