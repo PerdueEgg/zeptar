@@ -19,6 +19,7 @@ Folders whose name starts with `.` or `_` are passed over.
 | --- | --- |
 | `game` | `"zeptar"`, always. A mod that says another game, or none, is left out |
 | `name`, `version`, `author`, `description` | shown to the player |
+| `script` | the whole mod's script, in its folder: `scripts/main.gd` ([Scripts](#scripts)) |
 | `needs` | folder names of mods that must be on too; they are applied first |
 | `after` | folder names of mods applied first when they are on |
 
@@ -69,7 +70,46 @@ two change the same field, the later mod's is used.
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
 and an item numbered under 266 can be picked up once in a game.
 
+## Scripts
+
+A mod's scripts are GDScript, run by Godot's own engine (`libverdot`, beside the program), which is loaded only when a mod
+that is on has a `.gd` file. Each script extends one of the classes in `verdot/addons/verdot/zeptar/api`:
+
+| Given to | Where | Extends |
+| --- | --- | --- |
+| the whole mod | `script` in `mod.json` | `ZeptarModBehavior` |
+| an item | `"behaviour": "scripts/sword.gd"` of an `item_types` record in `shared.json` | `ZeptarItemBehavior` |
+| a kind of creature in an area, or one creature | the same of a `creature_types` or `creatures` record in `maps/017.json` | `ZeptarCreatureBehavior` |
+| an object | the same of an `objects` record | `ZeptarObjectBehavior` |
+
+```gdscript
+extends ZeptarItemBehavior # a sword that heals a tenth of what it takes
+
+func on_hit(hit: ZeptarHit) -> void:
+	player.heal(hit.damage / 10)
+```
+
+- `game`, `player` and `save` are there in every behaviour. The classes' own comments say what each function does.
+- `save` is the mod's own dictionary, kept in the save.
+- Scripts share code with `preload("shared.gd")`; one that says `class_name` is refused, as those names are shared by every mod.
+- The game waits while a script runs. One that runs for 2 seconds is stopped, and one with 5 errors is off until the next
+  start. The log has every error, with its line.
+- What a script does itself does not call scripts again (`creature.hurt` calls no `on_hurt`); deaths and creatures coming
+  are told at the next frame whoever caused them.
+- With `--watch-scripts` a script changed on disk is loaded again while the game runs, `save` kept.
+- `--invincible` keeps the player from being hurt, for trying an area out.
+
+A mod's code can do what any program can: turn on only mods from people you trust.
+
+How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` runs Godot on a thread of its own while the
+game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
+(the `mods_scripts` test) runs mods that use them.
+
 ## Saves
 
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,
 so it loads only with the same mod files; otherwise F4 loads the quick save.
+
+What scripts keep in `save` is the last part of the save file (`port/platform/mods_part.h`), for save points, quick saves and
+exact states alike. A save loads the same without the mod, and saving again without it keeps the mod's part. The game's own
+memory card screens (`--card`) do not keep it.

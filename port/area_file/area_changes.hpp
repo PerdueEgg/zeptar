@@ -13,9 +13,20 @@
 
 namespace port::area {
 
-// Makes the changes; those that cannot be made are left out, with a line each in `problems`. false: not such a file.
-// `disc`: the area with no mod's changes, which the new records are copies from.
-bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vector<std::string> &problems);
+// A record given a script of the mod's ("behaviour": "scripts/maid.gd")
+struct Behaviour {
+    std::string list; // "creatures", "objects", "creature_types", "item_types"
+    int number;       // its place in the list
+    std::string script;
+};
+struct Changed {
+    bool read = false;                 // false: it is not a file of changes
+    std::vector<std::string> problems; // a line for each change that cannot be made and is left out
+    std::vector<Behaviour> behaviours;
+};
+
+// Makes the changes. `disc`: the area with no mod's changes, which the new records are copies from.
+Changed apply_changes(Area &area, const Area &disc, std::string_view json);
 
 // Names for the editor, from the disc's own text; "" when there is none
 struct Names {

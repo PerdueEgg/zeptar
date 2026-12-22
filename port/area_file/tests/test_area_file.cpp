@@ -17,6 +17,8 @@ using Bytes = std::vector<std::uint8_t>;
 
 namespace {
 
+constexpr std::size_t kBlockListBytes = std::size_t{512} * 12;
+
 int failures;
 
 #define CHECK(condition)                                                                                               \
@@ -54,7 +56,7 @@ Bytes made_shared() {
 
 // Blocks 1 (cell 64, 64, 64), 2 (east of it) and 3 (a floor over 1), a creature and an object in 1
 Area made_area() {
-    auto area = Area::open(Bytes(512 * 12), made_tables(), made_shared());
+    auto area = Area::open(Bytes(kBlockListBytes), made_tables(), made_shared());
     CHECK(area.has_value());
     if (!area) {
         std::exit(1);
@@ -96,51 +98,52 @@ void moving() {
 void changing() {
     Area area = made_area();
     const Area disc = area;
-    std::vector<std::string> problems;
-    CHECK(apply_changes(area, disc, R"({"format": 1,
+    const auto apply = [&area, &disc](std::string_view json) { return apply_changes(area, disc, json); };
+    Changed made = apply(R"({"format": 1,
         "changed": {"creatures": {"0": {"position": [266250, 262144, 262144], "facing": 1024, "drop_items": [1, 2, 65535]}},
                     "item_types": {"5": {"bonus_kind_0": 3, "bonus_amount_0": 9, "weight": 500}}},
-        "added": {"objects": [{"copy_of": 0, "position": [262144, 262144, 262200]}]}})", problems));
-    CHECK(problems.empty());
+        "added": {"objects": [{"copy_of": 0, "position": [262144, 262144, 262200], "behaviour": "a.gd"}]}})");
+    CHECK(made.read && made.problems.empty());
+    CHECK(made.behaviours.size() == 1 && made.behaviours[0].list == "objects" && made.behaviours[0].number == 1 &&
+          made.behaviours[0].script == "a.gd"); // (the place the new one was given)
     CHECK(value(area, "creatures", 0, "block") == 2 && value(area, "creatures", 0, "drop_items", 1) == 2);
     CHECK(value(area, "item_types", 5, "bonus_kind_0") == 3 && value(area, "item_types", 5, "bonus_amount_0") == 9);
     CHECK(value(area, "objects", 1, "type") == 38 && value(area, "objects", 1, "offset", 2) == 56);
 
-    CHECK(apply_changes(area, disc, R"({"format": 1, "removed": {"objects": [0]}, "added": {"objects": [{"copy_of": 0}]}})", problems));
-    CHECK(problems.empty() && value(area, "objects", 0, "type") == 38); // (a copy of the one taken away, in its place)
+    made = apply(R"({"format": 1, "removed": {"objects": [0]}, "added": {"objects": [{"copy_of": 0}]}})");
+    CHECK(made.read && made.problems.empty() && value(area, "objects", 0, "type") == 38); // (a copy of the one taken away, in its place)
 
     // each of these is left out and said, and the rest is still made
-    CHECK(apply_changes(area, disc, R"({"format": 1,
+    made = apply(R"({"format": 1,
         "changed": {"creatures": {"99": {}, "0x": {}, "0": {"facing": 70000, "nothing": 1, "position": [1, 2], "type": 1.5,
-                                  "drop_items": [1], "spawn_cost": 7}}, "nowhere": {}},
+                                  "drop_items": [1], "spawn_cost": 7}}, "nowhere": {}, "blocks": {"1": {"behaviour": "a.gd"}}},
         "removed": {"blocks": [1], "creatures": [64, "a"]},
-        "added": {"creatures": [{"copy_of": 70}], "items": [{}], "blocks": [{"copy_of": 1}]}})", problems));
-    CHECK(problems.size() == 14 && value(area, "creatures", 0, "spawn_cost") == 7);
+        "added": {"creatures": [{"copy_of": 70}], "items": [{}], "blocks": [{"copy_of": 1}]}})");
+    CHECK(made.read && made.problems.size() == 15 && made.behaviours.empty() && value(area, "creatures", 0, "spawn_cost") == 7);
     for (const char *wrong : {"", "[]", "{}", "{\"format\": 2}", "{\"format\": 1"}) {
-        CHECK(!apply_changes(area, disc, wrong, problems));
+        CHECK(!apply(wrong).read);
     }
-    problems.clear();
-    CHECK(apply_changes(area, disc, R"({"format": 1, "changed": 5, "removed": {"items": {"a": 1}}, "added": {"items": 7}})", problems));
+    CHECK(apply(R"({"format": 1, "changed": 5, "removed": {"items": {"a": 1}}, "added": {"items": 7}})").read);
 
-    problems.clear(); // more than there is room for
+    // more than there is room for
     std::string many = R"({"format": 1, "added": {"creatures": [{"copy_of": 0})";
     for (int i = 0; i < 60; i++) {
         many += R"(,{"copy_of": 0})";
     }
-    CHECK(apply_changes(area, disc, many + "]}}", problems) && problems.size() == 1);
+    CHECK(apply(many + "]}}").problems.size() == 1);
     CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
 }
 
 void damaged() {
     const Bytes tables = made_tables(), shared = made_shared();
     CHECK(Area::open({}, {}, shared).has_value());
-    CHECK(!Area::open(Bytes(100), tables, shared) && !Area::open(Bytes(512 * 12), {}, shared) && !Area::open({}, {}, Bytes(3)));
+    CHECK(!Area::open(Bytes(100), tables, shared) && !Area::open(Bytes(kBlockListBytes), {}, shared) && !Area::open({}, {}, Bytes(3)));
     for (std::size_t size = 1; size < 11264 + 4800 + 7200 + 8400 + 768; size += 97) {
-        CHECK(!Area::open(Bytes(512 * 12), Bytes(tables.begin(), tables.begin() + static_cast<std::ptrdiff_t>(size)), shared));
+        CHECK(!Area::open(Bytes(kBlockListBytes), Bytes(tables.begin(), tables.begin() + static_cast<std::ptrdiff_t>(size)), shared));
     }
     Bytes wrong = tables;
     wrong[3] = 0xFF; // a section longer than the file
-    CHECK(!Area::open(Bytes(512 * 12), wrong, shared));
+    CHECK(!Area::open(Bytes(kBlockListBytes), wrong, shared));
     CHECK(export_json(made_area(), 17, {}).find("\"position\":[262154,262144,262124]") != std::string::npos);
 }
 

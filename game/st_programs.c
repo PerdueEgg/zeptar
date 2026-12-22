@@ -26,6 +26,7 @@
 #include <port/images.h>
 #include <port/programs.h>
 #include <port/replay.h>
+#include <port/scripts.h>
 #include <audio.h>
 
 enum {
@@ -132,6 +133,7 @@ _Noreturn void port_programs_run(void) {
             port_exit(0, "program reached");
         }
         if (program == PROGRAM_ST) {
+            port_scripts_game_loaded(NULL); /* (a save, if one is chosen, is read after this) */
             run_st();
         } else if (program < PROGRAM_COUNT && frontend[program].main != NULL && !port_options.skip_frontend) {
             run_frontend(program, frontend_runs++);

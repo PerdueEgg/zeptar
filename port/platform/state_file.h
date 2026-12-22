@@ -38,8 +38,9 @@ uint64_t state_hash(uint64_t hash, const void *data, size_t size);
 /* reads only the header: 1 when it is a save state's (any version) */
 int state_read_header(const char *path, StateHeader *header);
 /* Writes header and body to path (through path.part, replaced at the end, so the old file stays
- * if anything fails); sets header->body_size/body_hash. 1 when written. */
-int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size);
+ * if anything fails); sets header->body_size/body_hash. mods: what the mods keep (mods_part.h), NULL nothing. 1 when
+ * written. */
+int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size, const char *mods);
 /* Reads and unpacks a whole state (any build: the caller checks the build id). NULL, or why it
  * cannot be read; *body is malloc'd. */
 const char *state_read_file(const char *path, StateHeader *header, uint8_t **body);

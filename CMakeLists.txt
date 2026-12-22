@@ -401,6 +401,7 @@ add_library(st_sdk STATIC
     game/st_controls.c
     game/st_menu_mouse.c
     game/st_auto_key.c
+    game/st_scripts.c
     game/st_use_item.c
     game/st_fx_test.c
     game/st_void_hall.c
@@ -586,6 +587,15 @@ target_include_directories(st_area_core PUBLIC port/area_file)
 target_link_libraries(st_area_core PUBLIC st_cjson)
 set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_area_core PRIVATE -Wall -Wextra -Wshadow)
+# mods' scripts (port/scripts, docs/MODS.md "Scripts"), C++20: the project they run in, made of plain files, and Godot run
+# from libverdot, which is loaded only when a mod has scripts
+add_library(st_scripts_core STATIC port/scripts/scripts_project.cpp port/scripts/godot_runtime.cpp)
+target_include_directories(st_scripts_core PUBLIC port/scripts port/include)
+target_include_directories(st_scripts_core SYSTEM PRIVATE third_party/libgodot)
+set_target_properties(st_scripts_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_scripts_core PRIVATE -Wall -Wextra -Wshadow)
+find_package(Threads REQUIRED)
+target_link_libraries(st_scripts_core PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 add_library(st_platform STATIC
     port/platform/menu_sound.c
     port/platform/menu_sound_finish.c
@@ -612,6 +622,7 @@ add_library(st_platform STATIC
     port/platform/sticks.c
     port/platform/save_slots.c
     port/platform/save_file.c
+    port/platform/mods_part.c
     port/platform/saves.c
     port/platform/gameplay.c
     port/platform/fx_test.c
@@ -749,9 +760,9 @@ if(ST_ASAN)
         "ST_UBSAN_SUPPRESSIONS=\"${CMAKE_SOURCE_DIR}/tools/sanitizers/ubsan.supp\"")
 endif()
 target_include_directories(st_platform PRIVATE port/audio)
-target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp)
-set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
-target_link_libraries(st_platform PUBLIC st_mods_core st_area_core)
+target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp)
+set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
 target_link_libraries(st_platform PUBLIC Threads::Threads)
@@ -763,6 +774,33 @@ target_link_libraries(zeptar PRIVATE st_sdk st_gte st_mdec st_movie st_platform 
 # the first definition takes every reference. The st_duplicates test allows only those.
 set(ST_ALLOWED_DUPLICATES game_exit_request overlay_area_hooks)
 target_link_options(zeptar PRIVATE -Wl,--allow-multiple-definition)
+# What the mods' scripts need beside the program: the API's GDScript in verdot/, as the editor has it, and libverdot when
+# there is one (third_party/verdot/runtime builds it; without it mods' scripts are off, and the log says so)
+set(ST_VERDOT_SOURCE ${CMAKE_SOURCE_DIR}/third_party/verdot CACHE PATH "Verdot's source")
+set(ST_VERDOT_API_FOLDER ${ST_VERDOT_SOURCE}/godot/addons/verdot/zeptar/api)
+if(NOT EXISTS ${ST_VERDOT_API_FOLDER}/scripts_main.gd)
+    message(FATAL_ERROR "${ST_VERDOT_SOURCE} has no Zeptar scripts: run git submodule update --init")
+endif()
+file(GLOB ST_VERDOT_API CONFIGURE_DEPENDS ${ST_VERDOT_API_FOLDER}/*.gd)
+if(WIN32)
+    set(ST_VERDOT_LIBRARY windows/libverdot.dll)
+else()
+    set(ST_VERDOT_LIBRARY linux/libverdot.so)
+endif()
+set(ST_VERDOT_PREBUILT ${CMAKE_SOURCE_DIR}/out/verdot CACHE PATH "where libverdot is: linux/libverdot.so, windows/libverdot.dll")
+set(ST_VERDOT_OUT ${CMAKE_CURRENT_BINARY_DIR}/verdot)
+set(ST_VERDOT_COPY
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${ST_VERDOT_OUT}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_VERDOT_OUT}/addons/verdot/zeptar/api
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_API} ${ST_VERDOT_OUT}/addons/verdot/zeptar/api)
+if(EXISTS ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY})
+    get_filename_component(ST_VERDOT_LIBRARY_FOLDER ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} DIRECTORY)
+    list(APPEND ST_VERDOT_COPY
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} ${CMAKE_CURRENT_BINARY_DIR}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_LIBRARY_FOLDER}/GODOT_LICENSE.txt ${ST_VERDOT_OUT})
+endif()
+add_custom_target(st_verdot_files ALL ${ST_VERDOT_COPY})
+add_dependencies(zeptar st_verdot_files)
 # The ASan build wraps the game's block heap (game/st_asan_heap.c): each call keeps the shadow in step
 if(ST_ASAN)
     foreach(fn heap_init heap_alloc heap_free heap_compact heap_find_free heap_block_release heap_merge_free
@@ -810,7 +848,7 @@ if(ST_SDL3 AND ST_LAUNCHER)
 endif()
 
 # st_state_tool: looks into save state files (tools/state_tool.c, docs/SAVE_STATES.md)
-add_executable(st_state_tool tools/state_tool.c port/platform/state_file.c port/platform/lz4_block.c)
+add_executable(st_state_tool tools/state_tool.c port/platform/state_file.c port/platform/mods_part.c port/platform/lz4_block.c)
 target_include_directories(st_state_tool PRIVATE port/include)
 target_compile_options(st_state_tool PRIVATE -Wall -Wextra)
 # the on-screen line the save states' messages use (port/platform/osd.c)
@@ -849,6 +887,13 @@ add_executable(st_mods_list_test port/mods/tests/test_mod_list.cpp)
 target_link_libraries(st_mods_list_test PRIVATE st_mods_core)
 set_target_properties(st_mods_list_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME st_mods_list_test COMMAND st_mods_list_test)
+add_executable(st_mods_part_test port/platform/tests/test_mods_part.c port/platform/mods_part.c)
+target_compile_options(st_mods_part_test PRIVATE -Wall -Wextra)
+add_test(NAME st_mods_part_test COMMAND st_mods_part_test ${CMAKE_CURRENT_BINARY_DIR}/mods_part_test.tmp)
+add_executable(st_scripts_project_test port/scripts/tests/test_scripts_project.cpp)
+target_link_libraries(st_scripts_project_test PRIVATE st_scripts_core)
+set_target_properties(st_scripts_project_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_scripts_project_test COMMAND st_scripts_project_test ${CMAKE_CURRENT_BINARY_DIR}/scripts_project_test)
 # mods' files on a made-up disc; with the game's (st_mods_disc below), every archive of it
 add_executable(st_mods_disc_test port/mods/tests/test_disc_files.cpp port/platform/disc.c)
 target_link_libraries(st_mods_disc_test PRIVATE st_mods_core)
@@ -1001,6 +1046,13 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_area)
 st_disc_test(area_export COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export 17:${CMAKE_BINARY_DIR}/test_area)
 st_disc_test(area_export_list COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export
     list:${CMAKE_BINARY_DIR}/test_area)
+# the mods' scripts in the game (tools/scripts_test): events, what they ask, saves, an endless one, a reload
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    st_disc_test(mods_scripts COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/scripts_test/run.py
+        --zeptar $<TARGET_FILE:zeptar> --disc ${ST_TEST_DISC} --work ${CMAKE_BINARY_DIR}/test_scripts)
+    set_tests_properties(mods_scripts PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 st_disc_test(st_names_disc COMMAND st_names_test --disc ${ST_TEST_DISC} --dump ${CMAKE_BINARY_DIR}/test_names/names.txt)
 st_disc_test(dump_names COMMAND zeptar --disc ${ST_TEST_DISC} --dump-names ${CMAKE_BINARY_DIR}/test_names/names_cli.txt)
 # the launcher's questions to the game (docs/LAUNCHER.md): the disc check on the retail disc and on a file that is

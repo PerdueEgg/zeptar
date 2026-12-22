@@ -48,6 +48,7 @@
 #include <port/gameplay.h>
 #include <port/host.h>
 #include <port/overlays.h>
+#include <port/script_hooks.h>
 #include <port/names.h>
 #include <port/savestate.h>
 
@@ -95,6 +96,7 @@ void port_hook_examine_object(void *object) {
     s32 saved_result;
     const char *name;
 
+    st_scripts_object_used(index);
     if (!port_auto_key_enabled() || !door_like(b->kind) || b->state != DOOR_STATE_SHUT || lock >= KEYS ||
         inventory.counts[id].count == 0) {
         return;

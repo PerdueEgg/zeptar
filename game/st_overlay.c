@@ -22,6 +22,7 @@
 #include <port/host.h>
 #include <port/images.h>
 #include <port/overlays.h>
+#include <port/script_hooks.h>
 #include <port/gameplay.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
@@ -49,6 +50,9 @@ static void counted_frame_hook(void) {
      * play where the game's own doors and loads run; after an area change the hook of the area
      * left is not called */
     if (st_quick_frame()) {
+        return;
+    }
+    if (st_scripts_frame()) { /* the mods' scripts (game/st_scripts.c); a warp of theirs changed the area */
         return;
     }
     st_auto_key_frame(); /* --auto-key-test's steps (game/st_auto_key.c); none: nothing */

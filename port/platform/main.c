@@ -13,6 +13,8 @@
 
 #include <port/area_export.h>
 #include <port/mods.h>
+#include <port/scripts.h>
+#include <port/script_hooks.h>
 #include <port/asan.h>
 #include <port/controls.h>
 #include <port/disc.h>
@@ -99,6 +101,7 @@ static void usage(void) {
         "  --check-disc PATH is PATH the game's disc (Shadow Tower, SLUS-00863); if so, remember it\n");
     fputs(audio_usage(), stderr);
     fputs(port_mods_usage(), stderr);
+    fputs("  --invincible      the player is not hurt (a fall still kills): for looking at an area from the editor\n", stderr);
     fputs(port_state_usage(), stderr);
     fputs(port_quick_usage(), stderr);
     fputs(port_save_slot_usage(), stderr);
@@ -404,7 +407,8 @@ int main(int argc, char **argv) {
             /* port/platform/fx_test.c: --fx-test */
         } else if (port_stats_parse_option(argc, argv, &i)) {
             /* port/stats/stats_options.c: --stats-test, --stats-log */
-        } else if (port_mods_parse_option(argc, argv, &i)) {
+        } else if (port_mods_parse_option(argc, argv, &i) || port_scripts_parse_option(argc, argv, &i) ||
+                   st_scripts_parse_option(argc, argv, &i)) {
             /* port/mods/mods.cpp: --mods */
         } else if (port_state_parse_option(argc, argv, &i)) {
             /* port/platform/savestate.c: --load-state, --save-state-at, --build-id */
@@ -517,6 +521,7 @@ int main(int argc, char **argv) {
     }
     audio_init(0);
     port_state_check_options();
+    port_scripts_start(); /* (last: a mod's scripts may ask of anything above) */
     /* the game on its own stack, so that save states can take it (port/platform/savestate.c) */
     port_state_run_game(port_programs_run_entry);
 }

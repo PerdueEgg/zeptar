@@ -7,6 +7,7 @@
  * shape (192 x 144 for a 4:3 picture), kept raw (a 16-byte header, then RGBA8): no PNG decoder is needed to show it.
  */
 #include "save_file.h"
+#include "mods_part.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,14 +58,15 @@ void save_file_header(SaveFileHeader *h, int kind, int size, const PortQuickInfo
     h->kind = (uint32_t)kind;
 }
 
-int save_file_write(const char *path, const SaveFileHeader *h, const void *image) {
+int save_file_write(const char *path, const SaveFileHeader *h, const void *image, const char *mods) {
     char tmp[1100];
     FILE *f;
     int ok;
 
     snprintf(tmp, sizeof tmp, "%s.part", path);
     f = fopen(tmp, "wb");
-    ok = f != NULL && fwrite(h, sizeof *h, 1, f) == 1 && fwrite(image, 1, h->image_size, f) == h->image_size;
+    ok = f != NULL && fwrite(h, sizeof *h, 1, f) == 1 && fwrite(image, 1, h->image_size, f) == h->image_size &&
+         mods_part_write(f, mods);
     if (f != NULL && fclose(f) != 0) {
         ok = 0;
     }

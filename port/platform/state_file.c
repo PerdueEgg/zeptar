@@ -1,5 +1,6 @@
 /* The save state file (port/platform/state_file.h). Host code. */
 #include "state_file.h"
+#include "mods_part.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,7 +51,7 @@ static int replace_file(const char *from, const char *to) {
 #endif
 }
 
-int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size) {
+int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size, const char *mods) {
     char temp[1100];
     FILE *file;
     uint8_t *packed = malloc(BLOCK_SIZE + BLOCK_SIZE / 255 + 16);
@@ -84,6 +85,7 @@ int state_write_file(const char *path, StateHeader *header, const uint8_t *body,
     }
     free(packed);
     free(table);
+    ok = ok && mods_part_write(file, mods);
     if (fclose(file) != 0) {
         ok = 0;
     }

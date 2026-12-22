@@ -1,0 +1,37 @@
+/*
+ * What the game tells the mods' scripts (game/st_scripts.c): the decomp's hooks (kf/lib/port_hook.h, "the mods' hooks")
+ * and the port's own calls. Safe to include from game code. With no scripts running each costs a test.
+ */
+#ifndef PORT_SCRIPT_HOOKS_H
+#define PORT_SCRIPT_HOOKS_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct Creature;
+
+/* `lost`: the hit points about to be lost, which may be changed */
+void port_hook_player_hurt(int *lost);
+void port_hook_creature_hurt(struct Creature *e, int kind, int *lost);
+void port_hook_creature_spawned(struct Creature *e);
+void port_hook_creature_gone(struct Creature *e);
+void port_hook_creature_choosing(struct Creature *e);
+/* `result`: game_progress.item_use_result, 1 used up / 2 not */
+void port_hook_item_used(int item, int *result);
+void port_hook_item_picked_up(int item);
+void port_hook_magic_cast(int magic, int hand);
+
+/* (the area's frame hook, st_overlay.c) 1 when a script's warp changed the area: the frame is over */
+int st_scripts_frame(void);
+/* (st_auto_key.c's examine_object) the player used the area's object `index` */
+void st_scripts_object_used(int index);
+
+/* --invincible (the editor's Play Here): the player is never hurt; a fall or a mod can still kill */
+int st_scripts_parse_option(int argc, char **argv, int *i);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

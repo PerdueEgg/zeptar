@@ -86,9 +86,11 @@ Mod read_mod(const fs::path &folder) {
     mod.version = text_of(json.get(), "version");
     mod.author = text_of(json.get(), "author");
     mod.description = text_of(json.get(), "description");
+    mod.script = text_of(json.get(), "script");
     mod.needs = texts_of(json.get(), "needs");
     mod.after = texts_of(json.get(), "after");
-    mod.has_code = cJSON_HasObjectItem(json.get(), "plugin") || has_scripts(folder);
+    mod.has_scripts = has_scripts(folder);
+    mod.has_code = cJSON_HasObjectItem(json.get(), "plugin") || mod.has_scripts;
     return mod;
 }
 
@@ -204,6 +206,12 @@ std::vector<Mod> read_mods(const fs::path &folder, const Choices &choices) {
     std::vector<Mod> mods = in_order(std::move(found));
     check_needs(mods);
     return mods;
+}
+
+bool is_script_path(std::string_view path) {
+    const auto normal = fs::path(path).lexically_normal().generic_string();
+    return path.ends_with(".gd") && normal == path && !path.starts_with('/') && !path.starts_with("..")
+           && path.find_first_of("\\:\"") == std::string_view::npos;
 }
 
 std::vector<MemberFile> member_files(const Mod &mod, std::vector<std::string> &problems) {

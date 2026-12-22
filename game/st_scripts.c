@@ -1,0 +1,938 @@
+/*
+ * The mods' scripts and the game (port/include/port/scripts.h): what happens told to them, from the decomp's hooks
+ * (port/include/port/script_hooks.h) and once a frame of play, and the functions they call.
+ *
+ * A script's call runs on Godot's thread while the game waits, so it reads and changes the game's globals as the game's
+ * own code does; what waits for the disc or a vblank (a warp) is asked for and done at the next frame.
+ *
+ * Creatures are told of by comparing each frame with the last: whatever fills or empties a place in table A (spawns,
+ * area loads, saves, a script's own hurt), the scripts hear of it once. The hooks only add what a frame would miss: one
+ * replaced within it, or choosing what to do before the next.
+ */
+#include <kf/lib/types.h>
+#include <kf/lib/null.h>
+#include <sys/types.h>
+#include <LIBGTE.H>
+#include <game/core/data.h>
+#include <game/area/area.h>
+#include <game/world/vis.h>
+#include <game/world/world_ids.h>
+#include <game/creature/creature.h>
+#include <game/item/item.h>
+#include <game/menu/menu.h>
+#include <game/menu/menu_ids.h>
+#include <game/player/player.h>
+#include <game/player/equip_slots.h>
+#include <game/player/player_ids.h>
+#include <game/sound/sound.h>
+#include <port/host.h>
+#include <port/names.h>
+#include <port/savestate.h>
+#include <port/script_hooks.h>
+#include <port/scripts.h>
+
+#define CREATURES 64
+#define DOORS_FROM 56 /* (the places from here on are doors between areas: no script is told of them) */
+#define LIVES (1 << 24) /* (a handle fits an int) */
+#define OBJECTS 240
+#define AREAS 48
+#define OBJECTS_AN_AREA 256 /* (an object's number: its area * this + its place) */
+#define EVENT_FLAGS 32
+#define LONGEST_FRAME 10     /* vblanks: a longer one had a menu, a talk or a load in it, which is not time in play */
+#define EYES 1600           /* the viewer is this far above its feet */
+#define UNITS_A_METRE 1000.0
+#define TURN 4096
+#define SCRIPT_DONE 255     /* Creature.script_state: no script runs */
+#define SCRIPT_KEPT 240     /* one that is not to be replaced */
+#define NO_OBJECT 0xffff    /* AreaObject.type: a free place */
+
+static struct {
+    int life; /* which creature of this place: in its handle, so an old handle is not the new creature's */
+    int told;          /* the scripts know it */
+    int told_dying;
+} places[CREATURES];
+static int told_area = -1;
+static unsigned int told_vblank;
+static int invincible;
+static int forced_damage = -1; /* a script's hurt(): what creature_take_damage takes, whatever the creature resists */
+static StWarp warp;
+static int warp_asked;
+
+/* ---- What happens ------------------------------------------------------------------------------------------------ */
+
+static int handle_of(int place) {
+    return place + CREATURES * places[place].life;
+}
+
+static PortScriptsInt tell(PortScriptsEvent event, PortScriptsInt a, PortScriptsInt b, PortScriptsInt c, int count, PortScriptsInt otherwise) {
+    PortScriptsInt args[3];
+
+    args[0] = a;
+    args[1] = b;
+    args[2] = c;
+    return port_scripts_event(event, args, count, otherwise);
+}
+
+static int in_play(const Creature *e) {
+    return e->spawn_chance != 0xff &&
+        (e->state == CREATURE_STATE_ACTIVE || e->state == CREATURE_STATE_ACTIVE_NEAR || e->state == CREATURE_STATE_DYING);
+}
+
+static void see_dying(int place) {
+    if (places[place].told && !places[place].told_dying && vis_table_a.entries[place].state == CREATURE_STATE_DYING) {
+        places[place].told_dying = 1;
+        tell(PORT_SCRIPTS_CREATURE_KILLED, handle_of(place), 0, 0, 1, 0);
+    }
+}
+
+static void forget(int place) {
+    if (places[place].told) {
+        places[place].told = 0;
+        tell(PORT_SCRIPTS_CREATURE_GONE, handle_of(place), 0, 0, 1, 0);
+    }
+}
+
+static void meet(int place) {
+    if (!places[place].told && place < DOORS_FROM) {
+        places[place].told = 1;
+        places[place].told_dying = 0;
+        places[place].life = (places[place].life + 1) % LIVES;
+        tell(PORT_SCRIPTS_CREATURE_SPAWNED, handle_of(place), place, vis_table_a.entries[place].type, 3, 0);
+    }
+}
+
+static int place_of(const Creature *e) {
+    return (int)(e - vis_table_a.entries);
+}
+
+static void compare_creatures(void) {
+    int i;
+
+    for (i = 0; i < CREATURES; i++) {
+        if (in_play(&vis_table_a.entries[i])) {
+            meet(i);
+            see_dying(i);
+        } else {
+            forget(i);
+        }
+    }
+}
+
+int st_scripts_frame(void) {
+    unsigned int since = port_vblank_count - told_vblank;
+    int i;
+
+    if (port_scripts_take_game()) {
+        for (i = 0; i < CREATURES; i++) {
+            places[i].told = 0; /* (the scripts have dropped them) */
+        }
+        told_area = -1;
+        since = 0;
+        tell(PORT_SCRIPTS_LOADED, 0, 0, 0, 0, 0);
+    }
+    told_vblank = port_vblank_count;
+    if (since > LONGEST_FRAME) {
+        since = LONGEST_FRAME;
+    }
+    if (area_state.loaded_area != told_area && area_state.loaded_area < AREAS) { /* (AREA_NONE while one loads) */
+        for (i = 0; i < CREATURES; i++) {
+            forget(i);
+        }
+        told_area = area_state.loaded_area;
+        tell(PORT_SCRIPTS_AREA_ENTERED, told_area, 0, 0, 1, 0);
+    }
+    if (told_area >= 0) {
+        compare_creatures();
+    }
+    tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
+    if (warp_asked) {
+        warp_asked = 0;
+        player_warp(&warp, 0);
+        return 1;
+    }
+    return 0;
+}
+
+void port_hook_player_hurt(int *lost) {
+    if (invincible) {
+        *lost = 0;
+    }
+    if (*lost > 0 && viewer.state != VIEWER_STATE_DYING) {
+        *lost = (int)tell(PORT_SCRIPTS_PLAYER_HURT, *lost, 0, 0, 1, *lost);
+    }
+}
+
+void port_hook_creature_hurt(Creature *e, int kind, int *lost) {
+    if (forced_damage >= 0) {
+        *lost = forced_damage;
+        return;
+    }
+    if (places[place_of(e)].told) {
+        *lost = (int)tell(PORT_SCRIPTS_CREATURE_HURT, handle_of(place_of(e)), *lost, kind == 1, 3, *lost);
+    }
+}
+
+void port_hook_creature_spawned(Creature *e) {
+    forget(place_of(e)); /* (another in its place: met at the next frame, when it is whole) */
+}
+
+void port_hook_creature_gone(Creature *e) {
+    forget(place_of(e));
+}
+
+void port_hook_creature_choosing(Creature *e) {
+    if (e->script_state != SCRIPT_KEPT && e->script_state != 0) {
+        meet(place_of(e));
+        if (places[place_of(e)].told) {
+            tell(PORT_SCRIPTS_CREATURE_CHOOSING, handle_of(place_of(e)), 0, 0, 1, 0);
+        }
+    }
+}
+
+void port_hook_item_used(int item, int *result) {
+    *result = (int)tell(PORT_SCRIPTS_ITEM_USED, item, *result, 0, 2, *result);
+}
+
+void port_hook_item_picked_up(int item) {
+    tell(PORT_SCRIPTS_ITEM_PICKED_UP, item, 0, 0, 1, 0);
+}
+
+void port_hook_magic_cast(int magic, int hand) {
+    tell(PORT_SCRIPTS_MAGIC_CAST, magic, hand, 0, 2, 0);
+}
+
+void st_scripts_object_used(int index) {
+    tell(PORT_SCRIPTS_OBJECT_USED, (PortScriptsInt)area_state.loaded_area * OBJECTS_AN_AREA + index, 0, 0, 1, 0);
+}
+
+int st_scripts_parse_option(int argc, char **argv, int *i) {
+    (void)argc;
+    if (__builtin_strcmp(argv[*i], "--invincible") != 0) {
+        return 0;
+    }
+    invincible = 1;
+    return 1;
+}
+
+/* ---- What they ask ----------------------------------------------------------------------------------------------- */
+
+typedef PortScriptsValue Value;
+
+static const char *const kNumber = "it takes a number";
+static const char *const kNoCreature = "that creature is gone";
+static const char *const kNoObject = "that object's area is not the one the player is in";
+static const char *const kNoAttribute = "the attributes are 0 to 13";
+static const char *const kNoItem = "there is no such item";
+
+static void give_int(Value *to, PortScriptsInt number) {
+    to->type = PORT_SCRIPTS_INT;
+    to->number = number;
+}
+
+static void give_bool(Value *to, int yes) {
+    to->type = PORT_SCRIPTS_BOOL;
+    to->number = yes != 0;
+}
+
+static void give_text(Value *to, const char *text) {
+    to->type = PORT_SCRIPTS_TEXT;
+    to->text = text != NULL ? text : "";
+}
+
+/* the game's space has y down, the editor's y up and z the other way (docs/AREA_FILES.md) */
+static void give_place(Value *to, int x, int y, int z) {
+    to->type = PORT_SCRIPTS_VECTOR;
+    to->vector[0] = (float)(x / UNITS_A_METRE);
+    to->vector[1] = (float)(-y / UNITS_A_METRE);
+    to->vector[2] = (float)(-z / UNITS_A_METRE);
+}
+
+/* argument `n` as a whole number from `least` to `most` */
+static int take_int(const Value *args, int count, int n, PortScriptsInt least, PortScriptsInt most, PortScriptsInt *out) {
+    if (n >= count || args[n].type != PORT_SCRIPTS_INT || args[n].number < least || args[n].number > most) {
+        return 0;
+    }
+    *out = args[n].number;
+    return 1;
+}
+
+/* a place in the game's 128 cells each way */
+static int take_place(const Value *args, int count, int n, VECTOR *out) {
+    const double most = 128 * 4096;
+    double at[3];
+    int i;
+
+    if (n >= count || args[n].type != PORT_SCRIPTS_VECTOR) {
+        return 0;
+    }
+    at[0] = args[n].vector[0] * UNITS_A_METRE;
+    at[1] = -args[n].vector[1] * UNITS_A_METRE;
+    at[2] = -args[n].vector[2] * UNITS_A_METRE;
+    for (i = 0; i < 3; i++) {
+        if (!(at[i] >= 0 && at[i] < most)) {
+            return 0;
+        }
+    }
+    out->vx = (int)at[0];
+    out->vy = (int)at[1];
+    out->vz = (int)at[2];
+    return 1;
+}
+
+static Creature *take_creature(const Value *args, int count) {
+    PortScriptsInt handle;
+    int place;
+
+    if (!take_int(args, count, 0, 0, 0x7fffffffffffffff, &handle)) {
+        return NULL;
+    }
+    place = (int)(handle % CREATURES);
+    return places[place].told && handle_of(place) == handle ? &vis_table_a.entries[place] : NULL;
+}
+
+static AreaObject *take_object(const Value *args, int count) {
+    PortScriptsInt number;
+    AreaObject *b;
+
+    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number) ||
+        number / OBJECTS_AN_AREA != area_state.loaded_area || number % OBJECTS_AN_AREA >= OBJECTS) {
+        return NULL;
+    }
+    b = &vis_table_b.entries[number % OBJECTS_AN_AREA];
+    return b->type != NO_OBJECT ? b : NULL;
+}
+
+static const char *notice(const Value *args, int count, Value *result) {
+    (void)result;
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a text";
+    }
+    port_state_notify("%s", args[0].text);
+    return NULL;
+}
+
+static const char *give(const Value *args, int count, Value *result) {
+    PortScriptsInt item, many;
+
+    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item) || !take_int(args, count, 1, 1, 99, &many)) {
+        return "it takes an item and how many, 1 to 99";
+    }
+    while (many-- > 0) {
+        item_add((int)item);
+    }
+    give_int(result, inventory.counts[item].count);
+    return NULL;
+}
+
+static const char *take(const Value *args, int count, Value *result) {
+    PortScriptsInt item, many;
+
+    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item) || !take_int(args, count, 1, 1, 99, &many)) {
+        return "it takes an item and how many, 1 to 99";
+    }
+    if ((PortScriptsInt)inventory.counts[item].count < many) {
+        give_bool(result, 0);
+        return NULL;
+    }
+    while (many-- > 0) {
+        item_take((int)item);
+    }
+    give_bool(result, 1);
+    return NULL;
+}
+
+static const char *count_of(const Value *args, int count, Value *result) {
+    PortScriptsInt item;
+
+    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item)) {
+        return kNoItem;
+    }
+    give_int(result, inventory.counts[item].count);
+    return NULL;
+}
+
+static const char *item_name(const Value *args, int count, Value *result) {
+    PortScriptsInt item;
+
+    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item)) {
+        return kNoItem;
+    }
+    give_text(result, st_names_item((int)item));
+    return NULL;
+}
+
+static const char *area_name(const Value *args, int count, Value *result) {
+    PortScriptsInt area;
+
+    if (!take_int(args, count, 0, 0, AREAS - 1, &area)) {
+        return "there is no such area";
+    }
+    give_text(result, st_names_area((int)area));
+    return NULL;
+}
+
+static const char *attribute_name(const Value *args, int count, Value *result) {
+    PortScriptsInt which;
+
+    if (!take_int(args, count, 0, 0, ATTRIBUTES - 1, &which)) {
+        return kNoAttribute;
+    }
+    give_text(result, st_names_message(0, MSG_ATTR_STRENGTH + (int)which));
+    return NULL;
+}
+
+static const char *area(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_int(result, area_state.loaded_area);
+    return NULL;
+}
+
+static const char *play_sound(const Value *args, int count, Value *result) {
+    PortScriptsInt sound, volume;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, 0x7fff, &sound) || !take_int(args, count, 1, 0, 128, &volume)) {
+        return "it takes a sound and a volume, 0 to 128";
+    }
+    sound_play((int)sound, (int)volume);
+    return NULL;
+}
+
+static const char *flag(const Value *args, int count, Value *result) {
+    PortScriptsInt number;
+
+    if (!take_int(args, count, 0, 0, EVENT_FLAGS - 1, &number)) {
+        return "the game's flags are 0 to 31";
+    }
+    give_bool(result, (game_progress.event_flags.word >> number & 1) != 0);
+    return NULL;
+}
+
+static const char *set_flag(const Value *args, int count, Value *result) {
+    PortScriptsInt number;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, EVENT_FLAGS - 1, &number) || count != 2 || args[1].type != PORT_SCRIPTS_BOOL) {
+        return "it takes a flag, 0 to 31, and true or false";
+    }
+    if (args[1].number) {
+        game_progress.event_flags.word |= 1u << number;
+    } else {
+        game_progress.event_flags.word &= ~(1u << number);
+    }
+    return NULL;
+}
+
+/* (area, where the feet stand, heading): done at the next frame, with the game's own fade and load */
+static const char *warp_to(const Value *args, int count, Value *result) {
+    PortScriptsInt to_area, heading;
+    VECTOR at;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, AREAS - 1, &to_area) || st_names_area((int)to_area) == NULL ||
+        !take_place(args, count, 1, &at) || !take_int(args, count, 2, 0, TURN - 1, &heading)) {
+        return "it takes an area, a place in it and a heading";
+    }
+    at.vy -= EYES;
+    if (at.vy < 0) {
+        return "that place is above the world";
+    }
+    warp.area = (u8)to_area;
+    warp.x = (u8)(at.vx >> 12);
+    warp.y = (u8)(at.vy >> 12);
+    warp.z = (u8)(at.vz >> 12);
+    warp.dx = (s16)(at.vx & 0xfff);
+    warp.dy = (s16)(at.vy & 0xfff);
+    warp.dz = (s16)(at.vz & 0xfff);
+    warp.yaw = (u16)heading;
+    warp_asked = 1;
+    return NULL;
+}
+
+/* ---- The player ---- */
+
+/* numbers by name, for player_get and player_set; `most`: the number it may not pass when set (NULL: only read) */
+static const struct {
+    const char *name;
+    u16 *at;
+    const u16 *most;
+} player_numbers[] = {
+    {"hp", &viewer.hp, &viewer.max_hp},
+    {"max_hp", &viewer.max_hp, NULL},
+    {"mp", &viewer.mp, &viewer.max_mp},
+    {"max_mp", &viewer.max_mp, NULL},
+    {"kills", &viewer.creatures_killed, NULL},
+    {"items_found", &viewer.items_found, NULL},
+};
+#define PLAYER_NUMBERS (sizeof player_numbers / sizeof player_numbers[0])
+
+static int player_number(const Value *args, int count) {
+    int i;
+
+    for (i = 0; count > 0 && args[0].type == PORT_SCRIPTS_TEXT && i < (int)PLAYER_NUMBERS; i++) {
+        if (__builtin_strcmp(args[0].text, player_numbers[i].name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static const char *player_get(const Value *args, int count, Value *result) {
+    int i = player_number(args, count);
+
+    if (i < 0) {
+        return "the player has no such number";
+    }
+    give_int(result, *player_numbers[i].at);
+    return NULL;
+}
+
+static const char *player_set(const Value *args, int count, Value *result) {
+    int i = player_number(args, count);
+    PortScriptsInt to;
+
+    (void)result;
+    if (i < 0 || player_numbers[i].most == NULL || !take_int(args, count, 1, 0, 0x7fffffff, &to)) {
+        return "the player has no such number to set";
+    }
+    if (player_numbers[i].at == &viewer.hp && to == 0) {
+        player_kill(0);
+        return NULL;
+    }
+    *player_numbers[i].at = (u16)(to < *player_numbers[i].most ? to : *player_numbers[i].most);
+    viewer.hud_redraw = 2;
+    return NULL;
+}
+
+static const char *player_hurt(const Value *args, int count, Value *result) {
+    PortScriptsInt lost;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, 0x7fff, &lost)) {
+        return kNumber;
+    }
+    player_take_damage((int)lost, 0, NULL);
+    return NULL;
+}
+
+static const char *player_position(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_place(result, viewer.position.vx, viewer.position.vy + EYES, viewer.position.vz);
+    return NULL;
+}
+
+static const char *player_heading(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_int(result, viewer.view_rot.vy & (TURN - 1));
+    return NULL;
+}
+
+/* the item in slot 0..20 (game/player/equip_slots.h), -1 none */
+static const char *player_equipment(const Value *args, int count, Value *result) {
+    PortScriptsInt slot;
+    u16 item;
+
+    if (!take_int(args, count, 0, 0, EQUIP_SLOTS - 1, &slot)) {
+        return "the slots are 0 to 20";
+    }
+    item = viewer.equipment[slot];
+    give_int(result, item < ST_NAMES_ITEMS ? item : -1);
+    return NULL;
+}
+
+/* attribute 0..13: its number now, with what is worn */
+static const char *player_attribute(const Value *args, int count, Value *result) {
+    PortScriptsInt which;
+
+    if (!take_int(args, count, 0, 0, ATTRIBUTES - 1, &which)) {
+        return kNoAttribute;
+    }
+    give_int(result, viewer.attributes[which]);
+    return NULL;
+}
+
+/* raises (or lowers) it for good, as a kill does */
+static const char *player_raise(const Value *args, int count, Value *result) {
+    PortScriptsInt which, by;
+    int now;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, ATTRIBUTES - 1, &which) || !take_int(args, count, 1, -999, 999, &by)) {
+        return "it takes an attribute, 0 to 13, and by how much";
+    }
+    now = viewer.base_attributes[which] + (int)by;
+    viewer.base_attributes[which] = (u16)(now < 0 ? 0 : now > 999 ? 999 : now);
+    player_recalc_stats();
+    return NULL;
+}
+
+/* ---- Creatures ---- */
+
+static const char *creatures(const Value *args, int count, Value *result) {
+    static char text[DOORS_FROM * 24];
+    int used = 0;
+    int i;
+
+    (void)args;
+    (void)count;
+    text[0] = 0;
+    for (i = 0; i < DOORS_FROM; i++) {
+        if (places[i].told && used < (int)sizeof text) {
+            used += __builtin_snprintf(text + used, sizeof text - used, "%d,", handle_of(i));
+        }
+    }
+    give_text(result, text);
+    return NULL;
+}
+
+static const char *creature_alive(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    give_bool(result, e != NULL && e->state != CREATURE_STATE_DYING);
+    return NULL;
+}
+
+typedef PortScriptsInt (*CreatureNumber)(const Creature *e);
+
+static PortScriptsInt number_hp(const Creature *e) { return e->hp; }
+static PortScriptsInt number_max_hp(const Creature *e) { return vis_table_a.types[e->type].max_hp; }
+static PortScriptsInt number_kind(const Creature *e) {
+    return vis_table_a.types[e->type].kind == 0xffff ? -1 : vis_table_a.types[e->type].kind;
+}
+static PortScriptsInt number_place(const Creature *e) { return place_of(e); }
+static PortScriptsInt number_facing(const Creature *e) { return e->rotation.vy & (TURN - 1); }
+static PortScriptsInt number_distance(const Creature *e) { return e->player_dist_xz; }
+static PortScriptsInt number_action(const Creature *e) {
+    return e->script != NULL && (e->script_state == 0 || e->script_state == SCRIPT_KEPT) ? e->command : -1;
+}
+static PortScriptsInt number_type(const Creature *e) { return e->type; }
+
+static const struct {
+    const char *name;
+    CreatureNumber of;
+} creature_numbers[] = {
+    {"hp", number_hp}, {"max_hp", number_max_hp}, {"kind", number_kind}, {"place", number_place}, {"type", number_type},
+    {"facing", number_facing}, {"player_distance", number_distance}, {"action", number_action},
+};
+
+static const char *creature_get(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+    int i;
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    for (i = 0; count == 2 && args[1].type == PORT_SCRIPTS_TEXT && i < (int)(sizeof creature_numbers / sizeof creature_numbers[0]); i++) {
+        if (__builtin_strcmp(args[1].text, creature_numbers[i].name) == 0) {
+            give_int(result, creature_numbers[i].of(e));
+            return NULL;
+        }
+    }
+    return "a creature has no such number";
+}
+
+static const char *creature_name(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    give_text(result, st_names_creature((int)number_kind(e)));
+    return NULL;
+}
+
+static const char *creature_position(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    give_place(result, e->position.vx, e->position.vy, e->position.vz);
+    return NULL;
+}
+
+static const char *creature_set_hp(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    PortScriptsInt to;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_int(args, count, 1, 1, 0xffff, &to)) {
+        return "its hit points are 1 to 65535 (hurt kills it)";
+    }
+    e->hp = (u16)to;
+    return NULL;
+}
+
+/* as a hit of the player's, for that many hit points: it flinches, dies, drops and counts as one does. The player's own
+ * luck and drains take no part. */
+static const char *creature_hurt(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    u16 levels[9] = {500};
+    PortScriptsInt lost;
+    u8 luck = viewer.double_damage_chance, hp_drain = viewer.hp_drain_percent, mp_drain = viewer.mp_drain_percent;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_int(args, count, 1, 0, 0x7fff, &lost)) {
+        return kNumber;
+    }
+    if (lost == 0 || e->state == CREATURE_STATE_DYING) {
+        return NULL;
+    }
+    viewer.double_damage_chance = viewer.hp_drain_percent = viewer.mp_drain_percent = 0;
+    forced_damage = (int)lost;
+    creature_take_damage(e, 1, 5120, levels, 0);
+    forced_damage = -1;
+    viewer.double_damage_chance = luck;
+    viewer.hp_drain_percent = hp_drain;
+    viewer.mp_drain_percent = mp_drain;
+    return NULL;
+}
+
+/* moves it there at once: the place is taken as given, floor or not */
+static const char *creature_move_to(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    VECTOR to;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_place(args, count, 1, &to)) {
+        return "that is no place in the area";
+    }
+    e->position.vx = to.vx;
+    e->position.vy = to.vy;
+    e->position.vz = to.vz;
+    e->vertical_speed = 0;
+    return NULL;
+}
+
+/* what it turns to as its actions do; `now`: it faces there at once */
+static const char *creature_turn(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    PortScriptsInt heading;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_int(args, count, 1, 0, TURN - 1, &heading) || count != 3 || args[2].type != PORT_SCRIPTS_BOOL) {
+        return "it takes a heading and whether at once";
+    }
+    e->target_heading = e->unk5A = (s16)heading;
+    if (args[2].number) {
+        e->rotation.vy = (s16)heading;
+    }
+    return NULL;
+}
+
+/* the actions of its type, by the game's numbers for them, in its list's order: "2,16,32," */
+static const char *creature_actions(const Value *args, int count, Value *result) {
+    static char text[24 * 5];
+    const Creature *e = take_creature(args, count);
+    int used = 0;
+    int i;
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    text[0] = 0;
+    for (i = 0; i < 24 && vis_table_a.types[e->type].scripts[i] != NULL; i++) {
+        used += __builtin_snprintf(text + used, sizeof text - used, "%d,", vis_table_a.types[e->type].scripts[i]->command);
+    }
+    give_text(result, text);
+    return NULL;
+}
+
+/* begins its action `n` of creature_actions (as the areas' creature_start_script does) */
+static const char *creature_act(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    CreatureScript *const *scripts;
+    PortScriptsInt n;
+    int i;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_int(args, count, 1, 0, 23, &n)) {
+        return "it has no such action";
+    }
+    scripts = vis_table_a.types[e->type].scripts;
+    for (i = 0; i <= n; i++) {
+        if (scripts[i] == NULL) {
+            return "it has no such action";
+        }
+    }
+    if (e->state == CREATURE_STATE_DYING) {
+        return NULL;
+    }
+    e->prev_command = e->command;
+    e->script_index = (u8)n;
+    e->script = scripts[n];
+    e->command = scripts[n]->command;
+    e->anim = scripts[n]->anim;
+    e->anim_step = scripts[n]->anim_step;
+    e->anim_frame = 0;
+    e->script_state = 0;
+    return NULL;
+}
+
+static const char *creature_drop(const Value *args, int count, Value *result) {
+    Creature *e = take_creature(args, count);
+    PortScriptsInt item;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    if (!take_int(args, count, 1, 0, ST_NAMES_ITEMS - 1, &item)) {
+        return kNoItem;
+    }
+    creature_drop_item(e, (int)item);
+    return NULL;
+}
+
+/* the area's creature `place` comes into play now, where it belongs, if it is not in play */
+static const char *spawn(const Value *args, int count, Value *result) {
+    PortScriptsInt place;
+    Creature *e;
+
+    if (!take_int(args, count, 0, 0, CREATURES - 1, &place)) {
+        return "an area's creatures are 0 to 63";
+    }
+    e = &vis_table_a.entries[place];
+    if (e->spawn_chance == 0xff || in_play(e)) {
+        give_bool(result, 0);
+        return NULL;
+    }
+    vis_table_a.unk612C += vis_table_a.types[e->type].unk12;
+    vis_table_a.spawn_cost_total += e->spawn_cost;
+    creature_copy_type_stats(e);
+    creature_spawn(e, &vis_table_a.types[e->type]);
+    e->zone = vis_table_a.zone; /* (so that the game does not take it away as one of another zone) */
+    e->unk1B = 255;
+    e->aggressive = e->range_bits = 0xffff;
+    e->action = 0;
+    give_bool(result, 1);
+    return NULL;
+}
+
+/* ---- Objects ---- */
+
+static const char *object_here(const Value *args, int count, Value *result) {
+    give_bool(result, take_object(args, count) != NULL);
+    return NULL;
+}
+
+static const char *object_position(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    give_place(result, b->position.vx, b->position.vy, b->position.vz);
+    return NULL;
+}
+
+static const char *object_move_to(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+    VECTOR to;
+
+    (void)result;
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (!take_place(args, count, 1, &to)) {
+        return "that is no place in the area";
+    }
+    b->position.vx = to.vx;
+    b->position.vy = to.vy;
+    b->position.vz = to.vz;
+    return NULL;
+}
+
+static const char *object_get(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (count == 2 && args[1].type == PORT_SCRIPTS_TEXT) {
+        if (__builtin_strcmp(args[1].text, "kind") == 0) {
+            give_int(result, b->kind);
+            return NULL;
+        }
+        if (__builtin_strcmp(args[1].text, "state") == 0) {
+            give_int(result, b->state);
+            return NULL;
+        }
+        if (__builtin_strcmp(args[1].text, "type") == 0) {
+            give_int(result, b->type);
+            return NULL;
+        }
+    }
+    return "an object has no such number";
+}
+
+static int is_door(const AreaObject *b) {
+    return b->kind == OBJECT_KIND_DOOR || b->kind == OBJECT_KIND_MODEL_DOOR || b->kind == OBJECT_KIND_GATE ||
+        b->kind == OBJECT_KIND_ITEM_GATE || b->kind == OBJECT_KIND_GROUP_GATE;
+}
+
+/* a door or gate: unlocked, and opened if it is shut */
+static const char *object_open(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (!is_door(b)) {
+        give_bool(result, 0);
+        return NULL;
+    }
+    b->params.door.lock = DOOR_UNLOCKED;
+    if (b->state == DOOR_STATE_SHUT) {
+        b->state = DOOR_STATE_OPENING;
+        if (b->kind == OBJECT_KIND_GROUP_GATE) {
+            b->anim = 0;
+        }
+    }
+    give_bool(result, 1);
+    return NULL;
+}
+
+static const char *object_locked(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    give_bool(result, is_door(b) && b->params.door.lock != DOOR_UNLOCKED);
+    return NULL;
+}
+
+const PortScriptsEntry st_scripts_functions[] = {
+    {"notice", notice}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name},
+    {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
+    {"warp", warp_to}, {"spawn", spawn},
+    {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
+    {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
+    {"player_attribute", player_attribute}, {"player_raise", player_raise},
+    {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
+    {"creature_name", creature_name}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
+    {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
+    {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_drop", creature_drop},
+    {"object_here", object_here}, {"object_position", object_position}, {"object_move_to", object_move_to},
+    {"object_get", object_get}, {"object_open", object_open}, {"object_locked", object_locked},
+    {NULL, NULL},
+};

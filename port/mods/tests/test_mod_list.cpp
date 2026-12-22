@@ -139,6 +139,14 @@ void changes() {
     }
 }
 
+void script_paths() {
+    CHECK(is_script_path("main.gd") && is_script_path("scripts/deep/maid.gd"));
+    for (const char *wrong : {"", "main.txt", "/main.gd", "../other/main.gd", "a/../../b.gd", "./main.gd", "a//b.gd", "C:/a.gd", "a\\b.gd",
+                              "res://a.gd", "a\"b.gd"}) {
+        CHECK(!is_script_path(wrong));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -147,6 +155,7 @@ int main() {
     list(root);
     files(root);
     changes();
+    script_paths();
     fs::remove_all(root);
     std::printf(failures == 0 ? "ok\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;

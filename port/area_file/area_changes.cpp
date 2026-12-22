@@ -1,6 +1,7 @@
 #include "area_changes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <memory>
@@ -36,7 +37,7 @@ const cJSON *element_of(const cJSON *value, int element, int count) {
 
 class Changes {
 public:
-    Changes(Area &area, const Area &disc, std::vector<std::string> &problems) : area_(area), disc_(disc), problems_(problems) {}
+    Changes(Area &area, const Area &disc, Changed &out) : area_(area), disc_(disc), out_(out) {}
 
     void change(const List &list, const cJSON *records) {
         const cJSON *record = nullptr;
@@ -93,6 +94,10 @@ private:
             if (name == "copy_of") {
                 continue;
             }
+            if (name == "behaviour" && cJSON_IsString(value)) {
+                give(list, index, value->valuestring);
+                continue;
+            }
             if (name == "position" && list.placing != Placing::none) {
                 move(list, index, value);
             } else if (const Field *field = find_field(list, name)) {
@@ -101,6 +106,15 @@ private:
                 say(list, index, "it has no " + std::string(name));
             }
         }
+    }
+
+    void give(const List &list, int index, const char *script) {
+        constexpr std::array<std::string_view, 4> kScripted = {"creatures", "objects", "creature_types", "item_types"};
+        if (std::find(kScripted.begin(), kScripted.end(), list.name) == kScripted.end()) {
+            say(list, index, "it cannot have a behaviour");
+            return;
+        }
+        out_.behaviours.push_back({list.name, index, script});
     }
 
     void set(const List &list, int index, const Field &field, const cJSON *value) {
@@ -129,12 +143,12 @@ private:
     }
 
     void say(const List &list, int index, const std::string &what) {
-        problems_.push_back(std::string(list.name) + (index >= 0 ? " " + std::to_string(index) : "") + ": " + what);
+        out_.problems.push_back(std::string(list.name) + (index >= 0 ? " " + std::to_string(index) : "") + ": " + what);
     }
 
     Area &area_;
     const Area &disc_;
-    std::vector<std::string> &problems_;
+    Changed &out_;
 };
 
 const char *type_name(Type type) {
@@ -198,12 +212,14 @@ void add_names(cJSON *to, const char *key, int count, const std::function<std::s
 
 } // namespace
 
-bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vector<std::string> &problems) {
+Changed apply_changes(Area &area, const Area &disc, std::string_view json) {
+    Changed out;
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
     if (whole(member(root.get(), "format")) != 1) {
-        return false;
+        return out;
     }
-    Changes changes(area, disc, problems);
+    out.read = true;
+    Changes changes(area, disc, out);
     // (blocks first, so that what stands on them finds them; things taken out before others come in their places)
     const std::pair<const char *, void (Changes::*)(const List &, const cJSON *)> steps[] = {
         {"changed", &Changes::change}, {"removed", &Changes::remove}, {"added", &Changes::add}};
@@ -213,7 +229,7 @@ bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vec
             const std::string_view wanted = given->string != nullptr ? given->string : "";
             const List *list = find_list(wanted);
             if (list == nullptr || !area.has(*list)) {
-                problems.push_back("there is no list " + std::string(wanted) + " here");
+                out.problems.push_back("there is no list " + std::string(wanted) + " here");
             }
         }
         for (const List &list : lists()) {
@@ -222,7 +238,7 @@ bool apply_changes(Area &area, const Area &disc, std::string_view json, std::vec
             }
         }
     }
-    return true;
+    return out;
 }
 
 std::string export_json(const Area &area, int number, const Names &names) {

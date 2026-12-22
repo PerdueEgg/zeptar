@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""The mods' scripts in the game (docs/MODS.md "Scripts"): run.py --zeptar PROGRAM --disc CUE --work FOLDER
+
+Runs the mods beside this file headless, at the same time where one does not need another's save, and looks for what they
+log. Exits 77 (skipped) when libverdot is not beside the program.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
+RELOADED = 'extends ZeptarModBehavior\n\nfunc on_loaded() -> void:\n\tgame.log("test: version two, save %s" % save.x)\n'
+RELOADS = """extends ZeptarModBehavior
+
+var _frames := 0
+
+
+func on_loaded() -> void:
+	save.x = 7
+
+
+func on_frame(_seconds: float) -> void:
+	_frames += 1
+	if _frames == 40:
+		var file := FileAccess.open("%s", FileAccess.WRITE)
+		file.store_string(%s)
+		file.close()
+"""
+
+EVENTS = [
+    r"test: loaded, start 1, noted nothing", r"test: area 17 SCREECHING AREA", r"test: frames run",
+    r"broken\.gd is turned off after 5 errors", r"test: attributes STRENGTH to SOUL",
+    r"test: player hp 752/752 at \(316\.72, -262\.144, -256\.9\) heading 102", r"test: hp 45",
+    r"test: took true, have 2, too many false", r"test: flag true false", r"test: raised by 3",
+    r"test: creature 48 AURIEL kind 30 hp 7560/7560 4\.5 m away", r"test: spawned true, again false, none there false",
+    r"test: OBLID 5 came, hp 3500", r"test: 5 does 0", r"test: 5 hurt by 5", r"test: 5 dies", r"test: killed OBLID, alive false",
+    r"test: arrived <OBLID>", r"\[quick\] saved: ", r"test: potion used, by itself true", r"test: used 284, used up true",
+]
+
+
+class Runs:
+    def __init__(self, program: Path, disc: str, work: Path):
+        self.program, self.disc, self.work = program, disc, work
+        self.problems: list[str] = []
+
+    def run(self, name: str, mods: Path | str, on: list[str], *options: str) -> str:
+        data = self.work / name
+        data.mkdir(parents=True)
+        (data / "mods.json").write_text(json.dumps({mod: {"on": True} for mod in on}))
+        done = subprocess.run(
+            [self.program, "--disc", self.disc, "--headless", "--no-audio", "--start", "st", "--mods", mods, *options],
+            env=os.environ | {"ST_DATA_DIR": str(data)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+            timeout=300)
+        (self.work / f"{name}.log").write_text(done.stdout)
+        if done.returncode != 2:  # (2: --max-vblanks was reached)
+            self.problems.append(f"{name}: it ended with {done.returncode}")
+        return done.stdout
+
+    def look(self, name: str, log: str, wanted: list[str], unwanted: list[str] = []) -> None:
+        self.problems += [f"{name}: no line has {line}" for line in wanted if not re.search(line, log)]
+        self.problems += [f"{name}: a line has {line}" for line in unwanted if re.search(line, log)]
+
+    def events_and_saves(self) -> None:
+        save = self.work / "a.stquick"
+        log = self.run("events", HERE, ["scripted"], "--auto-key-test", WARP + ",680:use:284", "--quick-save-at", f"650:{save}",
+                       "--max-vblanks", "750")
+        self.look("events", log, EVENTS, [r"this is not told", r"arrived <>"])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "450"]
+        with ThreadPoolExecutor() as both:
+            with_mod = both.submit(self.run, "loaded", HERE, ["scripted"], *load)
+            without = both.submit(self.run, "without", "none", [], *load, "--quick-save-at", f"400:{self.work / 'again.stquick'}")
+        self.look("loaded", with_mod.result(), [r"\[quick\] loaded: ", r'start 2, noted \{ "list": \[1, 2\.5, "three"\], "yes": true \}'])
+        self.look("without", without.result(), [r"\[quick\] loaded: "], [r"\[scripts\]"])
+        again = self.work / "again.stquick"
+        if b'"starts":1' not in save.read_bytes() or b'"starts":1' not in again.read_bytes():
+            self.problems.append("a save made without the mod lost what the mod kept")
+
+    def endless(self) -> None:
+        log = self.run("endless", HERE, ["endless"], "--max-vblanks", "500")
+        self.look("endless", log, [r"the endless loop begins", r"a script ran for 2 s: stopped", r"and the game went on"])
+
+    def reload(self) -> None:
+        mod = self.work / "reload_mods" / "changing"
+        script = mod / "main.gd"
+        mod.mkdir(parents=True)
+        (mod / "mod.json").write_text('{"game": "zeptar", "script": "main.gd"}')
+        script.write_text(RELOADS % (script.as_posix(), json.dumps(RELOADED)))
+        log = self.run("reload", mod.parent, ["changing"], "--watch-scripts", "--max-vblanks", "700")
+        self.look("reload", log, [r"the scripts changed: loaded again", r"test: version two, save 7"])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--zeptar", type=Path, required=True)
+    parser.add_argument("--disc", required=True)
+    parser.add_argument("--work", type=Path, required=True)
+    given = parser.parse_args()
+    if not any((given.zeptar.parent / name).exists() for name in ("libverdot.so", "libverdot.dll")):
+        print("SKIP: libverdot is not beside the program")
+        return 77
+    work = given.work.resolve() / "scripts_test"
+    shutil.rmtree(work, ignore_errors=True)
+    runs = Runs(given.zeptar.resolve(), given.disc, work)
+    with ThreadPoolExecutor() as pool:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.reload)]:
+            done.result()
+    print("\n".join(runs.problems) or "scripts: ok")
+    return 1 if runs.problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

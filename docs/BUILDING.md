@@ -10,7 +10,9 @@ disc is built in.
 - clang (Windows: an llvm-mingw toolchain, which brings `llvm-nm` and
   `llvm-objcopy`; Linux: clang or gcc with `nm`/`objcopy` or their LLVM
   versions).
-- git, for the submodule.
+- git, for the submodules: the decomp, and Verdot (`third_party/verdot`), whose Zeptar classes mods' scripts use. Scripts
+  also need Verdot's `libverdot` (`third_party/verdot/runtime` builds it), looked for in `out/verdot/linux` or
+  `out/verdot/windows` (`ST_VERDOT_PREBUILT` names another folder); without it the game builds, with scripts off.
 - SDL3 (the window, OpenGL, input, sound). An installed SDL3 is used when CMake finds
   it; otherwise the build fetches the pinned release (3.2.30, checked by
   SHA-256): on Windows SDL's MinGW development package, whose `SDL3.dll` is

@@ -19,6 +19,7 @@
 #include "../platform/data_dir.h"
 #include "delta.hpp"
 #include "mod_list.hpp"
+#include "used_mods.hpp"
 
 namespace {
 
@@ -33,6 +34,7 @@ struct Loaded {
     std::vector<Mod> mods;
     std::vector<std::string> problems;    // by mod, as the Mods page shows them
     std::vector<std::string> replaced_by; // by mod
+    std::vector<ScriptedRecord> scripted;
     std::uint64_t fingerprint = 0;
 };
 
@@ -105,6 +107,20 @@ std::optional<port::area::Area> open_area(ReadMember read, int number) {
     return tables.empty() ? std::nullopt : port::area::Area::open(bytes_of(File::blocks), std::move(tables), {});
 }
 
+void keep_behaviours(std::size_t mod, int area, const std::vector<port::area::Behaviour> &behaviours) {
+    auto &all = loaded().scripted;
+    for (const auto &[list, number, script] : behaviours) {
+        if (!is_script_path(script)) {
+            say(mod, "\"" + script + "\" is not a script of the mod's");
+            continue;
+        }
+        std::erase_if(all, [&, &list = list, number = number](const ScriptedRecord &record) {
+            return record.list == list && record.area == area && record.number == number;
+        });
+        all.push_back({loaded().mods[mod].id, list, area, number, script});
+    }
+}
+
 // `number`: the area, -1 the shared lists
 void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
     using port::area::File;
@@ -118,18 +134,20 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number) {
         return;
     }
     const auto before = *area;
-    std::vector<std::string> problems;
-    if (!port::area::apply_changes(*area, *disc, {reinterpret_cast<const char *>(json->data()), json->size()}, problems)) {
-        problems.emplace_back("it is not a file of changes");
+    const auto changed = port::area::apply_changes(*area, *disc, {reinterpret_cast<const char *>(json->data()), json->size()});
+    if (!changed.read) {
+        say(mod, name + ": it is not a file of changes");
     }
-    for (const std::string &problem : problems) {
-        say(mod, name + ": " + problem);
+    const std::string start = name + ": ";
+    for (const std::string &problem : changed.problems) {
+        say(mod, start + problem);
     }
+    keep_behaviours(mod, number, changed.behaviours);
     for (const File file : {File::blocks, File::tables, File::shared}) {
         if (area->bytes(file) != before.bytes(file)) {
             const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file));
             if (!problem.empty()) {
-                say(mod, name + " is left out: " + problem);
+                say(mod, std::string(start).append("it is left out: ").append(problem));
             }
         }
     }
@@ -222,6 +240,14 @@ bool can_use(const Mod &mod) { return mod.standing != Standing::other_game && mo
 
 } // namespace
 
+std::vector<Mod> port::mods::used_mods() {
+    std::vector<Mod> out;
+    std::ranges::copy_if(loaded().mods, std::back_inserter(out), [](const Mod &mod) { return mod.standing == Standing::used; });
+    return out;
+}
+
+const std::vector<ScriptedRecord> &port::mods::scripted_records() { return loaded().scripted; }
+
 extern "C" int port_mods_parse_option(int argc, char **argv, int *i) {
     if (std::strcmp(argv[*i], "--mods") != 0 || *i + 1 >= argc) {
         return 0;
@@ -233,6 +259,7 @@ extern "C" int port_mods_parse_option(int argc, char **argv, int *i) {
 extern "C" const char *port_mods_usage(void) {
     return "mods (docs/MODS.md):\n"
            "  --mods DIR|none   the mods folder (default with a window: mods in the data folder; headless: none)\n"
+           "  --watch-scripts   load a mod's scripts again when they change on disk\n"
            "  --mod-changes ARCHIVE:MEMBER:FILE:OUT  write FILE as its differences from the disc's, then exit\n";
 }
 

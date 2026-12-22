@@ -29,6 +29,7 @@
 #include <port/mods.h>
 #include <port/automap.h>
 #include <port/host.h>
+#include <port/scripts.h>
 #include <port/overlays.h>
 #include <port/quicksave.h>
 #include <port/savestate.h>
@@ -383,6 +384,7 @@ static int ring_resolve_load(Request *r) {
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
     char path[1024], exact[1100], name[1100], thumb[1100];
     QuickHeader h;
+    char *mods;
     int ok;
 
     describe(name, sizeof(name), &active);
@@ -397,7 +399,9 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     /* port_vblank counts this vblank before its safe point saves (from st_quick_vblank: counted) */
     h.vblank = port_vblank_count + (port_quick_vblank_end ? 0 : 1);
     save_thumb_capture(); /* (the last picture presented: this play frame's) */
-    ok = save_file_write(path, &h, image);
+    mods = port_scripts_save();
+    ok = save_file_write(path, &h, image, mods);
+    free(mods);
     active.kind = PORT_QUICK_NONE;
     if (!ok) {
         port_state_notify("Save: cannot write %s", path);
@@ -481,6 +485,7 @@ static int load_exact_now(void) {
         return no_exact(why);
     }
     port_log("[quick] %s: this build's exact state is beside it: loading %s\n", path, exact);
+    port_scripts_game_loaded(path);
     port_automap_quick_loaded(path); /* (the state's own fog, if it has one, comes after it) */
     port_state_request_quick_load(exact, name);
     handed = active;
@@ -524,6 +529,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
         return NULL;
     }
     *info = h.info;
+    port_scripts_game_loaded(path);
     port_automap_quick_loaded(path); /* the fog beside it, if there is one */
     asked = h.info;
     asked_known = 1;

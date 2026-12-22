@@ -17,7 +17,7 @@ namespace port::mods {
 inline constexpr std::string_view kGame = "zeptar"; // mod.json's "game", which every mod for Zeptar says
 
 // Why a mod is not used at this start
-enum class Standing {
+enum class Standing : std::uint8_t {
     used,
     off,         // the player's choice, or a mod with code not turned on yet
     other_game,  // its mod.json has another "game", or none
@@ -31,6 +31,8 @@ struct Mod {
     std::string name, version, author, description;
     std::vector<std::string> needs; // mods that must be used too, applied before it
     std::vector<std::string> after; // mods applied before it when they are used
+    std::string script;             // the whole mod's (mod.json "script"), "" none
+    bool has_scripts = false;       // it has .gd files
     bool has_code = false;          // it has scripts or a plugin: off until the player turns it on
     Standing standing = Standing::unreadable;
     std::string missing;
@@ -44,6 +46,9 @@ bool write_choices(const std::filesystem::path &file, const Choices &choices);
 // Every mod in `folder`, in the order they are applied: by name, each after those it needs or comes after. Folders whose
 // name starts with "." or "_" are passed over.
 std::vector<Mod> read_mods(const std::filesystem::path &folder, const Choices &choices);
+
+// Where a mod may have a script: in its own folder, "scripts/maid.gd"
+bool is_script_path(std::string_view path);
 
 // A file a mod has for the disc: files/CHR1/M17.T/0005.bin is member 5 of \ST\CHR1\M17.T
 struct MemberFile {
