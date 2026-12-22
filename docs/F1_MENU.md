@@ -71,6 +71,7 @@ live; none needs a restart.
 | | 2D Graphics | `filter_2d` | nearest, bilinear | yes (native, modern) |
 | | Movies | `filter_picture` | nearest, bilinear, sharp | yes (native, modern) |
 | | Draw Distance | `draw_distance` | 1x .. 16x (the fog moves out with it) | yes (native, modern) |
+| | Reduce Pop-In | `draw_to_fog` (new) | 0, 1 | yes (native, modern; the world drawn until the fog hides it: [M2_2D.md](M2_2D.md) section 4) |
 | | Field of View | `fov` (new) | 40 .. 110 degrees, measured at 4:3; 56 is the PS1's | yes: while dragging (native, modern) |
 | | Inscription Dimming (PS1 Quirks) | `message_dim` | 0, 1 | yes (native, modern; [M2_2D.md](M2_2D.md) section 4a) |
 | Audio | Master Volume | `volume` (new) | 0..100 % | yes: heard while dragging (on the device's samples; `--dump-audio` keeps the full level) |
