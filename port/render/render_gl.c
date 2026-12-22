@@ -3,7 +3,7 @@
  * Host code, on the platform's context (port/platform/platform_sdl.c); functions are loaded
  * through SDL.
  *
- * - VRAM: one 1024x512 R16UI texture, the VRAM store's mirror, updated by dirty rectangles.
+ * - VRAM: one 1024x1024 R16UI texture: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
  * - The indexed-texture shader: 4-bit and 8-bit texels looked up through their CLUT at sample time,
  *   15-bit direct; texel 0x0000 transparent; modulation (texel * colour) >> 7 unless raw;
  *   semi-transparency by the texel's STP bit (docs/M2_RENDERER_PLAN.md 2.5's table); nearest or
@@ -265,13 +265,15 @@ static const char *scene_fs =
     "uniform int u_deband;  /* lighting: filters sharp and nearest blend dark low-contrast texel steps smoothly */\n"
     "uniform int u_fog_radial; /* lighting: the depth cue from the distance to the eye, not camera z */\n"
     "out vec4 o_color;\n"
-    "uint vram(int x, int y) { return texelFetch(u_vram, ivec2(x & 1023, y & 511), 0).r; }\n"
+    "/* `half_y`: 0 the PlayStation's memory, 512 the mods' textures under it (vram_store.h, vram_added) */\n"
+    "uint vram(int x, int y, int half_y) { return texelFetch(u_vram, ivec2(x & 1023, (y & 511) + half_y), 0).r; }\n"
     "/* the raw 16-bit texel at integer texture coordinates (page-relative, wrapping at 256) */\n"
     "uint texel(ivec2 t) {\n"
     "    uint tpage = v_info.x, clut = v_info.y;\n"
     "    int bx = int(tpage & 15u) * 64, by = int((tpage >> 4) & 1u) * 256;\n"
     "    int depth = int((tpage >> 7) & 3u);\n"
     "    int cx = int(clut & 63u) * 16, cy = int((clut >> 6) & 511u);\n"
+    "    int page_half = int((tpage >> 11) & 1u) * 512, clut_half = int(clut >> 15) * 512;\n"
     "    /* smooth texture animation: a scrolling page's rows (first: bits 0-7, page-relative; count: bits 8-15) wrap */\n"
     "    if (v_info.w != 0u) {\n"
     "        int y0 = int(v_info.w & 255u), h = int(v_info.w >> 8), r = t.y - y0;\n"
@@ -279,13 +281,13 @@ static const char *scene_fs =
     "    }\n"
     "    t &= 255;\n"
     "    if (depth == 0) {\n"
-    "        uint w = vram(bx + (t.x >> 2), by + t.y);\n"
-    "        return vram(cx + int((w >> uint((t.x & 3) * 4)) & 15u), cy);\n"
+    "        uint w = vram(bx + (t.x >> 2), by + t.y, page_half);\n"
+    "        return vram(cx + int((w >> uint((t.x & 3) * 4)) & 15u), cy, clut_half);\n"
     "    } else if (depth == 1) {\n"
-    "        uint w = vram(bx + (t.x >> 1), by + t.y);\n"
-    "        return vram(cx + int((w >> uint((t.x & 1) * 8)) & 255u), cy);\n"
+    "        uint w = vram(bx + (t.x >> 1), by + t.y, page_half);\n"
+    "        return vram(cx + int((w >> uint((t.x & 1) * 8)) & 255u), cy, clut_half);\n"
     "    }\n"
-    "    return vram(bx + t.x, by + t.y);\n"
+    "    return vram(bx + t.x, by + t.y, page_half);\n"
     "}\n"
     "vec3 rgb15(uint c) { return vec3(float(c & 31u), float((c >> 5) & 31u), float((c >> 10) & 31u)) / 31.0; }\n"
     "/* lighting (texture_deband): sharp or nearest texels with the shading taken apart from the detail. Each of\n"
@@ -976,7 +978,10 @@ static int gl_init(int es) {
     glBindTexture(GL_TEXTURE_2D, vram_tex);
     tex_params(GL_NEAREST);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram_store);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H * 2, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram_store);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
+        vram_added);
     glActiveTexture(GL_TEXTURE0);
 
     glGenTextures(1, &overlay_tex);

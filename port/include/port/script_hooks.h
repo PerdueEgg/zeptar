@@ -23,6 +23,14 @@ void port_hook_item_used(int item, int *result);
 void port_hook_item_picked_up(int item);
 void port_hook_magic_cast(int magic, int hand);
 
+/* (port/mods/mods.cpp) the number of the weapon or shield `item` is in the player's hand; `model`: what the game takes, the item's own */
+int port_mods_held_model(int item, int model);
+
+/* (game/st_mods.c) the model an item is in the hand, which the game takes from the item on the floor */
+void port_hook_held_model(int item, unsigned char *model);
+/* KF_PORT_SKIP(model_offset_textures, model): 1 for a mod's model whose texture is not in the game's memory, so not moved */
+int port_skip_model_offset_textures(const void *model);
+
 /* (the area's frame hook, st_overlay.c) 1 when a script's warp changed the area: the frame is over */
 int st_scripts_frame(void);
 /* (st_auto_key.c's examine_object) the player used the area's object `index` */

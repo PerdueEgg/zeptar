@@ -22,13 +22,15 @@ layout(location = 4) flat in uvec4 v_info;
 layout(location = 5) flat in uvec4 v_uvrect;
 layout(set = 0, binding = 0) uniform usampler2D u_vram;
 layout(location = 0) out vec4 o_color;
-uint vram(int x, int y) { return texelFetch(u_vram, ivec2(x & 1023, y & 511), 0).r; }
+/* `half_y`: 0 the PlayStation's memory, 512 the mods' textures under it (vram_store.h, vram_added) */
+uint vram(int x, int y, int half_y) { return texelFetch(u_vram, ivec2(x & 1023, (y & 511) + half_y), 0).r; }
 /* the raw 16-bit texel at integer texture coordinates (page-relative, wrapping at 256) */
 uint texel(ivec2 t) {
     uint tpage = v_info.x, clut = v_info.y;
     int bx = int(tpage & 15u) * 64, by = int((tpage >> 4) & 1u) * 256;
     int depth = int((tpage >> 7) & 3u);
     int cx = int(clut & 63u) * 16, cy = int((clut >> 6) & 511u);
+    int page_half = int((tpage >> 11) & 1u) * 512, clut_half = int(clut >> 15) * 512;
     /* smooth texture animation: a scrolling page's rows (first: bits 0-7, page-relative; count: bits 8-15) wrap */
     if (v_info.w != 0u) {
         int y0 = int(v_info.w & 255u), h = int(v_info.w >> 8), r = t.y - y0;
@@ -36,13 +38,13 @@ uint texel(ivec2 t) {
     }
     t &= 255;
     if (depth == 0) {
-        uint w = vram(bx + (t.x >> 2), by + t.y);
-        return vram(cx + int((w >> uint((t.x & 3) * 4)) & 15u), cy);
+        uint w = vram(bx + (t.x >> 2), by + t.y, page_half);
+        return vram(cx + int((w >> uint((t.x & 3) * 4)) & 15u), cy, clut_half);
     } else if (depth == 1) {
-        uint w = vram(bx + (t.x >> 1), by + t.y);
-        return vram(cx + int((w >> uint((t.x & 1) * 8)) & 255u), cy);
+        uint w = vram(bx + (t.x >> 1), by + t.y, page_half);
+        return vram(cx + int((w >> uint((t.x & 1) * 8)) & 255u), cy, clut_half);
     }
-    return vram(bx + t.x, by + t.y);
+    return vram(bx + t.x, by + t.y, page_half);
 }
 vec3 rgb15(uint c) { return vec3(float(c & 31u), float((c >> 5) & 31u), float((c >> 10) & 31u)) / 31.0; }
 /* lighting (texture_deband): sharp or nearest texels with the shading taken apart from the detail. Each of

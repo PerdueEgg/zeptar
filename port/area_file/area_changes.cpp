@@ -53,6 +53,9 @@ public:
                 start_from(list, index, record);
             }
             fill(list, index, record);
+            if (list.name == std::string_view("item_types")) {
+                hold(list, index, record);
+            }
         }
     }
 
@@ -140,7 +143,7 @@ private:
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
-            if (name == "copy_of" || name == "from_area" || name == "model_file") { // (the last: the editor's own note)
+            if (name == "copy_of" || name == "from_area" || name == "model_file" || name == "held_model") {
                 continue;
             }
             if (name == "behaviour" && cJSON_IsString(value)) {
@@ -157,6 +160,26 @@ private:
         }
     }
 
+    void hold(const List &list, int item, const cJSON *record) {
+        constexpr int kHeldModels = 64;
+        const cJSON *given = member(record, "held_model");
+        if (given == nullptr && member(record, "model") == nullptr) {
+            return;
+        }
+        const int like = static_cast<int>(whole(member(record, "copy_of")).value_or(item));
+        if (given == nullptr && like >= 0 && like < list.count) {
+            out_.held.push_back({item, static_cast<int>(disc_.here.get(list, like, *find_field(list, "model")))});
+            return;
+        }
+        const auto number = whole(given);
+        if (!number || *number < 0 || *number >= kHeldModels) {
+            say(list, item, "held_model cannot be that");
+            return;
+        }
+        out_.held.push_back({item, static_cast<int>(*number)});
+    }
+
+    // ("model_file" is the editor's own note)
     void give(const List &list, int index, const char *script) {
         constexpr std::array<std::string_view, 4> kScripted = {"creatures", "objects", "creature_types", "item_types"};
         if (std::find(kScripted.begin(), kScripted.end(), list.name) == kScripted.end()) {

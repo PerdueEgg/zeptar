@@ -99,15 +99,22 @@ these numbers: keep them once a mod is out.
 
 ### Models
 
-Verdot makes the game's models from glTF files (Drawn With, of a kind of item or creature) and writes them to `files`: an
-item's are members `model * 2` and the one after of `COM/ITEM.T`, a creature's `type * 5` and the one after of its area's
-`CHR1/M17.T`. The game's side of it:
+Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature) and writes them to `files`: an
+item's are members `model * 2` and the one after of `COM/ITEM.T`, an object's `type * 3` and the second after of `COM/MO.T`, a
+creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's side of it:
 
 - A number the archive does not have yet is made, with the ones before it empty. A mod's own file is used over a borrowed
   creature's.
-- An item is one mesh of up to 2048 points with a picture of 128 by 32 pixels in 256 colours. Free model numbers: 35, 73, 74,
+- The disc's textures leave no room in the PlayStation's video memory, so the port has as much again for mods. A picture file
+  (TIM) of 256 colours whose palette and pixels both say they lie at (0, 512) is given a place there at the start, and its
+  model's faces, which count from the picture's corner, are pointed at it (`port/mods/added_textures.hpp`). There is room for
+  about 48 pictures of 128 by 128, for all the mods that are on together.
+- An item is one mesh of up to 2048 points with a picture of up to 128 by 128 pixels. Free model numbers: 35, 73, 74,
   76, 80, 90 to 92, 98, 115 to 119, 121 to 126.
-- A creature is one mesh with poses the game blends between, and a picture of 128 by 224 pixels (`vram_tag_count` 1). All
+- An object is the same, and can have poses. Free kinds: 87, 104, 124, 125, 176, 223 to 299.
+- A weapon or shield in the hand is another model, which the game finds by the item's `model`. An item given another `model`
+  keeps the one it had (or that of its `copy_of`); `"held_model": 12` takes another (weapons 0 to 34, shields 36 to 54).
+- A creature is one mesh with poses the game blends between, and a picture of up to 256 by 128 pixels (`vram_tag_count` 1). All
   the models in view share 345 KB: keep one under 128 KB.
 - 1000 units are a metre, a creature stands on its origin and looks along glTF's +Z.
 - What it does names its animation by number (0 to 13 in the disc's own). A glTF animation called `3 Walk` is number 3; those

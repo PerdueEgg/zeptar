@@ -136,6 +136,20 @@ void changing() {
     CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
 }
 
+// The weapon in the hand stays the original's when the item is given another model, unless the mod says otherwise
+void held(Area &area, const Area &disc) {
+    const auto original = static_cast<int>(disc.get(*find_list("item_types"), 3, *find_field(*find_list("item_types"), "model")));
+    Changed made = apply_changes(area, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+        "3": {"price": 9}, "70": {"copy_of": 3, "model": 35}, "71": {"copy_of": 3, "model": 35, "held_model": 12}}}})");
+    CHECK(made.problems.empty() && made.held.size() == 2);
+    for (const Held &one : made.held) {
+        CHECK(one.model == (one.item == 71 ? 12 : original));
+    }
+    made = apply_changes(area, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+        "3": {"held_model": 64}, "4": {"held_model": -1}, "5": {"held_model": "a"}}}})");
+    CHECK(made.problems.size() == 3 && made.held.empty());
+}
+
 void copying() {
     Area area = made_area();
     const Area disc = area;
@@ -162,6 +176,7 @@ void copying() {
         "names": {"items": {"x": "a", "4": 5}}})");
     CHECK(made.problems.size() == 7 && made.borrowed.empty() && made.texts.empty());
     CHECK(apply_changes(area, {disc, {}}, R"({"format": 1, "names": 5})").read);
+    held(area, disc);
 }
 
 // Kinds' records with scripts: 4 bytes to a section's size, 16 records of 192, then the scripts

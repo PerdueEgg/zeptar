@@ -3,6 +3,7 @@
 
 #include <port/disc_files.h>
 #include <port/host.h>
+#include <port/script_hooks.h>
 
 #include <algorithm>
 #include <array>
@@ -21,6 +22,8 @@
 
 #include "../area_file/area_changes.hpp"
 #include "../platform/data_dir.h"
+#include "../render/vram_store.h"
+#include "added_textures.hpp"
 #include "archive.hpp"
 #include "delta.hpp"
 #include "message_table.hpp"
@@ -42,6 +45,7 @@ struct Loaded {
     std::vector<std::string> problems;    // by mod, as the Mods page shows them
     std::vector<std::string> replaced_by; // by mod
     std::vector<ScriptedRecord> scripted;
+    std::map<int, int> held; // item -> the number of its weapon or shield in the hand, where a mod changed the item's model
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -237,6 +241,9 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
         borrow_creature(mod, number, one, owners);
     }
     apply_names(mod, changed.texts);
+    for (const auto &[item, model] : changed.held) {
+        loaded().held[item] = model;
+    }
     for (const File file : {File::blocks, File::tables, File::shared}) {
         if (area->bytes(file) != before.bytes(file)) {
             const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file), true);
@@ -297,6 +304,47 @@ void apply_files(std::size_t mod, Owners &owners) {
     for (const MemberFile &file : files) {
         apply_file(mod, file, owners);
     }
+}
+
+// Which member after a model its picture is in, by how many files its archive has for each model
+struct ModelFiles {
+    std::string_view archive; // how its name begins
+    int each, picture;
+};
+// (an object has no picture of its own on the disc; the game does not read its third file)
+constexpr std::array<ModelFiles, 3> kModelFiles = {{{"COM/ITEM.T", 2, 1}, {"COM/MO.T", 3, 2}, {"CHR", 5, 1}}};
+
+// Pictures of the mods' own models that ask for it are put in memory of the port's, with their models pointed at them
+void place_pictures(const Owners &owners) {
+    AddedTextures textures;
+    for (const auto &[archive, member, mod] : owners) {
+        const auto files = std::ranges::find_if(kModelFiles, [&archive = archive](const ModelFiles &one) { return archive.starts_with(one.archive); });
+        if (files == kModelFiles.end() || member % files->each != files->picture) {
+            continue;
+        }
+        const auto read = [&archive = archive](int number) {
+            std::size_t size = 0;
+            const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(archive.c_str(), number, &size));
+            return std::vector<std::uint8_t>(bytes.get(), bytes.get() + size);
+        };
+        const std::vector<std::uint8_t> picture = read(member);
+        if (!AddedTextures::asks(picture)) {
+            continue;
+        }
+        std::vector<std::uint8_t> model = read(member - files->picture);
+        std::string problem = textures.add(model, picture);
+        if (problem.empty()) {
+            problem = put_on_disc(archive, member - files->picture, model, true);
+        }
+        if (problem.empty()) {
+            const std::array<std::uint8_t, 4> none{}; // (a picture file of no pictures: the game reads one for every item)
+            problem = put_on_disc(archive, member, none, true);
+        }
+        if (!problem.empty()) {
+            say(mod, std::string(archive).append(" ").append(std::to_string(member - files->picture)).append(": ").append(problem));
+        }
+    }
+    std::ranges::copy(textures.memory(), std::begin(vram_added));
 }
 
 std::string why_not_used(const Mod &mod) {
@@ -385,6 +433,7 @@ extern "C" void port_mods_open(int headless) {
             apply_lists(i, owners);
         }
     }
+    place_pictures(owners);
 }
 
 extern "C" int port_mods_make_changes(const char *what) {
@@ -412,6 +461,11 @@ extern "C" int port_mods_make_changes(const char *what) {
     out.close();
     port_log("[mods] %s %s: %zu bytes, %zu of them changes\n", archive.c_str(), number.c_str(), made->size(), changes.size());
     return out ? 0 : -1;
+}
+
+extern "C" int port_mods_held_model(int item, int model) {
+    const auto found = loaded().held.find(item);
+    return found != loaded().held.end() ? found->second : model;
 }
 
 extern "C" unsigned long long port_mods_fingerprint(void) { return loaded().fingerprint; }

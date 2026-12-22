@@ -30,6 +30,11 @@ struct Text {
     int number;
     std::string text;
 };
+// The number of the weapon or shield an item is in the player's hand. The game goes by the item's "model"; an item whose
+// model is changed keeps the one it had, unless "held_model" says otherwise.
+struct Held {
+    int item, model;
+};
 // The disc's own lists, which new records are copies from
 struct Disc {
     const Area &here;
@@ -40,6 +45,7 @@ struct Changed {
     std::vector<std::string> problems; // a line for each change that cannot be made and is left out
     std::vector<Behaviour> behaviours;
     std::vector<Borrowed> borrowed;
+    std::vector<Held> held;
     std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
 

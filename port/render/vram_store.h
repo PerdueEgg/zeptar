@@ -29,6 +29,13 @@ extern "C" {
 /* bit 15 the mask (STP) bit, then 5 bits each of blue, green, red */
 extern unsigned short vram_store[VRAM_STORE_W * VRAM_STORE_H];
 
+/* A second half of the same size, which the game knows nothing of: the mods' textures (port/mods/added_textures.hpp).
+ * A face draws from it with VRAM_ADDED_PAGE in its tpage halfword and VRAM_ADDED_CLUT in its CLUT halfword, bits no face
+ * on the disc has set. Filled before the renderer starts and never changed after, so it is in no save state. */
+#define VRAM_ADDED_PAGE 0x800
+#define VRAM_ADDED_CLUT 0x8000
+extern unsigned short vram_added[VRAM_STORE_W * VRAM_STORE_H];
+
 typedef struct {
     int x, y, w, h;
 } VramRect;

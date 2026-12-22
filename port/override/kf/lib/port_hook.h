@@ -13,6 +13,9 @@
  * KF_PORT_TAKE_OVER(name, args...) (the decomp's take-over points) calls port_take_over_<name>(&result, args) and,
  * when that reports it took over, returns its result from the function at once: card_screen, at the top of
  * card_screen_run, is the port's load and save screens (port/include/port/saves.h, game/st_saves.c).
+ *
+ * KF_PORT_SKIP(name, args...), at the top of a void function, returns at once when port_skip_<name>(args) is not 0:
+ * model_offset_textures (game/st_mods.c).
  */
 #ifndef KF_PORT_HOOK_H
 #define KF_PORT_HOOK_H
@@ -30,6 +33,12 @@
         int port_take_over_result_;                                                                                    \
         if (port_take_over_##name(&port_take_over_result_, ##args)) {                                                  \
             return port_take_over_result_;                                                                             \
+        }                                                                                                              \
+    } while (0)
+#define KF_PORT_SKIP(name, args...)                                                                                    \
+    do {                                                                                                               \
+        if (port_skip_##name(args)) {                                                                                  \
+            return;                                                                                                    \
         }                                                                                                              \
     } while (0)
 
