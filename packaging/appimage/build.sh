@@ -27,6 +27,7 @@ doc="$appdir/usr/share/doc/zeptar"
 cp "$repo/docs/release/README.txt" "$doc/"
 sdl_license="$(ls "$build"/_deps/sdl3-src/LICENSE.txt | head -1)"
 sh "$repo/packaging/licenses.sh" "$repo" "$sdl_license" "$doc/licenses"
+sh "$repo/packaging/mods.sh" "$build" "$appdir/usr/bin" "$doc/licenses"
 
 # Nothing from the build image but glibc and the system's own libraries may be needed.
 for program in zeptar zeptar-launcher; do

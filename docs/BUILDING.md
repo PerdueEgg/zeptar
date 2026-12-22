@@ -13,6 +13,7 @@ disc is built in.
 - git, for the submodules: the decomp, and Verdot (`third_party/verdot`), whose Zeptar classes mods' scripts use. Scripts
   also need Verdot's `libverdot` (`third_party/verdot/runtime` builds it), looked for in `out/verdot/linux` or
   `out/verdot/windows` (`ST_VERDOT_PREBUILT` names another folder); without it the game builds, with scripts off.
+  The packages carry what the build found (`packaging/mods.sh`).
 - SDL3 (the window, OpenGL, input, sound). An installed SDL3 is used when CMake finds
   it; otherwise the build fetches the pinned release (3.2.30, checked by
   SHA-256): on Windows SDL's MinGW development package, whose `SDL3.dll` is
@@ -46,6 +47,20 @@ port never edits it and carries no patches to it. A change the port needs in
 the decomp source (one that keeps the retail build byte-identical) is made in
 shadow-tower-decomp first, then the submodule is moved to it. After moving it,
 rerun `tools/state-compare/gen_watch.py` (`tools/state-compare/README.md`).
+
+## Building for Windows on Linux
+
+With llvm-mingw's Linux release in `$LM` (its compilers are in `$LM/bin`):
+
+```
+cmake -G Ninja -S . -B out/windows-cross -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_SYSTEM_NAME=Windows \
+  -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$LM/bin/x86_64-w64-mingw32-clang \
+  -DCMAKE_CXX_COMPILER=$LM/bin/x86_64-w64-mingw32-clang++ -DCMAKE_RC_COMPILER=$LM/bin/x86_64-w64-mingw32-windres \
+  -DCMAKE_FIND_ROOT_PATH=$LM/x86_64-w64-mingw32 -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+  -DSDL3_DIR=<SDL's MinGW package>/x86_64-w64-mingw32/lib/cmake/SDL3
+```
+
+Wine runs the result, and `tools/scripts_test/run.py` with a small script that starts it.
 
 ## Running
 

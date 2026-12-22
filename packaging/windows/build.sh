@@ -24,6 +24,7 @@ cp "$build/zeptar.exe" "$build/zeptar-launcher.exe" "$build/SDL3.dll" "$stage/"
 cp "$repo/docs/release/README.txt" "$stage/"
 sdl_license="$(ls "$build"/_deps/SDL3-*/LICENSE.txt | head -1)"
 sh "$repo/packaging/licenses.sh" "$repo" "$sdl_license" "$stage/licenses"
+sh "$repo/packaging/mods.sh" "$build" "$stage" "$stage/licenses"
 
 # Nothing but SDL3.dll and Windows' own libraries may be needed.
 for program in zeptar.exe zeptar-launcher.exe; do

@@ -769,6 +769,8 @@ if(ST_SDL3)
     if(WIN32)
         # (llvm-mingw: the C++ runtime and its unwinder linked in: no libc++.dll or libunwind.dll beside the program)
         target_link_options(st_platform INTERFACE -static-libstdc++ -static-libgcc)
+        # (and its threads: CMake's -lpthread alone takes libwinpthread-1.dll)
+        target_link_libraries(st_platform PUBLIC -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
     endif()
 else()
     target_sources(st_platform PRIVATE port/platform/platform_none.c)
@@ -845,6 +847,19 @@ if(EXISTS ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY})
     list(APPEND ST_VERDOT_COPY
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} ${CMAKE_CURRENT_BINARY_DIR}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_LIBRARY_FOLDER}/GODOT_LICENSE.txt ${ST_VERDOT_OUT})
+    if(WIN32)
+        # libverdot.dll is built with llvm-mingw's C++ library as two libraries of its own, which Windows does not have
+        foreach(name libc++ libunwind)
+            find_file(ST_${name}_DLL ${name}.dll PATHS ${ST_COMPILER_DIR}/../x86_64-w64-mingw32/bin ${ST_COMPILER_DIR}
+                NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+            if(ST_${name}_DLL)
+                list(APPEND ST_VERDOT_COPY
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_${name}_DLL} ${CMAKE_CURRENT_BINARY_DIR})
+            else()
+                message(WARNING "${name}.dll is not beside the compiler: mods' scripts will not run without it")
+            endif()
+        endforeach()
+    endif()
 endif()
 add_custom_target(st_verdot_files ALL ${ST_VERDOT_COPY})
 add_dependencies(zeptar st_verdot_files)
