@@ -183,11 +183,13 @@ std::vector<std::uint8_t> empty_tables() {
     constexpr std::uint8_t kFree = 0xFF;
     // (as long as the disc's: 16 kinds of creature and their scripts, creatures, object types, objects, items, placements)
     constexpr std::size_t kTypes = 11264, kCreatures = 4800, kObjectTypes = 7200, kObjects = 8400, kItems = 768, kPlacements = 2048;
-    constexpr std::size_t kTypeBytes = 192, kTypeCount = 16, kScriptsAt = 0x60, kScriptBytes = 96;
+    constexpr std::size_t kTypeBytes = 192, kTypeCount = 16, kKindAt = 0x10, kScriptsAt = 0x60, kScriptBytes = 96;
     std::vector<std::uint8_t> out;
     put_section(out, kTypes, 0);
-    for (std::size_t type = 0; type < kTypeCount; type++) { // (no kind has a script)
-        std::fill_n(out.begin() + static_cast<std::ptrdiff_t>(4 + type * kTypeBytes + kScriptsAt), kScriptBytes, std::uint8_t{0xFF});
+    for (std::size_t type = 0; type < kTypeCount; type++) { // (none has a name or a script)
+        const auto record = out.begin() + static_cast<std::ptrdiff_t>(4 + type * kTypeBytes);
+        std::fill_n(record + kKindAt, 2, kFree);
+        std::fill_n(record + kScriptsAt, kScriptBytes, kFree);
     }
     put_section(out, kCreatures, kFree);
     put_section(out, kObjectTypes, 0);

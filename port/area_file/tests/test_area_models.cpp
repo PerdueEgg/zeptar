@@ -101,6 +101,7 @@ void pictures() {
     const Picture picture = memory.picture(0, 64 * 2, {1, 0, 4, 2});
     CHECK(picture.width == 3 && picture.height == 2 && picture.pixels == Bytes({1, 2, 3, 1, 2, 3}));
     CHECK(picture.palette.size() == 16 && picture.palette[0][3] == 0 && picture.palette[1] == (std::array<std::uint8_t, 4>{255, 0, 0, 255}));
+    CHECK(memory.has_palette(64 * 2) && !memory.has_palette(64 * 5));
     CHECK(memory.picture(2 << 7, 0, {0, 0, 8, 8}).pixels.empty());
     const Bytes png = png_of(picture);
     CHECK(png.size() > 60 && png[1] == 'P');

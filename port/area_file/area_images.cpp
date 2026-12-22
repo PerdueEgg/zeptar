@@ -99,6 +99,16 @@ void VideoMemory::load_tims(std::span<const std::uint8_t> file) {
     }
 }
 
+bool VideoMemory::has_palette(int clut) const {
+    constexpr int kColours = 16; // (the fewest a palette has)
+    for (int i = 0; i < kColours; i++) {
+        if (at((clut & 63) * 16 + i, clut >> 6 & 511) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Picture VideoMemory::picture(int page, int clut, const Box &box) const {
     const int depth = page >> 7 & 3; // 0: 16 colours, 1: 256, 2: no palette
     Picture out;

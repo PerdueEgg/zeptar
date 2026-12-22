@@ -76,11 +76,10 @@ public:
     void add(const List &list, const cJSON *records) {
         const cJSON *record = nullptr;
         cJSON_ArrayForEach(record, records) {
-            const auto from = whole(member(record, "copy_of"));
+            const auto from = whole(member(record, "copy_of")).value_or(-1);
+                        const bool can_copy = from >= 0 && from < list.count && !disc_.here.is_free(list, static_cast<int>(from));
             const bool is_plain = member(record, "copy_of") == nullptr && is_whole(list, record);
-            if (is_plain) {
-                // (nothing to copy)
-            } else if (!from || *from < 0 || *from >= list.count || disc_.here.is_free(list, static_cast<int>(*from))) {
+            if (!can_copy && !is_plain) {
                 say(list, -1, "a new one is a copy of none");
                 continue;
             }
@@ -92,10 +91,10 @@ public:
                 say(list, -1, "there is no room for another");
                 return;
             }
-            if (is_plain) {
-                area_.begin(list, index);
+            if (can_copy) {
+                area_.copy(list, disc_.here, static_cast<int>(from), index);
             } else {
-                area_.copy(list, disc_.here, static_cast<int>(*from), index);
+                area_.begin(list, index);
             }
             fill(list, index, record);
         }

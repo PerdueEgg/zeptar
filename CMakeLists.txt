@@ -1073,8 +1073,9 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_names)
 st_disc_test(st_mods_disc COMMAND st_mods_disc_test ${ST_TEST_DISC})
 st_disc_test(st_area_disc COMMAND st_area_test ${ST_TEST_DISC})
 # the editor's files of an area whose creatures have skeletons, and the areas' list (docs/AREA_FILES.md)
-file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_area)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_area ${CMAKE_BINARY_DIR}/test_area_new)
 st_disc_test(area_export COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export 17:${CMAKE_BINARY_DIR}/test_area)
+st_disc_test(area_export_new COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export 7:${CMAKE_BINARY_DIR}/test_area_new)
 st_disc_test(area_export_list COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export
     list:${CMAKE_BINARY_DIR}/test_area)
 # the mods' scripts in the game (tools/scripts_test): events, what they ask, saves, an endless one, a reload

@@ -7,6 +7,7 @@ extern "C" {
 #include <port/names.h>
 }
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <filesystem>
@@ -21,6 +22,7 @@ extern "C" {
 #include "area_images.hpp"
 #include "area_models.hpp"
 #include "glb_file.hpp"
+#include "new_area.hpp"
 
 namespace {
 
@@ -52,6 +54,12 @@ std::optional<Area> read_area(int number) {
                       read_member(kAreaArchive, member_of(File::shared, number)));
 }
 
+// One the disc does not have, with nothing in it
+std::optional<Area> new_area(int number) {
+    constexpr std::size_t kBlocksBytes = 63488;
+    return Area::open(Bytes(kBlocksBytes, 0), empty_tables(), read_member(kAreaArchive, member_of(File::shared, number)));
+}
+
 // The different values of a field in the list's records that are in use
 std::set<int> used(const Area &area, const char *list_name, const char *field) {
     const List &list = *find_list(list_name);
@@ -64,7 +72,30 @@ std::set<int> used(const Area &area, const char *list_name, const char *field) {
     return out;
 }
 
-Bytes models_of(const Area &area, int number) {
+struct Shown {
+    std::set<int> objects, items; // the kinds whose models are wanted
+};
+
+Shown shown_in(const Area &area) { return {used(area, "objects", "type"), used(area, "items", "item")}; }
+
+// For an area a mod is to fill: every item, and the objects that do not need the pictures of an area of the disc
+Shown shown_in_new_area() {
+    VideoMemory memory;
+    memory.load_images(read_member(kAreaArchive, kCommonImages));
+    Shown out;
+    for (int type = 0; type < find_list("object_types")->count; type++) {
+        const Model model = standing_model(read_member("COM/MO.T", type * 3));
+        if (std::ranges::all_of(model, [&memory](const Surface &surface) { return memory.has_palette(surface.clut); })) {
+            out.objects.insert(type);
+        }
+    }
+    for (int item = 0; item < find_list("item_types")->count; item++) {
+        out.items.insert(item);
+    }
+    return out;
+}
+
+Bytes models_of(const Area &area, int number, const Shown &shown) {
     VideoMemory memory;
     for (const int member : {kCommonImages, number * 10, number * 10 + 6}) {
         memory.load_images(read_member(kAreaArchive, member));
@@ -77,7 +108,7 @@ Bytes models_of(const Area &area, int number) {
     for (int part = 0; part < part_count(walked); part++) {
         out.add(named("walked", part), walked_part(walked, part), memory);
     }
-    for (const int type : used(area, "objects", "type")) {
+    for (const int type : shown.objects) {
         out.add(named("object", type), standing_model(read_member("COM/MO.T", type * 3)), memory);
     }
     // (creatures and items bring textures of their own, into places the area leaves them)
@@ -89,7 +120,7 @@ Bytes models_of(const Area &area, int number) {
     }
     const List &item_types = *find_list("item_types");
     std::set<int> item_models;
-    for (const int item : used(area, "items", "item")) {
+    for (const int item : shown.items) {
         if (item < item_types.count) {
             item_models.insert(static_cast<int>(area.get(item_types, item, *find_field(item_types, "model"))));
         }
@@ -131,14 +162,15 @@ int export_list(const std::filesystem::path &folder) {
 }
 
 int export_area(int number, const std::filesystem::path &folder) {
-    const auto area = read_area(number);
+    const bool is_new = number <= kMostNewArea && read_member(kAreaArchive, member_of(File::tables, number)).empty();
+    const auto area = is_new ? new_area(number) : read_area(number);
     if (!area) {
         port_log("[export] there is no area %d\n", number);
         return -1;
     }
     const Names names{text_or_none(st_names_area(number)), [](int kind) { return text_or_none(st_names_creature(kind)); },
                       [](int item) { return text_or_none(st_names_item(item)); }};
-    return write(folder / "area.json", export_json(*area, number, names)) && write(folder / "area.glb", models_of(*area, number)) ? 0 : -1;
+    return write(folder / "area.json", export_json(*area, number, names)) && write(folder / "area.glb", models_of(*area, number, is_new ? shown_in_new_area() : shown_in(*area))) ? 0 : -1;
 }
 
 } // namespace
