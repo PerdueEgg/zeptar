@@ -125,6 +125,7 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `fov` | Graphics > Field of View | a\* | 56 | 56 | 56 | Borderline. Wider changes what you see around you; 56 is the PS1's. |
 | `smooth_shading` | Graphics > Smooth Shading | a | 0 | 1 | 1 | |
 | `draw_to_fog` | Graphics > Reduce Pop-In | b | 0 | 0 | 1 | The fog stays where it is; only what it already shows is no longer cut off. |
+| `geometry_fixes` | Graphics > Geometry Fixes | b | 0 | 0 | 1 | The models mended: the picture, and the floor of a stair it evens out ([GEOMETRY_FIXES.md](GEOMETRY_FIXES.md)). |
 | `texture_deband` | Graphics > Texture Debanding | a | 0 | 1 | 1 | |
 | `dither` | Graphics > Dither | a | 0 | 1 | 1 | The 10-bit picture's dither (no banding), not the PS1's. |
 | `ssao` | Graphics > Ambient Occlusion | a\* | 0 | 0 | 0 | Borderline: a style, not a fix. Off by default. |

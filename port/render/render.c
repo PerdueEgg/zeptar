@@ -148,6 +148,7 @@ RenderSettings render_settings = {
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
     0,             /* seamless_doors: off (the Remake preset turns it on) */
     0,             /* draw_to_fog: off (the Remake preset turns it on) */
+    0,             /* geometry_fixes: off (the Remake preset turns it on) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
     100,           /* game_speed: the PS1's */
@@ -502,6 +503,8 @@ static int set_option(const char *key, const char *value) {
         return on_off(value, &render_settings.seamless_doors);
     } else if (strcmp(key, "draw_to_fog") == 0) {
         return on_off(value, &render_settings.draw_to_fog);
+    } else if (strcmp(key, "geometry_fixes") == 0) {
+        return on_off(value, &render_settings.geometry_fixes);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         return on_off(value, &render_settings.skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -611,7 +614,7 @@ static const char *const option_names[] = {
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
     "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
-    "fov", "message_dim", "auto_key", "fast_menu_loads", "seamless_doors", "skip_area_blackout", "status_display", "game_speed", "gpu",
+    "fov", "message_dim", "auto_key", "fast_menu_loads", "seamless_doors", "geometry_fixes", "skip_area_blackout", "status_display", "game_speed", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
@@ -825,6 +828,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->seamless_doors);
     } else if (strcmp(key, "draw_to_fog") == 0) {
         snprintf(out, (size_t)size, "%d", s->draw_to_fog);
+    } else if (strcmp(key, "geometry_fixes") == 0) {
+        snprintf(out, (size_t)size, "%d", s->geometry_fixes);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         snprintf(out, (size_t)size, "%d", s->skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -927,6 +932,7 @@ static const struct {
     { "--automap-area-name", "automap_minimap_area_name" },
     { "--auto-key", "auto_key" }, { "--fast-menu-loads", "fast_menu_loads" },
     { "--skip-area-blackout", "skip_area_blackout" }, { "--seamless-doors", "seamless_doors" },
+    { "--geometry-fixes", "geometry_fixes" },
     { "--game-speed", "game_speed" },
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
@@ -1267,6 +1273,9 @@ static const char settings_template[] =
     "# a door to another area opens onto that area, seen through the doorway and walked into, with no black\n"
     "# screen (1; the native renderer); 0 (default): the PS1's doors. The PS1 look restores the PS1's\n"
     "seamless_doors = 0\n"
+    "# faces the game's models lack, so that one sees through them, stretched textures and an uneven stairway mended\n"
+    "# (1; the native renderer); 0 (default): as on the disc. The PS1 look restores the PS1's\n"
+    "geometry_fixes = 0\n"
     "# the status icons (ailments, timed effects) as a list by the minimap: icon, a bar of the time left, seconds\n"
     "# (1; the native renderer, display only); 0: the PS1's icons. The PS1 look restores the PS1's\n"
     "status_display = 1\n"

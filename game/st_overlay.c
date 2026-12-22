@@ -44,6 +44,7 @@ int port_program_current = -1; /* PSX.EXE's index of the program running (game/s
  * build counts (and captures) at area_run_frame_hook's entry instead (port/sdk/timing.c), as
  * PCSX-Redux does: while an area loads, area_state.hooks can be another table (area_hook_none). */
 int st_quick_frame(void); /* game/st_quicksave.c */
+void st_render_fix_floors(void); /* game/render/st_render_fix.c */
 
 static void counted_frame_hook(void) {
     int flying, put_back;
@@ -58,6 +59,7 @@ static void counted_frame_hook(void) {
     if (!port_seam_ahead() && st_quick_frame()) {
         return;
     }
+    st_render_fix_floors(); /* a geometry fix's floors, in the collision (game/render/st_render_fix.c) */
     /* what follows is done on the player's own health and equipment, not those the cinematic camera lends them in flight
      * (game/st_cinematic.c), or Repair and Restore would be undone and the lent ones go through a door */
     flying = st_cinematic_harm_pause();

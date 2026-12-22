@@ -146,6 +146,10 @@ const Row graphics_rows[] = {
     {"smooth_shading", "Smooth Shading",
      "Smooth lighting on round pillars and cave walls instead of flat facets. Sharp corners stay sharp.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {"geometry_fixes", "Geometry Fixes",
+     "Fills in surfaces missing from the original models, such as undersides you could see through, straightens "
+     "stretched textures, and evens out a badly built stairway (where you walk too).",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {"texture_deband", "Texture Debanding",
      "Smooths banding in shading painted into textures. Applies to Sharp and Nearest filtering; texels stay crisp.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},

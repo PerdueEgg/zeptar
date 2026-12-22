@@ -28,6 +28,7 @@
 #include <port/cinematic.h>
 #include <port/controls.h>
 #include "st_render_mesh.h"
+#include "st_render_fix.h"
 #include "../st_seam.h"
 
 /* the face records' layouts are the decomp's */
@@ -59,13 +60,14 @@ static int pvs_count;
 
 #define MESHES (4 * 256)
 /* per area part: the mesh index in this tick's record (valid while mesh_tick matches) */
-static r_u16 mesh_tick[MESHES]; /* (256 a section: this area's, then the Shadow Tower's three) */
+static r_u16 mesh_tick[MESHES + ST_RENDER_FIX_BLOCKS]; /* (256 a section: this area's, then the Shadow Tower's three;
+                                                          then a geometry fix's own copy of a block's part) */
 /* the PVS blocks retail did not draw (the extended draw distance's) */
 static r_u16 extra_ids[4 * 512];
 /* the Shadow Tower's other sections (game/st_shaft.c): extra_ids' 512 * index + the block */
 static ShaftSection sections[4];
 static unsigned int drawn[512 / 32];
-static r_u16 mesh_slot[MESHES];
+static r_u16 mesh_slot[MESHES + ST_RENDER_FIX_BLOCKS];
 static r_u16 tick;
 
 void port_hook_world_draw_pvs(void) {
@@ -134,6 +136,26 @@ static const MapBlock *block_of(int id) {
 }
 
 /* the Shadow Tower's sections over and under this one, as far as one sees: their blocks' ids; how many */
+/* the mesh a block draws: its part's, or (past MESHES) a geometry fix's for that block alone */
+static int mesh_key(int id, const u8 *own_model) {
+    int which = id < 512 ? st_render_fix_block(id, own_model) : -1;
+
+    return which >= 0 ? MESHES + which : id < 512 ? st_render_fix_part(block_of(id)->part) : (id >> 9) * 256 + block_of(id)->part;
+}
+
+/* a mesh's model, part and fix */
+static void mesh_source(int k, const u8 *own_model, const u8 **model, int *part, const StFix **fix) {
+    if (k >= MESHES) {
+        *fix = st_render_fix_block_fix(k - MESHES);
+        *model = own_model;
+        *part = (*fix)->part;
+        return;
+    }
+    *model = k < 256 ? own_model : sections[k >> 8].model;
+    *part = k & 255;
+    *fix = k < 256 ? st_render_fix_world(k, MODEL_PARTS(*model) + *part) : NULL;
+}
+
 static int section_blocks(r_u16 *ids) {
     ShaftSection found[2];
     int n = st_shaft_sections(found), i, k, count = 0, sight = n > 0 ? st_shaft_sight() + 4096 : 0;
@@ -217,7 +239,7 @@ static void record_world(const void *trans_arg) {
     /* the size: the view, the blocks, the PVS, then each distinct mesh once */
     tick++;
     if (tick == 0) {
-        for (k = 0; k < MESHES; k++) {
+        for (k = 0; k < MESHES + ST_RENDER_FIX_BLOCKS; k++) {
             mesh_tick[k] = 0;
         }
         tick = 1;
@@ -243,7 +265,7 @@ static void record_world(const void *trans_arg) {
     extra += section_blocks(extra_ids + extra);
     size = st_render_align8(sizeof(RWorldView)) + st_render_align8((n + extra) * sizeof(RWorldBlock)) + st_render_align8(pvs_count * sizeof(r_u16));
     for (i = 0; i < n + extra; i++) {
-        int id = i < n ? vis[i] : extra_ids[i - n], part = (id >> 9) * 256 + block_of(id)->part;
+        int id = i < n ? vis[i] : extra_ids[i - n], part = mesh_key(id, own_model);
 
         if (mesh_tick[part] != tick) {
             mesh_tick[part] = tick;
@@ -251,15 +273,20 @@ static void record_world(const void *trans_arg) {
         }
     }
     size += st_render_align8(meshes * sizeof(RWorldMesh));
-    for (k = 0; k < MESHES; k++) {
+    for (k = 0; k < MESHES + ST_RENDER_FIX_BLOCKS; k++) {
         if (mesh_tick[k] == tick) {
-            const u8 *model = k < 256 ? own_model : sections[k >> 8].model;
-            const MeshHeader *h = MODEL_PARTS(model) + (k & 255);
-            const u8 *faces = model + MODEL_HEADER_SIZE + h->faces;
+            const u8 *model;
+            const StFix *fix;
+            const MeshHeader *h;
+            const u8 *faces;
+            int part;
 
+            mesh_source(k, own_model, &model, &part, &fix);
+            h = MODEL_PARTS(model) + part;
+            faces = model + MODEL_HEADER_SIZE + h->faces;
             size += st_render_align8(h->n_vertices * sizeof(SVECTOR)) +
-                    st_render_align8(st_render_normal_bytes(h, faces)) +
-                    st_render_align8(st_render_face_bytes(h));
+                    st_render_align8(st_render_fix_normal_bytes(fix, st_render_normal_bytes(h, faces))) +
+                    st_render_align8(st_render_fix_face_bytes(fix, st_render_face_bytes(h)));
         }
     }
     base = render_rec_alloc(R_EMIT_WORLD, R_ID(R_KIND_WORLD, 0, 0, 0), size);
@@ -320,7 +347,7 @@ static void record_world(const void *trans_arg) {
         RWorldBlock *b = &blocks[i];
 
         b->id = vis[i];
-        b->mesh = mesh_slot[rec->part];
+        b->mesh = mesh_slot[mesh_key(vis[i], own_model)];
         b->part = rec->part;
         b->turn = rec->turn & 3;
         b->draw_flags = rec->draw_flags;
@@ -338,7 +365,7 @@ static void record_world(const void *trans_arg) {
         RWorldBlock *b = &blocks[i];
 
         b->id = (r_u16)id;
-        b->mesh = mesh_slot[from * 256 + rec->part];
+        b->mesh = mesh_slot[mesh_key(id, own_model)];
         b->part = rec->part;
         b->turn = rec->turn & 3;
         b->draw_flags = from == 0 ? rec->draw_flags : 2;
@@ -364,31 +391,39 @@ static void record_world(const void *trans_arg) {
     w->meshes = at;
     mesh = (RWorldMesh *)(base + at);
     at += st_render_align8(meshes * sizeof(RWorldMesh));
-    for (k = 0; k < MESHES; k++) {
+    for (k = 0; k < MESHES + ST_RENDER_FIX_BLOCKS; k++) {
         if (mesh_tick[k] == tick) {
-            const u8 *model = k < 256 ? own_model : sections[k >> 8].model;
-            const MeshHeader *h = MODEL_PARTS(model) + (k & 255);
-            const u8 *faces = model + MODEL_HEADER_SIZE + h->faces;
+            const u8 *model;
+            const StFix *fix;
+            const MeshHeader *h;
+            const u8 *faces;
             RWorldMesh *m = &mesh[mesh_slot[k]];
-            r_u32 nb = st_render_normal_bytes(h, faces);
-            r_u32 fb = st_render_face_bytes(h);
+            r_u32 nb, nbf, fb;
+            int part;
 
-            m->part = (r_u16)k;
+            mesh_source(k, own_model, &model, &part, &fix);
+            h = MODEL_PARTS(model) + part;
+            faces = model + MODEL_HEADER_SIZE + h->faces;
+            nb = st_render_normal_bytes(h, faces);
+            nbf = st_render_fix_normal_bytes(fix, nb);
+            fb = st_render_fix_face_bytes(fix, st_render_face_bytes(h));
+
+            m->part = (r_u16)((k >= MESHES ? 0 : k & ~255) + part);
             m->n_vertices = (r_u16)h->n_vertices;
-            m->n_normals = (r_u16)(nb / 8u);
+            m->n_normals = (r_u16)(nbf / 8u);
             m->n_ft3 = h->n_ft3;
-            m->n_ft4 = h->n_ft4;
+            m->n_ft4 = (r_u16)(h->n_ft4 + (fix != NULL ? fix->n_faces : 0));
             m->n_gt3 = h->n_gt3;
             m->n_gt4 = h->n_gt4;
             m->pad = 0;
             m->vertices = at;
-            st_render_copy(base + at, model + MODEL_HEADER_SIZE + h->vertices, h->n_vertices * sizeof(SVECTOR));
+            st_render_fix_vertices(fix, (SVECTOR *)(base + at), (const SVECTOR *)(model + MODEL_HEADER_SIZE + h->vertices),
+                h->n_vertices);
             at += st_render_align8(h->n_vertices * sizeof(SVECTOR));
             m->normals = at;
-            st_render_copy(base + at, model + MODEL_HEADER_SIZE + h->normals, nb);
-            at += st_render_align8(nb);
+            at += st_render_align8(nbf);
             m->faces = at;
-            st_render_copy(base + at, faces, fb);
+            st_render_fix_copy(fix, h, base + m->normals, model + MODEL_HEADER_SIZE + h->normals, nb, base + at, faces);
             at += st_render_align8(fb);
         }
     }
