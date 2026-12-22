@@ -119,7 +119,10 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
 - 1000 units are a metre, a creature stands on its origin and looks along glTF's +Z.
 - What it does names its animation by number (0 to 13 in the disc's own). A glTF animation called `3 Walk` is number 3; those
   with no number take the ones left, in order; a missing number stands still.
-- `model_file` in a record is Verdot's own note of the glTF file; the game passes over it.
+- An item's `icon` is its number in `COM/ICON.T`: pictures (TIM, 16-bit, 0 see-through) of 56 by 28 pixels at the number, 292
+  by 124 at 200 more, 24 by 24 at 400 more and 128 by 128 at 600 more. Verdot makes all four from one file (Menu Picture).
+  Free: 79, 88, 120, 129, 130, 138, 139, 142 to 144, 150 to 159, 165, 166, 191 to 193.
+- `model_file` and `icon_file` in a record are Verdot's own notes of the files; the game passes over them.
 
 ## Scripts
 

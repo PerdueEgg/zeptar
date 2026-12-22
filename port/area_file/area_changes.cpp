@@ -140,10 +140,12 @@ private:
     }
 
     void fill(const List &list, int index, const cJSON *record) {
+        // ("model_file" and "icon_file" are the editor's own notes)
+        constexpr std::array<std::string_view, 5> kNotFields = {"copy_of", "from_area", "held_model", "model_file", "icon_file"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
-            if (name == "copy_of" || name == "from_area" || name == "model_file" || name == "held_model") {
+            if (std::ranges::find(kNotFields, name) != kNotFields.end()) {
                 continue;
             }
             if (name == "behaviour" && cJSON_IsString(value)) {
@@ -179,7 +181,6 @@ private:
         out_.held.push_back({item, static_cast<int>(*number)});
     }
 
-    // ("model_file" is the editor's own note)
     void give(const List &list, int index, const char *script) {
         constexpr std::array<std::string_view, 4> kScripted = {"creatures", "objects", "creature_types", "item_types"};
         if (std::find(kScripted.begin(), kScripted.end(), list.name) == kScripted.end()) {
