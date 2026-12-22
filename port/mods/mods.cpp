@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,6 +21,7 @@
 #include "../platform/data_dir.h"
 #include "delta.hpp"
 #include "mod_list.hpp"
+#include "mod_package.hpp"
 #include "used_mods.hpp"
 
 namespace {
@@ -36,6 +39,8 @@ struct Loaded {
     std::vector<std::string> replaced_by; // by mod
     std::vector<ScriptedRecord> scripted;
     std::uint64_t fingerprint = 0;
+    std::string taken;          // what was said of the package given last
+    bool package_waits = false; // one was taken: the next start installs it
 };
 
 Loaded &loaded() {
@@ -231,6 +236,13 @@ std::string why_not_used(const Mod &mod) {
     return "";
 }
 
+void install_packages(const fs::path &folder) {
+    for (const Installed &one : install_waiting(folder)) {
+        port_log("[mods] %s: %s%s\n", one.file.c_str(), one.id.empty() ? "not installed. " : ("installed as " + one.id + ". ").c_str(),
+                 one.problem.c_str());
+    }
+}
+
 bool chosen_on(const Mod &mod) {
     const auto choice = loaded().choices.find(mod.id);
     return choice != loaded().choices.end() ? choice->second : !mod.has_code;
@@ -275,6 +287,7 @@ extern "C" void port_mods_open(int headless) {
         std::error_code error; // (one that cannot be made has no mods)
         fs::create_directories(state.folder, error);
     }
+    install_packages(state.folder);
     state.mods = read_mods(state.folder, state.choices);
     state.problems.resize(state.mods.size());
     state.replaced_by.resize(state.mods.size());
@@ -343,7 +356,42 @@ extern "C" int port_mods_set_on(int index, int on) {
     return write_choices(state.choices_file, state.choices) ? 0 : -1;
 }
 
+extern "C" int port_mods_is_package(const char *path) {
+    std::string end = fs::path(path).extension().string();
+    std::ranges::transform(end, end.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return end == kPackageExtension ? 1 : 0;
+}
+
+extern "C" const char *port_mods_take_package(const char *path) {
+    Loaded &state = loaded();
+    const std::string_view text = path;
+    const fs::path file(std::u8string(text.begin(), text.end()));
+    if (state.folder.empty()) {
+        return "Not installed: mods are off (--mods none).";
+    }
+    std::string problem;
+    const auto package = read_package(file, problem);
+    if (!package) {
+        state.taken = "Not installed. " + problem;
+        return state.taken.c_str();
+    }
+    std::error_code error;
+    const fs::path to = fs::path(state.folder) / file.filename();
+    if (!fs::equivalent(file, to, error)) { // (one that lies there already is as good as taken)
+        fs::copy_file(file, to, fs::copy_options::overwrite_existing, error);
+        if (error) {
+            return "Not installed: the mods folder cannot be written.";
+        }
+    }
+    state.package_waits = true;
+    state.taken = package->name + " will be installed when Zeptar starts again.";
+    return state.taken.c_str();
+}
+
 extern "C" int port_mods_restart_needed(void) {
+    if (loaded().package_waits) {
+        return 1;
+    }
     const auto &mods = loaded().mods;
     return std::any_of(mods.begin(), mods.end(), [](const Mod &mod) {
         return can_use(mod) && chosen_on(mod) == (mod.standing == Standing::off);

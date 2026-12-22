@@ -24,6 +24,12 @@ int port_mods_make_changes(const char *what);
  * exact save state holds what the game had read, so it loads only with the same (port/platform/savestate.c). */
 unsigned long long port_mods_fingerprint(void);
 
+/* A mod's package (NAME.stmod, port/mods/mod_package.hpp) given while the game runs: checked, and put in the mods
+ * folder for the next start to install. What to tell the player; good until the next call. */
+const char *port_mods_take_package(const char *path);
+/* 1 when `path` is named as one */
+int port_mods_is_package(const char *path);
+
 /* The mods folder, as this start read it; "" with --mods none */
 const char *port_mods_folder(void);
 

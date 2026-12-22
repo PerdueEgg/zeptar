@@ -385,9 +385,11 @@ const OwnRow include_quick = {
 const OwnRow mods_now = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, []() -> std::string {
         if (port_mods_count() == 0) {
-            return "No mods installed. Put each mod's folder in the mods folder, then restart Zeptar.";
+            return port_mods_restart_needed() ? "Restart Zeptar to install the mod."
+                                              : "No mods installed. Drop a mod's .stmod file on this window, then restart Zeptar.";
         }
-        return port_mods_restart_needed() ? "Restart Zeptar to apply your changes." : "Changes take effect after a restart.";
+        return port_mods_restart_needed() ? "Restart Zeptar to apply your changes."
+                                          : "Drop a mod's .stmod file on this window to install it. Changes take effect after a restart.";
     },
 };
 

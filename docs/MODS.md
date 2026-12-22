@@ -13,6 +13,12 @@ mods/
 
 Folders whose name starts with `.` or `_` are passed over.
 
+A mod to share is one file, `maid.stmod`: a zip of its folder, which Verdot's Make Mod writes. To install one, drop it on
+the game's window or put it in `mods`; the next start checks it, unpacks it and moves the file to `mods/.installed`. An
+update takes the place of the mod of the same folder name; the one before is kept as `mods/.old-maid` until the next
+update. A package that is damaged, for another game, or has a file that would leave its folder is not installed, and the
+log says why.
+
 ## mod.json
 
 | Key | Meaning |

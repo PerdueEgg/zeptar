@@ -13,10 +13,12 @@
 #include <SDL3/SDL_main.h>
 
 #include <port/controls.h>
+#include <port/mods.h>
 #include <port/host.h>
 #include <port/menu.h>
 #include <port/platform.h>
 #include <port/problem_report.h>
+#include <port/savestate.h>
 #include <port/update_notice.h>
 
 #include "../gpu/gpu.h"
@@ -292,6 +294,10 @@ void platform_pump(void) {
     port_controls_vblank(); /* (--kbm-events: the synthetic events due now, into SDL's queue) */
     port_controls_set_blocked(menu_holds_input()); /* (the F1 menu has the input: the mouse goes free) */
     while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_EVENT_DROP_FILE && e.drop.data != NULL && port_mods_is_package(e.drop.data)) {
+            port_state_notify("%s", port_mods_take_package(e.drop.data));
+            continue;
+        }
         if (port_controls_listening() && port_controls_event(&e)) {
             continue; /* (the Controls tab is rebinding: the press is the controls', not the menu's) */
         }
