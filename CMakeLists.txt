@@ -857,7 +857,11 @@ set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp po
 set(ST_VERDOT_SOURCE ${CMAKE_SOURCE_DIR}/third_party/verdot CACHE PATH "Verdot's source")
 # mods' own sounds and music (port/scripts/mod_sounds.hpp): decoded and mixed by what every game Verdot makes mods for shares
 add_subdirectory(${ST_VERDOT_SOURCE}/sound ${CMAKE_BINARY_DIR}/verdot_sound EXCLUDE_FROM_ALL)
-target_link_libraries(st_platform PRIVATE verdot_sound)
+# their title: title.json and its picture (port/mods/mods.cpp)
+add_subdirectory(${ST_VERDOT_SOURCE}/title ${CMAKE_BINARY_DIR}/verdot_title EXCLUDE_FROM_ALL)
+add_subdirectory(${ST_VERDOT_SOURCE}/pictures ${CMAKE_BINARY_DIR}/verdot_pictures EXCLUDE_FROM_ALL)
+target_link_libraries(verdot_title PRIVATE st_cjson)
+target_link_libraries(st_platform PRIVATE verdot_sound verdot_title verdot_pictures)
 target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core st_plugins_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)

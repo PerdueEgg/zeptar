@@ -16,7 +16,7 @@ from pathlib import Path
 
 import disc_files
 import tone
-from picture import mean_colour
+from picture import mean_colour, write_red
 
 HERE = Path(__file__).resolve().parent
 WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
@@ -403,6 +403,25 @@ class Runs:
         self.look("beginning_later", self.run("beginning_later", mods, ["beginning"], *steps),
                   [r"begins as new_beginning has it", r"report: vblank \d+ area 17 viewer 316720 260544 256900 yaw 1156"])
 
+    def titled(self) -> None:
+        """A mod's title.json: no logos, its picture and music at the title, no opening text after New Game, and no ending after the end"""
+        mods, keys, frames, out = self.work / "titled_mods", self.work / "titled_keys.txt", self.work / "titled_frames", self.work / "titled.wav"
+        shutil.copytree(HERE / "titled", mods / "titled")
+        write_red(mods / "titled/title.png", 64, 48)
+        tone.write_wav(mods / "titled/hum.wav", hz=3000, seconds=0.2)
+        keys.write_text("".join(f"{at} key down {key}\n{at + 4} key up {key}\n" for at, key in  # (then the game asks whether to save: no)
+                                ((200, "Return"), (260, "Return"), (800, "D"), (830, "Return"))))
+        log = self.run("titled", mods, ["titled"], "--start", "str", "--kbm-events", str(keys), "--window", "320x240", "--dump-frames", str(frames),
+                       "--dump-audio", str(out), "--max-vblanks", "1300")
+        self.look("titled", log, [r'title\.json: "skip" is a list', r"STR\.EXE left out by a mod: on to TITLE", r"OPTXT\.EXE left out", r"test: the end",
+                                  r"END\.EXE left out by a mod: on to TITLE\.EXE\n.*\n.*running TITLE\.EXE"], [r"running (STR|OPTXT|END)\.EXE"])
+        red, green, _ = mean_colour(sorted(frames.iterdir())[60])
+        if not (red > 100 and green < 40):
+            self.problems.append(f"titled: the title has {red:.0f} of red and {green:.0f} of green")
+        seconds = tone.seconds_heard(out, 3000)
+        if not seconds > 3:
+            self.problems.append(f"titled: its music was heard for {seconds:.2f} s")
+
     def warps(self) -> None:
         """The example of a new area (modding/examples/new_areas), which has no script: through its warp and back"""
         mods = self.work / "warps_mods"
@@ -452,7 +471,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

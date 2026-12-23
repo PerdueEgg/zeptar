@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include <port/host.h>
+#include <port/load_image.h>
 #include <port/memory.h>
 
 #include "../../gpu/gpu.h"
@@ -29,6 +30,7 @@ typedef struct {
 } RECT;
 int ClearImage(RECT *rect, unsigned char r, unsigned char g, unsigned char b);
 int ClearImage2(RECT *rect, unsigned char r, unsigned char g, unsigned char b);
+int LoadImage(RECT *rect, unsigned long *p);
 
 /* what the renderer takes from the rest of the port */
 PortOptions port_options;
@@ -206,12 +208,29 @@ static void test_clear2_dfe(void) {
     CHECK((gpu_status_mode() & 0x400) == 0, "ClearImage leaves it");
 }
 
+/* a picture in place of the next one loaded to its place, and of no other */
+static void test_load_instead(void) {
+    static const unsigned short own[4] = { 0x8001, 0x8002, 0x8003, 0x8004 }; /* (the mask bit: reset has it set) */
+    static unsigned short games[4] = { 0x8009, 0x8009, 0x8009, 0x8009 };
+    RECT there = { 320, 0, 2, 2 }, elsewhere = { 320, 8, 2, 2 };
+
+    reset();
+    port_load_image_instead(320, 0, 2, 2, own);
+    LoadImage(&elsewhere, (unsigned long *)games);
+    CHECK(count_value(320, 8, 322, 10, 0x8009) == 4, "another place gets the program's picture");
+    LoadImage(&there, (unsigned long *)games);
+    CHECK(count_value(320, 0, 322, 2, 0x8009) == 0 && count_value(321, 1, 322, 2, 0x8004) == 1, "its place gets the port's");
+    LoadImage(&there, (unsigned long *)games);
+    CHECK(count_value(320, 0, 322, 2, 0x8009) == 4, "once");
+}
+
 int main(void) {
     port_main_ram = calloc(1, PORT_MAIN_RAM_BYTES);
     test_clear_all();
     test_clear_aligned();
     test_clear_unaligned();
     test_clear2_dfe();
+    test_load_instead();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

@@ -692,6 +692,22 @@ static const char *warp_to(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* ---- The end ---- */
+
+/* game_loop.c's values of game_exit_request */
+#define EXIT_TITLE 2
+#define EXIT_ENDING 3
+
+/* ("title" or "ending": where to) */
+static const char *leave_game(const Value *args, int count, Value *result) {
+    (void)result;
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT || (__builtin_strcmp(args[0].text, "title") != 0 && __builtin_strcmp(args[0].text, "ending") != 0)) {
+        return "one leaves for the \"title\" or the \"ending\"";
+    }
+    game_exit_request = __builtin_strcmp(args[0].text, "title") == 0 ? EXIT_TITLE : EXIT_ENDING;
+    return NULL;
+}
+
 /* ---- A film: the camera where a mod puts it (port/cinematic.h) ---- */
 
 /* argument `n` as a number from `least` to `most` */
@@ -1518,7 +1534,7 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
     {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name}, {"magic_number", magic_number}, {"magic_key", magic_key}, {"magic_in_hand", magic_in_hand},
     {"area", area}, {"area_name", area_name}, {"area_key", area_key}, {"area_number", area_number}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
-    {"warp", warp_to}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
+    {"warp", warp_to}, {"leave_game", leave_game}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},

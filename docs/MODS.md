@@ -381,6 +381,23 @@ game. `modding/examples/new_beginning` is an example. Where several mods have on
   second weapon or shield is the one in reserve. `magic` is the right hand's, then the left's: the ring there should give it.
 - `flags` are the story flags that are set (`game.flag`).
 
+### The title
+
+`title.json` says what is seen and heard before the game begins, and what of the game's own around it is left out:
+
+```json
+{"format": 1, "picture": "title.png", "music": "music/title.ogg", "loudness": 80, "skip": ["logos", "opening", "ending"]}
+```
+
+- `picture`: a PNG of any size, shown as 320 by 240 pixels of 15-bit colour. What is wider or taller than 4:3 is cut off at the edges. The
+  words Push Start and the menu are the game's, over its lower half.
+- `music`: an `.ogg` or `.wav`, over and over while the title is shown ([Sounds](#sounds-and-music-of-a-mods-own)); `loudness` in percent.
+- `skip`: `logos` are the movies before the title, `opening` the text after New Game, `ending` the movie and the names at the end.
+- Where several mods have one, the last mod's is used.
+
+`game.play_ending()`, or the step `the_end` in a story, ends the game: the game asks whether to save, then comes its ending, then the title.
+`game.return_to_title()` (`"ending": false`) goes to the title at once, and what was not saved is lost.
+
 ### Models
 
 Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature) and writes them to `files`: an

@@ -9,6 +9,9 @@
 #include <string_view>
 #include <vector>
 
+#include <port/host.h>
+#include <port/mod_title.h>
+
 #include <audio.h>
 #include <spu.h>
 
@@ -182,3 +185,23 @@ void stop_mod_sounds() {
 }
 
 } // namespace port::scripts
+
+extern "C" void port_mod_title_music_begin(void) {
+    constexpr float kFadeS = 0.5F;
+    const PortModTitle *title = port_mod_title();
+    if (title->music == nullptr) {
+        return;
+    }
+    auto file = port::scripts::bytes_of(title->music);
+    std::string problem = "there is no such file";
+    if (!file || !port::scripts::sounds().play_music(std::move(*file), title->loudness, kFadeS, problem)) {
+        port_log("[mods] title.json: %s: %s\n", title->music, problem.c_str());
+    }
+}
+
+extern "C" void port_mod_title_music_end(void) {
+    constexpr float kFadeS = 1.0F;
+    if (port_mod_title()->music != nullptr) {
+        port::scripts::sounds().stop_music(kFadeS);
+    }
+}

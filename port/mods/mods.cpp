@@ -6,6 +6,7 @@
 #include <port/disc_files.h>
 #include <port/host.h>
 #include <port/mod_settings.h>
+#include <port/mod_title.h>
 #include <port/names.h>
 #include <port/script_hooks.h>
 
@@ -25,6 +26,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <picture.hpp>
+#include <title_file.hpp>
 
 #include "../area_file/area_changes.hpp"
 #include "../area_file/area_images.hpp"
@@ -98,6 +102,11 @@ struct Loaded {
     std::map<int, Reshaped> reshaped;
     std::map<int, AreaLight> lights; // by area: the last mod's that says one
     std::optional<NewGame> new_game; // the last mod's that has one
+    struct Title {
+        std::string mod, music;
+        std::vector<std::uint16_t> picture;
+        PortModTitle told{}; // (points into the others)
+    } title; // the last mod's that has one
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -805,6 +814,46 @@ void take_new_game(std::size_t mod) {
     loaded().new_game->told.items = loaded().new_game->items.data();
 }
 
+// The title's picture as the PlayStation has it; empty when the file is none
+std::vector<std::uint16_t> title_picture(std::size_t mod, const std::string &name) {
+    const auto file = port::mods::is_path_within(name) ? read_file(loaded().mods[mod].folder / fs::path(std::u8string(name.begin(), name.end())), verdot::kMostPictureBytes)
+                                                       : std::nullopt;
+    std::string problem = "there is no such file";
+    const auto picture = file ? verdot::read_png(std::as_bytes(std::span(*file)), problem) : std::nullopt;
+    if (!picture) {
+        say(mod, "title.json: " + name + ": " + problem);
+        return {};
+    }
+    return verdot::in_15_bits(verdot::for_screen(*picture, PORT_TITLE_WIDTH, PORT_TITLE_HEIGHT));
+}
+
+void take_title(std::size_t mod) {
+    constexpr std::uintmax_t kMostBytes = 1u << 20;
+    const Mod &from = loaded().mods[mod];
+    std::error_code error;
+    if (!fs::exists(from.folder / "title.json", error)) {
+        return;
+    }
+    const auto json = read_file(from.folder / "title.json", kMostBytes);
+    const auto [read, problems] = verdot::read_title(json ? std::string_view(reinterpret_cast<const char *>(json->data()), json->size()) : "");
+    for (const std::string &problem : problems) {
+        say(mod, "title.json: " + problem);
+    }
+    if (!read) {
+        return;
+    }
+    auto &title = loaded().title;
+    if (!title.mod.empty()) {
+        port_log("[mods] the title is as %s has it, not as %s does\n", from.id.c_str(), title.mod.c_str());
+    }
+    title = {from.id, read->music.empty() ? "" : from.id + "/" + read->music, {}, {}};
+    if (!read->picture.empty()) {
+        title.picture = title_picture(mod, read->picture);
+    }
+    title.told = {title.picture.empty() ? nullptr : title.picture.data(), title.music.empty() ? nullptr : title.music.c_str(), read->loudness,
+                  read->skips_logos ? 1 : 0, read->skips_opening ? 1 : 0, read->skips_ending ? 1 : 0};
+}
+
 // Several mods' changes to one area are all made: the later mod's where they are of the same field
 void apply_lists(std::size_t mod, Owners &owners) {
     const fs::path &folder = loaded().mods[mod].folder;
@@ -1467,6 +1516,8 @@ extern "C" int port_area_lit(int area, const int position[3], PortLit *out) {
     return light != loaded().lights.end() ? 1 : 0;
 }
 
+extern "C" const PortModTitle *port_mod_title(void) { return &loaded().title.told; }
+
 extern "C" const PortNewGame *port_new_game(void) { return loaded().new_game ? &loaded().new_game->told : nullptr; }
 
 extern "C" void port_mods_open(int headless) {
@@ -1523,6 +1574,7 @@ extern "C" void port_mods_open(int headless) {
     for (std::size_t i = 0; i < state.mods.size(); i++) {
         if (state.mods[i].standing == Standing::used) {
             take_new_game(i);
+            take_title(i);
         }
     }
     place_pictures(owners);

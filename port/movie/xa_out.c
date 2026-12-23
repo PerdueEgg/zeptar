@@ -22,6 +22,7 @@
 #include "../audio/audio.h"
 #include "xa_adpcm.h"
 #include <port/host.h>
+#include <port/mod_title.h>
 #include <port/movie.h>
 #include <port/savestate.h>
 
@@ -107,6 +108,9 @@ void port_xa_sector(const unsigned char *raw) {
     }
     frames = xa_decode_sector(&decoder, raw + 12, (unsigned char)coding, pcm, &rate, &channels);
     played++;
+    if (port_program_current == XA_PROGRAM_TITLE && port_mod_title()->music != NULL) {
+        return; /* (a mod's own plays: port_mod_title_music_begin) */
+    }
     if (stream < 0 || rate != stream_rate || channels != stream_channels) {
         if (stream >= 0) {
             audio_stream_close(stream);
