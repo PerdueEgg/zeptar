@@ -15,6 +15,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <system_error>
 #include <vector>
 
 extern "C" void port_log(const char *format, ...) {
@@ -149,7 +150,8 @@ void made_up() {
     port_disc_files_forget();
     CHECK(port_disc_find("\\ST\\COM\\A.T;1", &lba, &size) == 0 && lba == 20);
     CHECK(member("COM/A.T", 1) == Bytes(kSector, 11));
-    fs::remove(path);
+    std::error_code still_open; // (the disc stays open, and Windows keeps such a file: the next run writes it anew)
+    fs::remove(path, still_open);
 }
 
 void the_games(const char *disc) {
