@@ -247,7 +247,7 @@ static int message_dim_case(int flag, int option, int ps1_look, RDrawList *l) {
     static const r_u8 layers[3] = { R_LAYER_SCENE, R_LAYER_2D, R_LAYER_2D };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 3u * ((r_u32)sizeof(R2DItem) + (r_u32)sizeof quad);
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     const RFrame *f;
     const RChunk *c;
     unsigned char *base;
@@ -347,7 +347,7 @@ static int blackout_case(int drawn, int packet_level, int option, int ps1_look, 
     static const r_u32 quad[5] = { 0x28404040u, 0x00100010u, 0x00100020u, 0x00200010u, 0x00200020u };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 2u * (r_u32)sizeof(R2DItem) + (r_u32)sizeof fade + (r_u32)sizeof quad;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     const RFrame *f;
     const RChunk *c;
     unsigned char *base;
@@ -403,7 +403,7 @@ static int status_case(int hud_a, int hud_b, int option, int ps1_look) {
     const int huds[2] = { hud_a, hud_b };
     const r_u32 size = (r_u32)sizeof(R2DHeader) + 2u * ((r_u32)sizeof(R2DItem) + (r_u32)sizeof quad);
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RDrawList l;
     const RFrame *f;
     const RChunk *c;
@@ -528,7 +528,7 @@ static const RChunk *gauge_record(int hud, int right) {
 static float gauge_right(int hud, float t) {
     static RInterp ip;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RDrawList l;
     const RChunk *was, *now;
     float x = -1.0f;
@@ -575,6 +575,156 @@ static void test_hud_gauges(void) {
     CHECK(x == 90.0f, "another HUD record (an HP digit): the latest tick's (%g)", (double)x);
     x = gauge_right(0, 0.5f);
     CHECK(x == 90.0f, "not a HUD record: the latest tick's (%g)", (double)x);
+}
+
+/* M2g, the walk's match of the HUD's records (render_2d.c hud_match): the damage numbers, whose four records (32-35)
+ * the game rewrites and draws once per number, so the hook's copy holds the last number only. The rows are made as
+ * world_render_frame and hud_set_number make them; every digit of every row must get the records' anchor, whatever
+ * the last number is (the owner's 2026-12 report: at 16:9 "165" with "67" above it came apart) */
+#define HUD_TEST_PACKETS 24
+
+static void hud_test_record(unsigned char *r, int flags, int u, int v, int w, int h, int x, int y) {
+    memset(r, 0, 20);
+    r[0] = (unsigned char)flags;
+    r[1] = 1;
+    r[2] = (unsigned char)u;
+    r[3] = (unsigned char)v;
+    r[4] = (unsigned char)w;
+    r[5] = (unsigned char)h;
+    r[6] = (unsigned char)x;
+    r[7] = (unsigned char)(x >> 8);
+    r[8] = (unsigned char)y;
+    r[10] = r[12] = 255; /* HUD_SPRITE_SIZE: a sprite */
+    r[14] = 0xe2;
+    r[15] = 0x7f;
+}
+
+static r_u32 hud_test_packets[HUD_TEST_PACKETS][5];
+static int hud_test_count;
+
+/* a record's SPRT, as hud_draw_sprite makes it */
+static void hud_test_draw(const unsigned char *r) {
+    r_u32 *p = hud_test_packets[hud_test_count++];
+
+    p[0] = 4u << 24;
+    p[1] = 0x66606060u;
+    p[2] = (r_u32)(r[6] | r[7] << 8) | (r_u32)(r[8] | r[9] << 8) << 16;
+    p[3] = (r_u32)r[2] | (r_u32)r[3] << 8 | (r_u32)(r[14] | r[15] << 8) << 16;
+    p[4] = (r_u32)r[4] | (r_u32)r[5] << 16;
+}
+
+/* the packets linked in a table and walked with `recs` as the tick's copy; the 2D chunk, or NULL */
+static const RChunk *hud_test_walk(const unsigned char *recs) {
+    const RFrame *f;
+    int i, here = 0;
+
+    for (i = 0; i < hud_test_count; i++) {
+        r_u32 link = i + 1 < hud_test_count ? (r_u32)((size_t)hud_test_packets[i + 1] & 0xffffff) : 0xffffffu;
+
+        hud_test_packets[i][0] = 4u << 24 | link;
+    }
+    render_records_init();
+    port_hook_frame_begin();
+    render_rec_hud(recs, 46);
+    port_hook_frame_draw();
+    render_rec_ot(hud_test_packets[0], &here);
+    f = render_latest();
+    return f != NULL && f->chunk_count > 0 ? (const RChunk *)(const void *)(f->arena + f->offsets[0]) : NULL;
+}
+
+static const R2DItem *hud_test_item(const RChunk *c, int k) {
+    const unsigned char *base = (const unsigned char *)render_chunk_payload(c);
+    const R2DHeader *h = (const R2DHeader *)(const void *)base;
+    const unsigned char *at = base + sizeof *h;
+
+    if (k >= (int)h->count) {
+        return NULL;
+    }
+    while (k-- > 0) {
+        at += sizeof(R2DItem) + (size_t)((const R2DItem *)(const void *)at)->nwords * 4u;
+    }
+    return (const R2DItem *)(const void *)at;
+}
+
+/* the damage numbers `values`, the first in the bottom row: how many digits were drawn, and how many of them
+ * matched their record and took its anchor */
+static int damage_case(const int *values, int n, int *anchored) {
+    static unsigned char recs[46 * 20];
+    int want[HUD_TEST_PACKETS], row, k;
+    const RChunk *c;
+
+    memset(recs, 0, sizeof recs);
+    for (k = 0; k < 4; k++) {
+        hud_test_record(recs + (32 + k) * 20, 1, 96, 176, 8, 16, 10 + 8 * k, 144);
+    }
+    recs[36 * 20] = 0xff;
+    hud_test_count = 0;
+    for (row = 0; row < n; row++) {
+        int div = 1000, shown = 0;
+
+        for (k = 0; k < 4; k++, div /= 10) {
+            unsigned char *r = recs + (32 + k) * 20;
+
+            shown |= values[row] / div > 0 || k == 3;
+            r[0] = (unsigned char)shown;
+            r[2] = (unsigned char)(96 + values[row] / div % 10 * 8);
+            r[8] = (unsigned char)(144 + 16 * (4 - row));
+            if (shown) {
+                want[hud_test_count] = 32 + k + 1;
+                hud_test_draw(r);
+            }
+        }
+    }
+    *anchored = 0;
+    c = hud_test_walk(recs);
+    for (k = 0; c != NULL && k < hud_test_count; k++) {
+        const R2DItem *it = hud_test_item(c, k);
+
+        *anchored += it != NULL && it->anchor == R_ANCHOR_LEFT && it->hud == want[k];
+    }
+    return hud_test_count;
+}
+
+static void test_hud_damage(void) {
+    static const int cases[][5] = {
+        { 165, -1 }, { 165, 67, -1 }, { 165, 167, -1 }, { 67, 165, -1 }, { 9999, 1, -1 }, { 0, 9999, -1 },
+        { 12, 345, 6789, 0, 58 },
+    };
+    unsigned char recs[46 * 20];
+    const RChunk *c;
+    const R2DItem *it;
+    size_t i;
+    int n, drawn, anchored;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        for (n = 0; n < 5 && cases[i][n] >= 0; n++) {
+        }
+        drawn = damage_case(cases[i], n, &anchored);
+        CHECK(drawn > 0 && anchored == drawn, "damage numbers %d, %d, ... (%d shown): %d of %d digits at the left edge",
+            cases[i][0], cases[i][1], n, anchored, drawn);
+    }
+    /* what only looks like one stays the centred screen's: beside the columns, between the rows, no digit; and an HP
+     * digit's record still matches its own glyph alone */
+    memset(recs, 0, sizeof recs);
+    hud_test_record(recs + 14 * 20, 1, 96 + 16, 240, 16, 16, 61, 16);
+    hud_test_record(recs + 32 * 20, 1, 96, 176, 8, 16, 10, 144);
+    hud_test_count = 0;
+    hud_test_draw(recs + 14 * 20);
+    hud_test_draw(recs + 32 * 20);
+    for (i = 2; i < 6; i++) {
+        hud_test_draw(i == 5 ? recs + 14 * 20 : recs + 32 * 20);
+    }
+    hud_test_packets[2][2] += 4;
+    hud_test_packets[3][2] += 8u << 16;
+    hud_test_packets[4][3] += 80;
+    hud_test_packets[5][3] += 16;
+    c = hud_test_walk(recs);
+    for (n = 0; n < hud_test_count; n++) {
+        it = c != NULL ? hud_test_item(c, n) : NULL;
+        CHECK(it != NULL && it->anchor == (n < 2 ? R_ANCHOR_LEFT : R_ANCHOR_AUTO), "HUD match %d: anchor %d", n,
+            it != NULL ? it->anchor : -1);
+    }
+    render_records_reset();
 }
 
 #include "test_interp.inc"
@@ -981,7 +1131,7 @@ static void run_case(const Case *c) {
     static RDrawList list;
     static RDrawOut out;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RCompareStats st;
     static const float black[3] = { 0, 0, 0 };
@@ -1084,7 +1234,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     int i, rw, rh;
 
@@ -1120,7 +1270,7 @@ static int draw_modern_at(const RPrim *prims, int n, int w, int h, float wide, i
     u.far_z = 1048576;
     u.wide = wide;
     u.look = feat_look;
-    render_draw_out_ms(be, &out, &u, samples, black);
+    render_draw_out_ms(be, &out, &u, samples, black, NULL, NULL, NULL);
     if (be->read_rgba(feat_slot, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != w || rh != h) {
         return -1;
     }
@@ -1226,7 +1376,7 @@ static unsigned fill_flags(const RPrim *prims, int n, int ps1_look) {
     static RDrawList list;
     static RDrawOut out;
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     unsigned bits = 0;
     int i, k;
 
@@ -1474,7 +1624,7 @@ static int decal_scene(int object, int flat, int behind, int ot_base) {
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RWorldView *w;
     RWorldBlock *b;
@@ -1593,7 +1743,7 @@ static int decal_scene(int object, int flat, int behind, int ot_base) {
     u.near_z = 16;
     u.far_z = 1048576;
     u.wide = 1.0f;
-    render_draw_out_ms(be, &out, &u, 4, black);
+    render_draw_out_ms(be, &out, &u, 4, black, NULL, NULL, NULL);
     if (be->read_rgba(1, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != 320 || rh != 240) {
         return -1;
     }
@@ -1652,6 +1802,121 @@ static void test_decal_depth(void) {
     CHECK(embed_solid == 0, "decal-embed: a solid part with an OT bias stays hidden (%d pixels)", embed_solid);
 }
 
+/* a seamless door (docs/SEAMLESS.md): a doorway 600 wide in the plane z = 1000, from 400 over its floor (y 200) to 64
+ * under it; this side a red wall at z 2000, the other a wall at z 4000 textured from the kept scene's VRAM alone (green,
+ * what the picture's own VRAM is not), and a blue leaf half come in over both */
+static RPrim seam_wall(float z, int r, int g, int b) {
+    RPrim p = quad_prim(-4000, -4000, 4000, 4000, r, g, b);
+    int i;
+
+    p.space = R_SPACE_VIEW;
+    p.layer = R_LAYER_SCENE;
+    for (i = 0; i < 4; i++) {
+        p.v[i].z = z;
+    }
+    return p;
+}
+
+static void seam_build(const RPrim *p, int n, const RenderSettings *s, RDrawOut *out) {
+    static RDrawList list;
+    RDrawCtx ctx = { 0 };
+    int i;
+
+    port_hook_frame_begin();
+    for (i = 0; i < n; i++) {
+        render_rec_prim(R_ID(R_KIND_TEST, i + 1, 0, 0), &p[i]);
+    }
+    port_hook_frame_draw();
+    ctx.cur = render_latest();
+    ctx.t = 1.0f;
+    ctx.settings = s;
+    ctx.wide = 1.0f;
+    list.path_mask = R_PATH_ALL;
+    render_build(&ctx, &list, out);
+}
+
+static void test_seam(void) {
+    static RDrawOut near_out, far_out;
+    static unsigned short words[VRAM_STORE_W * VRAM_STORE_H];
+    static const float black[3] = { 0, 0, 0 };
+    static const struct {
+        int x, y, rgb[3];
+        const char *what;
+    } at[] = {
+        { 160, 120, { 0, 255, 0 }, "the other side through the doorway" },
+        { 74, 64, { 0, 255, 0 }, "its corner" },
+        { 246, 194, { 0, 255, 0 }, "the opposite corner" },
+        { 64, 120, { 255, 0, 0 }, "this side beside it" },
+        { 256, 120, { 255, 0, 0 }, "this side on the other hand" },
+        { 160, 54, { 255, 0, 0 }, "this side over it" },
+        { 160, 206, { 255, 0, 0 }, "this side under it" },
+        { 115, 120, { 0, 127, 128 }, "the leaf half there over the other side" },
+    };
+    RPrim p[2], far_wall; /* (far: a macro on Windows) */
+    RenderSettings s;
+    RUniforms u, bu;
+    int i, k, rw, rh, samples;
+
+    CHECK(be->scene_vram != NULL, "seam: the backend draws doorways");
+    if (be->scene_vram == NULL) {
+        return;
+    }
+    for (i = 0; i < VRAM_STORE_W * VRAM_STORE_H; i++) {
+        words[i] = 0x03e0;
+    }
+    be->scene_vram(words);
+    memset(&s, 0, sizeof s);
+    s.draw_only = R_PATH_ALL;
+    far_wall = textured(seam_wall(4000.0f, 128, 128, 128), 2 << 7, 0, 0, 0, 255, 255);
+    p[0] = seam_wall(2000.0f, 255, 0, 0);
+    p[1] = seam_wall(500.0f, 0, 0, 255);
+    p[1].flags |= R_PRIM_WHOLE;
+    p[1].pad = 128;
+    for (i = 0; i < 4; i++) {
+        p[1].v[i].x = i & 1 ? -60.0f : -90.0f;
+        p[1].v[i].y = i & 2 ? 50.0f : -50.0f;
+    }
+    memset(&u, 0, sizeof u);
+    u.screen_w = 320;
+    u.screen_h = 240;
+    u.proj.h = 300;
+    u.proj.ofs_x = 160;
+    u.proj.ofs_y = 120;
+    u.aniso = 1;
+    u.near_z = 16;
+    u.far_z = 1048576;
+    u.wide = 1.0f;
+    u.seam.cut = R_SEAM_NEAR;
+    u.seam.out[2] = 1.0f;
+    u.seam.out[3] = 1000.0f;
+    u.seam.across[0] = 1.0f;
+    u.seam.up[1] = 1.0f;
+    u.seam.up[3] = 200.0f;
+    u.seam.half = 300.0f;
+    u.seam.top = 400.0f;
+    bu = u;
+    bu.seam.cut = R_SEAM_FAR;
+    bu.seam.scene = 1;
+    bu.seam.out[2] = -1.0f; /* (out of the other room, towards the eye) */
+    bu.seam.out[3] = -1000.0f;
+    seam_build(&far_wall, 1, &s, &far_out);
+    seam_build(p, 2, &s, &near_out);
+    for (samples = 0; samples <= 4; samples += 4) {
+        CHECK(be->begin(feat_slot, 320, 240, black) == 0, "seam: begun");
+        render_draw_out_ms(be, &near_out, &u, samples, black, &far_out, NULL, &bu);
+        CHECK(be->read_rgba(feat_slot, feat_px, sizeof feat_px, &rw, &rh) == 0 && rw == 320 && rh == 240, "seam: read back");
+        for (i = 0; i < (int)(sizeof at / sizeof at[0]); i++) {
+            const unsigned char *c = feat_at(320, at[i].x, at[i].y);
+            int off = 0;
+
+            for (k = 0; k < 3; k++) {
+                off |= c[k] < at[i].rgb[k] - 4 || c[k] > at[i].rgb[k] + 4;
+            }
+            CHECK(!off, "seam (%d samples): %s (%d,%d,%d)", samples, at[i].what, c[0], c[1], c[2]);
+        }
+    }
+}
+
 /* ground-embed (docs/M2_MODELS.md section 4, cune-underfloor): a floor 600 units under the eye from z 1000 to
  * `floor_far`, and a part of `kind` (a ground item, area object or creature) whose top face (800 x 800, its other
  * corners 40 deeper: a solid part) lies `sunk` units under the floor, centred at z 2000; `ot_base` its OT bias.
@@ -1668,7 +1933,7 @@ static int ground_scene_post(int kind, int sunk, int floor_far, int ot_base, int
     static RDrawOut out;
     static const float black[3] = { 0, 0, 0 };
     RenderSettings s;
-    RDrawCtx ctx;
+    RDrawCtx ctx = { 0 };
     RUniforms u;
     RWorldView *w;
     RWorldBlock *b;
@@ -1802,7 +2067,7 @@ static int ground_scene_post(int kind, int sunk, int floor_far, int ot_base, int
     u.near_z = 16;
     u.far_z = 1048576;
     u.wide = 1.0f;
-    render_draw_out_ms(be, &out, &u, 4, black);
+    render_draw_out_ms(be, &out, &u, 4, black, NULL, NULL, NULL);
     if (be->read_rgba(1, feat_px, sizeof feat_px, &rw, &rh) != 0 || rw != 320 || rh != 240) {
         return -1;
     }
@@ -2243,6 +2508,7 @@ static void gpu_suite(void) {
     test_fills();
     test_texture_filters();
     test_decal_depth();
+    test_seam();
     test_ground_embed();
     test_look();
     test_crt();
@@ -2629,6 +2895,7 @@ int main(int argc, char **argv) {
     test_area_blackout();
     test_status_icons();
     test_hud_gauges();
+    test_hud_damage();
     test_interp();
     test_texanim();
 #ifdef ST_HAVE_GL

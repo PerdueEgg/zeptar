@@ -24,6 +24,7 @@ static const struct {
     { "heal", PORT_FX_HEAL, 0, 0 },
     { "still", PORT_FX_STILL, 0, 0 },
     { "trace", PORT_FX_TRACE, 1, 1 },
+    { "damage", PORT_FX_DAMAGE, 1, 3 },
 };
 
 static int parse_step(const char *text, PortFxStep *s) {
@@ -83,7 +84,8 @@ const char *port_fx_usage(void) {
            "  --fx-test STEP[,...]  in play, at or after vblank V and in order: V:list (the area's creature types and\n"
            "                    the effect kinds they attack with), V:cast:KIND[:DIST] (a creature attacks with effect\n"
            "                    KIND, put in front of the viewer), V:spawn:KIND[:DIST[:DY]] (the effect alone),\n"
-           "                    V:magic:KIND (the player's magic 0..17), V:heal, V:still (the others stand), V:trace:N\n";
+           "                    V:magic:KIND (the player's magic 0..17), V:heal, V:still (the others stand), V:trace:N,\n"
+           "                    V:damage:N[:N[:N]] (the HUD's damage numbers, as hits for N show them)\n";
 }
 
 int port_fx_test_take(unsigned int vblank, PortFxStep *out) {

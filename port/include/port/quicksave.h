@@ -56,6 +56,12 @@ typedef struct {
 /* Requests (the keys, the F1 menu): F2 into the current save slot's ring, F4 its newest */
 void port_quick_request_save(void);
 void port_quick_request_load(void);
+/* The F1 menu's General (port/ui/general_rows.cpp), in a slot it names: Quick Save into that slot's ring (only the
+ * current slot, or one with no saves in it: another playthrough's ring is never written), Quick Load of that slot's
+ * newest (path NULL) or of one member of its ring. The slot becomes the current one once the save is written or the
+ * load is done, as on the Save and Load screens */
+void port_quick_request_save_in(int slot);
+void port_quick_request_load_from(int slot, const char *path);
 /* F9/Shift+F9: the next or previous teleport target (shown on screen); F10: go there */
 void port_teleport_cycle(int step);
 void port_teleport_go(void);
@@ -86,6 +92,9 @@ void port_quick_fail(const char *why);
 int port_quick_write(const void *image, int size, const PortQuickInfo *info);
 /* 1 while game/st_quicksave.c's st_quick_vblank runs (at the end of a vblank already counted) */
 extern int port_quick_vblank_end;
+/* 1 while st_quick_frame carries out a quick load or a teleport: its area load runs vblanks with no frame hook, on a
+ * slow computer for longer than a request waits, and the request must not be given up meanwhile */
+extern int port_quick_taking;
 /* (a load) 1 when the exact state beside the quick save is this build's: the load is handed to the
  * save states and the game does nothing; 0: the game loads the image */
 int port_quick_load_exact(void);

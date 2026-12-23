@@ -1168,7 +1168,46 @@ static void test_secret_door(void) {
     CHECK(amap_object_secret_door(&t) == 0, "a gate is not a door");
 }
 
+/* what the player's map leaves out without a cheat: items, and mechanisms, switches and key slots */
+static void test_shown(void) {
+    PortAutomapThing t[6];
+    PortAutomapMarker m[8];
+    const int every = AMAP_CHEAT_ITEMS | AMAP_CHEAT_MECHANISMS;
+    int n, k, s = amap_key_slot(27, PORT_AUTOMAP_THING_CREATURE, 48);
+
+    t[0] = object(0, 255, 0); /* a door */
+    t[1] = object(52, 255, 0); /* a switch, */
+    t[1].link = 0xf1;
+    t[2] = object(50, 0xf1, 0); /* a mechanism it works */
+    t[3] = object(51, 255, 0); /* a chest: the switch's marker kind and icon */
+    t[3].link = 30;
+    t[4] = thing(PORT_AUTOMAP_THING_ITEM, 100, 1); /* an item lying on the ground */
+    t[5] = thing(PORT_AUTOMAP_THING_CREATURE, 0xffff, 1); /* a key slot */
+    t[5].index = 48;
+    t[5].slot = s + 1;
+    for (k = 0; k < 5; k++) {
+        t[k].index = 20 + k;
+    }
+    n = amap_markers_build(t, 6, 27, &names, every, m, 8);
+    CHECK(n == 6 && amap_markers_shown(m, n, t, every) == 6, "both cheats: all of them (%d)", n);
+    n = amap_markers_shown(m, n, t, 0);
+    CHECK(n == 2 && m[0].thing == 0 && m[1].thing == 3, "none: the door and the chest (%d)", n);
+    n = amap_markers_shown(m, amap_markers_build(t, 6, 27, &names, AMAP_CHEAT_ITEMS, m, 8), t, AMAP_CHEAT_ITEMS);
+    CHECK(n == 3 && m[2].thing == 4, "the items cheat: the item too (%d)", n);
+    n = amap_markers_shown(m, amap_markers_build(t, 6, 27, &names, AMAP_CHEAT_MECHANISMS, m, 8), t,
+        AMAP_CHEAT_MECHANISMS);
+    CHECK(n == 5 && m[1].thing == 1 && m[2].thing == 2 && m[4].thing == 5, "the mechanisms cheat: all but the item (%d)", n);
+    n = amap_markers_shown(m, amap_markers_build(t, 6, 27, &names, AMAP_CHEAT_SECRETS, m, 8), t, AMAP_CHEAT_SECRETS);
+    for (k = 0; k < n && m[k].thing != 1; k++) {
+    }
+    CHECK(k < n, "the secrets cheat: the switch it links");
+    n = amap_markers_build(t, 6, 27, &names, 0, m, 8);
+    m[4].flags |= PORT_AUTOMAP_MARK_HINT;
+    CHECK(amap_markers_shown(m, n, t, AMAP_CHEAT_HINTS) == 3 && m[2].thing == 4, "the hints cheat: an item with a hint");
+}
+
 int test_markers_run(void) {
+    test_shown();
     test_lid();
     test_secret_door();
     test_lid_cover();

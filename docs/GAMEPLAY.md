@@ -3,34 +3,48 @@
 Changes to how the game plays, each with a switch. They are not part of the PS1 look (`ps1_look` only changes
 the picture) and work with either renderer, except the blackout's, which only changes the picture (native, modern). The state
 comparison with PCSX-Redux turns off those that change the game (`tools/state-compare/run_case.sh` passes
-`--auto-key 0 --tick-rate 20`), since retail has none of them.
+`--auto-key 0 --game-speed 100`), since retail has none of them.
 
 Fixes that keep the game from getting stuck have no switch: they are always on (the last section, "The Void's
 hall").
 
-## Tick rate
+## Game speed
 
-`tick_rate` in settings.ini, the F1 menu's Gameplay tab "Tick Rate", `--tick-rate 12|15|20|30`. **15 by default**,
-as Verdite1 (its `gameplay.tick_rate`).
+`game_speed` in settings.ini, **F1 > Gameplay > Game Speed**, `--game-speed 60..150`: the game's speed in percent, **100
+by default**. 100 is the PS1's 20 ticks a second, 60 is 12 and 150 is 30; every whole percent works. In the menu Left and
+Right go between the presets 60, 75, 100, 125 and 150, and the mouse sets any percent. (Until 2026-12-19 the setting was
+`tick_rate`, in ticks a second; that key is ignored.)
 
 The game ticks once a main-loop frame, and `gfx_flip` (src/game/gfx/display.c) ends each frame with `VSync(3)`:
 at least 3 vblanks, so at most 20 ticks a second. That is a ceiling, not a rate: on the PS1 a frame that took
 longer than 50 ms to build waited for the next vblank after it, and the game fell to 15 or 12 wherever a scene was
-heavy. The port's frames never miss, so it would always run at 20. 15 stands for a typical rate on the console
-(not measured). The game counts ticks, not time (`world_state.frame_rate` is measured and never used to scale
-movement), so the rate is the game's speed: at 15 walking, turning, enemies, animation and timers run at three
-quarters of 20's speed, in the menus too (whose loops draw every vblank with the menu mouse on, docs/CONTROLS.md
-"Menu frames", their blink still at the tick rate). The music and movies keep their tempo (they run on the vblank). The
-interpolated pictures between ticks measure the real interval (docs/M2_HIGHFPS.md), so they follow any rate.
+heavy. The port's frames never miss, so at 100% it always runs at the ceiling. 75% stands for a typical speed on the
+console (not measured). The game counts ticks, not time (`world_state.frame_rate` is measured and never used to scale
+movement), so the ticks a second are the game's speed: at 75% walking, turning, enemies, animation and timers run at three
+quarters of 100%'s speed, in the menus too (whose loops draw every vblank with the menu mouse on, docs/CONTROLS.md
+"Menu frames", their blink still a step a tick). The music, the movies and the sound keep their tempo (they run on the
+vblank).
 
-How: the port's `VSync` (port/sdk/etc.c) waits the setting's whole vblanks of the 60 Hz clock (5, 4, 3 or 2)
-where ST.EXE asks for 3. Nothing in the decomp changes; the front end, the ending's movie and versus mode keep
-their own waits. A headless run (the tests, timed as retail) keeps the PS1's 20 unless `--tick-rate` is given;
-a session with a window reads the setting, 15 when settings.ini does not name it. The PS1 look does not change
-it: it is gameplay, not the picture.
+**How.** The port's `VSync` (port/sdk/etc.c) waits the speed's vblanks of the 60 Hz clock where ST.EXE asks for 3. A tick
+is 300 / percent vblanks: 5, 4, 3 and 2 at 60, 75, 100 and 150%, not a whole number elsewhere (2.4 at 125%). Ticks can
+come at a vblank alone, so `port/sdk/tick_clock.c` carries the remainder, in whole numbers: tick k comes at vblank
+floor(k * 300 / percent), 2, 2, 3, 2, 3 vblanks apart at 125%, and the average is exact however long the game runs.
+Nothing is carried over a program's start, a state load (the remainder is in no save state), a frame of a menu, a wait
+of another kind, a tick that came late, or a change of the speed: the count starts again there. What is carried is also
+how long after its vblank a tick's even time lies, and the pictures between the ticks are placed by the even times, so
+movement is even at every speed ([M2_HIGHFPS.md](M2_HIGHFPS.md) section 11). The cinematic camera moves by the same times.
 
-Test: `tick_rate_15` (with the disc): headless at 15, the game's frames in play are 4 vblanks apart (245, 249,
-253), and none falls between.
+With Interpolate off a picture can only show a tick when it comes, so at the speeds between the four whole ones the
+movement is uneven: ticks stay on the screen for 2 or 3 vblanks by turns at 125%. At 60, 75, 100 and 150% it is even.
+
+Nothing in the decomp changes; the front end, the ending's movie and versus mode keep their own waits. The PS1 look
+does not change the speed: it is gameplay, not the picture.
+
+Tests: `st_tick_clock_test` (`port/sdk/tests/test_tick_clock.c`: every percent exact over a minute and an hour, what drops
+the remainder, the blink, the status timers' seconds), `st_render_test` (`ti_speed`: pictures at every percent),
+`game_speed_75` (with the disc: the game's frames in play are 4 vblanks apart), `game_speed_even_100`, `_125`, `_137`
+(with the disc, `cmake/game_speed_check.cmake`: the ticks' vblanks and an even turn at 240 Hz), `game_speed_menu` (the
+presets by the keys, 1% by the mouse), `st_player_menu_test`, `st_menu_rows_test`.
 
 ## Unlock with keys you carry
 
@@ -207,7 +221,7 @@ menu screen's hook (`port_hook_menu_screen`) the load hides until the second `Pu
 game flips the display before it draws a frame (`gfx_flip`, then `gfx_draw_ot`), and the display shows the picture
 that was newest at the flip, so the screen's first flip still shows the load's last picture and its second shows
 the screen's first. Counting flips rather than vblanks holds whatever a menu frame waits: one vblank with the menu
-mouse on, the tick rate's 2 to 5 with it off.
+mouse on, the tick's 2 to 5 with it off.
 A load with no screen after it is dropped after 600 vblanks (10 seconds), so a missed end cannot leave the game
 hidden. The window is host state: it is not in a save state, and a program start, a state load and a quick load
 drop any load in progress.
@@ -259,6 +273,86 @@ between the pause menu and each page, and back, are the pause menu and then the 
 Loading" picture and no darkening fade. The same run with `--fast-menu-loads 0` shows the loading picture and
 the equip info's fade. The two runs also save the same states at the same vblanks (`st_state_tool same` says the
 game is the same; only host stack bytes differ).
+
+## Cheats
+
+| F1 > Cheats ([F1_MENU.md](F1_MENU.md), "Cheats") | Command line |
+| --- | --- |
+| Player: Invincible | `--invincible` |
+| Player: Enemies Ignore You | `--enemies-ignore` |
+| Teleport: Area, Place, Teleport | `--teleport` ([SAVE_STATES.md](SAVE_STATES.md), "The teleport") |
+| Give: All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything | `--give equipment,items,stats,repair,restore` or `all` |
+
+They bring KF4 holyland's Cheats page to this game. Invincible and Enemies Ignore You are off at every start: nothing
+saves them, in settings.ini, a save or a save state. With every cheat off the game is as without them. What Give and
+the teleport do is in the game's own data, so a save made afterwards keeps it.
+
+Code: `port/include/port/cheats.h`, `port/platform/cheats.c` (the switches, requests and options), `game/st_cheats.c`
+(the work), `port/ui/player_rows.cpp` (the rows).
+
+### Invincible
+
+Where the game takes HP or kills (decomp names), and what becomes of it:
+
+| The game | With Invincible |
+| --- | --- |
+| `player_hit` (creatures, effects, traps, spikes, burning floors), `player_hit_in_radius` -> `player_take_damage` | the hit lands (the flash, the push, the shield's and armour's wear, the ailment) and HP are put back |
+| `player_add_hp` below 0: poison, curses, acid, carrying too much | nothing taken |
+| `effect_update`, kinds 243 to 245 (draining HP) | HP put back |
+| `player_check_fall_death`: 1152 units a frame with no floor near | the fall goes on until it lands; after 60 frames without landing, back to the ground last stood on |
+| area 6's frame hook: `player_kill` on block 68 (the spike pit) | back to the ground last stood on |
+
+No other code lowers HP or calls `player_kill`, but a shop's repair, whose price is HP: the player's choice, still
+paid. No scene of the game depends on the player dying. A curse or slowness still lowers maximum HP, and HP with it when
+they are over it. MP are used and drained as ever.
+
+The decomp is compiled unedited: `CMakeLists.txt` (`ST_SOURCE_PORT_RENAMES`) compiles the six functions above as
+`st_<name>` in the source that defines each, and `game/st_cheats.c` defines the plain names, which every other
+source's calls (the areas' too) reach. With the cheat off each only calls the game's.
+
+### Enemies Ignore You
+
+A creature notices in `creature_choose_action`, reached from the area's `creature_pick_move` and
+`creature_step_script` handlers (some areas have their own): by the player's distance against its type's alert and near
+ranges, or by its hurt script. `game/st_overlay.c` puts `st_cheats_creature` in front of both handlers; for their length
+the player is out of every range and the creature not alerted, and then everything is put back. It keeps its default
+actions (wandering, standing), hit or not. A dormant creature still wakes when hit, or it could not be killed. Creatures
+that talk are left alone, since they turn to face the player. Shots already in the air still hit.
+
+### Give
+
+Taken at the area's frame hook, in play (not in a menu, shop, scene or load): pressed in the menu, they are applied
+when play resumes, with a message.
+
+- **All Equipment**: one of each of the 265 pieces not held yet (weapons, armor, shields, rings, bracelets, amulets;
+  ids 0 to 265 but the unused 70), at full durability, through `item_add`. The Equip page's lists have exactly that
+  much room; a list that is full gets no more. They are not marked as found (`collected_bits`, `items_found`), so the
+  world still holds them.
+- **All Items**: the 17 usable kinds (cunes, TORCH, LAMP, SACRED FEATHER, the potions and cures, wards and boosts,
+  DORADO'S ASHES) up to 99 each, where `item_add` stops. Left out: the keys (272 to 280, 303, 305), the items only an
+  area's script uses (297 to 301, 304) and the soul pods, whose points Max Stats covers.
+- **Max Stats**: the 14 attributes to 999, the most the soul pods' page gives. Maximum HP and MP come from them
+  (10989 each). The soul points' total is kept to four digits (9999), as the status menu and the save's title show it.
+- **Repair Equipment**: full durability for all equipment held (durability is kept for each kind, not each piece).
+- **Restore HP and MP**: both filled, poison, paralysis, darkness, slowness and curse cured.
+
+KF4's Spell Level and All Spells have no meaning here: Shadow Tower has no learned spells or spell levels. Its 18
+spells come from the rings worn, which All Equipment gives. Max Magic became Max Stats, since HP and MP both come from
+the attributes.
+
+### Tests
+
+`ctest -R cheat_` (`cmake/cheats_check.cmake`, with the disc), each with control runs without the cheat:
+`cheat_invincible` (a hit, an HP loss, the drain, poison, a 40000-unit fall, area 6's spike pit, area 3's attacking
+creature: each costs HP or kills without it), `cheat_ignore` (a wounded creature of area 4 comes and attacks without
+it and stays with it; area 3's kills the player without it), `cheat_give` (each request, what the inventory then holds
+against the Equip page's lists). `player_menu_cheats_use` (`tools/kbm/player_menu_cheats_use.txt`) uses the menu's rows.
+
+`--cheat-test STEP[,...]` (tests only) takes steps in play, in order, each at or after its vblank:
+`V:invincible:0|1`, `V:ignore:0|1`, `V:give:NAME`, `V:hp:N`, `V:hit:DAMAGE:EFFECT` (`player_hit`), `V:hurt:N`
+(`player_add_hp` of -N), `V:lift:N` (N units up), `V:drain:KIND`, `V:object:N` (the player put on table B entry N),
+`V:wound:ENTRY` (a creature hit), `V:wear` (equipment worn to 1), `V:log:N` (the player and creatures every N frames)
+and `V:report`.
 
 ## The Void's hall
 

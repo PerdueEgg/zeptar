@@ -2,12 +2,14 @@
 // (fake_game.cpp, its path the first argument): the game's commands and their report lines, playing and the log, how
 // the game ended, the setup's flow, and the update's checks (release_update.h, update_check.h).
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #include "game_process.h"
 #include "game_stopped.h"
@@ -17,6 +19,7 @@
 #include "setup_flow.h"
 #include "sha256.h"
 #include "update_check.h"
+#include "update_check_thread.h"
 
 using namespace launcher;
 namespace fs = std::filesystem;
@@ -218,6 +221,52 @@ void test_updates(const fs::path &scratch) {
     CHECK(!update_check_run(check));
 }
 
+// The check beside the game (update_check_thread.h), with a file in GitHub's place: once at the start, then when the
+// game asks; a file that is not there, or that names no release, is a failed check
+void test_update_thread(const fs::path &scratch) {
+    const fs::path folder = scratch / "update thread", latest = folder / "latest.json";
+    const fs::path ask = folder / "update-check.json", answer = folder / "update-checked.json";
+    fs::create_directories(folder);
+    auto publish = [&](const char *text) { std::ofstream(latest, std::ios::binary) << text; };
+    auto answered = [&](const char *id) -> std::optional<bool> {
+        CHECK(update_ask_write(ask, id));
+        for (int i = 0; i < 400; i++) { // (20 s at most)
+            if (const std::optional<bool> ok = update_answer_read(answer, id))
+                return ok;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return std::nullopt;
+    };
+    std::string url = latest.generic_string();
+    for (std::size_t at = 0; (at = url.find(' ', at)) != std::string::npos;)
+        url.replace(at, 1, "%20");
+    set_env("ZEPTAR_UPDATE_LATEST_URL", (url.front() == '/' ? "file://" : "file:///") + url);
+    publish(R"({"tag_name": "v0.2.0", "html_url": "https://github.com/x/y"})");
+    CHECK(update_ask_write(ask, "left from an earlier run"));
+    {
+        const UpdateCheckThread thread(folder / "update.json", "0.1.0");
+        CHECK(answered("one") == true);
+        CHECK(update_check_kept(folder / "update.json").tag == "v0.2.0");
+        publish(R"({"tag_name": "v0.3.0", "html_url": "https://github.com/x/y"})");
+        CHECK(answered("two") == true);
+        CHECK(update_check_kept(folder / "update.json").tag == "v0.3.0");
+        CHECK(!update_answer_read(answer, "one")); // (an earlier request's answer is not this one's)
+        publish(R"({"message": "API rate limit exceeded"})");
+        CHECK(answered("three") == false);
+        std::error_code error;
+        fs::remove(latest, error);
+        CHECK(answered("four") == false);
+        CHECK(update_check_kept(folder / "update.json").tag == "v0.3.0"); // (what was known stands)
+    }
+    {
+        const UpdateCheckThread developer(folder / "update.json", "");
+        CHECK(update_ask_write(ask, "five"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        CHECK(!update_answer_read(answer, "five")); // (a developer's build: no thread)
+    }
+    set_env("ZEPTAR_UPDATE_LATEST_URL", "");
+}
+
 // The release key this build carries (deploy/release-key.pub, compiled in as the launcher's is): a release whose
 // SHA256SUMS is unsigned, signed by another key or changed after signing is refused. Taking a release really signed
 // with it needs the private key, which only the owner has: ZEPTAR_RELEASE_KEY_CHECK=FILE, a SHA256SUMS that lists
@@ -301,6 +350,7 @@ int main(int argc, char **argv) {
     test_play(scratch);
     test_setup_flow();
     test_updates(scratch);
+    test_update_thread(scratch);
     test_release_key();
     test_commands(scratch); // (last: it points the launcher at a game that is not there)
     fs::remove_all(scratch, error);

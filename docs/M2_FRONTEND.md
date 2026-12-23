@@ -74,7 +74,7 @@ blend mode, set by a DR_MODE packet before them) and DR_MODE. They are `R_LAYER_
 - **Filtered** (`R_VRAM_RECT_BILINEAR`): bilinear in the shader (four fetches, clamped to the
   rectangle, so nothing from beside it bleeds in), in either depth. The PS1 look is always nearest.
 
-`--render-filter-picture nearest|bilinear` (settings `filter_picture`, default bilinear) selects it
+`--render-filter-picture nearest|bilinear|sharp` (settings `filter_picture`, default sharp since 2026-12-19) selects it
 for every picture shown from VRAM: the movies, the title and the logo, OPTXT's picture, the staff
 roll's movie and ST.EXE's loading picture. The words drawn over them (`DrawPrim`) keep the 2D filter
 (nearest by default), so the title's menu and the staff roll stay crisp over a smooth picture. The
@@ -102,7 +102,7 @@ in a native session shows a black backdrop in both renderers; one saved with the
 
 | Option | Settings key | Default | |
 | --- | --- | --- | --- |
-| `--render-filter-picture nearest\|bilinear` | `filter_picture` | bilinear | movies and pictures shown from VRAM, scaled to the output (the PS1 look: nearest) |
+| `--render-filter-picture nearest\|bilinear\|sharp` | `filter_picture` | sharp | movies and pictures shown from VRAM, scaled to the output (the PS1 look: nearest) |
 
 ## 6. Comparison (PS1 look 1x, all paths)
 

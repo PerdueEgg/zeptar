@@ -35,12 +35,15 @@ int platform_speed(void);
 /* pad `port` (0 or 1): the buttons held, active high, in LIBPAD's bit order (bit 0 SELECT, 3
  * START, 4 UP .. 7 LEFT, 8 L2, 9 R2, 10 L1, 11 R1, 12 TRIANGLE, 13 CIRCLE, 14 CROSS, 15 SQUARE) */
 unsigned int platform_pad_buttons(int port);
+/* the window full screen, or back (the setting kept: port/render/render.h, fullscreen) */
+void platform_toggle_fullscreen(void);
 /* pad 1's analog sticks, for play (game/st_controls.c): at rest while the F1 menu has the input, and in a replay or a
  * comparison run. In play they are only this; out of it platform_pad_buttons gives the left one as the d-pad. */
 PortSticks platform_pad_sticks(void);
 /* the d-pad buttons the left stick gave the game in the last few vblanks (its last out of play: the game may still
  * read them in its first ticks of play) */
 unsigned int platform_stick_dpad_lately(void);
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y); /* (platform_sdl.c: the cinematic camera) */
 /* whether a controller is present at `port` (port 0 always is: the keyboard) */
 int platform_pad_connected(int port);
 

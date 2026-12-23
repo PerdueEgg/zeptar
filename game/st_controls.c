@@ -22,6 +22,7 @@
 #include <game/input/pad_buttons.h>
 #include <game/player/equip_slots.h>
 #include <game/world/lighting.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/platform.h>
@@ -31,6 +32,7 @@ int port_controls_log;
 
 /* --kbm-log: the hands and their reserves as last logged */
 static unsigned short logged_hands[4] = { 0xfffe, 0xfffe, 0xfffe, 0xfffe };
+static int logged_busy, logged_mp; /* a hand attacks or guards; the magic points (a cast takes some) */
 
 /* the view's pitch as a signed angle: 0 level, + down, - up */
 static int signed_pitch(int vx) {
@@ -40,7 +42,9 @@ static int signed_pitch(int vx) {
 void port_hook_player_update_look(void) {
     int yaw = 0, pitch = 0;
 
-    port_controls_take_look(&yaw, &pitch);
+    if (!st_cinematic_tick()) { /* (flying, the look is the cinematic camera's and the player's view stays) */
+        port_controls_take_look(&yaw, &pitch);
+    }
     if (yaw != 0) {
         viewer.view_rot.vy = (viewer.view_rot.vy + yaw) & 0xfff;
     }
@@ -58,6 +62,7 @@ void port_hook_player_update_look(void) {
             viewer.view_rot.vx = after & 0xfff;
         }
     }
+    st_quick_items_tick();
     port_controls_applied(yaw, pitch, viewer.view_rot.vy & 0xfff, signed_pitch(viewer.view_rot.vx));
     if (port_controls_log) {
         port_log("[kbm] vblank %u look yaw %d pitch %d pos %d %d %d held %04x mouse %d %d\n", port_vblank_count,
@@ -73,6 +78,11 @@ void port_hook_player_update_look(void) {
             logged_hands[3] = viewer.equipment[EQUIP_SLOT_LEFT_RESERVE];
             port_log("[kbm] vblank %u hands right %d reserve %d left %d reserve %d\n", port_vblank_count,
                 logged_hands[0], logged_hands[1], logged_hands[2], logged_hands[3]);
+        }
+        if (st_controls_hands_busy() != logged_busy || viewer.mp != logged_mp) {
+            logged_busy = st_controls_hands_busy();
+            logged_mp = viewer.mp;
+            port_log("[kbm] vblank %u hands %s mp %d\n", port_vblank_count, logged_busy ? "busy" : "free", (int)viewer.mp);
         }
     }
 }
@@ -172,6 +182,11 @@ int st_controls_menu_open(void) {
 
 int st_controls_combo_open(void) {
     return pad_state.combo_timer != 0;
+}
+
+void st_controls_combo_close(void) {
+    pad_state.combo_timer = 0;
+    pad_state.combo_first = 0;
 }
 
 int st_controls_hands_busy(void) {

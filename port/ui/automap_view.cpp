@@ -36,6 +36,7 @@
 extern "C" {
 extern unsigned int port_vblank_count;
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/names.h>
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -1365,7 +1366,9 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         y += line(ImVec2(at.x + box + ts * 0.5f, y), ts, palette.text, it.label);
         y += ts * 1.35f;
     }
-    // the markers this area has (and the ones the cheats would show), each with its icon
+    // the markers this area has (and the ones the cheats would show), each with its icon. Switches have the chests' one,
+    // and only a cheat shows them (amap_markers_shown)
+    bool switches = port_automap.mechanisms || port_automap.secrets || port_automap.hints;
     struct Mark {
         int kind, flags;
         const char *label;
@@ -1375,8 +1378,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float ts, 
         {PORT_AUTOMAP_MARK_DOOR, 0, "Door", true, 1},
         {PORT_AUTOMAP_MARK_DOOR, PORT_AUTOMAP_MARK_DONE, "Door (open)", false, 1},
         {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, "Locked door", true, 1},
-        {PORT_AUTOMAP_MARK_DOOR, 0, "Chest or switch", false, 0},
-        {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, "Locked chest or switch", false, 0},
+        {PORT_AUTOMAP_MARK_DOOR, 0, switches ? "Chest or switch" : "Chest", false, 0},
+        {PORT_AUTOMAP_MARK_LOCKED_DOOR, 0, switches ? "Locked chest or switch" : "Locked chest", false, 0},
         {PORT_AUTOMAP_MARK_KEY_SLOT, 0, "Key slot", false, -1},
         {PORT_AUTOMAP_MARK_MECHANISM, 0, "Mechanism", false, -1},
         {PORT_AUTOMAP_MARK_EXIT, 0, "Exit", false, -1},
@@ -2325,16 +2328,17 @@ bool automap_view_event(const SDL_Event *e) {
         return false;
     }
     // the save, load and teleport keys: the map closes, then they act (the owner's call)
-    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
-        switch (e->key.scancode) {
-        case SDL_SCANCODE_F2:
-        case SDL_SCANCODE_F4:
-        case SDL_SCANCODE_F9:
-        case SDL_SCANCODE_F10:
+    for (int action : {PORT_ACT_SAVE, PORT_ACT_LOAD, PORT_ACT_TELEPORT_NEXT, PORT_ACT_TELEPORT}) {
+        if (port_controls_event_is(e, action)) {
             port_automap_set_full_open(0);
             return false;
-        case SDL_SCANCODE_F11:
-            return false; // (full screen: platform_sdl.c's)
+        }
+    }
+    if (port_controls_event_is(e, PORT_ACT_FULLSCREEN)) {
+        return false; // (port/platform/controls.c's)
+    }
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+        switch (e->key.scancode) {
         case SDL_SCANCODE_PAGEUP:
         case SDL_SCANCODE_PAGEDOWN:
             view_level += e->key.scancode == SDL_SCANCODE_PAGEUP ? 1 : -1;
@@ -2343,8 +2347,12 @@ bool automap_view_event(const SDL_Event *e) {
         case SDL_SCANCODE_HOME: // the player's own map, at his own level
             go_home();
             return true;
-        case SDL_SCANCODE_BACKSPACE: // the map browser: the area shown before
-            go_back();
+        case SDL_SCANCODE_BACKSPACE: // the map browser: the area shown before; from the player's own map, out
+            if (tower_shown || port_automap_browsing() >= 0) {
+                go_back();
+            } else {
+                port_automap_set_full_open(0);
+            }
             return true;
         case SDL_SCANCODE_TAB: // the Tower view
             tower_shown = !tower_shown;
@@ -2359,7 +2367,7 @@ bool automap_view_event(const SDL_Event *e) {
         view_level_set = false;
         return true;
     }
-    if (port_controls_event_is(e, PORT_ACT_MAP) ||
+    if (port_controls_event_is(e, PORT_ACT_MAP) || port_controls_event_is(e, PORT_ACT_CANCEL) ||
         (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_ESCAPE) ||
         (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
         port_automap_set_full_open(0);
@@ -2443,7 +2451,7 @@ void automap_view_draw(float w, float h) {
     ImVec2 g0(0.0f, 0.0f), g1(w, h);
     if (full) {
         draw_full(player, g0, g1);
-    } else if (port_automap.minimap && player.in_play && player.has_map) {
+    } else if (port_automap.minimap && player.in_play && player.has_map && !port_cinematic_flying()) {
         draw_minimap(player, g0, g1);
     }
 }

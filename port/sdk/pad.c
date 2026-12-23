@@ -10,6 +10,7 @@
 #include <port/replay.h>
 #include <port/stubs.h>
 #include <port/savestate.h>
+#include <port/seam.h>
 #include <port/title.h>
 #include "sdk.h"
 #include "intro_skip.h"
@@ -48,7 +49,8 @@ void port_pad_vblank(void) {
          * was read a run ago. After a vblank where it did not run (the timing trace's J 0,
          * port_vblank skips it) the buttons are those read at the vblank after its last run,
          * not the newer ones (s_combat frame 318). */
-        unsigned int held = port_options.input != NULL
+        unsigned int held = port_seam_ahead() ? 0 /* (the other area of a seamless door has no player) */
+                            : port_options.input != NULL
                                 ? port_input_buttons(last_poll != 0 ? last_poll + 1 : port_vblank_count)
                                 : st_title_buttons(intro_skip_buttons(platform_pad_buttons(0)));
 

@@ -99,12 +99,20 @@ picture is N x 240 lines at that shape.
 - **The HUD** (plan section 2.7): the 46 `hud_sprites` records. The world hook passes the records as
   the tick drew them (`render_rec_hud`); the ordering-table walk matches each primitive against them
   exactly (a sprite: position, UV, size, CLUT; a scaled sprite (FT4): position, UV, CLUT, width and
-  height; a rectangle (F4): position and size; the damage numbers move down a row per number, so any
-  of their rows matches) and takes the record's anchor from `hud_anchor[46]` in `render_2d.c`: the
+  height; a rectangle (F4): position and size) and takes the record's anchor from `hud_anchor[46]` in `render_2d.c`: the
   weapon gauge, HP's label and digits and the left timer column on the left; the magic gauge, MP's,
   the status icons and the right timer column on the right; the damage numbers on the left; the quick
   item row (26-30) and its selection frame stay centred. No decomp hook: the records' fields are
   copied verbatim into the packets (`src/game/ui/hud.c`).
+  **The damage numbers** (32-35) are the exception to the exact match: they are the only records the game
+  rewrites and draws more than once a tick (`world_render_frame`: each number's row, digits and hidden
+  leading zeros), so the copy holds the last number drawn, the topmost. Their primitives match on
+  what every number shares: the column, any of the five rows, the glyph's size, row and CLUT, and any of
+  the ten digits. Until 2026-12-19 the digit itself had to match, so with two or more numbers up only the
+  digits equal to the last number's in the same column went to the left edge and the others stayed with
+  the centred 4:3 screen ("165" under "167": "16        5"). One number alone, 4:3, the PS1 look and the
+  oracle were right. Tests: `st_render_test`'s `test_hud_damage`, the disc test `hud_damage_numbers`
+  (`cmake/damage_numbers_check.cmake`, with `--fx-test V:damage:N`).
 - **Pillarboxed records** (`record_pillar`): drawn into the 4:3 box in the middle of the target
   (`backend->view`: viewport and scissor), between black bars, with `wide` 1:
   - the front end's records (`RFrame.front_end`: movies, the title, the logos, the opening text,
@@ -149,9 +157,9 @@ picture is N x 240 lines at that shape.
 
 | Setting | Values | Default | |
 | --- | --- | --- | --- |
-| `filter` (3D) | nearest, bilinear, 3point, sharp, bicubic | bicubic (was bilinear; [M2_TEXTURES.md](M2_TEXTURES.md)) | sharp, bicubic and `texture_aa`: [M2_TEXTURES.md](M2_TEXTURES.md). 3point: the N64's three-tap filter (the triangle of the texel square the sample falls in; three CLUT lookups; transparent texels weighed out and the taps kept inside the face's texel rectangle, as bilinear does) |
+| `filter` (3D) | nearest, bilinear, 3point, sharp, bicubic | sharp (was bicubic, bilinear before that; [M2_TEXTURES.md](M2_TEXTURES.md)) | sharp, bicubic and `texture_aa`: [M2_TEXTURES.md](M2_TEXTURES.md). 3point: the N64's three-tap filter (the triangle of the texel square the sample falls in; three CLUT lookups; transparent texels weighed out and the taps kept inside the face's texel rectangle, as bilinear does) |
 | `filter_2d` | nearest, bilinear | nearest | unchanged (M2e) |
-| `filter_picture` | nearest, bilinear, sharp | bilinear | sharp: sharp bilinear in `vram_fs`: each texel an integer-scaled block, blended only across the last output pixel of its edge (no blur, no uneven pixels at non-integer scales); for the movies, the title, the loading picture, the saved screen's fallback |
+| `filter_picture` | nearest, bilinear, sharp | sharp (was bilinear) | sharp: sharp bilinear in `vram_fs`: each texel an integer-scaled block, blended only across the last output pixel of its edge (no blur, no uneven pixels at non-integer scales); for the movies, the title, the loading picture, the saved screen's fallback |
 
 The PS1 look is nearest everywhere, as before.
 
@@ -164,19 +172,19 @@ Every key of `set_option` (`render.c`) is a command-line option and a line of th
 | `renderer` | `--renderer` | native, oracle | native (since 2026-12-06; the oracle by name for the tests and comparisons, until M2i deletes it) |
 | `ps1_look` | `--ps1-look` | 0, 1 | 0 |
 | `window` | `--window` | maximized, WxH | maximized (headless: 640x480) |
-| `fullscreen` | `--fullscreen` | 0, 1 | 0 (F11 / Alt+Enter toggles) |
+| `fullscreen` | `--fullscreen` | 0, 1 | 0 (F11, rebindable, and Alt+Enter toggle) |
 | `aspect` | `--aspect` | auto, 4:3, W:H, a ratio (4:3 .. 32:9) | auto |
 | `fov` | `--fov` | 40 .. 110 (horizontal degrees at 4:3; 56 is the PS1's) | 56 |
 | `scale` | `--render-scale` | 0 (the window's), N (N x 240) | 0 |
 | `msaa` | `--msaa` | 0 (off), 2, 4, 8 | 4 |
 | `supersample` | `--supersample` | 1 (off) .. 4 | 1 |
-| `filter` | `--render-filter` | nearest, bilinear, 3point, sharp, bicubic | bicubic ([M2_TEXTURES.md](M2_TEXTURES.md)) |
+| `filter` | `--render-filter` | nearest, bilinear, 3point, sharp, bicubic | sharp ([M2_TEXTURES.md](M2_TEXTURES.md)) |
 | `shield_size` | `--shield-size` | 60 .. 100 | 100 | the first-person shield's size in percent (modern): scaled about its grip so a raised shield covers less of the screen; 100 is the PS1's |
 | `shield_ghost` | `--shield-ghost` | 0, 1 | 0 | the first-person shield drawn 65% opaque (modern), whatever its texels' STP bits, and unlit (no lighting highlights) |
 | `sharpness` | `--sharpness` | 0 .. 100 (filter sharp: 100 crispest, 0 bilinear) | 100 |
 | `texture_aa` | `--texture-aa` | 1 (off), 2, 4, 8, 16 | 4 |
 | `filter_2d` | `--render-filter-2d` | nearest, bilinear | nearest |
-| `filter_picture` | `--render-filter-picture` | nearest, bilinear, sharp | bilinear |
+| `filter_picture` | `--render-filter-picture` | nearest, bilinear, sharp | sharp |
 | `draw_distance` | `--draw-distance` | 1 .. 16 | 1 (retail's fog and range) |
 | `smooth_shading`, `texture_deband`, `dither`, `ssao`, `darkness`, `fog_shape`, `vignette`, `film_grain` | `--smooth-shading` ... | see [M2_LIGHTING.md](M2_LIGHTING.md) | 1, 1, 1, 0, 0, planar, 0, 0 |
 | `crt` | `--crt` | off, subtle, strong, custom (section 12) | off |

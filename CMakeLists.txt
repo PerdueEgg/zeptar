@@ -166,6 +166,22 @@ endfunction()
 #   port_memcpy_int (port/sdk/libc.c), and MEMORY.H leaves its own memcpy out of that unit.
 set(ST_UNIT_PORT_DEFINES_st.xa PORT_UNIT_DECLARES_MEMCPY "memcpy=port_memcpy_int")
 
+# Functions the port stands in front of (the Invincible cheat, game/st_cheats.c): in the source that defines one it is
+# compiled as st_<name>, and the port's <name>, which every other source's calls reach, calls it. With the cheat off
+# that is all it does. The header is included first, so the sources after it in the unit see the plain prototypes.
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_status.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_status.c player_kill player_check_fall_death)
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_equipment.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_equipment.c player_add_hp)
+set(ST_SOURCE_PORT_HEADER_src/game/player/player_damage.c game/player/player.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/player/player_damage.c player_hit player_hit_in_radius)
+set(ST_SOURCE_PORT_HEADER_src/game/effect/effect_update.c game/effect/effect.h)
+set(ST_SOURCE_PORT_RENAMES_src/game/effect/effect_update.c effect_update)
+
+# - st.player: player_update.c's calls to the hands' and the steps' updates, defined in the unit's sources before it,
+#   go by game/st_seam_fight.c (a seamless door's other side): its header comes before that source, macros and all.
+set(ST_UNIT_PORT_BEFORE_st.player src/game/player/player_update.c port/seam_player.h)
+
 # Each unit is compiled as one translation unit, like kf's build/gen/tu/: a wrapper that includes its
 # sources in link order. A unit's `defines` are its wrapper's.
 set(ST_TU_DIR ${CMAKE_BINARY_DIR}/gen/tu)
@@ -181,7 +197,22 @@ function(st_unit_wrapper unit out)
         endif()
     endforeach()
     foreach(src IN LISTS ST_UNIT_${unit}_SOURCES)
-        string(APPEND text "#include \"${ST_SRC}/${src}\"\n")
+        set(undefs)
+        if(ST_UNIT_PORT_BEFORE_${unit})
+            list(GET ST_UNIT_PORT_BEFORE_${unit} 0 before)
+            if(src STREQUAL before)
+                list(GET ST_UNIT_PORT_BEFORE_${unit} 1 header)
+                string(APPEND text "#include <${header}>\n")
+            endif()
+        endif()
+        if(DEFINED ST_SOURCE_PORT_RENAMES_${src})
+            string(APPEND text "#include <${ST_SOURCE_PORT_HEADER_${src}}>\n")
+            foreach(name IN LISTS ST_SOURCE_PORT_RENAMES_${src})
+                string(APPEND text "#define ${name} st_${name}\n")
+                string(APPEND undefs "#undef ${name}\n")
+            endforeach()
+        endif()
+        string(APPEND text "#include \"${ST_SRC}/${src}\"\n${undefs}")
     endforeach()
     file(CONFIGURE OUTPUT ${path} CONTENT "${text}" @ONLY)
     set(${out} ${path} PARENT_SCOPE)
@@ -387,6 +418,14 @@ add_test(NAME st_xa_test COMMAND st_xa_test)
 add_executable(st_intro_skip_test port/sdk/tests/test_intro_skip.c port/sdk/intro_skip.c)
 target_compile_options(st_intro_skip_test PRIVATE -Wall -Wextra)
 add_test(NAME st_intro_skip_test COMMAND st_intro_skip_test)
+# the game's speed as whole vblanks (docs/GAMEPLAY.md "Game speed"): every percent exact, the seconds of the timers
+add_executable(st_tick_clock_test port/sdk/tests/test_tick_clock.c port/sdk/tick_clock.c)
+target_include_directories(st_tick_clock_test PRIVATE port/include)
+target_compile_options(st_tick_clock_test PRIVATE -Wall -Wextra)
+if(UNIX)
+    target_link_libraries(st_tick_clock_test PRIVATE m)
+endif()
+add_test(NAME st_tick_clock_test COMMAND st_tick_clock_test)
 add_executable(st_menu_load_test port/sdk/tests/test_menu_load.c port/sdk/menu_load.c)
 target_compile_options(st_menu_load_test PRIVATE -Wall -Wextra)
 add_test(NAME st_menu_load_test COMMAND st_menu_load_test)
@@ -404,25 +443,34 @@ add_library(st_sdk STATIC
     port/sdk/libc.c
     port/sdk/pad.c
     port/sdk/pad_etc.c
+    port/sdk/tick_clock.c
     port/sdk/press.c
     port/sdk/snd.c
     game/st_creature_types.c
     game/st_overlay.c
     game/st_programs.c
     game/st_quicksave.c
+    game/st_setup_preview.c
     game/st_saves.c
     game/st_teleport.c
     game/st_fdat.c
     game/st_automap.c
     game/st_status_hud.c
     game/st_controls.c
+    game/st_quick_items.c
+    game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
     game/st_mods.c
     game/st_scripts.c
+    game/st_cheats.c
     game/st_use_item.c
     game/st_fx_test.c
     game/st_void_hall.c
+    game/st_seam.c
+    game/st_seam_fight.c
+    game/st_seam_frame.c
+    game/st_shaft.c
     game/st_stats.c
     game/st_menu_sounds.c
     game/st_footsteps.c
@@ -430,6 +478,7 @@ add_library(st_sdk STATIC
     port/stats/stats_model.c
     game/render/st_render_world.c
     game/render/st_render_model.c
+    game/render/st_render_fix.c
     ${CMAKE_BINARY_DIR}/gen/overlay_table.c)
 if(ST_ASAN)
     target_sources(st_sdk PRIVATE game/st_asan_heap.c)
@@ -510,6 +559,7 @@ add_library(st_render OBJECT
     port/render/render_mesh.c
     port/render/render_frame.c
     port/render/render_interp.c
+    port/platform/cinematic_math.c
     port/render/render_texanim.c
     port/render/render_pipeline.c)
 if(ST_SDL3)
@@ -537,18 +587,11 @@ target_compile_options(st_render PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 # port/render/vk: the Vulkan 1.1 backend (docs/VULKAN.md), chosen with gpu = vulkan. It needs SDL3, Vulkan's
 # headers and glslangValidator (the shaders are compiled to SPIR-V and built in); the Vulkan loader is found at
-# run time through SDL, so nothing more is linked. Without them the program is built with GL only.
+# run time through SDL, so nothing more is linked. On Windows cmake/vulkan.cmake fetches them when they are missing;
+# on Linux the program is then built with GL only.
 option(ST_VULKAN "Build the native renderer's Vulkan backend (Vulkan headers and glslangValidator)" ON)
 if(ST_VULKAN AND ST_SDL3)
-    find_package(VulkanHeaders CONFIG QUIET)
-    if(NOT TARGET Vulkan::Headers)
-        find_package(Vulkan QUIET) # (CMake's FindVulkan: Vulkan::Headers where only the headers are found)
-    endif()
-    find_program(ST_GLSLANG glslangValidator)
-    if(NOT TARGET Vulkan::Headers OR NOT ST_GLSLANG)
-        message(STATUS "Vulkan backend: off (needs Vulkan's headers and glslangValidator)")
-        set(ST_VULKAN OFF)
-    endif()
+    include(cmake/vulkan.cmake) # (sets ST_VULKAN to OFF when something is missing)
 else()
     set(ST_VULKAN OFF)
 endif()
@@ -652,10 +695,14 @@ add_library(st_platform STATIC
     port/platform/mods_part.c
     port/platform/saves.c
     port/platform/gameplay.c
+    port/platform/cheats.c
+    port/platform/cinematic.c
     port/platform/fx_test.c
     port/stats/stats_options.c
     port/stats/stats_creatures.c
     port/platform/savestate.c
+    port/platform/seam.c
+    port/platform/setup_preview_child.c
     port/platform/state_file.c
     port/platform/stubs.c
     $<$<BOOL:${ST_ASAN}>:${CMAKE_SOURCE_DIR}/port/platform/asan.c>
@@ -693,7 +740,8 @@ if(NOT ST_BUILD_ID MATCHES "^[0-9A-Za-z._-]+$")
 endif()
 if(ST_SDL3)
     target_sources(st_platform PRIVATE port/platform/platform_sdl.c port/platform/display_gl.c port/platform/present_gl.c
-        port/platform/controls.c port/platform/control_schemes.c)
+        port/platform/controls.c port/platform/controls_menu.c port/platform/controls_synth.c
+        port/platform/control_schemes.c)
     target_compile_definitions(st_platform PRIVATE ST_HAVE_GL=1)
     if(ZEPTAR_VERSION)
         # a release: the developers' keys (F12's renderer switch) do nothing
@@ -724,9 +772,10 @@ if(ST_SDL3)
     # The player menu (port/ui/player_menu.h): RmlUi drawn through Dear ImGui, in the game's own art and font
     include(cmake/rmlui.cmake)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
-    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/mod_page.cpp port/ui/menu_model.cpp
+    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/general_rows.cpp port/ui/mod_page.cpp
+        port/ui/menu_model.cpp port/ui/save_text.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
-        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/save_screen.cpp
+        port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/setup_preview.cpp port/ui/save_screen.cpp
         port/ui/guide.cpp ${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
     set_property(SOURCE port/ui/player_menu.cpp APPEND PROPERTY COMPILE_DEFINITIONS ZEPTAR_BUILD=${ST_BUILD_ID})
     target_sources(st_platform PRIVATE port/ui/menu_tables.cpp ${ST_PLAYER_MENU_SOURCES})
@@ -864,6 +913,10 @@ if(EXISTS ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY})
 endif()
 add_custom_target(st_verdot_files ALL ${ST_VERDOT_COPY})
 add_dependencies(zeptar st_verdot_files)
+# Fighting through a seamless door (game/st_seam_fight.c): the game's calls to these come by it
+foreach(fn creature_take_damage creatures_update effects_run effect_spawn_attack)
+    target_link_options(zeptar PRIVATE -Wl,--wrap=${fn})
+endforeach()
 # The ASan build wraps the game's block heap (game/st_asan_heap.c): each call keeps the shadow in step
 if(ST_ASAN)
     foreach(fn heap_init heap_alloc heap_free heap_compact heap_find_free heap_block_release heap_merge_free
@@ -941,6 +994,15 @@ add_executable(st_control_schemes_test port/platform/tests/test_control_schemes.
 target_include_directories(st_control_schemes_test PRIVATE port/include)
 target_compile_options(st_control_schemes_test PRIVATE -Wall -Wextra)
 add_test(NAME st_control_schemes_test COMMAND st_control_schemes_test ${CMAKE_SOURCE_DIR}/docs/CONTROLS.md)
+# the cinematic camera's arithmetic (port/platform/cinematic_math.c, docs/CONTROLS.md): the easing the same at any step,
+# the directions, the speed kept through the ticks between two pictures
+add_executable(st_cinematic_test port/platform/tests/test_cinematic.c port/platform/cinematic_math.c)
+target_include_directories(st_cinematic_test PRIVATE port/include)
+target_compile_options(st_cinematic_test PRIVATE -Wall -Wextra)
+if(NOT WIN32)
+    target_link_libraries(st_cinematic_test PRIVATE m)
+endif()
+add_test(NAME st_cinematic_test COMMAND st_cinematic_test)
 # the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
 add_executable(st_mods_archive_test port/mods/tests/test_archive.cpp)
 target_link_libraries(st_mods_archive_test PRIVATE st_mods_core)
@@ -1049,6 +1111,12 @@ if(ST_SDL3)
     set_target_properties(st_menu_rows_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     target_compile_options(st_menu_rows_test PRIVATE -Wall -Wextra)
     add_test(NAME st_menu_rows_test COMMAND st_menu_rows_test)
+    # both kinds of build: Graphics API is greyed out without the Vulkan backend
+    add_executable(st_menu_rows_vulkan_test port/ui/tests/test_menu_rows.cpp port/ui/menu_tables.cpp)
+    target_include_directories(st_menu_rows_vulkan_test PRIVATE port/include port/ui)
+    set_target_properties(st_menu_rows_vulkan_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_definitions(st_menu_rows_vulkan_test PRIVATE ST_HAVE_VULKAN=1)
+    add_test(NAME st_menu_rows_vulkan_test COMMAND st_menu_rows_vulkan_test)
     # the Guide's topics (port/ui/guide.h): well formed, short Title Case titles, nothing of the markup left on the page
     add_executable(st_guide_test port/ui/tests/test_guide.cpp port/ui/guide.cpp)
     target_include_directories(st_guide_test PRIVATE port/include port/ui)
@@ -1222,6 +1290,10 @@ if(ST_HAVE_DISC)
     set_tests_properties(fx_berserker_flame PROPERTIES PASS_REGULAR_EXPRESSION
         "native effect pixels [1-9][0-9][0-9][0-9]+ in [3-9] pictures")
 endif()
+# the HUD's damage numbers at 16:9: every digit of every row at the left edge (docs/M2_FEATURES.md "The HUD")
+st_disc_test(hud_damage_numbers COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar>
+    -DDIR=${CMAKE_BINARY_DIR}/test_render/damage_numbers -DDISC=${ST_TEST_DISC}
+    -P ${CMAKE_SOURCE_DIR}/cmake/damage_numbers_check.cmake)
 if(ST_STATE_COMPARE)
     # M2c, the world alone (docs/M2_WORLD.md "Comparison"): the native world in the PS1 look against
     # the oracle's world primitives. Area 0 idle; then area 0's first arrival point with the tour's
@@ -1437,7 +1509,7 @@ if(ST_SDL3)
         "ui_hint_000440.png.*ui_display_000500.png.*ui_controls_000560.png.*ui_bindings_000620.png.*ui_bindings_end_000680.png.*ui_guide_000720.png.*ui_audio_000740.png.*ui_dev-display_000760.png.*setup opens .the first start, page welcome.*ui_setup_000780.png"
         FAIL_REGULAR_EXPRESSION "no player menu|RmlUi:|has no image|no game art|did not load")
     # the same at 4:3 (the window fitted to the width, the help still a column), and an old section id (menu: now in
-    # Gameplay)
+    # General)
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_render/4x3)
     st_disc_test(player_menu_shot_4x3 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 640 --renderer native --window 960x720 --ui-shot graphics@500,bindings@540,menu@580
@@ -1487,8 +1559,15 @@ if(ST_SDL3)
         --max-vblanks 1040 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_bindings.txt)
     set_tests_properties(player_menu_bindings PROPERTIES PASS_REGULAR_EXPRESSION
-        "bindings, row 9 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 9 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
+        "bindings, row 10 .Walk Forward.*forward slot 0 = K\n.*forward slot 2 = Pad a\n.*forward slot 2 emptied\n.*rebinding cancelled\n.*bindings, row 10 .Walk Forward.\n.*forward slot 0 emptied\n.*rebinding gave up.*Walk Forward., closed"
         FAIL_REGULAR_EXPRESSION "RmlUi:|slot [0-9] = J")
+    # ... and takes the wheel, a side button and a trigger (tools/kbm/player_menu_rebind.txt)
+    st_disc_test(player_menu_rebind COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 600 --renderer native --window 1280x720 --render-settings none --ui-open bindings
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_rebind.txt)
+    set_tests_properties(player_menu_rebind PROPERTIES PASS_REGULAR_EXPRESSION
+        "right_hand slot 0 = Wheel Up\n.*right_hand slot 1 = Mouse X2\n.*right_hand slot 2 = Pad lefttrigger\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:")
     # the sticks rest while the F1 menu is open and the game runs on behind it (tools/kbm/sticks_menu_events.txt): the
     # stick pushed from 300 turns nothing until the menu closes at 320, and nothing again from 360
     configure_file(tools/kbm/sticks_menu_settings.ini ${CMAKE_BINARY_DIR}/test_sticks/sticks_menu_settings.ini COPYONLY)
@@ -1519,13 +1598,13 @@ if(ST_SDL3)
         --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mouse_rest.txt)
     set_tests_properties(player_menu_mouse_rest PROPERTIES PASS_REGULAR_EXPRESSION
-        "row 16 .Look Down.*row 17 .*row 19 .*row 26 .*row 28 .Menu / Back.\n.*bindings, row 21 .Right Hand Magic."
+        "row 13 .Step Right.*row 15 .*row 17 .*row 24 .*row 28 .Magic / Quick Items .Classic..\n.*bindings, row 21 .Swap Right Hand."
         FAIL_REGULAR_EXPRESSION "RmlUi:")
     st_disc_test(player_menu_input COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_events.txt)
     set_tests_properties(player_menu_input PROPERTIES PASS_REGULAR_EXPRESSION
-        "display, row 2 .*graphics, row 1 .*framerate, row 1 .*framerate, row 3 .Frame Cap., its list open.*framerate, row 3 .Frame Cap.\n.*display, row 1 .*display, row 6 .Aspect Ratio., its list open.*display, row 6 .Aspect Ratio.\n.*closed\n"
+        "display, row 5 .*graphics, row 1 .*audio, row 1 .*graphics, row 1 .*graphics, row 2 .Supersampling., its list open.*graphics, row 2 .Supersampling.\n.*display, row 4 .*display, row 6 .Aspect Ratio., its list open.*display, row 6 .Aspect Ratio.\n.*closed\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|\\[menu\\] [a-z_]+ = ")
     # the Guide (tools/kbm/player_menu_guide.txt): Down moves through the topics, Return gives a long page the keys and
     # Down scrolls it, Escape gives them back, Down moves on, Escape closes
@@ -1540,6 +1619,10 @@ if(ST_SDL3)
     st_disc_test(player_menu_slider COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_slider -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_slider.txt
         -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_slider_check.cmake)
+    # Game Speed's bar: Left and Right go between its presets, the mouse sets any percent (tools/kbm/game_speed_menu.txt)
+    st_disc_test(game_speed_menu COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/game_speed_menu -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/game_speed_menu.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/game_speed_menu_check.cmake)
     # the preview: a change to a setting the picture shows fades the menu out until a press that changes none, or a
     # mouse move onto another row (tools/kbm/player_menu_preview.txt, cmake/player_menu_preview_check.cmake)
     st_disc_test(player_menu_preview COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
@@ -1562,21 +1645,50 @@ if(ST_SDL3)
         -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_mod_settings -DMODS=${CMAKE_SOURCE_DIR}/tools/mods_test
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mod_settings.txt
         -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_mod_settings_check.cmake)
+    # its Lighting page and the preview behind it (docs/PRESETS.md "The lighting preview"): the picture follows the
+    # settings, no trace in the game, run again in play and Cancel, Classic without the page
+    foreach(what picture state again classic)
+        st_disc_test(setup_lighting_${what} COMMAND ${CMAKE_COMMAND} -DWHAT=${what} -DEXE=$<TARGET_FILE:zeptar>
+            -DTOOL=$<TARGET_FILE:st_state_tool> -DDISC=${ST_TEST_DISC}
+            -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_lighting_${what}
+            -P ${CMAKE_SOURCE_DIR}/cmake/setup_lighting_check.cmake)
+    endforeach()
     # the Cheats section (tools/kbm/player_menu_cheats.txt): no cheat row in any section until five clicks on the
-    # ZEPTAR name; then the Cheats section has them all, last (after Updates and Report a Problem)
+    # ZEPTAR name; then the Cheats section has them all, after Report a Problem
     st_disc_test(player_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Reveal Map, Items, Creatures, Secrets, Hints, Spoilers\n.*player menu: guide, .*player menu: mods, .*player menu: updates, .*player menu: report, .*player menu: cheats, row [0-9]+ .Reveal Map."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Mechanisms, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: mods, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
+    # the sidebar's hover (cmake/player_menu_hover.cmake)
+    st_disc_test(player_menu_hover COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_hover
+        -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_hover.cmake)
+    # Quit to Desktop wants two presses (tools/kbm/player_menu_quit.txt): the run ends at the second, not before
+    st_disc_test(player_menu_quit COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 900 --renderer native --window 1280x720 --render-settings none --ui-open quit
+        --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_quit.txt)
+    set_tests_properties(player_menu_quit PROPERTIES PASS_REGULAR_EXPRESSION
+        "quit: press again.*quit: press again.*player menu: display, .*player menu: quit, .*quit: press again.*quit to desktop\n.*the window was closed, or Quit to Desktop"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|quit to desktop.*player menu: display")
+    # General's save slot: what Quick Save and Quick Load do in the current slot, another and a new one
+    st_disc_test(menu_save_slots COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_menu_save_slots -P ${CMAKE_SOURCE_DIR}/cmake/menu_save_slots.cmake)
+    # the Cheats section used: Invincible on, a teleport (the menu closes), All Equipment (given once play resumes)
+    st_disc_test(player_menu_cheats_use COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 1100 --renderer native --window 1280x720 --render-settings none --ui-open map
+        --ui-set 300:cheats_shown=1 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats_use.txt)
+    set_tests_properties(player_menu_cheats_use PROPERTIES PASS_REGULAR_EXPRESSION
+        "invincible on\n.*cheats, row [0-9]+ .Teleport.*FDAT_022.BIN .area 2. loaded.*Teleported: area 2 .*cheats, row [0-9]+ .All Equipment.*264 pieces of equipment added[.]\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:")
     # the first start's setup at launch (tools/kbm/setup_at_launch.txt): over STR.EXE's boot logo, its sounds from
     # the disc's bank (the game has loaded none yet), Classic picked and Finish
     st_disc_test(setup_at_launch COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --max-vblanks 320
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .42 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .46 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -1599,18 +1711,19 @@ if(ST_SDL3)
         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDIR=${CMAKE_BINARY_DIR}/test_render
             -DDISC=${ST_TEST_DISC} -DSRC=${CMAKE_SOURCE_DIR}/tools/state_tests/menu_settings.ini
             -P ${CMAKE_SOURCE_DIR}/cmake/menu_settings.cmake)
-    # the standard binds (docs/CONTROLS.md section 2, "Settings from before the standard"): a file without `scheme`
-    # gets the new defaults where it had the old ones and keeps its own keys (swap_right H, map N); a file with
-    # `scheme` is read as it is. Headless: read only, the files are not written
+    # [controls] (docs/CONTROLS.md section 2): a section of an older version gets its scheme's new defaults, whatever
+    # keys it had, and keeps the mouse's settings; one of this version is read as it is, its scheme's and layout's
+    # defaults where it has no line. Headless: read only, the files are not written
     st_disc_test(controls_old_defaults COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_old.ini --print-settings 1)
     set_tests_properties(controls_old_defaults PROPERTIES PASS_REGULAR_EXPRESSION
-        "before the standard binds: 5 old defaults moved.*scheme = keyboard_mouse\n.*turn_right = Right\n.*look_up = PageUp, I\n.*swap_right = H, Wheel Up\n.*interact = E, Mouse Middle\n.*menu = Tab, Escape\n.*cancel = Backspace\n.*stats = F6\n.*map = N\n")
-    st_disc_test(controls_scheme_kept COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
-        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_scheme.ini --print-settings 1)
-    set_tests_properties(controls_scheme_kept PROPERTIES PASS_REGULAR_EXPRESSION
-        "mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right\n.*interact = F\n"
-        FAIL_REGULAR_EXPRESSION "before the standard binds")
+        "an older .controls. section: the new default keys.*version = 2\n.*mouse_sensitivity = 2.500\n.*scheme = keyboard\n.*turn_right = E, Right\n.*map = M, Pad back\n.*right_hand = Space, Pad righttrigger\n.*swap_right = G, Pad y\n.*interact = F, Pad a\n.*quick_use = X, Pad b\n.*menu = Escape, Tab, Pad start\n.*confirm = F, Space, Pad a\n.*cancel = Backspace, Tab, Pad b\n"
+        FAIL_REGULAR_EXPRESSION "swap_right = H|quick_next = Wheel|map = N|\npad_l1")
+    st_disc_test(controls_kept COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --max-vblanks 30 --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_kept.ini --print-settings 1)
+    set_tests_properties(controls_kept PROPERTIES PASS_REGULAR_EXPRESSION
+        "stick_controls = tank\n.*layout = classic\n.*mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right, Pad dpright\n.*right_hand = Space\n.*left_hand = Left Ctrl, Pad x\n.*interact = G, Pad y\n.*quick_use = J, Pad lefttrigger\n.*confirm =\n"
+        FAIL_REGULAR_EXPRESSION "an older .controls. section")
     # a mod's key bound in the settings file, and one of a mod that is not here now, which is kept
     st_disc_test(controls_mods_keys COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --mods ${CMAKE_SOURCE_DIR}/tools/mods_test --max-vblanks 30
@@ -1768,7 +1881,7 @@ if(ST_SDL3)
         --teleport 12:1 --max-vblanks 1000 --renderer native --window 1280x720 --automap --automap-cheat reveal
         --automap-hover exit --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/hover)
     set_tests_properties(automap_hover PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones.*hover: To [A-Z][A-Z' -]+[|]Passage.*amap_full_000900.png"
+        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, 0 items.*hover: To [A-Z][A-Z' -]+[|]Passage.*amap_full_000900.png"
         FAIL_REGULAR_EXPRESSION "hover: To Area ")
     # with every cheat, over the oracle: the creatures, and a creature's label (not in the creature book of a new game:
     # no name, its HP)
@@ -1776,7 +1889,7 @@ if(ST_SDL3)
         --skip-frontend --teleport 12:1 --max-vblanks 1000 --window 800x600 --automap --automap-cheats
         --automap-hover creature --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/oracle)
     set_tests_properties(automap_hover_creature PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now; may appear later[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
+        "area 12 markers: [^|]* [1-9][0-9]* items, [^|]* 28 creatures, 0 secrets.*hover: [A-Z][A-Z' ]+[|]Not here now; may appear later[|]Not in your creature book yet[|][^|]*[(]creature #0 in area 12[)]"
         FAIL_REGULAR_EXPRESSION "hover: Creature[|]")
     # the cheats (M6): the ids cheat (with reveal) shows the door's table entry and nothing else
     file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_automap/cheats)
@@ -1784,7 +1897,7 @@ if(ST_SDL3)
         --teleport 12:1 --max-vblanks 1000 --renderer native --window 1280x720 --automap --automap-cheat reveal,ids
         --automap-hover door --automap-shot full@900 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats)
     set_tests_properties(automap_hover_ids PROPERTIES PASS_REGULAR_EXPRESSION
-        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, [0-9]+ items, 0 people, 0 creatures, 0 secrets.*hover: Door[|][(]object #2 in area 12[)].*amap_full_000900.png")
+        "area 12 markers: 2 doors .0 locked., 2 exits, 0 save points, 0 healing points, 1 message stones, 0 items, 0 people, 0 creatures, 0 secrets.*hover: Door[|][(]object #2 in area 12[)].*amap_full_000900.png")
     # a hint from the test's hints file (tools/automap/test_hints.txt, not the shipped table) on that door; the ids
     # cheat from the settings file, the hints cheat off there and on from the command line (it wins)
     configure_file(tools/automap/cheat_settings.ini ${CMAKE_BINARY_DIR}/test_automap/cheat_settings.ini COPYONLY)
@@ -1796,7 +1909,7 @@ if(ST_SDL3)
         --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats/oracle)
     set_tests_properties(automap_hover_hint PROPERTIES PASS_REGULAR_EXPRESSION
         "1 hints from .*hover: Door[|]TEST HINT: THE FIXTURE'S[|]SECOND LINE[|][(]object #2 in area 12[)].*amap_full_000900.png")
-    # the Map tab with its cheat rows
+    # the Interface section at the map's rows (an older id, map), and at its end
     st_disc_test(automap_menu_cheats COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 700 --renderer native --window 1280x960 --automap-cheat secrets,hints --ui-shot map@450,map:end@500
         --ui-shot-dir ${CMAKE_BINARY_DIR}/test_automap/cheats)
@@ -1878,17 +1991,17 @@ if(ST_SDL3)
         "Secret door / Looks like a wall; not found yet / [(]object #1 in area 11[)].*amap_full_000900.png")
 endif()
 # texture sharpness (docs/M2_TEXTURES.md): play with the sharp filter and 16 texture AA samples; the defaults'
-# line (bicubic, texture AA 4)
+# line (sharp, texture AA 4)
 st_disc_test(render_native_dump_texture COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio
     --start st --teleport 30:1 --frames 200 --max-vblanks 20000 --renderer native --window 1280x720
     --render-filter sharp --sharpness 75 --texture-aa 16
     --dump-frames ${CMAKE_BINARY_DIR}/test_render/dump_texture --dump-every 100)
 set_tests_properties(render_native_dump_texture PROPERTIES PASS_REGULAR_EXPRESSION
-    "filter sharp / 2d nearest / picture bilinear, sharpness 75, texture aa 16.*main-loop frames")
+    "filter sharp / 2d nearest / picture sharp, sharpness 75, texture aa 16.*main-loop frames")
 st_disc_test(render_native_texture_defaults COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio
     --skip-frontend --frames 30 --max-vblanks 20000 --renderer native)
 set_tests_properties(render_native_texture_defaults PROPERTIES PASS_REGULAR_EXPRESSION
-    "filter bicubic / 2d nearest / picture bilinear, sharpness 100, texture aa 4")
+    "filter sharp / 2d nearest / picture sharp, sharpness 100, texture aa 4")
 # lighting (docs/M2_LIGHTING.md): every lighting feature on in the area 4-like dark cave of area 12 (sharp texels for
 # the deband, 4x MSAA under the look pass and the occlusion), and the defaults' line
 st_disc_test(render_native_dump_lighting COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio
@@ -2107,6 +2220,38 @@ set_tests_properties(state_audio_movie PROPERTIES FIXTURES_REQUIRED state_audio_
 st_disc_test(kbm_headless
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/kbm_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_check.cmake)
+# the cinematic camera (docs/F1_MENU.md "Cinematic Camera"): by its keys, through walls to a far room, a quick save in
+# flight; in the comparison build the whole state off, on and after a flight
+set(cinematic_tests keys sticks wall quick_save)
+if(ST_STATE_COMPARE)
+    list(APPEND cinematic_tests state)
+endif()
+foreach(t IN LISTS cinematic_tests)
+    set(events cinematic_events.txt)
+    if(t STREQUAL "sticks")
+        set(events cinematic_sticks_events.txt)
+    endif()
+    st_disc_test(cinematic_${t}
+        COMMAND ${CMAKE_COMMAND} -DWHAT=${t} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+            -DDIR=${CMAKE_BINARY_DIR}/test_cinematic_${t} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/${events}
+            -P ${CMAKE_SOURCE_DIR}/cmake/cinematic_check.cmake)
+endforeach()
+# seamless doors (docs/SEAMLESS.md): a door opened and walked through three times, with nothing held up; with the
+# setting off the game's own door, one area loaded after the other
+set(seamless_door --disc ${ST_TEST_DISC} --headless --no-audio --start st --invincible --max-vblanks 1000
+    --auto-key-test 330:warp:4:299008:268736:292088:2048 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/seamless_door.txt)
+st_disc_test(seamless_door COMMAND zeptar ${seamless_door} --seamless-doors 1)
+set_tests_properties(seamless_door PROPERTIES PASS_REGULAR_EXPRESSION
+    "the other area in [0-9]+ vblanks.*: through, .*: through, .*: through, " FAIL_REGULAR_EXPRESSION "could not|stands still")
+if(ST_VULKAN)
+    st_disc_test(seamless_door_vulkan COMMAND zeptar ${seamless_door} --seamless-doors 1 --gpu vulkan)
+    set_tests_properties(seamless_door_vulkan PROPERTIES ENVIRONMENT "ST_VK_VALIDATION=1;VK_LOADER_LAYERS_DISABLE=~implicit~"
+        PASS_REGULAR_EXPRESSION "\\[vulkan\\] .*: through, .*: through, .*: through, "
+        FAIL_REGULAR_EXPRESSION "\\[vulkan\\] error|did not open|did not start|could not|stands still")
+endif()
+st_disc_test(seamless_door_off COMMAND zeptar ${seamless_door} --seamless-doors 0)
+set_tests_properties(seamless_door_off PROPERTIES PASS_REGULAR_EXPRESSION "area 4. loaded.*area 1. loaded"
+    FAIL_REGULAR_EXPRESSION "\\[seam\\]")
 # a controller's analog sticks in both layouts (docs/CONTROLS.md, "The sticks"): the view and the position exactly
 foreach(layout tank twin)
     st_disc_test(sticks_${layout}
@@ -2134,10 +2279,23 @@ st_disc_test(cap_30 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio 
 set_tests_properties(cap_30 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
 # and in the PS1 look
+# pictures slower than the vblanks (25 ms each, a slow GPU): the game's vblanks still about 59.8 a second, never as late as
+# the 50 ms of sound the device holds (below 60 pictures a second the game ran slow and its sound starved)
+st_disc_test(slow_picture COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
+    --renderer native --realtime --vsync 0 --frame-cap 240 --interpolate 1 --window 640x360 --slow-picture 25 --max-vblanks 400)
+set_tests_properties(slow_picture PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    "display loop: [0-9]+ pictures in [0-9]+ vblanks .[23][0-9]\\.[0-9] a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+
 st_disc_test(cap_30_ps1 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --render-settings none --skip-frontend
     --renderer native --realtime --vsync 0 --frame-cap 30 --interpolate 1 --ps1-look --window 640x360 --max-vblanks 400)
 set_tests_properties(cap_30_ps1 PROPERTIES RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
     "display loop: [0-9]+ pictures in [0-9]+ vblanks .(29\\.[5-9]|30\\.[0-4]) a second. the vblanks (59\\.[5-9][0-9]|60\\.[01][0-9]) a second")
+# the cheats against control runs without them (cmake/cheats_check.cmake, docs/GAMEPLAY.md "Cheats")
+foreach(mode invincible ignore give)
+    st_disc_test(cheat_${mode}
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DMODE=${mode}
+            -DDIR=${CMAKE_BINARY_DIR}/test_cheats/${mode} -P ${CMAKE_SOURCE_DIR}/cmake/cheats_check.cmake)
+endforeach()
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also
 # with the PS1 look; nothing with auto_key 0 or without the key
@@ -2333,11 +2491,104 @@ st_disc_test(kbm_menus COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-aud
 set_tests_properties(kbm_menus PROPERTIES PASS_REGULAR_EXPRESSION
     "vblank 401 pad 1000 menu.*vblank 501 pad 0800 menu.*vblank 541 pad 0040 menu.*vblank 621 pad 0400 menu.*vblank 661 pad 2000 menu.*vblank 701 pad 0020 menu.*vblank 741 pad 0040 menu.*vblank 786 pad 0000 play.*look yaw 3072 pitch 0 pos 262192 267712 258048 held 0010")
 st_state_test(kbm_menus 450 900 "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/menu_events.txt")
-# the swap keys (tools/kbm/swap_events.txt): R and the wheel up swap the right hand with its reserve, T and the
-# wheel down the left, through the game's own combination; G just after an attack waits for it; nothing in a menu
+# the swap keys (tools/kbm/swap_events.txt): R swaps the right hand with its reserve, T the left, through the game's
+# own combination; R just after an attack waits for it; nothing in a menu
 st_disc_test(kbm_swap
     COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DDIR=${CMAKE_BINARY_DIR}/test_kbm_swap
         -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/swap_events.txt -P ${CMAKE_SOURCE_DIR}/cmake/kbm_swap_check.cmake)
+# the quick item selector (tools/kbm/quick_items_events.txt; docs/CONTROLS.md, "Quick items"): the wheel skips the empty
+# slots, fast notches all count, the hand attacks while the strip shows, the strip goes after two seconds, Q uses the
+# selected item and the slot is empty after it, neither does anything in a menu. Then a save state round trip over the
+# uses (saved with no strip up: a strip is the host's and is dropped by a load, and it moves the cursor's blink)
+set(quick_items_steps 200:give:290,200:give:291,200:give:292,200:equip:5:290,200:equip:11:291,200:equip:20:292)
+st_disc_test(quick_items COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt --kbm-log --max-vblanks 1000
+    --stats-test ${quick_items_steps})
+set_tests_properties(quick_items PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 30[0-3] selected slot 2 item 291\n.*vblank 34[1-3] selected slot 3 item 292\n.*vblank 34[1-3] selected slot 0 item 290\n.*vblank 34[1-3] selected slot 2 item 291\n.*selected slot 0 item 290\n.*pad 1010 play\n.*hands busy.*hands free.*vblank 48[0-5] strip gone\n.*vblank 60[0-9] use slot 0 item 290\n.*vblank 66[0-9] use slot 0 item 65535\n.*vblank 70[0-3] selected slot 2 item 291\n.*vblank 71[0-9] use slot 2 item 291\n.*pad 0000 menu.*screen main cursor 1 .*pad 0000 play"
+    FAIL_REGULAR_EXPRESSION "vblank (3[0-9][0-9]|4[0-9][0-9]|[89][0-9][0-9]) use|vblank [89][0-9][0-9] selected")
+st_state_test(quick_items 560 900
+    "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt;--stats-test;${quick_items_steps}"
+    start "--skip-frontend;--kbm-events;${CMAKE_SOURCE_DIR}/tools/kbm/quick_items_events.txt") # (loaded: the items are there)
+# the two controller layouts (tools/kbm/pad_modern_events.txt, pad_classic_events.txt): Modern's triggers press past
+# 12000 and hold down to 8000, each hand's magic and swap is one button, the D-pad and B the quick items; Classic has the
+# PS1's buttons and its combinations
+set(pad_layout_steps
+    --stats-test 200:give:290,200:give:291,200:give:196,200:equip:0:196,200:equip:13:196,200:equip:5:290,200:equip:19:291,200:equip:6:0,200:equip:12:3
+    --auto-key-test 200:equip:4:3,200:equip:16:163,200:equip:17:161)
+st_disc_test(pad_modern COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_modern_events.txt --kbm-log --max-vblanks 1500 ${pad_layout_steps})
+set_tests_properties(pad_modern PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 311 pad 1000 play\n.*vblank 326 pad 0000 play\n.*vblank 401 pad 8000 play\n.*vblank 431 pad 0000 play\n.*pad 2000 play\n.*pad 3000 play\n.*mp 520\n.*pad a000 play\n.*mp 481\n.*hands right 3 reserve 0 left 163 reserve 161\n.*hands right 3 reserve 0 left 161 reserve 163\n.*selected slot 1 item 291\n.*selected slot 0 item 290\n.*use slot 0 item 290\n.*pad 4000 play\n.*pad 0300 play\n.*pad 0001 play\n.*screen main cursor 1 .*screen area_info.*screen main cursor 1 .*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank 3(0[0-9]|10|2[7-9]|[3-9][0-9]) pad 1000|vblank 14[0-9][0-9] (use|pad [1-9a-f][0-9a-f]+ play)")
+st_disc_test(pad_classic COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --controller-layout classic --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_classic_events.txt --kbm-log
+    --max-vblanks 1560 ${pad_layout_steps})
+set_tests_properties(pad_classic PROPERTIES
+    PASS_REGULAR_EXPRESSION "pad 0010 play\n.*pad 0800 play\n.*pad 0400 play\n.*pad 0100 play\n.*pad 0300 play\n.*pad 0200 play\n.*pad 1000 play\n.*hands busy.*pad 2000 play\n.*pad 3000 play\n.*mp 520\n.*pad 4000 play\n.*pad 1000 play\n.*hands right 3 reserve 0 left 163 reserve 161\n.*vblank 801 pad 2000 play\n.*vblank 861 pad 1000 play\n.*vblank 901 pad 4000 play\n.*vblank 1001 pad 0001 play\n.*screen area_info cursor 0 .*pad 0800 menu\n.*screen area_info cursor 1 .*screen main.*pad 0000 play\n.*vblank 1401 pad 0008 play\n.*vblank 1405 pad 0000 menu\n.*vblank 1481 pad 0008 menu\n.*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "\\[quick\\]")
+# the PS1's combinations typed by hand (tools/kbm/typed_combos_events.txt): Interact or the magic button, then a hand, is
+# two presses from the keyboard, the mouse and the Modern layout, also next to a Classic controller, whose own swap; the swap
+# keys swap everywhere
+foreach(layout modern classic)
+    st_disc_test(typed_combos_${layout} COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+        --skip-frontend --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_typed.ini
+        --controller-layout ${layout} --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/typed_combos_events.txt --kbm-log
+        --max-vblanks 1150 ${pad_layout_steps})
+    set_tests_properties(typed_combos_${layout} PROPERTIES ENVIRONMENT
+        "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_typed_combos_${layout}"
+        PASS_REGULAR_EXPRESSION "vblank 30[7-9] hands busy.*hands free.*vblank 38[2-9] hands busy.*hands free.*vblank 45[1-9] hands busy.*pad 2000 play\n.*pad 1000 play\n.*vblank 70[0-9] pad [45]000 play\n.*vblank 7[01][0-9] hands right 3 reserve 0 left 163 reserve 161\n.*vblank 8[01][0-9] hands busy.*vblank 10[01][0-9] hands right 0 reserve 3 left 163 reserve 161\n"
+        FAIL_REGULAR_EXPRESSION "vblank ([3-6]|[89])[0-9][0-9] hands right|mp [0-4]|mp 5[0-4]")
+endforeach()
+# Interact at a save point and a hand three vblanks later: the save point answers
+st_disc_test(interact_then_hand COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --saves
+    --skip-frontend --teleport 1:1 --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/interact_then_hand.txt --kbm-log
+    --max-vblanks 600)
+set_tests_properties(interact_then_hand PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_interact_then_hand"
+    PASS_REGULAR_EXPRESSION "vblank 481 pad 4000 play\n.*the Save screen opens")
+# Start on the Modern layout closes the game's menu from any page (tools/kbm/pad_start_closes_events.txt): the main menu,
+# EQUIP's item list, USE ITEM with an item under the cursor, END GAME's question, the arrange list; one press each, held on
+# past the close, opens, uses and answers nothing more. A press of the player's on the way out stops it
+st_disc_test(pad_start_closes COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/pad_start_closes_events.txt --kbm-log --max-vblanks 2600
+    --stats-test 200:give:290)
+set_tests_properties(pad_start_closes PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 0001 play\n.*vblank 421 pad 2000 menu\n.*vblank 42[0-9] pad 0000 play\n.*vblank 541 pad 0001 play\n.*screen equip cursor -1 .*vblank 821 pad 2000 menu\n.*screen equip cursor 0 .*screen main .*pad 0000 play\n.*vblank 1001 pad 0001 play\n.*screen use_item .*vblank 1181 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1341 pad 0001 play\n.*screen end_game .*vblank 1521 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 1641 pad 0001 play\n.*screen arrange_list .*vblank 1961 pad 2000 menu\n.*screen main .*pad 0000 play\n.*vblank 2161 pad 0001 play\n.*screen use_item .*vblank 2341 pad 2000 menu\n.*screen main cursor 1 .*stubs"
+    FAIL_REGULAR_EXPRESSION "vblank (4[2-9][0-9]|8[2-9][0-9]|9[0-9][0-9]|1[12][89][0-9]|15[2-9][0-9]|2[3-5][0-9][0-9]) pad [0-9a-f]*[1-9a-f][0-9a-f]* play|vblank 2[3-5][0-9][0-9] pad 0000 play|TITLE.EXE starts")
+# Back and Confirm (tools/kbm/back_and_confirm_events.txt, every press held on past the change it makes): Escape,
+# Backspace and Tab back out a page at a time and out of the menu, Enter confirms, Escape, Enter, P and B leave the
+# pause screen, Escape closes the map; none of them does a second thing
+st_disc_test(back_and_confirm COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --automap --automap-shot mini@450 --automap-shot-dir ${CMAKE_BINARY_DIR}/test_automap
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/back_and_confirm_events.txt --kbm-log --max-vblanks 2120)
+set_tests_properties(back_and_confirm PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_automap/back_data"
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 0001 play\n.*vblank 421 pad 4000 menu\n.*screen use_item .*vblank 541 pad 2000 menu\n.*screen main .*vblank 641 pad 2000 menu\n.*vblank 64[0-9] pad 0000 play\n.*vblank 761 pad 0001 play\n.*vblank 861 pad 4000 menu\n.*screen use_item .*vblank 961 pad 2000 menu\n.*screen main .*vblank 1061 pad 2000 menu\n.*vblank 106[0-9] pad 0000 play\n.*vblank 1161 pad 0008 play\n.*vblank 1231 pad 2008 menu\n.*vblank 123[0-9] pad 0000 play\n.*vblank 1321 pad 0008 play\n.*vblank 1391 pad 4008 menu\n.*vblank 139[0-9] pad 0000 play\n.*vblank 1481 pad 0008 play\n.*vblank 1551 pad 0008 menu\n.*vblank 155[0-9] pad 0000 play\n.*vblank 1641 pad 0008 play\n.*vblank 1711 pad 2008 menu\n.*vblank 171[0-9] pad 0000 play\n.*full map open .vblank 1800.*full map closed .vblank 1850.*vblank 1941 pad 4000 play\n.*vblank 19[45][0-9] pad 0000 menu\n.*vblank 2041 pad 2000 menu\n.*pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank (6[4-9][0-9]|7[0-5][0-9]|107[0-9]|1[89][0-3][0-9]) pad (0001|2000|4000) play|\\[quick\\]")
+# Back, Confirm and Start skip the movies, the logo and the opening text; a press held on does nothing at the title or in
+# play; Back chooses nothing at the title, Enter chooses NEW GAME (tools/kbm/movies_back_events.txt)
+st_disc_test(movies_skip COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/movies_back_events.txt --kbm-log --max-vblanks 2300)
+set_tests_properties(movies_skip PROPERTIES
+    PASS_REGULAR_EXPRESSION "vblank 761 pad 2000 menu\n.*running TITLE.EXE\n.*vblank 901 pad 0000 menu\n.*vblank 1101 pad 2000 menu\n.*vblank 1181 pad 4000 menu\n.*running OPTXT.EXE\n.*vblank 1421 pad 2000 menu\n.*running ST.EXE\n.*vblank 1[67][0-9][0-9] pad 0000 play\n"
+    FAIL_REGULAR_EXPRESSION "vblank (1[6-9]|2[0-9])[0-9][0-9] pad 0001")
+# the menu keys beyond Confirm and Back (tools/kbm/menu_keys_events.txt): the page keys press the screen's own page button,
+# C held as ARRANGE ITEMS is chosen shows the icons, Tidy and Select Range press only where they mean something
+st_disc_test(menu_keys COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/menu_keys_events.txt --kbm-log --max-vblanks 2100)
+set_tests_properties(menu_keys PROPERTIES
+    PASS_REGULAR_EXPRESSION "screen arrange_list .*vblank 701 pad 0100 menu\n.*scroll 11 .*vblank 741 pad 0400 menu\n.*scroll 0 .*vblank 781 pad 1000 menu\n.*vblank 901 pad 8000 menu\n.*vblank 981 pad 0001 menu\n.*vblank 1041 pad 2000 menu\n.*vblank 1211 pad 4800 menu\n.*screen arrange_icons .*vblank 1741 pad 4000 menu\n.*vblank 1901 pad 0200 menu\n.*screen equip cursor 0 scroll 5 .*vblank 1941 pad 0800 menu\n.*screen equip cursor 0 scroll 0 .*vblank 2041 pad 2000 menu\n"
+    FAIL_REGULAR_EXPRESSION "vblank (19[89]|20[0-3])[0-9] pad [0-9a-f]*[1-9a-f]")
+# rebound actions (tools/state_tests/controls_rebound.ini, tools/kbm/rebound_events.txt): keys, mouse buttons, the wheel,
+# controller buttons and triggers, in play, in menus and the system's; what they were bound to does nothing; with no key
+# on Back Escape goes back, and Enter confirms
+st_disc_test(controls_rebound COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle
+    --skip-frontend --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_rebound.ini
+    --stats-test 200:give:290,200:give:291,200:equip:5:290,200:equip:19:291
+    --auto-key-test 200:equip:16:163,200:equip:17:161
+    --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/rebound_events.txt --kbm-log --max-vblanks 1760)
+set_tests_properties(controls_rebound PROPERTIES ENVIRONMENT "ST_DATA_DIR=${CMAKE_BINARY_DIR}/test_kbm_rebound"
+    PASS_REGULAR_EXPRESSION "vblank 301 pad 1000 play\n.*vblank 371 pad 1000 play\n.*vblank 441 pad 8000 play\n.*vblank 521 pad 8000 play\n.*vblank 601 pad 4000 play\n.*vblank 621 pad 4000 play\n.*selected slot 1 item 291\n.*selected slot 0 item 290\n.*selected slot 1 item 291\n.*use slot 1 item 291\n.*use slot 1 item 65535\n.*vblank 801 pad 0001 play\n.*vblank 881 pad 0040 menu\n.*vblank 901 pad 0040 menu\n.*vblank 941 pad 1000 menu\n.*vblank 1041 pad 2000 menu\n.*vblank 1141 pad 2000 menu\n.*vblank 1201 pad 0001 play\n.*vblank 1281 pad 4000 menu\n.*vblank 1381 pad 2000 menu\n.*vblank 1441 pad 4000 menu\n.*vblank 1541 pad 2000 menu\n.*vblank 1601 pad 2000 menu\n.*pad 0000 play\n.*quick. saved:"
+    FAIL_REGULAR_EXPRESSION "vblank (7[4-9][0-9]|92[0-9]) pad [0-9a-f]*[1-9a-f]|quick. saved:.*quick. saved:")
 # the mouse in menus (tools/kbm/menu_mouse_events.txt; docs/CONTROLS.md, "Mouse in menus"), the pointer in a 16:9
 # window: hover moves the main menu's cursor (down, then up), a click beside the rows does nothing, a click opens
 # EQUIP, hover and the wheel move and scroll its slot list, right-click goes back, a click on OPTIONS from another
@@ -2352,11 +2603,19 @@ st_disc_test(kbm_menu_mouse_off COMMAND zeptar --disc ${ST_TEST_DISC} --headless
     --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/menu_mouse_events.txt --kbm-log --menu-mouse 0 --max-vblanks 700)
 set_tests_properties(kbm_menu_mouse_off PROPERTIES PASS_REGULAR_EXPRESSION "vblank 611 pad 4000 menu"
     FAIL_REGULAR_EXPRESSION "press [0-9a-f]+ (step|confirm|wheel|button)|screen main cursor")
-# the tick rate (docs/GAMEPLAY.md): at 15 a second the game's frames in play come 4 vblanks apart
-st_disc_test(tick_rate_15 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend --kbm-log
-    --tick-rate 15 --max-vblanks 260)
-set_tests_properties(tick_rate_15 PROPERTIES PASS_REGULAR_EXPRESSION "vblank 245 look.*vblank 249 look.*vblank 253 look"
+# the game's speed (docs/GAMEPLAY.md): at 75% the game's frames in play come 4 vblanks apart
+st_disc_test(game_speed_75 COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend --kbm-log
+    --game-speed 75 --max-vblanks 260)
+set_tests_properties(game_speed_75 PROPERTIES PASS_REGULAR_EXPRESSION "vblank 245 look.*vblank 249 look.*vblank 253 look"
     FAIL_REGULAR_EXPRESSION "vblank (24[678]|25[012]) look")
+# at 125% 2.4 apart, 2 or 3 and exact on average; and the pictures between the ticks even at a simulated 240 Hz, as at
+# 100% (docs/M2_HIGHFPS.md section 11)
+foreach(speed 100 125 137)
+    st_disc_test(game_speed_even_${speed}
+        COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DSPEED=${speed}
+            -DDIR=${CMAKE_BINARY_DIR}/test_game_speed_${speed} -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/game_speed_turn.txt
+            -P ${CMAKE_SOURCE_DIR}/cmake/game_speed_check.cmake)
+endforeach()
 # the click as Verdite1's: pressed on EQUIP and let go on OPTIONS confirms nothing, a click far from the rows backs
 # out to play, clicks inside the 8-pixel margin press nothing
 st_disc_test(kbm_menu_mouse_back COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --renderer oracle --skip-frontend

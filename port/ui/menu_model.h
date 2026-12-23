@@ -21,6 +21,8 @@
 #ifndef PORT_UI_MENU_MODEL_H
 #define PORT_UI_MENU_MODEL_H
 
+#include <cstdint>
+
 namespace player_menu {
 
 enum class RowKind {
@@ -70,6 +72,9 @@ public:
 // A number's value at `fraction` (0 to 1) of its bar, from lo to hi: in whole units when the range is 100 or less,
 // else in hundredths of the range (rounded to whole units)
 int number_at(int lo, int hi, float fraction);
+// A number's next value for Left or Right (delta under or over 0), within lo .. hi: the next of stops[] that way where
+// it has some (in rising order), else the next whole step from lo
+int number_step(int lo, int hi, int step, const int *stops, int stop_count, int now, int delta);
 
 enum class MenuInput { up, down, left, right, confirm, back, next_section, previous_section, clear };
 
@@ -148,6 +153,38 @@ private:
     int slot_ = 0;
     int drag_row_ = -1;
     MenuCue cue_ = MenuCue::none;
+};
+
+// An action that takes two presses (Quit to Desktop): the first only asks, the second, a moment later and while it still
+// asks, does it. A double click or a bouncing button is one press.
+class PressTwice {
+public:
+    static constexpr uint64_t apart_ms = 400, asks_ms = 5000;
+
+    // a press at that time; true: the second one, do it
+    bool press(uint64_t now_ms) {
+        if (!waiting(now_ms)) {
+            asked_ = true;
+            asked_ms_ = now_ms;
+            return false;
+        }
+        if (now_ms - asked_ms_ < apart_ms) {
+            return false;
+        }
+        asked_ = false;
+        return true;
+    }
+    // it asks for the second press
+    bool waiting(uint64_t now_ms) const {
+        return asked_ && now_ms - asked_ms_ < asks_ms;
+    }
+    void let_go() {
+        asked_ = false;
+    }
+
+private:
+    bool asked_ = false;
+    uint64_t asked_ms_ = 0;
 };
 
 } // namespace player_menu

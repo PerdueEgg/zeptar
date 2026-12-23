@@ -281,13 +281,13 @@ either renderer and at the window's resolution.
   It opens only in play. While it is open:
   - it holds the input, as the F1 menu does: the game sees no keys, buttons or mouse;
   - with `automap_pause` (default on) the game holds still. Headless runs and runs taking pictures never pause;
-  - M, Escape or the controller's B close it;
-  - the save, load and teleport keys (F2, F4, F9, F10) close it, then do what they do;
+  - Back closes it: the map key, Escape, Backspace on the player's own area, the controller's B, or what Back is bound to;
+  - the quick save, quick load and teleport keys (F2, F4, F9, F10, as bound) close it, then do what they do;
   - F1 closes it and opens the menu.
 - **Its controls.** The wheel zooms at the cursor and a drag moves the map; a right click fits the area again.
-  PgUp and PgDn (or Shift+wheel, or the controller's L1 and R1) show the level above or below, and Home goes back
+  PgUp and PgDn (or Shift+wheel, or the controller's LB and RB) show the level above or below, and Home goes back
   to the player's own area at his level. A click on a way out shows the area it leads to and Backspace goes back
-  ("Browsing other areas"); Tab shows the Tower view ("The Tower view").
+  ("Browsing other areas"); Tab (not Back here) shows the Tower view ("The Tower view").
 - **Levels.** A level is the floor the player can walk to from where he stands without climbing more than 400 units
   per cell. It is found by filling outwards from the player's cell (`slice_of`). Floors of other levels are drawn
   dimmed underneath, lower ones darker. Floors more than 1800 over the player count as above his head.
@@ -366,7 +366,7 @@ bottom corner, under it in a top one, lined up with its outer edge and as wide a
 list takes the minimap's place in its corner. When there are more rows than fit between the gauges and the minimap,
 the list goes on in a column further in. It fades in at once and out over half a second after the last one ends.
 The behaviour is holyland's timers by the minimap (`port/overlay/stats_timers.cpp` there), with the game's icons in
-place of names. The seconds are the timer's ticks at the tick rate (`tick_rate`); the bar is the share left of the
+place of names. The seconds are the timer's ticks at the game's speed (`game_speed`; 20 a second at 100%), rounded up; the bar is the share left of the
 whole time the timer lasts, read from game memory alone, so a state load, a quick load or an area change keeps it:
 every timer starts with the level 0 and a peak (`item_use.c`, `player_damage.c`; a hit again or a refresh sets the
 level 20 and the same peak) and lasts `2 * peak` ticks. While the peak is set it is the peak itself; once it clears
@@ -427,7 +427,7 @@ The owner's request (12-07): the area's name above the minimap, in the game's ow
   `area_state.loading` or `area_state.entry_fade_start` set, from the load through the blackout and the game's own
   title card, `src/game/gfx/fade.c`), then faded in over a fifth of a second. It follows the minimap in the PS1 look
   and the oracle too. Display only: it reads the game's memory and writes nothing.
-- **The switch:** `automap_minimap_area_name` (default 1), the Map tab's Area Name row, `--automap-area-name 0|1`.
+- **The switch:** `automap_minimap_area_name` (default 1), the Area Name row (F1 > Interface > Minimap), `--automap-area-name 0|1`.
 - **The log:** `[automap] minimap name: "SHOWN" for "TITLE" (whole|short|cut), T px a texel, W of B px wide (B: the
   frame's inside), at X,Y in WxH; world "WORLD" at X,Y` (the world's line, "" none) whenever any of it changes (the tests read it).
 
@@ -484,7 +484,7 @@ inferred from the disc (`automap_area_depth`, `port/automap/automap.c`):
 ### Settings
 
 The keys follow the renderer's pattern: `port_automap_set_option` and `port_automap_get_option` behind `set_option`
-and `render_get_option` (`port/render/render.c`). They are in `settings.ini` and the F1 menu's Map tab, and the
+and `render_get_option` (`port/render/render.c`). They are in `settings.ini` and F1 > Interface (Map and Minimap), and the
 command line wins over the file.
 
 | Key | Values | Default | Meaning |
@@ -503,14 +503,15 @@ command line wins over the file.
 | `automap_trail` | `off`, `recent`, `full` (or 0, 1, 2) | `full` | the trail the player's walking leaves ("The trail"); `--automap-trail MODE` |
 | `automap_trail_steps` | 10..400 | 60 | the Recent trail's length in steps of 2048 units (about 2 a second of walking); `--automap-trail-steps N` |
 | `automap_cheat_reveal` | 0, 1 | 0 | the cheats ("The cheats"): the whole map |
-| `automap_cheat_items` | 0, 1 | 0 | hidden items, what an item gate hides, what creatures may drop |
+| `automap_cheat_items` | 0, 1 | 0 | items on the ground, hidden items, what an item gate hides, what creatures may drop |
+| `automap_cheat_mechanisms` | 0, 1 | 0 | mechanisms, switches and key slots |
 | `automap_cheat_creatures` | 0, 1 | 0 | the creatures, waiting ones too, named |
 | `automap_cheat_secrets` | 0, 1 | 0 | what the areas' scripts change, lock groups |
 | `automap_cheat_hints` | 0, 1 | 0 | the guide's hand-written hints |
 | `automap_cheat_ids` | 0, 1 | 0 | each marker's table entry on hover |
 
 The map action is `map` in `[controls]` ([CONTROLS.md](CONTROLS.md)). A controller button bound to any action there
-(`map = M, Pad y`) is no longer the game's own (`port_controls_pad_reserved`).
+(`map = M, Pad y`) opens it too.
 
 ## Markers
 
@@ -524,6 +525,12 @@ door anywhere along its line), a way out first, then in reverse draw order (peop
 other point markers, doors last), the nearest of a rank. A way out often stands on its door (the stairwell's ways, a
 passage opened by a door of table A) and is drawn over it: before the owner's report of 12-07 the nearest won, and a
 door's line is nearer than the way out's icon anywhere off its middle, so the way out was hard to click.
+
+**What only a cheat shows.** Items, mechanisms, switches and key slots gave away too much (the owner, 12-20), so the map
+has them only with the `items` and the `mechanisms` cheat ("The cheats"). `amap_markers_shown` takes them out of the list
+`amap_markers_build` makes; the disc's census and audits read the whole list. With the `hints` cheat one that has a hint
+shows, and with the `secrets` cheat a switch, key slot or mechanism that it links. Doors, chests, ways out, save and healing
+points, message stones, people and deadly drops show as before.
 
 **Where they come from.** At each poll in play the game's side copies the live entries of its three tables
 (`st_automap_read_things`, `game/st_automap.c`, read only). `port/automap/automap_markers.c` (pure code) makes the
@@ -784,8 +791,9 @@ the N-th marker of a kind, and logs the label shown.
 
 ## Hidden items
 
-The owner's rule: without the `items` cheat the map shows only an item lying plainly on the ground, one the player can
-see there and pick up. With the `items` cheat (or the `hints` cheat for an item with a hint) every one shows as before,
+Since 12-20 the map shows no item at all without the `items` cheat ("Markers", above). What follows tells the ones lying
+plainly on the ground from the hidden ones, which the cheat shows faint: an item the player can see there and pick up is
+plain. With the `items` cheat (or the `hints` cheat for an item with a hint) every one shows as before,
 faint, with a line saying why it was left out. `item_hidden` (`port/automap/automap_markers.c`) leaves out:
 
 - an item in a shut chest: the ground item a kind 51 hides (`params.b[4]`) while the chest is not open, whatever its
@@ -810,7 +818,7 @@ count ("area NN items: N on the ground, M more with the items cheat"): 43 over 1
 
 ## The cheats
 
-Six settings (`automap_cheat_*`, the F1 menu's Map tab under "Cheats", `settings.ini`), all off by default, meant to
+Six settings (`automap_cheat_*`, F1 > Cheats, or the developers' menu's Interface tab, `settings.ini`), all off by default, meant to
 stand in for an online guide as KF4 holyland's do. `--automap-cheats` turns all six on for a run and
 `--automap-cheat NAME[,...]` some; both are settings, so the command line wins over the file (`port/render/render.c`
 takes them). The map only reads the game: no cheat changes what the game does.
@@ -818,7 +826,8 @@ takes them). The map only reads the game: no cheat changes what the game does.
 | Cheat | Shows |
 |---|---|
 | `reveal` | the whole map of every area, explored or not, with every marker; the Tower view names every area and opens any (M3-M5) |
-| `items` | the items not lying plainly on the ground ("Hidden items": faint, and why); on a chest, "Contains <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
+| `items` | the items on the ground; the ones not lying plainly there ("Hidden items": faint, and why); on a chest, "Contains <item>" (`params.b[4]`, its table C entry) and a locked one's key; on a creature, "May drop <item> (N%)" for each of its three drops not collected yet (`creature_roll_drops`, `item_is_uncollected`) |
+| `mechanisms` | mechanisms, switches and key slots, used ones too |
 | `creatures` | the creatures there now, named even before the creature book has them; the ones waiting to spawn as faint rings at their home |
 | `secrets` | what the areas' scripts change (below), what a key slot works (linked by a dashed line to what it opens), and the lock groups: a group gate (kind 52) is linked on the map by a dashed line to each door and gate of its group (kinds 0 and 50 whose lock is its `params.b[3]`, as `objects_update` opens them), and its label says how many it opens |
 | `hints` | the guide's hand-written hints ("The guide: hints"): a small blue "?" on the marker and the hint in its label. A creature or hidden item with a hint is shown with this cheat alone |
@@ -856,7 +865,7 @@ creature (table A). The entry's index is its place in the area's file, so it is 
 
 **To add a hint:**
 
-1. turn on the `ids` and `hints` cheats (the Map tab, or `--automap-cheat ids,hints`);
+1. turn on the `ids` and `hints` cheats (the developers' menu's Interface tab, or `--automap-cheat ids,hints`);
 2. open the full map (M) and point at the door, item or creature: its label ends "(object #N in area A)" (or
    "item #N", "creature #N");
 3. add a line to the `hints` table in `port/automap/automap_guide.c`:
@@ -988,7 +997,7 @@ save state holds.
 ### The trail
 
 The walked floor ("Walked" above) is the trail the player leaves. The owner's call: it is optional, in three modes
-(`automap_trail`, the Map tab's Trail row):
+(`automap_trail`, the Trail row):
 
 | Mode | Shows |
 |---|---|
@@ -1049,7 +1058,7 @@ The walked floor ("Walked" above) is the trail the player leaves. The owner's ca
 | --- | --- |
 | `--automap` | the automap on (the `automap` key) |
 | `--automap-cheats` | every cheat on for the run ("The cheats"): the six `automap_cheat_*` keys at 1 |
-| `--automap-cheat NAME[,...]` | some of them: `reveal`, `items`, `creatures`, `secrets`, `hints`, `ids` |
+| `--automap-cheat NAME[,...]` | some of them: `reveal`, `items`, `mechanisms`, `creatures`, `secrets`, `hints`, `ids` |
 | `--automap-hints FILE` | more of the guide's hints, from a text file ("The guide: hints") |
 | `--automap-markers-log` | every marker and its label in the log whenever the area's markers change ("Markers") |
 | `--automap-hover X,Z\|KIND[:N]` | the full map's mouse on a world point, or on the N-th marker of KIND (`door`, `locked`, `exit`, `save`, `healing`, `message`, `item`, `person`, `creature`, `secret`; gates count as doors): its label is drawn and logged (`[automap] hover: ...`, lines split by `\|`) |
@@ -1151,7 +1160,7 @@ higher, coloured as follows:
   (`tools/automap/cheat_settings.ini`), the hints cheat from the command line (it wins), and a hint for area 12's
   object #2 from the test's hints file (`tools/automap/test_hints.txt`, not the shipped table): the door's label is
   "Door", the hint's two lines and its id. Picture in `test_automap/cheats/oracle`.
-- `automap_menu_cheats` (native, 1280x960): the Map tab, and the same scrolled to its end (`--ui-shot map:end@V`) with
+- `automap_menu_cheats` (native, 1280x960): the Map rows (`map`, now Interface), and the same scrolled to its end (`--ui-shot map:end@V`) with
   the cheat rows, two of them on from the command line.
 - `st_automap_test` (`port/automap/tests/test_plan.c`) builds plans from synthetic collision parts. It checks:
   - a room: the floor, the walls on its edges, the open cells;
@@ -1242,7 +1251,7 @@ higher, coloured as follows:
   every cheat, the key events); the second loads its first state without the map and reaches the same second
   state. The map and its keys change nothing in the game.
 - `menu_settings` also writes `automap`, `automap_minimap_corner`, `automap_fog_reach`, `automap_cheat_ids`,
-  `automap_cheat_secrets`, `automap_trail` and `automap_trail_steps` as the Map tab does.
+  `automap_cheat_secrets`, `automap_trail` and `automap_trail_steps` as the F1 menu does.
 - `state_automap` and the other state round trips compare states with `st_state_tool same`, which leaves out the
   `amap` section (a run with the map and one without hold the same game).
 - The state comparison with PCSX-Redux (`tools/state-compare`, every schedule, `--port-only`) runs with

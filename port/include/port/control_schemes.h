@@ -1,13 +1,12 @@
 /*
- * The control schemes' default bindings (port/platform/control_schemes.c; docs/CONTROLS.md section 1): the shared
- * standard of the Verdite ports (team poll, 2026-12-13: E is the interact key).
+ * The control schemes' and the controller layouts' default bindings (port/platform/control_schemes.c; docs/CONTROLS.md
+ * section 1), and which actions may share a key.
  *
- *   Keyboard and Mouse  KF4 Holyland's keyboard-and-mouse defaults with E to interact; the mouse turns and looks, so
- *                       no turn keys but the arrows (the d-pad, as Holyland's); Shadow Tower's own where the games
- *                       differ (two magic slots on 1 and 2, the left hand, the swaps)
- *   Keyboard Only       for a player without a mouse: Q and E turn, R and V look, F examines; no mouse buttons
- *   Controller          the controller's buttons: the PS1's own layout (platform_sdl.c's pad map, as Holyland keeps
- *                       the PS2's), the sticks are analog (port/sticks.h); only the port's own actions are bound here
+ *   Keyboard and Mouse  W A S D, the mouse turns, looks and has the hands, E interacts, the wheel and Q the quick items
+ *   Keyboard Only       for a player without a mouse: Q and E turn, R and V look, F interacts; no mouse buttons
+ *   Controller          the controller layout in force:
+ *     Modern              the hands on the triggers, magic on the shoulders, the quick items on the d-pad and B
+ *     Classic             the PS1 pad's own layout, its two-press combinations included
  *
  * An action's first PORT_CONTROLS_KEY_BINDS slots hold keys and mouse buttons, the rest controller buttons
  * (port/include/port/controls.h). The two keyboard schemes give the key slots, the controller scheme the controller
@@ -33,14 +32,33 @@ const char *port_scheme_id(int scheme);
 const char *port_scheme_title(int scheme);
 int port_scheme_of(const char *id);
 
-/* the scheme's default bindings of `action` (a PORT_ACT_*), comma-separated settings names ("E, Mouse Middle"):
- * keys and mouse buttons for the two keyboard schemes, controller buttons for the controller's; "" for none */
-const char *port_scheme_binds(int scheme, int action);
+/* the controller layouts (the settings file's controller_layout: "modern", "classic") */
+enum {
+    PORT_LAYOUT_MODERN, /* the default */
+    PORT_LAYOUT_CLASSIC,
+    PORT_LAYOUT_COUNT
+};
+const char *port_layout_id(int layout);
+int port_layout_of(const char *id);
 
-/* an action's defaults before the standard (builds until 2026-12-13: "F, Mouse Middle"), keys and controller
- * buttons together as those builds wrote them: a settings file without `scheme` whose line is this gets the new
- * defaults (port/platform/controls.c) */
-const char *port_scheme_old_binds(int action);
+/* the scheme's default bindings of `action` (a PORT_ACT_*), comma-separated settings names ("E, Mouse Middle"):
+ * keys and mouse buttons for the two keyboard schemes, the Modern layout's buttons for the controller's; "" for none */
+const char *port_scheme_binds(int scheme, int action);
+/* the layout's controller buttons of `action` ("Pad righttrigger"); "" for none */
+const char *port_layout_binds(int layout, int action);
+
+/* where an action works: in play, in menus (and messages, movies, the title), or in both */
+enum { PORT_CONTEXT_PLAY, PORT_CONTEXT_MENU, PORT_CONTEXT_SYSTEM };
+int port_action_context(int action);
+/* walking, stepping, turning, looking: a key of these held as play starts again goes on moving the player */
+int port_action_moves(int action);
+/* the cinematic camera's; and those of them that act only while it flies */
+int port_action_cinematic(int action);
+int port_action_flight_only(int action);
+/* 1: one key or button on both would do two things at one press: both in play, both in menus, or either in both. A
+ * flight key may share with a play action that waits while the camera flies (the hands, the items), not with one that
+ * flies it or still works (walking, looking, the menu, the pause) */
+int port_actions_clash(int a, int b);
 
 #ifdef __cplusplus
 }

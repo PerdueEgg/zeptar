@@ -1,7 +1,9 @@
 // The Load and Save screens (port/ui/save_screen.h)
 #include "save_screen.h"
 
+#include "bound_key.h"
 #include "key_caps.h"
+#include "save_text.h"
 
 #include <SDL3/SDL.h>
 
@@ -14,8 +16,6 @@
 extern "C" {
 #include "../platform/save_slots.h"
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
-const char *automap_area_name(int area);
-const char *automap_area_world(int area);
 }
 
 namespace player_menu {
@@ -64,52 +64,6 @@ std::string play_time(int seconds) {
     return text;
 }
 
-// "Today 21:14", "Yesterday 21:14", "2026-12-10 23:55"
-std::string when(int64_t t) {
-    time_t at = time_t(t), now = std::time(nullptr);
-    struct tm a {}, n {};
-    if (std::tm *p = std::localtime(&at)) {
-        a = *p;
-    }
-    if (std::tm *p = std::localtime(&now)) {
-        n = *p;
-    }
-    char text[48];
-    if (a.tm_year == n.tm_year && a.tm_yday == n.tm_yday) {
-        std::strftime(text, sizeof text, "Today %H:%M", &a);
-    } else if ((a.tm_year == n.tm_year && a.tm_yday + 1 == n.tm_yday) ||
-               (a.tm_year + 1 == n.tm_year && n.tm_yday == 0 && a.tm_mon == 11 && a.tm_mday == 31)) {
-        std::strftime(text, sizeof text, "Yesterday %H:%M", &a);
-    } else {
-        std::strftime(text, sizeof text, "%Y-%m-%d %H:%M", &a);
-    }
-    return text;
-}
-
-// the game's capitals as words ("FORGOTTEN REGION" "Forgotten Region", "SHOP (HEALING POTION)" "Shop (Healing
-// Potion)"): each word's first letter kept, the rest small
-std::string words(const char *name) {
-    std::string out = name != nullptr ? name : "";
-    bool start = true;
-    for (char &c : out) {
-        bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-        if (letter && !start && c >= 'A' && c <= 'Z') {
-            c = char(c - 'A' + 'a');
-        }
-        start = !letter && c != '\'';
-    }
-    return out;
-}
-
-// where a save was made: "Human World - Forgotten Region" (the world first; a place of no world, a shop, alone)
-std::string area_line(int area) {
-    std::string out;
-    if (const char *world = automap_area_world(area)) {
-        out = words(world) + " - ";
-    }
-    return out + words(automap_area_name(area));
-}
-
 // slot.ini's last_played ("2026-12-12 21:23:51") as the rows' dates show them ("Today 21:23"); "" without one
 std::string played_when(const std::string &stamp) {
     struct tm t {};
@@ -121,7 +75,7 @@ std::string played_when(const std::string &stamp) {
     t.tm_mon -= 1;
     t.tm_isdst = -1;
     time_t at = std::mktime(&t);
-    return at == time_t(-1) ? std::string() : when(int64_t(at));
+    return at == time_t(-1) ? std::string() : save_when(int64_t(at));
 }
 
 std::string kind_name(const PortSaveEntry &e) {
@@ -675,7 +629,7 @@ std::string SaveScreen::rows_rml() const {
             std::string played = played_when(sl.last_played);
             out += "<st1>" + (played.empty() ? std::string() : "<when>Played " + esc(played) + "</when>") +
                    "<tag class=\"slot\">" + esc(sl.name) + "</tag>" +
-                   (sl.saves > 0 ? esc(area_line(sl.newest.facts.area)) : std::string("Nothing saved yet")) + "</st1>";
+                   (sl.saves > 0 ? esc(save_place(sl.newest.facts.area)) : std::string("Nothing saved yet")) + "</st1>";
             if (sl.saves > 0) {
                 out += "<st2><f>SP " + std::to_string(sl.newest.facts.sp_total) + "</f><f>" +
                        play_time(sl.newest.facts.play_seconds) + "</f><f>" + std::to_string(sl.saves) +
@@ -721,9 +675,9 @@ std::string SaveScreen::rows_rml() const {
         out += thumb_rml(e, 48.0f, 27.0f, "small");
         // (the date floats right of the place, which wraps under it rather than run beneath it when both do not
         // fit, at a large Menu Size; the figures wrap a whole figure at a time: nothing is cut off or overlaps)
-        out += "<st1><when>" + esc(when(e.time)) + "</when><tag class=\"" +
+        out += "<st1><when>" + esc(save_when(e.time)) + "</when><tag class=\"" +
                std::string(e.kind == SAVE_KIND_QUICK ? "quick" : "manual") + "\">" + kind_name(e) + "</tag>" +
-               esc(area_line(e.facts.area)) + "</st1>";
+               esc(save_place(e.facts.area)) + "</st1>";
         char hp[48], mp[48];
         std::snprintf(hp, sizeof hp, "HP %d/%d", e.facts.hp, e.max_hp);
         std::snprintf(mp, sizeof mp, "MP %d/%d", e.facts.mp, e.max_mp);
@@ -751,7 +705,7 @@ std::string SaveScreen::help_rml() const {
         if (s.saves > 0) {
             out += thumb_rml(s.has_quick ? s.quick : s.newest, 140.0f, 79.0f, "big");
             out += "<p>" + std::to_string(s.saves) + (s.saves == 1 ? " save" : " saves") + ". Latest: " +
-                   esc(area_line(s.newest.facts.area)) + ", " + esc(when(s.newest.time)) + ".</p>";
+                   esc(save_place(s.newest.facts.area)) + ", " + esc(save_when(s.newest.time)) + ".</p>";
             out += "<p class=\"keys\">Starting a new game here permanently deletes these saves (you confirm first).</p>";
         } else {
             out += "<p>Empty slot. The new game starts here.</p>";
@@ -763,7 +717,7 @@ std::string SaveScreen::help_rml() const {
         if (s.saves > 0) {
             out += thumb_rml(s.has_quick ? s.quick : s.newest, 140.0f, 79.0f, "big");
             out += "<p>" + std::to_string(s.saves) + (s.saves == 1 ? " save" : " saves") + ". Latest: " +
-                   esc(area_line(s.newest.facts.area)) + ", " + esc(when(s.newest.time)) + ".</p>";
+                   esc(save_place(s.newest.facts.area)) + ", " + esc(save_when(s.newest.time)) + ".</p>";
         } else {
             out += "<p>No saves in this slot yet.</p>";
         }
@@ -778,22 +732,22 @@ std::string SaveScreen::help_rml() const {
             char now[128];
             port_save_slot_name(port_save_slot(), now, sizeof now);
             out += "<p class=\"keys\">Active slot: " + esc(now) + ". Saving here makes " + esc(s.name) +
-                   " the active slot (F2 quick saves go there too).</p>";
+                   " the active slot (quick saves go there too).</p>";
         } else {
-            out += "<p class=\"keys\">Q / E (L1 / R1): choose another slot or a new one.</p>";
+            out += "<p class=\"keys\">Change Slot: choose another slot or a new one.</p>";
         }
         return out;
     }
     if (e == nullptr) {
         return out;
     }
-    out += "<h>" + esc(area_line(e->facts.area)) + "</h>";
+    out += "<h>" + esc(save_place(e->facts.area)) + "</h>";
     out += thumb_rml(*e, 140.0f, 79.0f, "big");
     out += "<facts>";
     auto fact = [&out](const char *name, const std::string &value) {
         out += "<fact><fn>" + std::string(name) + "</fn><fv>" + esc(value) + "</fv></fact>";
     };
-    fact("Saved", when(e->time));
+    fact("Saved", save_when(e->time));
     fact("Play time", play_time(e->facts.play_seconds));
     fact("SP", std::to_string(e->facts.sp_total));
     fact("HP", std::to_string(e->facts.hp) + " / " + std::to_string(e->max_hp));
@@ -802,8 +756,8 @@ std::string SaveScreen::help_rml() const {
     fact("Items", std::to_string(e->facts.items));
     out += "</facts>";
     if (e->kind == SAVE_KIND_QUICK) {
-        out += e->exact ? "<n class=\"good\">Quick save (F2). Restores the exact moment, creatures included.</n>"
-                        : "<n>Quick save (F2) from another build. Loads like a save point save.</n>";
+        out += e->exact ? "<n class=\"good\">Quick save. Restores the exact moment, creatures included.</n>"
+                        : "<n>Quick save from another build. Loads like a save point save.</n>";
     } else {
         out += "<n class=\"good\">Saved at a save point.</n>";
     }
@@ -825,14 +779,14 @@ std::string SaveScreen::dialog_rml() const {
     if (dialog_ == Dialog::overwrite) {
         out += "OVERWRITE THIS SAVE?</dh>";
         if (e != nullptr) {
-            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(area_line(e->facts.area)) + ", " +
-                   esc(when(e->time)) + "</dp>";
+            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(save_place(e->facts.area)) + ", " +
+                   esc(save_when(e->time)) + "</dp>";
         }
     } else if (dialog_ == Dialog::delete_save) {
         out += "DELETE THIS SAVE?</dh>";
         if (e != nullptr) {
-            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(area_line(e->facts.area)) + ", " +
-                   esc(when(e->time)) + "</dp>";
+            out += "<dp>" + esc(kind_name(*e)) + ", " + esc(save_place(e->facts.area)) + ", " +
+                   esc(save_when(e->time)) + "</dp>";
         }
         out += "<dp class=\"warn\">This cannot be undone.</dp>";
     } else if (dialog_ == Dialog::new_game_over && cur() != nullptr) {
@@ -907,7 +861,7 @@ std::string SaveScreen::prompts_rml(bool pad) const {
     out += prompt({"Up", "Down"}, {"Pad dpupdown"}, pad, "MOVE", nullptr);
     if (save_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "SAVE", "choose");
-        out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
+        out += prompt({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
         out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
     } else if (new_game_) {
         out += prompt({"Return"}, {"Pad a"}, pad, "START", "choose");
@@ -919,7 +873,7 @@ std::string SaveScreen::prompts_rml(bool pad) const {
         out += prompt({"R"}, {"Pad y"}, pad, "RENAME", "rename");
     } else {
         out += prompt({"Return"}, {"Pad a"}, pad, "LOAD", "choose");
-        out += prompt({"Q", "E"}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
+        out += prompt({menu_key(PORT_ACT_PAGE_PREV, "PageUp"), menu_key(PORT_ACT_PAGE_NEXT, "PageDown")}, {"Pad leftshoulder", "Pad rightshoulder"}, pad, "CHANGE SLOT", "slot-next");
         out += prompt({"Delete"}, {"Pad x"}, pad, "DELETE", "delete");
     }
     out += prompt({"Escape"}, {"Pad b"}, pad, "BACK", "back");

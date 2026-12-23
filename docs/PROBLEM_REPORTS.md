@@ -5,8 +5,8 @@ opens the repository's issue form in the browser, filled in, with the folder tha
 an issue's text but cannot attach a file, so the player drags the zip into the form, whose "Report file (.zip)" box is
 required. The game sends nothing.
 
-Where it is: the player menu (F1), **Report a Problem** > **Create Report**, the section after Updates (Cheats, when
-unlocked, stay last). The name is Citadel's; Holyland says "Report an Issue". `--report-at VBLANK[,quick]` makes one
+Where it is: the player menu (F1), **Report a Problem** > **Create Report**, the section after the Guide (Cheats, when
+unlocked, and Quit come after it). The name is Citadel's; Holyland says "Report an Issue". `--report-at VBLANK[,quick]` makes one
 at that vblank (with the newest quick save given `quick`).
 
 Code: `port/include/port/problem_report.h`; `port/report/` (`problem_report.cpp` the game's flow and facts,

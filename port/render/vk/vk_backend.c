@@ -39,6 +39,10 @@ typedef struct {
     float screen[4], proj[4], depth[4], fog[4], fog_rgb[4];
     int32_t mode[4], look[4];
 } ScenePush;
+/* RSeamCut as scene.frag's uniform block (binding 3), bound for the scene alone */
+typedef struct {
+    float out[4], across[4], up[4], size[4];
+} SeamBlock;
 typedef struct {
     float rect[4], a[4], b[4], c[4];
     int32_t i[4];
@@ -98,6 +102,7 @@ static VkPipelineLayout pipeline_layout;
 static VkShaderModule modules[P_COUNT][2];
 static VkSampler nearest, linear;
 static VkdImage vram, dummy, overlay, oracle;
+static VkdImage scene_vram; /* seamless doors: the kept scene's VRAM */
 static Target targets[RENDER_TARGETS];
 static int bound = -1;
 static int dest = DEST_NONE;
@@ -290,19 +295,20 @@ static VkPipeline pipeline(int program, int samples, int blend, int test, int wr
 
 /* ---- drawing helpers ------------------------------------------------------------------------------------------ */
 
-/* binds the images (NULL: the dummy) the shaders read at bindings 1 and 2; binding 0 is always the VRAM. Every image
- * must already be in the sampled layout (sampled()) */
-static int bind_images(const VkdImage *a, VkSampler sa, const VkdImage *b, VkSampler sb) {
+/* binds the images (NULL: the dummy) the shaders read at bindings 1 and 2, the VRAM `v` at binding 0 and, unless NULL,
+ * the scene's uniform block at binding 3. Every image must already be in the sampled layout (sampled()) */
+static int bind_set(const VkdImage *v, const VkdImage *a, VkSampler sa, const VkdImage *b, VkSampler sb,
+    const VkDescriptorBufferInfo *seam) {
     VkDescriptorSet set = vkd_descriptor_set(set_layout);
     VkDescriptorImageInfo img[3];
-    VkWriteDescriptorSet write[3];
+    VkWriteDescriptorSet write[4];
     int i;
 
     if (set == VK_NULL_HANDLE) {
         return -1;
     }
     img[0].sampler = nearest;
-    img[0].imageView = vram.view;
+    img[0].imageView = v->view;
     img[1].sampler = sa;
     img[1].imageView = a != NULL ? a->view : dummy.view;
     img[2].sampler = sb;
@@ -317,9 +323,21 @@ static int bind_images(const VkdImage *a, VkSampler sa, const VkdImage *b, VkSam
         write[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write[i].pImageInfo = &img[i];
     }
-    vkUpdateDescriptorSets(vkd.device, 3, write, 0, NULL);
+    if (seam != NULL) {
+        write[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write[3].dstSet = set;
+        write[3].dstBinding = 3;
+        write[3].descriptorCount = 1;
+        write[3].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write[3].pBufferInfo = seam;
+    }
+    vkUpdateDescriptorSets(vkd.device, seam != NULL ? 4 : 3, write, 0, NULL);
     vkCmdBindDescriptorSets(vkd_cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1, &set, 0, NULL);
     return 0;
+}
+
+static int bind_images(const VkdImage *a, VkSampler sa, const VkdImage *b, VkSampler sb) {
+    return bind_set(&vram, a, sa, b, sb, NULL);
 }
 
 /* the image into the layout the shaders read it in (before the pass that reads it is opened) */
@@ -495,22 +513,22 @@ static int upload_rgba(VkdImage *im, const unsigned char *rgba, int w, int h) {
 /* ---- init ----------------------------------------------------------------------------------------------------- */
 
 static int make_layouts(void) {
-    VkDescriptorSetLayoutBinding b[3];
+    VkDescriptorSetLayoutBinding b[4];
     VkDescriptorSetLayoutCreateInfo set;
     VkPushConstantRange push = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ScenePush) };
     VkPipelineLayoutCreateInfo layout;
     int i;
 
     memset(b, 0, sizeof b);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         b[i].binding = (uint32_t)i;
-        b[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        b[i].descriptorType = i < 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         b[i].descriptorCount = 1;
         b[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     }
     memset(&set, 0, sizeof set);
     set.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set.bindingCount = 3;
+    set.bindingCount = 4;
     set.pBindings = b;
     if (vkd_check(vkCreateDescriptorSetLayout(vkd.device, &set, NULL, &set_layout), "descriptor set layout") != 0) {
         return -1;
@@ -559,7 +577,7 @@ static int make_sampler(VkFilter filter, VkSampler *out) {
 }
 
 static void vk_shutdown(void);
-static void upload_half(const unsigned short *v, const VramRect *rects, int n, int down);
+static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *rects, int n, int down);
 
 static int vk_init(int es) {
     static const unsigned char black[4] = { 0, 0, 0, 255 };
@@ -574,13 +592,16 @@ static int vk_init(int es) {
             make_sampler(VK_FILTER_LINEAR, &linear) != 0 ||
             vkd_image_create(&vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H * 2, 1,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
+            vkd_image_create(&scene_vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H * 2, 1,
+                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
             upload_rgba(&dummy, black, 1, 1) != 0) {
         vk_shutdown();
         return -1;
     }
     ready = 1;
-    upload_half(vram_store, &all, 1, 0);
-    upload_half(vram_added, &all, 1, VRAM_STORE_H);
+    upload_words(&vram, vram_store, &all, 1, 0);
+    upload_words(&vram, vram_added, &all, 1, VRAM_STORE_H);
+    upload_words(&scene_vram, vram_added, &all, 1, VRAM_STORE_H);
     sampled(&dummy);
     vkd_finish();
     return 0;
@@ -651,6 +672,7 @@ static void vk_shutdown(void) {
     memset(&ms, 0, sizeof ms);
     memset(&lk, 0, sizeof lk);
     vkd_image_destroy(&vram);
+    vkd_image_destroy(&scene_vram);
     vkd_image_destroy(&dummy);
     vkd_image_destroy(&overlay);
     vkd_image_destroy(&oracle);
@@ -686,7 +708,7 @@ static void vk_shutdown(void) {
 /* ---- the VRAM ------------------------------------------------------------------------------------------------- */
 
 /* `down`: rows from the image's top to the half `v` is */
-static void upload_half(const unsigned short *v, const VramRect *rects, int n, int down) {
+static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *rects, int n, int down) {
     VkBufferImageCopy regions[64];
     size_t bytes = 0;
     int i, k = 0;
@@ -704,7 +726,8 @@ static void upload_half(const unsigned short *v, const VramRect *rects, int n, i
     if (px == NULL) {
         return;
     }
-    vkd_image_layout(&vram, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    vkd_image_layout(im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    vkd_pass_end(); /* (an image already there needs no change of layout, which would have ended it) */
     bytes = 0;
     for (i = 0; i < n; i++) {
         const VramRect *r = &rects[i];
@@ -728,18 +751,26 @@ static void upload_half(const unsigned short *v, const VramRect *rects, int n, i
         regions[k].imageExtent.depth = 1;
         bytes += ((size_t)r->w * (size_t)r->h * 2 + 15) / 16 * 16;
         if (++k == 64) {
-            vkCmdCopyBufferToImage(vkd_cmd(), buffer, vram.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)k,
+            vkCmdCopyBufferToImage(vkd_cmd(), buffer, im->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)k,
                 regions);
             k = 0;
         }
     }
     if (k > 0) {
-        vkCmdCopyBufferToImage(vkd_cmd(), buffer, vram.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)k,
+        vkCmdCopyBufferToImage(vkd_cmd(), buffer, im->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)k,
             regions);
     }
 }
 
-static void vk_upload_vram(const unsigned short *v, const VramRect *rects, int n) { upload_half(v, rects, n, 0); }
+static void vk_upload_vram(const unsigned short *v, const VramRect *rects, int n) {
+    upload_words(&vram, v, rects, n, 0);
+}
+
+static void vk_scene_vram(const unsigned short *v) {
+    VramRect all = { 0, 0, VRAM_STORE_W, VRAM_STORE_H };
+
+    upload_words(&scene_vram, v, &all, 1, 0);
+}
 
 /* ---- targets -------------------------------------------------------------------------------------------------- */
 
@@ -1210,6 +1241,24 @@ static void scene_push(const RUniforms *u, ScenePush *p) {
     p->look[0] = u->ps1_look ? 0 : u->view;
     p->look[1] = u->ps1_look ? 0 : u->deband;
     p->look[2] = u->ps1_look ? 0 : u->fog_radial;
+    p->look[3] = u->ps1_look ? R_SEAM_OFF : u->seam.cut;
+}
+
+static int seam_block(const RUniforms *u, VkDescriptorBufferInfo *info) {
+    size_t align = (size_t)vkd.props.limits.minUniformBufferOffsetAlignment;
+    SeamBlock *s = vkd_scratch(sizeof *s, align > 16 ? align : 16, &info->buffer, &info->offset);
+
+    if (s == NULL) {
+        return -1;
+    }
+    info->range = sizeof *s;
+    memset(s, 0, sizeof *s);
+    memcpy(s->out, u->seam.out, sizeof s->out);
+    memcpy(s->across, u->seam.across, sizeof s->across);
+    memcpy(s->up, u->seam.up, sizeof s->up);
+    s->size[0] = u->seam.half;
+    s->size[1] = u->seam.top;
+    return 0;
 }
 
 static void vk_draw(const RGpuVertex *v, int nverts, const RBatch *batches, int nbatches, const RUniforms *u) {
@@ -1219,17 +1268,20 @@ static void vk_draw(const RGpuVertex *v, int nverts, const RBatch *batches, int 
     VkPipeline last = VK_NULL_HANDLE;
     void *dst;
     int i, last_pass = -1, samples = dest_samples();
+    VkdImage *words = u->seam.scene ? &scene_vram : &vram;
+    VkDescriptorBufferInfo seam;
 
     if (!ready || bound < 0 || nverts <= 0 || nbatches <= 0) {
         return;
     }
-    sampled(&vram);
+    sampled(words);
     dst = vkd_scratch((size_t)nverts * sizeof *v, 16, &buffer, &offset);
     if (dst == NULL) {
         return;
     }
     memcpy(dst, v, (size_t)nverts * sizeof *v);
-    if (open_dest() != 0 || bind_images(NULL, nearest, NULL, nearest) != 0) {
+    if (seam_block(u, &seam) != 0 || open_dest() != 0 ||
+            bind_set(words, NULL, nearest, NULL, nearest, &seam) != 0) {
         return;
     }
     set_view_rect();
@@ -1461,4 +1513,5 @@ const RenderBackend render_backend_vk = {
     vk_read_rgba,
     vk_present,
     vk_finish,
+    vk_scene_vram,
 };

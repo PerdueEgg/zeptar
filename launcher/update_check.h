@@ -43,12 +43,20 @@ struct UpdateCheckRequest {
     std::function<std::optional<std::string>()> fetch_latest;
 };
 
+// What update.json says, whatever the running version: the last answer (its time 0 with none yet), its tag, and the tag
+// the player skipped ("" none)
+struct UpdateKept {
+    std::int64_t checked_s = 0;
+    std::string tag, skipped;
+};
+UpdateKept update_check_kept(const std::filesystem::path &state_file);
+
 // One whole check, blocking on the fetch: the release to announce, if there is one newer than the
 // running version that was not skipped. Failing to read or write the state file costs only the kept
 // answer. Not to be run at the same time as update_check_skip on the same file.
 std::optional<UpdateRelease> update_check_run(const UpdateCheckRequest &request);
 
-// Stops announcing this tag; a later one is announced again.
+// Stops announcing this tag; a later one is announced again ("": none is skipped any more).
 void update_check_skip(const std::filesystem::path &state_file, std::string_view tag);
 
 } // namespace launcher

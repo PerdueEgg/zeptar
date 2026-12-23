@@ -23,8 +23,9 @@ disc is built in.
   only its offscreen driver, enough for `--headless`). `-DST_SDL3_ARCHIVE=<file>` uses a local copy of the archive;
   `-DST_SDL3=OFF` builds without SDL3, headless only.
 - OpenGL 3.3 or OpenGL ES 3.0 for the window.
-- Optional: Vulkan's headers and `glslangValidator` for the Vulkan backend (`gpu = vulkan`,
-  docs/VULKAN.md); without them it is left out. Running it needs a Vulkan 1.1 driver.
+- Vulkan's headers and `glslangValidator` for the Vulkan backend (`gpu = vulkan`, docs/VULKAN.md). On Windows
+  `cmake/vulkan.cmake` fetches them when they are missing; on Linux it is then left out. `-DST_VULKAN=OFF` builds
+  without it. Running it needs a Vulkan 1.1 driver.
 
 ## Steps
 
@@ -108,8 +109,15 @@ and the state comparison name.
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1) of AREA once in play |
 | `--teleport-to AREA:X:Y:Z:HEADING` | warp to an exact place once in play (4096 a cell, y down; 4096 a turn) |
 | `--area-export AREA\|list:DIR` | write an area's lists and models for the editor, then exit ([AREA_FILES.md](AREA_FILES.md)) |
+| `--invincible` | no HP lost and no death, this run only ([GAMEPLAY.md](GAMEPLAY.md), "Cheats") |
+| `--enemies-ignore` | creatures never notice the player, this run only |
+| `--give LIST` | once in play: `equipment`, `items`, `stats`, `repair`, `restore` or `all`, comma separated |
+| `--cheat-test STEP[,...]` | the cheats' tests' steps in play |
 | `--press VBLANK:KEY[,...]` | press a save, load or teleport key (F2 F4 F9 F10, `S-F9`) at that vblank (tests) |
 | `--ui-open TAB`, `--ui-shot TAB@VBLANK[,...]`, `--ui-shot-dir DIR`, `--ui-set VBLANK:KEY=VALUE[,...]` | the F1 menu open, its pictures headless, a setting changed as it does ([F1_MENU.md](F1_MENU.md)) |
+| `--cinematic-camera` | the Cinematic Camera cheat on for this run ([F1_MENU.md](F1_MENU.md)) |
+| `--cinematic-log` | log the camera and the player at every tick of a flight |
+| `--cinematic-test STEP[,...]` | flights without keys (tests), each step at the first tick in play from vblank V: `V:fly`, `V:at:DX:DY:DZ:YAW:PITCH` (the camera put there, from the player's eyes; 4096 a turn), `V:end`, `V:off` (the cheat off) |
 | `--automap`, `--automap-cheats`, `--automap-shot full@VBLANK\|mini@VBLANK[,...]`, `--automap-shot-dir DIR`, `--automap-level N` | the automap on, its cheats, its pictures headless ([AUTOMAP.md](AUTOMAP.md)) |
 | `--automap-dump DIR[@VBLANK]` | every area's automap floor plan from the disc as pictures, then exit ([AUTOMAP.md](AUTOMAP.md)) |
 

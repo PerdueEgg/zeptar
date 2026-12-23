@@ -14,6 +14,7 @@
  *   V:heal           from now on the viewer's HP and MP are refilled each frame (long runs under attack)
  *   V:still          from now on the other creatures do not move (their positions are put back each frame)
  *   V:trace:N        log the live effects (slot, kind, draw mode, position) for N frames
+ *   V:damage:N[:N[:N]]  hud_queue_damage_number(N) for each: the HUD's damage numbers as hits for N show them
  * Game state changes: a test and dev hook only (none of it runs without the option).
  */
 #ifndef PORT_FX_TEST_H
@@ -23,7 +24,16 @@
 extern "C" {
 #endif
 
-enum { PORT_FX_LIST, PORT_FX_CAST, PORT_FX_SPAWN, PORT_FX_MAGIC, PORT_FX_HEAL, PORT_FX_STILL, PORT_FX_TRACE };
+enum {
+    PORT_FX_LIST,
+    PORT_FX_CAST,
+    PORT_FX_SPAWN,
+    PORT_FX_MAGIC,
+    PORT_FX_HEAL,
+    PORT_FX_STILL,
+    PORT_FX_TRACE,
+    PORT_FX_DAMAGE
+};
 typedef struct {
     unsigned int vblank;
     int op;

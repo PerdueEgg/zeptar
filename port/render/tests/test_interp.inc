@@ -44,6 +44,9 @@ static short ti_s(double v) {
     return (short)floor(v * 4096.0 + 0.5);
 }
 
+/* the next records' RFrame.late (render.c's close_hook sets it in the game) */
+static double ti_late;
+
 /* >= 0: the creature's vertex z in the next records (its vertex animation; else 50 s) */
 static int ti_vertex_z = -1;
 
@@ -166,6 +169,7 @@ static void ti_record(double s, int jump, int with_creature, uint64_t stamp_ns) 
         }
     }
     port_hook_frame_draw();
+    ((RFrame *)render_latest())->late = ti_late;
     render_records_stamp(stamp_ns);
 }
 
@@ -193,14 +197,16 @@ typedef struct {
 static double ti_lead_yaw;
 
 static TiPicture ti_picture(uint64_t now_ns) {
-    const RFrame *cur = render_latest(), *prev = render_previous();
+    const RFrame *cur, *prev;
     RenderSettings set = ti_settings();
     RInterp ip;
     RDrawCtx ctx;
     TiPicture p;
     r_u32 i;
-    float t = render_tick_factor(prev != NULL ? prev->tick_ns : 0, cur->tick_ns, now_ns, R_TICK_GAP_NS);
+    float t;
 
+    render_records_at(now_ns, &cur, &prev);
+    t = render_tick_factor(prev != NULL ? prev->tick_ns : 0, cur->tick_ns, now_ns, R_TICK_GAP_NS);
     memset(&p, 0, sizeof p);
     render_interp_setup(&ip, cur, prev, t, t);
     if (ti_lead_yaw != 0.0 && (ip.on || (!ip.snap && ip.view.valid && ip.prev.valid))) {
@@ -301,6 +307,46 @@ static void ti_run(const char *name, const double *times, int n, int even) {
         off, back, jumps, still);
 }
 
+/* a game speed whose ticks are not whole vblanks (port/sdk/tick_clock.h): tick k's scene is k even ticks on, its record
+ * comes at vblank floor(k * 300 / percent) and belongs later (RFrame.late). The pictures, at `hz`, must move at one
+ * speed: each shows the scene one tick behind its time, none waits for a record that is not there */
+static void ti_speed(int percent, int hz) {
+    const double vb = (double)RENDER_VBLANK_NS / 1e9, tick = 300.0 / percent;
+    const double dt = 1.0 / hz;
+    double now, worst = 0.0, last = -1.0;
+    int k = 1, pictures = 0, off = 0, bad_records = 0;
+
+    render_records_reset();
+    ti_late = 0.0;
+    ti_record(0.0, 0, 1, 1);
+#define TI_ARRIVAL(n) ((double)((n) * 300 / percent))
+    ti_late = tick - TI_ARRIVAL(1);
+    ti_record(tick * vb, 0, 1, (uint64_t)(TI_ARRIVAL(1) * vb * 1e9 + 0.5) + 1);
+    for (now = (tick + 1.0) * vb; now < 3.0; now += dt) {
+        TiPicture p;
+
+        while (TI_ARRIVAL(k + 1) * vb <= now) {
+            k++;
+            ti_late = k * tick - TI_ARRIVAL(k);
+            ti_record(k * tick * vb, 0, 1, (uint64_t)(TI_ARRIVAL(k) * vb * 1e9 + 0.5) + 1);
+        }
+        p = ti_picture((uint64_t)(now * 1e9) + 1);
+        bad_records += !p.on && fabs(now / vb - floor(now / vb / tick + 0.5) * tick) > 1e-3; /* (t clamped) */
+        off += fabs(p.eye[0] - ti_scene(now - tick * vb, 0).eye[0]) > 1.01 ||
+               fabs(p.yaw - ti_scene(now - tick * vb, 0).yaw) > 0.001;
+        if (last >= 0.0) {
+            worst = fmax(worst, fabs(p.eye[0] - last - 600.0 * dt));
+        }
+        last = p.eye[0];
+        pictures++;
+    }
+    ti_late = 0.0;
+#undef TI_ARRIVAL
+    /* (an eye in whole units: a step is at most one unit's rounding a tick off, shared among the tick's pictures) */
+    CHECK(pictures > 100 && off == 0 && bad_records == 0 && worst < 1.01 * 60.0 / (tick * hz) + 0.01,
+        "%d%% at %d Hz: %d pictures, %d off, %d held, the worst step %.3f off", percent, hz, pictures, off, bad_records, worst);
+}
+
 static void test_interp(void) {
     double t20[40], t30[40], t60[60], uneven[] = { 0.0, 0.050, 0.100, 0.183, 0.233, 0.250, 0.300, 0.383, 0.400,
                                                     0.467, 0.517, 0.600, 0.650 };
@@ -324,6 +370,10 @@ static void test_interp(void) {
     ti_run("20 Hz", t20, 40, 1);
     ti_run("30 Hz", t30, 40, 1);
     ti_run("60 Hz", t60, 60, 1);
+    for (i = 60; i <= 150; i += 1) {
+        ti_speed(i, 60);
+        ti_speed(i, 240);
+    }
     ti_run("uneven", uneven, (int)(sizeof uneven / sizeof uneven[0]), 0);
 
     /* the weapon (camera space) lerps by slot; the placement drawn twice pairs in order (each its own way) */

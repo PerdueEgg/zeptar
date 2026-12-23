@@ -349,20 +349,6 @@ static int open_now(int save) {
     return 1;
 }
 
-/* the chosen save's slot made the current one (a load from another slot: that playthrough goes on) */
-static void make_current(int slot) {
-    char text[16];
-
-    if (slot == port_save_slot()) {
-        return;
-    }
-    snprintf(text, sizeof text, "%d", slot);
-    if (render_set_option("current_slot", text) == 0) {
-        render_settings_save();
-    }
-    port_log("[saves] slot %d is the current slot\n", port_save_slot());
-}
-
 static int poll_now(void) {
     take_pick();
     if (choice == PORT_SAVES_LOAD && chosen.kind == SAVE_KIND_QUICK && !state_handed && chosen.exact &&
@@ -371,7 +357,7 @@ static int poll_now(void) {
 
         /* this build's exact state of that quick save: the save states load it (F4's rule) */
         menu_saves_close();
-        make_current(chosen.slot);
+        port_save_slot_make_current(chosen.slot);
         save_file_sidecar(exact, sizeof exact, chosen.path, "ststate");
         port_scripts_game_loaded(chosen.path);
         port_automap_quick_loaded(chosen.path); /* (the state's own fog, if it has one, comes after it) */
@@ -418,7 +404,7 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     save_file_sidecar(side, sizeof side, path, "stthumb");
     save_thumb_write(side);
     save_thumb_forget();
-    make_current(slot);      /* (a save in another slot: that playthrough is the one played now) */
+    port_save_slot_make_current(slot);      /* (a save in another slot: that playthrough is the one played now) */
     port_save_slot_played(); /* (slot.ini: last_played) */
     port_log("[saves] saved: %s (area %d)\n", path, info->area);
     port_state_notify("Saved");
@@ -436,7 +422,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
         menu_saves_open(screen);
         return NULL;
     }
-    make_current(chosen.slot);
+    port_save_slot_make_current(chosen.slot);
     *info = h.info;
     port_scripts_game_loaded(chosen.path);
     port_automap_quick_loaded(chosen.path); /* the fog beside it, if there is one */
@@ -483,7 +469,7 @@ static int title_open_now(int which) {
     }
     pending = 0;
     if (which == PORT_TITLE_NEW_GAME && !port_saves_any()) {
-        make_current(PORT_SAVE_SLOT_DEFAULT); /* (a new player: slot 1, no question) */
+        port_save_slot_make_current(PORT_SAVE_SLOT_DEFAULT); /* (a new player: slot 1, no question) */
         port_log("[saves] new game: slot %d (nothing is saved yet)\n", port_save_slot());
         return 0;
     }
@@ -497,7 +483,7 @@ static int title_open_now(int which) {
         screen = 0;
         title_screen = 0;
         if (which == PORT_TITLE_NEW_GAME) {
-            make_current(port_save_slot_first_empty()); /* (no picker can show: a slot of its own, nothing lost) */
+            port_save_slot_make_current(port_save_slot_first_empty()); /* (no picker can show: a slot of its own, nothing lost) */
             port_log("[saves] new game: slot %d (the picker cannot show)\n", port_save_slot());
         }
         return 0;
@@ -523,7 +509,7 @@ static int title_poll_now(void) {
 
             port_log("[saves] slot %d cleared for the new game%s\n", start_slot, r == 0 ? "" : " (not all of it went)");
         }
-        make_current(start_slot);
+        port_save_slot_make_current(start_slot);
         port_log("[saves] new game: slot %d is the current slot\n", port_save_slot());
     }
     port_log("[saves] the title's picker is done: %s (vblank %u)\n", was == PORT_SAVES_BACK ? "back" : "go",

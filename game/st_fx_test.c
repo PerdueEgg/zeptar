@@ -22,6 +22,7 @@
 #include <game/world/vis.h>
 #include <game/effect/effect.h>
 #include <game/player/player.h>
+#include <game/ui/hud.h>
 #include <game/creature/creature.h>
 #include <game/area/hooks.h>
 #include <game/world/world_ids.h>
@@ -386,6 +387,12 @@ void st_fx_test_frame(void) {
             break;
         case PORT_FX_TRACE:
             trace_left = s.arg[0];
+            break;
+        case PORT_FX_DAMAGE:
+            for (i = 0; i < s.n_args; i++) {
+                hud_queue_damage_number((short)s.arg[i]);
+                port_log("[fx] damage %d: vblank %u\n", s.arg[i], port_vblank_count);
+            }
             break;
         }
     }

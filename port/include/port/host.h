@@ -15,7 +15,7 @@ extern "C" {
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void port_vlog(const char *format, __builtin_va_list args);
 /* ends the run (stub report, then exit) */
-_Noreturn void port_exit(int code, const char *why);
+__attribute__((noreturn)) void port_exit(int code, const char *why); /* (not _Noreturn: C++ files include this) */
 /* logs the call stack */
 void port_backtrace(void);
 /* logs a crash (where, the call stack, the stubs) before the process ends */
@@ -88,11 +88,17 @@ int port_card_file_write(int slot, unsigned int offset, const unsigned char *dat
 /* one simulated vertical blank: called by VSync (port/sdk/etc.c) */
 extern unsigned int port_vblank_count;
 
-/* The game's tick rate (settings key tick_rate, docs/GAMEPLAY.md): ST.EXE's main loop waits VSync(3) a frame
- * (gfx_flip), 20 ticks a second at most; this many vblanks instead (2 .. 5: 30, 20, 15, 12 a second). The game
- * counts ticks, not time, so this is its speed. port/sdk/etc.c; set by port/render/render.c */
+/* The game's speed in percent (settings key game_speed, docs/GAMEPLAY.md): ST.EXE's main loop waits VSync(3) a frame
+ * (gfx_flip), 20 ticks a second at most, which is 100; 60 .. 150 is 12 .. 30 ticks a second (5 .. 2 vblanks a tick,
+ * their fraction carried over: port/sdk/tick_clock.h). The game counts ticks, not time, so this is its speed.
+ * port/sdk/etc.c; set by port/render/render.c */
 #define PORT_TICK_VBLANKS_RETAIL 3
-void port_set_tick_vblanks(int vblanks);
+#define PORT_GAME_SPEED_MIN 60
+#define PORT_GAME_SPEED_MAX 150
+void port_set_game_speed(int percent);
+/* The tick that came at this vblank belongs this much later, in vblanks (0 .. under 1): ticks come at whole vblanks,
+ * their even times do not at most speeds. 0 at 60, 75, 100 and 150%, in menus, and where no tick came at this vblank */
+double port_tick_fraction(void);
 /* A menu frame (docs/CONTROLS.md, "Menu frames"): KF_PORT_HOOK(menu_screen) marks the frame its screen is drawing,
  * and that frame's wait (gfx_flip's VSync(3)) is one vblank, so the menu reads its input and draws 60 times a
  * second, as the pointer moves. The game's speed is unchanged: play never marks a frame. The cursor's blink, which

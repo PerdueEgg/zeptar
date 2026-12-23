@@ -273,6 +273,37 @@ void render_interp_lead(RInterp *ip, double yaw, double pitch) {
     ip->on = 1; /* (at t = 1 too: the models and the world through the turned view, at the latest tick's poses) */
 }
 
+void render_interp_flight(RInterp *ip, const RFrame *cur, const RFrame *prev) {
+    const PortCinematicMotion *a, *b;
+    double yaw, pitch;
+
+    if (!ip->cur.valid || prev == NULL || (cur->flight.flight == 0 && prev->flight.flight == 0)) {
+        return;
+    }
+    a = &prev->flight;
+    b = &cur->flight;
+    if (b->flight == 0 || (a->flight != 0 && a->flight != b->flight)) {
+        ip->snap = 1; /* the flight ended (or a test placed the camera): a cut, no glide back to the player */
+        ip->on = 0;
+        ip->view = ip->cur;
+        return;
+    }
+    if (a->flight == 0 || ip->snap || !ip->prev.valid) {
+        return; /* (the first tick starts where the player's camera was) */
+    }
+    ip->view = ip->cur;
+    port_cinematic_between(a, b, (double)ip->tcam, ip->view.eye, &yaw, &pitch);
+    /* the game's camera turned from its whole angles to the flight's own */
+    render_camera_turn(&ip->view, yaw - (double)b->whole_yaw, pitch - (double)b->whole_pitch);
+    ip->view.exact = 0;
+    ip->on = 1;
+}
+
+int render_seam_crossed(const RFrame *cur, const RFrame *prev) {
+    return cur != NULL && prev != NULL && cur->seam.on && prev->seam.on && cur->seam.here.area != prev->seam.here.area &&
+           cur->seam.here.area == prev->seam.there.area;
+}
+
 void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, float t, float tcam) {
     double d2 = 0.0;
     int i;
@@ -282,6 +313,9 @@ void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, flo
     ip->tcam = tcam;
     render_camera_of(cur, &ip->cur);
     render_camera_of(prev, &ip->prev);
+    if (prev != NULL && render_seam_crossed(cur, prev) && ip->prev.valid) {
+        render_seam_camera(&prev->seam, &ip->prev, &ip->prev); /* (the last tick stood on the doorway's other side) */
+    }
     ip->view = ip->cur;
     if (!ip->cur.valid || !ip->prev.valid || prev == NULL || (t >= 1.0f && tcam <= 1.0f)) {
         return; /* no camera to pair (no world, the first tick after a load or an area change), or the tick itself */
@@ -298,6 +332,42 @@ void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, flo
     }
     ip->on = 1;
     render_camera_lerp(&ip->prev, &ip->cur, (double)tcam, &ip->view);
+}
+
+/* ---- seamless doors (docs/SEAMLESS.md) ------------------------------------------------------------ */
+
+/* a camera of the `here` area as the `there` area has it, carried through the doorway: the way out becomes the way in */
+void render_seam_camera(const RSeam *s, const RCamera *in, RCamera *out) {
+    double n[2] = { s->here.axis[0], s->here.axis[1] }, m[2] = { -s->there.axis[0], -s->there.axis[1] };
+    /* (x, z) of `here` to (x, z) of `there`: n to m, n turned a quarter to m turned a quarter */
+    double xx = n[0] * m[0] + n[1] * m[1], xz = n[1] * m[0] - n[0] * m[1];
+    double go[3][3] = { { xx, 0.0, xz }, { 0.0, 1.0, 0.0 }, { -xz, 0.0, xx } }, turn[3][3];
+    RCamera c = *in;
+    double d[3];
+    int i, j, k;
+
+    for (i = 0; i < 3; i++) {
+        d[i] = in->eye[i] - s->here.at[i];
+    }
+    for (i = 0; i < 3; i++) {
+        c.eye[i] = s->there.at[i] + go[i][0] * d[0] + go[i][1] * d[1] + go[i][2] * d[2];
+    }
+    for (i = 0; i < 3; i++) { /* r go^T */
+        for (j = 0; j < 3; j++) {
+            c.r[i][j] = in->r[i][0] * go[j][0] + in->r[i][1] * go[j][1] + in->r[i][2] * go[j][2];
+        }
+    }
+    for (k = 0; k < 4; k++) {
+        mat_tmul(in->r, in->q[k], turn); /* the block's quarter turn (whole numbers) */
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < 3; j++) {
+                turn[i][j] = floor(turn[i][j] + 0.5);
+            }
+        }
+        mat_mul(c.r, turn, c.q[k]);
+    }
+    c.exact = 0;
+    *out = c;
 }
 
 /* ---- poses -------------------------------------------------------------------------------------- */

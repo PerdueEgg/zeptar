@@ -64,6 +64,10 @@ struct PortStateIo {
 static inline void port_state_bytes(PortStateIo *io, void *data, port_state_size size) {
     io->bytes(io, data, size);
 }
+/* 1 while the host swaps the two games of a seamless door (port/platform/seam.c): a load then is no jump the sound or
+ * the picture have to be told of */
+extern int port_state_swapping;
+
 #define PORT_STATE(io, variable) port_state_bytes((io), &(variable), sizeof(variable))
 
 /* The parts, in the order a state holds them (port/platform/savestate.c, sync_all). Host-only
@@ -72,6 +76,7 @@ static inline void port_state_bytes(PortStateIo *io, void *data, port_state_size
 void port_memory_state(PortStateIo *io);   /* port/platform/memory.c: main RAM, scratchpad, mailbox */
 void port_images_state(PortStateIo *io);   /* port/platform/images.c: every image's .data and .bss */
 void port_fiber_state(PortStateIo *io);    /* port/platform/fiber.c: the game's stack */
+void port_fiber_live_state(PortStateIo *io); /* the same, the part of the stack in use alone */
 void port_etc_state(PortStateIo *io);      /* port/sdk/etc.c: the vblank count, VSync */
 void port_api_state(PortStateIo *io);      /* port/sdk/api.c: events, root counters */
 void port_card_state(PortStateIo *io);     /* port/sdk/card.c: open files, the directory search */

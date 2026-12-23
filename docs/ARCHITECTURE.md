@@ -38,7 +38,11 @@ unit becomes one generated translation unit
 (`out/<preset>/gen/tu/<unit>.c`): the unit's `defines`, then an `#include`
 of each of its sources, straight from the `decomp` submodule, which the port
 compiles unedited (changes the port needs go into the decomp, keeping its
-retail build byte-identical, and the pin moves). ST.EXE's
+retail build byte-identical, and the pin moves). The wrapper can also give a name
+in one source another one (`ST_SOURCE_PORT_RENAMES` in `CMakeLists.txt`): six functions that take HP are compiled as
+`st_<name>`, with the port's own in front of them ([GAMEPLAY.md](GAMEPLAY.md), "Cheats").
+A header can come before one source of a unit (`ST_UNIT_PORT_BEFORE`), and the linker sends calls between units to the
+port (`--wrap`): both for a seamless door's fights ([SEAMLESS.md](SEAMLESS.md)). ST.EXE's
 units except `st.rdata_bss_bounds` form the `st_game` object library; that
 one unit is replaced by `game/units/st/rdata_bss_bounds.c`, which places the
 overlay area in the host's main RAM buffer.

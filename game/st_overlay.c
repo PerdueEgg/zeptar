@@ -26,14 +26,19 @@
 #include <port/areas.h>
 #include <port/script_hooks.h>
 #include <port/gameplay.h>
+#include <port/cheats.h>
+#include <port/cinematic.h>
 #include <port/fx_test.h>
 #include <port/stats.h>
 #include <port/replay.h>
+#include <port/seam.h>
 #include <port/savestate.h>
 
 unsigned int port_frame_hook_calls;
 unsigned int port_frame_hook_vblank;
 static AreaHook frame_hook;
+/* the overlay's own creature handlers, behind the Enemies Ignore You cheat (game/st_cheats.c) */
+static AreaHook pick_move_hook, step_script_hook;
 static AreaHooks overlay_hooks;
 int port_overlay_area = -1; /* the area whose overlay is installed (-1: none yet) */
 int port_program_current = -1; /* PSX.EXE's index of the program running (game/st_programs.c) */
@@ -42,6 +47,7 @@ int port_program_current = -1; /* PSX.EXE's index of the program running (game/s
  * build counts (and captures) at area_run_frame_hook's entry instead (port/sdk/timing.c), as
  * PCSX-Redux does: while an area loads, area_state.hooks can be another table (area_hook_none). */
 int st_quick_frame(void); /* game/st_quicksave.c */
+void st_render_fix_floors(void); /* game/render/st_render_fix.c */
 
 /* ---- The light of a mod's area ---- */
 #define AREA_LIGHTS 19 /* of lighting.light: those lighting_select picks from */
@@ -84,6 +90,8 @@ static void keep_area_light(void) {
 }
 
 static void counted_frame_hook(void) {
+    int flying, put_back, warped;
+
 #ifndef PORT_STATE_COMPARE
     port_frame_hook_calls++;
 #endif
@@ -92,10 +100,26 @@ static void counted_frame_hook(void) {
     /* a quick save, quick load or teleport asked for (game/st_quicksave.c): the frame's point in
      * play where the game's own doors and loads run; after an area change the hook of the area
      * left is not called */
-    if (st_quick_frame()) {
+    if (!port_seam_ahead() && st_quick_frame()) {
         return;
     }
-    if (st_scripts_frame()) { /* the mods' scripts (game/st_scripts.c); a warp of theirs changed the area */
+    st_render_fix_floors(); /* a geometry fix's floors, in the collision (game/render/st_render_fix.c) */
+    /* what follows is done on the player's own health and equipment, not those the cinematic camera lends them in flight
+     * (game/st_cinematic.c), or Repair and Restore would be undone and the lent ones go through a door */
+    flying = st_cinematic_harm_pause();
+    /* a seamless door (game/st_seam.c); none: nothing. The other area's game: what follows is the player's */
+    st_seam_frame();
+    if (port_seam_ahead() && !port_seam_crossing()) {
+        frame_hook();
+        st_seam_frame_done();
+        return;
+    }
+    /* the cheats (game/st_cheats.c); none on or asked for: nothing */
+    put_back = st_cheats_frame();
+    /* the mods' scripts (game/st_scripts.c); a warp of theirs changed the area */
+    warped = !put_back && st_scripts_frame();
+    st_cinematic_harm_resume(flying);
+    if (put_back || warped) { /* (put back: on firm ground) */
         return;
     }
     st_auto_key_frame(); /* --auto-key-test's steps (game/st_auto_key.c); none: nothing */
@@ -142,6 +166,14 @@ static void switch_off(AreaHooks *hooks, unsigned parts) {
     }
 }
 
+static void cheats_pick_move(void) {
+    st_cheats_creature(pick_move_hook);
+}
+
+static void cheats_step_script(void) {
+    st_cheats_creature(step_script_hook);
+}
+
 void port_overlay_copied(void *dest, unsigned int bytes) {
     const PortOverlay *overlay = NULL;
     const FdatHeader *header;
@@ -178,7 +210,19 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     switch_off(&overlay_hooks, port_areas_switched_off(overlay->area));
     frame_hook = overlay_hooks.frame;
     overlay_hooks.frame = counted_frame_hook;
+    pick_move_hook = overlay_hooks.creature_pick_move;
+    step_script_hook = overlay_hooks.creature_step_script;
+    overlay_hooks.creature_pick_move = cheats_pick_move;
+    overlay_hooks.creature_step_script = cheats_step_script;
     overlay_area_hooks = (u8 *)&overlay_hooks;
+}
+
+/* (port/platform/seam.c) */
+void port_seam_clock(int shift, int calls) {
+    port_frame_hook_vblank += (unsigned int)shift;
+    if (calls >= 0) {
+        port_frame_hook_calls = (unsigned int)calls;
+    }
 }
 
 /* save states (port/include/port/savestate.h): the overlay installed and its counted frame hook,
@@ -187,8 +231,11 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, port_frame_hook_calls);
     PORT_STATE(io, port_frame_hook_vblank);
     PORT_STATE(io, frame_hook);
+    PORT_STATE(io, pick_move_hook);
+    PORT_STATE(io, step_script_hook);
     PORT_STATE(io, overlay_hooks);
     PORT_STATE(io, port_overlay_area);
     PORT_STATE(io, light_is_changed);
     PORT_STATE(io, port_program_current);
+    st_seam_state(io);
 }

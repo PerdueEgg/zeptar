@@ -37,10 +37,10 @@
 1800 move 397 162
 2000 button down Mouse Right
 2004 button up Mouse Right
-# Space (TRIANGLE) opens the area list's first page: a click on its arrow (right, {296, 130}) shows the list
+# F (Details: TRIANGLE) opens the area list's first page: a click on its arrow (right, {296, 130}) shows the list
 # (R1), the wheel scrolls it twice, a click on the left arrow goes back (L1); Escape closes it, Tab the menu
-2100 key down Space
-2104 key up Space
+2100 key down F
+2104 key up F
 2200 move 1048 390
 2210 button down Mouse Left
 2214 button up Mouse Left

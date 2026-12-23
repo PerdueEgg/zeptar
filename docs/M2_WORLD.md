@@ -57,7 +57,9 @@ See `render_world.h` for the fields. In short:
 - the blocks retail drew, in `vis_lists` order: identity (`vis_records` index), mesh, quarter turn,
   band (`draw_flags`), cell origin, and retail's camera translation;
 - each distinct mesh once (vertices, normals, face records, copied every tick);
-- the PVS and the range values.
+- the PVS and the range values. While the cinematic camera flies ([F1_MENU.md](F1_MENU.md)) the list is the whole
+  area's blocks, and the blocks retail drew are the nearest to the camera that fit its vertex buffer
+  (`game/st_cinematic.c`).
 
 A typical tick is 20-60 KiB. Identities for M2h: the camera interpolates (eye, rot, view_m); the
 blocks are static, so a block pairs by `id` and needs no interpolation of its own.
