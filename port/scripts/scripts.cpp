@@ -25,6 +25,7 @@
 #include <windows.h>
 #endif
 
+#include "../mods/kept_items.hpp"
 #include "../mods/used_mods.hpp"
 #include "../platform/data_dir.h"
 #include "../platform/mods_part.h"
@@ -296,7 +297,7 @@ extern "C" char *port_scripts_save(void) {
     const Running &state = running();
     // (until the scripts are given what the save loaded had, that is what there is)
     const std::string of_scripts = state.godot && !state.fresh ? state.godot->call("save_json", {}).text : state.kept;
-    const std::string text = state.fresh ? of_scripts : port::plugins::with_kept(of_scripts);
+    const std::string text = port::mods::with_items(state.fresh ? of_scripts : port::plugins::with_kept(of_scripts));
     if (text.empty()) {
         return nullptr;
     }
@@ -313,6 +314,7 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     port_mod_pages_clear();
     port_screen_texts_clear();
     running().kept = text ? text.get() : "";
+    port::mods::take_items(running().kept);
 }
 
 extern "C" int port_scripts_take_game(void) {

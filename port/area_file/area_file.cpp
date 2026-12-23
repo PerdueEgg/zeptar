@@ -24,7 +24,7 @@ constexpr Field kCreatureTypeFields[] = {
 };
 constexpr Field kCreatureFields[] = {
     {"spawn_chance", 0x00, Type::u8}, {"type", 0x01, Type::u8},          {"block", 0x02, Type::u16},
-    {"drop_items", 0x04, Type::u16, 3}, {"spawn_cost", 0x0A, Type::u8},  {"drop_chances", 0x0B, Type::u8, 3},
+    {"drop_items", 0x04, Type::u16, 3, "item_types"}, {"spawn_cost", 0x0A, Type::u8},  {"drop_chances", 0x0B, Type::u8, 3},
     {"facing", 0x10, Type::u16},      {"offset", 0x12, Type::s16, 3},
 };
 constexpr Field kObjectFields[] = {
@@ -32,7 +32,7 @@ constexpr Field kObjectFields[] = {
     {"offset", 0x08, Type::s16, 3}, {"block", 0x0E, Type::u16}, {"params", 0x10, Type::u8, 8},
 };
 constexpr Field kItemFields[] = {
-    {"item", 0x00, Type::u16},      {"cell", 0x04, Type::u8, 3},      {"offset", 0x08, Type::s16, 3},
+    {"item", 0x00, Type::u16, 1, "item_types"},      {"cell", 0x04, Type::u8, 3},      {"offset", 0x08, Type::s16, 3},
     {"rotation", 0x0E, Type::u16, 3}, {"block", 0x16, Type::u16},
 };
 constexpr Field kObjectTypeFields[] = {
@@ -63,7 +63,7 @@ constexpr List kLists[] = {
     {"objects", File::tables, 3, 24, 240, 240, Placing::cell, kObjectFields},
     {"items", File::tables, 4, 24, 32, 28, Placing::cell, kItemFields},
     {"object_types", File::shared, 0, 24, 300, 0, Placing::none, kObjectTypeFields},
-    {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields},
+    {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields, true},
     {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields}, // the player's, bows' shots, creatures' attacks
 };
 
@@ -167,6 +167,33 @@ std::optional<Area> Area::open(std::vector<std::uint8_t> blocks, std::vector<std
         }
     }
     return area;
+}
+
+int Area::count(const List &list) const {
+    if (!list.grows) {
+        return list.count;
+    }
+    const std::span<const std::uint8_t> file = bytes(list.file);
+    const std::size_t length = load(file, start_of(list, file) - 4, 4);
+    return static_cast<int>(length / static_cast<std::size_t>(list.record_size));
+}
+
+void Area::grow(const List &list, int count) {
+    if (!list.grows || count <= this->count(list)) {
+        return;
+    }
+    std::vector<std::uint8_t> &file = files_[static_cast<std::size_t>(list.file)];
+    const auto start = static_cast<std::size_t>(start_of(list, file));
+    const std::size_t before = load(file, static_cast<int>(start) - 4, 4);
+    const std::size_t used = static_cast<std::size_t>(this->count(list)) * static_cast<std::size_t>(list.record_size);
+    const std::size_t after = static_cast<std::size_t>(count) * static_cast<std::size_t>(list.record_size);
+    const auto records_end = file.begin() + static_cast<std::ptrdiff_t>(start + used);
+    // (the disc's list has some bytes behind its last record, which are none)
+    std::fill(records_end, file.begin() + static_cast<std::ptrdiff_t>(start + before), std::uint8_t{0});
+    file.insert(records_end, after - before, std::uint8_t{0});
+    for (std::size_t byte = 0; byte < 4; byte++) {
+        file[start - 4 + byte] = static_cast<std::uint8_t>(after >> (8 * byte));
+    }
 }
 
 std::span<const std::uint8_t> Area::record(const List &list, int index) const {

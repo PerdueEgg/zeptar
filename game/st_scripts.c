@@ -318,6 +318,15 @@ static int take_int(const Value *args, int count, int n, PortScriptsInt least, P
     return 1;
 }
 
+/* an item there is: its number, or a mod's by name */
+static int take_item(const Value *args, int count, int n, PortScriptsInt *out) {
+    if (n < count && args[n].type == PORT_SCRIPTS_TEXT) {
+        *out = port_item_number(args[n].text);
+        return *out >= 0;
+    }
+    return take_int(args, count, n, 0, port_items_limit() - 1, out) && (*out < ITEM_TYPES || port_item_is_new((int)*out));
+}
+
 /* a place in the game's 128 cells each way */
 static int take_place(const Value *args, int count, int n, VECTOR *out) {
     const double most = 128 * 4096;
@@ -405,7 +414,7 @@ static const char *show_text(const Value *args, int count, Value *result) {
 static const char *give(const Value *args, int count, Value *result) {
     PortScriptsInt item, many;
 
-    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item) || !take_int(args, count, 1, 1, 99, &many)) {
+    if (!take_item(args, count, 0, &item) || !take_int(args, count, 1, 1, 99, &many)) {
         return "it takes an item and how many, 1 to 99";
     }
     while (many-- > 0) {
@@ -418,7 +427,7 @@ static const char *give(const Value *args, int count, Value *result) {
 static const char *take(const Value *args, int count, Value *result) {
     PortScriptsInt item, many;
 
-    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item) || !take_int(args, count, 1, 1, 99, &many)) {
+    if (!take_item(args, count, 0, &item) || !take_int(args, count, 1, 1, 99, &many)) {
         return "it takes an item and how many, 1 to 99";
     }
     if ((PortScriptsInt)inventory.counts[item].count < many) {
@@ -435,7 +444,7 @@ static const char *take(const Value *args, int count, Value *result) {
 static const char *count_of(const Value *args, int count, Value *result) {
     PortScriptsInt item;
 
-    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item)) {
+    if (!take_item(args, count, 0, &item)) {
         return kNoItem;
     }
     give_int(result, inventory.counts[item].count);
@@ -455,10 +464,28 @@ static const char *magic_name(const Value *args, int count, Value *result) {
 static const char *item_name(const Value *args, int count, Value *result) {
     PortScriptsInt item;
 
-    if (!take_int(args, count, 0, 0, ST_NAMES_ITEMS - 1, &item)) {
+    if (!take_item(args, count, 0, &item)) {
         return kNoItem;
     }
     give_text(result, st_names_item((int)item));
+    return NULL;
+}
+
+static const char *item_number(const Value *args, int count, Value *result) {
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a name";
+    }
+    give_int(result, port_item_number(args[0].text));
+    return NULL;
+}
+
+static const char *item_key(const Value *args, int count, Value *result) {
+    PortScriptsInt item;
+
+    if (!take_item(args, count, 0, &item)) {
+        return kNoItem;
+    }
+    give_text(result, port_item_is_new((int)item) ? port_item_key((int)item) : "");
     return NULL;
 }
 
@@ -640,7 +667,7 @@ static const char *player_equipment(const Value *args, int count, Value *result)
         return "the slots are 0 to 20";
     }
     item = viewer.equipment[slot];
-    give_int(result, item < ST_NAMES_ITEMS ? item : -1);
+    give_int(result, item < port_items_limit() ? item : -1);
     return NULL;
 }
 
@@ -980,7 +1007,7 @@ static const char *creature_drop(const Value *args, int count, Value *result) {
     if (e == NULL) {
         return kNoCreature;
     }
-    if (!take_int(args, count, 1, 0, ST_NAMES_ITEMS - 1, &item)) {
+    if (!take_item(args, count, 1, &item)) {
         return kNoItem;
     }
     creature_drop_item(e, (int)item);
@@ -1163,7 +1190,7 @@ static const char *key_bound(const Value *args, int count, Value *result) {
 
 const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
-    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, {"magic_name", magic_name},
+    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name},
     {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},

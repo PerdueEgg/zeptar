@@ -38,6 +38,7 @@
 
 #include <port/disc.h>
 #include <port/host.h>
+#include <port/items.h>
 #include <port/names.h>
 
 #define MEMBERS 5
@@ -64,6 +65,14 @@ static char *worlds[ST_NAMES_WORLDS];
 static char *creatures[ST_NAMES_CREATURES];
 static char *items[ST_NAMES_ITEMS];
 static char *descriptions[ST_NAMES_ITEMS]; /* NULL below ST_NAMES_DESCRIBED_FIRST */
+
+/* the mods' (st_names_add_item) */
+typedef struct {
+    int like, spells; /* -1: the like's */
+    char *name, *description; /* NULL: the like's */
+} AddedItem;
+static AddedItem added_items[PORT_ITEMS_ROOM - PORT_ITEMS_FIRST];
+static int added_count;
 /* member 1's third block: a word of spell bits per ring (menu_equip_open, menu_equip_info_run); have_ring_spells 0
  * when the member has no such block (a made-up STAT.T) */
 static unsigned int ring_spells[ST_NAMES_RINGS];
@@ -556,17 +565,50 @@ const char *st_names_creature(int kind) {
     return ready() && kind >= 0 && kind < ST_NAMES_CREATURES ? creatures[kind] : NULL;
 }
 
+int st_names_add_item(int like, const char *name, const char *description, int spells) {
+    AddedItem *item = &added_items[added_count];
+
+    if (added_count >= PORT_ITEMS_ROOM - PORT_ITEMS_FIRST) {
+        return 0;
+    }
+    item->like = like;
+    item->spells = spells;
+    item->name = name[0] != 0 ? strdup(name) : NULL;
+    item->description = description[0] != 0 ? strdup(description) : NULL;
+    added_count++;
+    return 1;
+}
+
+static const AddedItem *added_item(int item) {
+    return item >= PORT_ITEMS_FIRST && item - PORT_ITEMS_FIRST < added_count ? &added_items[item - PORT_ITEMS_FIRST] : NULL;
+}
+
 const char *st_names_item(int item) {
+    const AddedItem *added = added_item(item);
+
+    if (added != NULL) {
+        return added->name != NULL ? added->name : st_names_item(added->like);
+    }
     return ready() && item >= 0 && item < ST_NAMES_ITEMS ? items[item] : NULL;
 }
 
 const char *st_names_item_description(int item) {
+    const AddedItem *added = added_item(item);
+
+    if (added != NULL) {
+        return added->description != NULL ? added->description : st_names_item_description(added->like);
+    }
     return ready() && item >= ST_NAMES_DESCRIBED_FIRST && item < ST_NAMES_ITEMS ? descriptions[item] : NULL;
 }
 
 const char *st_names_spell(int spell) { return st_names_message(0, st_names_spell_message(spell)); }
 
 int st_names_ring_spells(int item) {
+    const AddedItem *added = added_item(item);
+
+    if (added != NULL) {
+        return added->spells >= 0 ? added->spells : st_names_ring_spells(added->like);
+    }
     if (!ready() || !have_ring_spells || item < ST_NAMES_FIRST_RING || item >= ST_NAMES_FIRST_RING + ST_NAMES_RINGS) {
         return -1;
     }

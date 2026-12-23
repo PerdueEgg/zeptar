@@ -94,12 +94,47 @@ two change the same field, the later mod's is used.
 - What cannot be done is left out, with the reason in the log and on the Mods page.
 
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
-and an item numbered under 266 can be picked up once in a game.
+and an item of equipment (numbered under 266, or a copy of one) can be picked up once in a game.
 
-### New items, creatures and names
+### New items
 
-There are as many kinds of item and creature as the game has room for, so a new one takes a number that is free. Saves hold
-these numbers: keep them once a mod is out.
+A mod's own items have names, not numbers. All the mods that are on may have 3776 together. `modding/examples/new_items`
+is a mod with three of them.
+
+```json
+{"format": 1,
+ "new": {"item_types": {
+   "moon_blade": {"copy_of": 3, "weight": 5, "name": "Moon Blade", "description": "Forged under a new moon."},
+   "sun_blade": {"copy_of": "moon_blade", "name": "Sun Blade", "behaviour": "scripts/sun.gd"},
+   "quiet_band": {"copy_of": 196, "name": "Quiet Band", "spells": [0, 3]}}}}
+```
+
+- `copy_of` is an item of the disc, one named before it, or another mod's (`"other-mod/moon_blade"`; say in `mod.json` that the
+  mod `needs` it). The new one is like it in all that is not said: its fields, texts, pictures, model and what it does when used.
+- A name is small letters, digits and `_`, beginning with a letter. It can be written wherever an item's number can: an item in
+  `maps/017.json` (`"item": "moon_blade"`), a creature's `drop_items`, `changed`, `names`, and in scripts
+  (`game.give("my-mod/moon_blade")`, `game.item_number`, `game.item_key`).
+- The numbers are given at each start, from 320 on, in the order of the mods. The log says which. Saves hold the names: an item
+  is there again whatever mods were added since, and one whose mod is off is kept in the save until the mod is on again.
+- Its own model and pictures are files in `items/moon_blade/`, each of which may be missing (the item it is like has one):
+
+| File | Is |
+| --- | --- |
+| `model.bin`, `model.tim` | the model on the ground and its picture (Models, below) |
+| `held.bin`, `held.tim` | the mesh in the hand |
+| `icon.tim` | in the bag: 56 by 28 pixels (all of these are 16-bit, 0 see-through) |
+| `icon_wide.tim` | on the equipment information page: 292 by 124 |
+| `icon_small.tim` | in the use and shop lists: 24 by 24 |
+| `icon_large.tim` | on the equip page: 128 by 128 |
+| `slot.tim` | worn, on the equipment information page: as the disc's of that kind (`COM/EQUIP.T`) |
+
+- An area has room for 16 kinds of the disc's items; new ones with a model do not count, up to 224 different pictures, and where a
+  mod changes a map the disc's do not either while there is room.
+
+### New creatures, free numbers and names
+
+A new kind of creature takes a number that is free, and so did a new item before items had names (that still works). Saves
+hold these numbers: keep them once a mod is out.
 
 ```json
 {"format": 1,
@@ -187,7 +222,8 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
 - The disc's textures leave no room in the PlayStation's video memory, so the port has as much again for mods. A picture file
   (TIM) of 256 colours whose palette and pixels both say they lie at (0, 512) is given a place there at the start, and its
   model's faces, which count from the picture's corner, are pointed at it (`port/mods/added_textures.hpp`). There is room for
-  about 48 pictures of 128 by 128, for all the mods that are on together.
+  about 48 pictures of 128 by 128, or 224 of 128 by 32 as most items have, for all the mods that are on together. The same
+  picture twice takes one place.
 - An item is one mesh of up to 2048 points with a picture of up to 128 by 128 pixels. Free model numbers: 35, 73, 74,
   76, 80, 90 to 92, 98, 115 to 119, 121 to 126.
 - An object is the same, and can have poses. Free kinds: 87, 104, 124, 125, 176, 223 to 299.
@@ -302,6 +338,6 @@ How it works: `port/plugins/` loads them (`plugins.cpp`), finds names in a table
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,
 so it loads only with the same mod files; otherwise F4 loads the quick save.
 
-What scripts keep in `save` is the last part of the save file (`port/platform/mods_part.h`), for save points, quick saves and
+What scripts keep in `save`, and the items the mods add, are the last part of the save file (`port/platform/mods_part.h`, `port/mods/kept_items.hpp`), for save points, quick saves and
 exact states alike. A save loads the same without the mod, and saving again without it keeps the mod's part. The game's own
 memory card screens (`--card`) do not keep it.

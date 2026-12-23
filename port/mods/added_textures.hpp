@@ -24,14 +24,17 @@ public:
     // 1 when `picture` is one that asks for a place here; the disc's own never do
     static bool asks(std::span<const std::uint8_t> picture);
 
-    // Places the picture and points `model`'s faces at it. What is wrong, "" nothing; then `model` is as it was.
+    // `picture`, a disc-style one of 256 colours, made to ask for a place here; false and as it was for any other
+    static bool make_ask(std::span<std::uint8_t> picture);
+
+    // Places the picture (the same one twice takes one place) and points `model`'s faces at it. What is wrong, "" nothing; then `model` is as it was.
     std::string add(std::span<std::uint8_t> model, std::span<const std::uint8_t> picture);
 
     // The whole memory, kMemoryWidth * kMemoryHeight
     std::span<const std::uint16_t> memory() const { return memory_; }
 
 private:
-    static constexpr int kCellWidth = 32, kCellHeight = 64, kPaletteRows = 64;
+    static constexpr int kCellWidth = 32, kCellHeight = 32, kPaletteRows = 64;
     static constexpr int kColumns = kMemoryWidth / kCellWidth, kRows = (kMemoryHeight - kPaletteRows) / kCellHeight;
 
     struct Place {
@@ -41,7 +44,14 @@ private:
     // Takes room for a picture; false when there is none
     bool take(int width, int height, Place &place);
 
+    // A picture placed before; what its file held
+    struct Placed {
+        std::vector<std::uint8_t> file;
+        Place pixels, palette;
+    };
+
     std::vector<std::uint16_t> memory_;
+    std::vector<Placed> placed_;
     std::array<std::array<bool, kColumns>, kRows> taken_{};
     int palettes_ = 0;
 };

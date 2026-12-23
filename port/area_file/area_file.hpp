@@ -27,6 +27,7 @@ struct Field {
     int offset;
     Type type;
     int count = 1;
+    const char *of = nullptr; // the list whose record its number is of, where mods may give a name
 };
 
 // How a list's records say where they stand
@@ -42,10 +43,11 @@ struct List {
     File file;
     int section; // the file's part it is in
     int record_size;
-    int count;
+    int count;   // as the disc has it: Area::count
     int room;    // new records take free places before this one; 0: none can be added
     Placing placing;
     std::span<const Field> fields;
+    bool grows = false; // a mods' file may have more
 };
 std::span<const List> lists();
 const List *find_list(std::string_view name);
@@ -53,7 +55,7 @@ const Field *find_field(const List &list, std::string_view name);
 
 using Position = std::array<int, 3>;
 
-// The three files together, or the shared one alone. Every index is checked by the caller against List::count.
+// The three files together, or the shared one alone. Every index is checked by the caller against count().
 class Area {
 public:
     // nullopt: not such files (too short for their lists). `blocks` and `tables` may both be empty.
@@ -62,6 +64,11 @@ public:
 
     bool has(const List &list) const { return !files_[static_cast<std::size_t>(list.file)].empty(); }
     const std::vector<std::uint8_t> &bytes(File file) const { return files_[static_cast<std::size_t>(file)]; }
+
+    // How many records there are
+    int count(const List &list) const;
+    // Adds empty ones up to `count`, to a list that grows
+    void grow(const List &list, int count);
 
     long long get(const List &list, int index, const Field &field, int element = 0) const;
     // false: the value does not fit the field

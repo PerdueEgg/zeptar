@@ -25,7 +25,7 @@ typedef unsigned int stats_u32;
 extern "C" {
 #endif
 
-#define STATS_ITEMS 314
+#define STATS_ITEMS 4096 /* with the mods' (port/include/port/items.h, PORT_ITEMS_ROOM) */
 #define STATS_ATTRIBUTES 14
 #define STATS_SLOTS 21
 #define STATS_SPELLS 18

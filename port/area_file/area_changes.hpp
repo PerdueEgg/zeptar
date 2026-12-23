@@ -30,6 +30,16 @@ struct Text {
     int number;
     std::string text;
 };
+// A new kind that begins as a copy of another, for what of the two is not in their records
+struct Copied {
+    int from, to;
+};
+// The number of a new item's model or picture, which its record has no room for
+struct Picked {
+    int item;
+    bool is_icon;
+    int number;
+};
 // The number of the weapon or shield an item is in the player's hand. The game goes by the item's "model"; an item whose
 // model is changed keeps the one it had, unless "held_model" says otherwise.
 struct Held {
@@ -45,6 +55,11 @@ struct Disc {
     const Area &here;
     std::function<std::optional<Area>(int area)> other; // another area; nullopt, or no function: there is none
 };
+// What the mods' new kinds are called. Without functions there are none.
+struct NewKinds {
+    std::function<int(std::string_view list, std::string_view name)> number_of; // (a name may be a number, "320") -1: there is none
+    std::function<int(int item)> like; // the disc's item that one is a copy of
+};
 struct Changed {
     bool read = false;                 // false: it is not a file of changes
     std::vector<std::string> problems; // a line for each change that cannot be made and is left out
@@ -53,10 +68,19 @@ struct Changed {
     std::vector<Held> held;
     std::vector<RingSpells> rings;
     unsigned events_off = 0; // PORT_AREA_...: the parts of the area's own code that are not to run
+    std::vector<Copied> copied; // item_types
+    std::vector<Picked> picked;
     std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
 
-Changed apply_changes(Area &area, const Disc &disc, std::string_view json);
+Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::string_view json);
+
+// The kinds a file of changes makes: "new": {"item_types": {"moon_blade": {"copy_of": 3, ...}}}, in its order
+struct NewKind {
+    std::string key;     // "moon_blade"
+    std::string copy_of; // a number or a name, "" none
+};
+std::vector<NewKind> new_kinds(std::string_view json, std::string_view list);
 
 // Names for the editor, from the disc's own text; "" when there is none
 struct Names {

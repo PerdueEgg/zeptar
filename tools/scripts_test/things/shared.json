@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "new": {
+    "item_types": {
+      "moon_blade": {"copy_of": 3, "weight": 5, "name": "Moon Blade", "behaviour": "scripts/blade.gd"},
+      "sun_blade": {"copy_of": "moon_blade", "weight": 6, "name": "Sun Blade"},
+      "herb": {"copy_of": 268, "name": "Marsh Herb", "description": "Tastes of mud,\nbut it helps.", "behaviour": "scripts/herb.gd"},
+      "band": {"copy_of": 196, "name": "Quiet Band", "spells": [0, 3, 6]}
+    }
+  }
+}

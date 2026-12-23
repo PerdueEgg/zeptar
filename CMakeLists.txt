@@ -461,6 +461,7 @@ add_library(st_sdk STATIC
     game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
+    game/st_items.c
     game/st_mods.c
     game/st_scripts.c
     game/st_cheats.c
@@ -637,7 +638,8 @@ target_compile_options(st_cjson PRIVATE -w -O2)
 # mods (port/mods, docs/MODS.md), C++20: all but mods.cpp need no game
 enable_language(CXX)
 add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp port/mods/mod_pages.cpp
-    port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp)
+    port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp
+    port/mods/new_items.cpp port/mods/kept_items.cpp)
 target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_cjson)
 set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -1037,6 +1039,11 @@ target_link_libraries(st_mods_names_test PRIVATE st_mods_core)
 set_target_properties(st_mods_names_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_mods_names_test PRIVATE -Wall -Wextra -Wshadow)
 add_test(NAME st_mods_names_test COMMAND st_mods_names_test)
+add_executable(st_mods_items_test port/mods/tests/test_new_items.cpp)
+target_link_libraries(st_mods_items_test PRIVATE st_mods_core)
+set_target_properties(st_mods_items_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_items_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_items_test COMMAND st_mods_items_test)
 add_executable(st_mods_part_test port/platform/tests/test_mods_part.c port/platform/mods_part.c)
 target_compile_options(st_mods_part_test PRIVATE -Wall -Wextra)
 add_test(NAME st_mods_part_test COMMAND st_mods_part_test ${CMAKE_CURRENT_BINARY_DIR}/mods_part_test.tmp)

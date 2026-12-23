@@ -91,6 +91,22 @@ std::vector<NameTable> name_tables(std::string_view kind) {
     return out;
 }
 
+std::vector<std::uint16_t> text_codes(const NameTable &table, const std::string &text, std::string &problem) {
+    if (longest_line(text) > table.longest) {
+        problem = "a line has over " + std::to_string(table.longest) + " letters";
+        return {};
+    }
+    char wrong = 0;
+    const bool low_font = table.member == 0 || table.member == 3;
+    auto codes = codes_of(text, low_font, wrong);
+    if (!codes) {
+        problem = std::string("the game's font has no \"") + wrong + "\"";
+        return {};
+    }
+    codes->push_back(kEnd);
+    return std::move(*codes);
+}
+
 std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table, const std::map<int, std::string> &texts) {
     constexpr std::size_t kTextAt = kSizeBytes + kOffsetsBytes;
     const std::size_t bytes = member.size() < kTextAt ? 0 : half_at(member, 0) | static_cast<std::size_t>(half_at(member, 2)) << 16;
@@ -112,16 +128,13 @@ std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table,
         if (message < 0) {
             return which + "it has no name in the game";
         }
-        if (longest_line(text) > table.longest) {
-            return which + "a line has over " + std::to_string(table.longest) + " letters";
+        std::string problem;
+        Codes codes = text_codes(table, text, problem);
+        if (!problem.empty()) {
+            return which + problem;
         }
-        char wrong = 0;
-        const bool low_font = table.member == 0 || table.member == 3;
-        auto codes = codes_of(text, low_font, wrong);
-        if (!codes) {
-            return which + "the game's font has no \"" + wrong + "\"";
-        }
-        messages[static_cast<std::size_t>(message)] = std::move(*codes);
+        codes.pop_back(); // (the end is written after each text)
+        messages[static_cast<std::size_t>(message)] = std::move(codes);
     }
     // (each text once, however many messages have it: that is where the room for new ones is)
     std::map<Codes, std::size_t> places;

@@ -102,7 +102,7 @@ void moving() {
 void changing() {
     Area area = made_area();
     const Area disc = area;
-    const auto apply = [&area, &disc](std::string_view json) { return apply_changes(area, {disc, {}}, json); };
+    const auto apply = [&area, &disc](std::string_view json) { return apply_changes(area, {disc, {}}, {}, json); };
     Changed made = apply(R"({"format": 1,
         "changed": {"creatures": {"0": {"position": [266250, 262144, 262144], "facing": 1024, "drop_items": [1, 2, 65535]}},
                     "item_types": {"5": {"bonus_kind_0": 3, "bonus_amount_0": 9, "weight": 500}}},
@@ -138,16 +138,50 @@ void changing() {
     CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
 }
 
+// New kinds of item: they are made in the order they are written, and every place that holds an item's number takes a name
+void new_items() {
+    constexpr std::string_view kJson = R"({"format": 1,
+        "new": {"item_types": {"moon_blade": {"copy_of": 3, "price": 7, "model": 130, "icon": 900, "name": "Moon Blade"},
+                               "sun_blade": {"copy_of": "moon_blade", "weight": 9}}},
+        "changed": {"creatures": {"0": {"drop_items": ["sun_blade", 5, 65535]}}},
+        "names": {"descriptions": {"moon_blade": "Cold."}}})";
+    const std::vector<NewKind> kinds = new_kinds(kJson, "item_types");
+    CHECK(kinds.size() == 2 && kinds[0].key == "moon_blade" && kinds[0].copy_of == "3" && kinds[1].copy_of == "moon_blade");
+    CHECK(new_kinds("[]", "item_types").empty() && new_kinds(R"({"format": 1, "new": {"item_types": 4}})", "item_types").empty());
+
+    Area area = made_area();
+    const Area disc = area;
+    area.grow(list_of("item_types"), 322);
+    CHECK(area.count(list_of("item_types")) == 322);
+    const NewKinds named = {[](std::string_view list, std::string_view name) {
+                                return list != "item_types" ? -1 : name == "moon_blade" || name == "320" ? 320 : name == "sun_blade" || name == "321" ? 321 : -1;
+                            },
+                            [](int item) { return item < 320 ? item : 3; }};
+    const Changed made = apply_changes(area, {disc, {}}, named, kJson);
+    CHECK(made.read && made.problems.empty());
+    CHECK(value(area, "item_types", 320, "price") == 7 && value(area, "item_types", 321, "price") == 7);
+    CHECK(value(area, "item_types", 321, "weight") == 9);
+    CHECK(value(area, "item_types", 320, "model") == value(disc, "item_types", 3, "model")); // (too large for the record)
+    CHECK(made.picked.size() == 2 && made.picked[0].item == 320);
+    CHECK(value(area, "creatures", 0, "drop_items", 0) == 321 && value(area, "creatures", 0, "drop_items", 1) == 5);
+    CHECK(made.texts.size() == 2);
+
+    // a name nobody gave, and a number that is no item's
+    const Changed wrong = apply_changes(area, {disc, {}}, named, R"({"format": 1, "changed": {"creatures": {
+        "0": {"drop_items": ["none", 5, 65535]}}, "item_types": {"none": {"price": 1}, "322": {"price": 1}}}})");
+    CHECK(wrong.problems.size() == 3 && value(area, "creatures", 0, "drop_items", 0) == 321);
+}
+
 // The weapon in the hand stays the original's when the item is given another model, unless the mod says otherwise
 void held(Area &area, const Area &disc) {
     const auto original = static_cast<int>(disc.get(*find_list("item_types"), 3, *find_field(*find_list("item_types"), "model")));
-    Changed made = apply_changes(area, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+    Changed made = apply_changes(area, {disc, {}}, {}, R"({"format": 1, "changed": {"item_types": {
         "3": {"price": 9}, "70": {"copy_of": 3, "model": 35}, "71": {"copy_of": 3, "model": 35, "held_model": 12}}}})");
     CHECK(made.problems.empty() && made.held.size() == 2);
     for (const Held &one : made.held) {
         CHECK(one.model == (one.item == 71 ? 12 : original));
     }
-    made = apply_changes(area, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+    made = apply_changes(area, {disc, {}}, {}, R"({"format": 1, "changed": {"item_types": {
         "3": {"held_model": 64}, "4": {"held_model": -1}, "5": {"held_model": "a"}}}})");
     CHECK(made.problems.size() == 3 && made.held.empty());
 }
@@ -155,7 +189,7 @@ void held(Area &area, const Area &disc) {
 void spells() {
     Area shared = made_area();
     const Area disc = shared;
-    const Changed made = apply_changes(shared, {disc, {}}, R"({"format": 1, "changed": {"item_types": {
+    const Changed made = apply_changes(shared, {disc, {}}, {}, R"({"format": 1, "changed": {"item_types": {
         "196": {"spells": [0, 4, 18]}, "231": {"spells": []}, "3": {"spells": [1]}},
         "magic": {"4": {"mp_cost": 7, "element_damage": [1, 2, 3, 4, 5, 6], "behaviour": "ice.gd"}}}})");
     CHECK(made.rings.size() == 2 && made.rings[0].item == 196 && made.rings[0].spells == 0x11 && made.rings[1].spells == 0);
@@ -167,16 +201,16 @@ void spells() {
 void switching_off() {
     Area area = made_area();
     const Area disc = area;
-    const Changed made = apply_changes(area, {disc, {}}, R"({"format": 1, "events_off": ["frame", "creatures", "nothing", 3]})");
+    const Changed made = apply_changes(area, {disc, {}}, {}, R"({"format": 1, "events_off": ["frame", "creatures", "nothing", 3]})");
     CHECK(made.events_off == (PORT_AREA_FRAME | PORT_AREA_CREATURES) && made.problems.size() == 2);
-    CHECK(apply_changes(area, {disc, {}}, R"({"format": 1, "events_off": true})").events_off == 0);
+    CHECK(apply_changes(area, {disc, {}}, {}, R"({"format": 1, "events_off": true})").events_off == 0);
 }
 
 // Things that are a copy of none, as in an area with nothing in it
 void beginning() {
     Area area = made_area();
     const Area disc = area;
-    const Changed made = apply_changes(area, {disc, {}}, R"({"format": 1,
+    const Changed made = apply_changes(area, {disc, {}}, {}, R"({"format": 1,
         "changed": {"creatures": {"7": {"type": 3, "position": [262144, 262144, 262144]}, "8": {"facing": 5}},
                     "items": {"2": {"item": 70, "position": [262144, 262144, 262144]}}},
         "added": {"objects": [{"type": 5, "position": [266240, 262144, 262144]}], "creatures": [{"type": 3}]}})");
@@ -195,7 +229,7 @@ void copying() {
     elsewhere.set(list_of("creature_types"), 4, *find_field(list_of("creature_types"), "max_hp"), 0, 321);
     const auto other = [&elsewhere](int number) { return number == 2 ? std::optional(elsewhere) : std::nullopt; };
     area.set(list_of("item_types"), 3, *find_field(list_of("item_types"), "weight"), 0, 44); // (another mod's: not copied)
-    Changed made = apply_changes(area, {disc, other}, R"({"format": 1,
+    Changed made = apply_changes(area, {disc, other}, {}, R"({"format": 1,
         "changed": {"item_types": {"70": {"copy_of": 3, "price": 9}}, "creature_types": {"7": {"from_area": 2, "copy_of": 4, "kind": 5}}},
         "names": {"items": {"70": "Moon Blade"}, "creatures": {"5": "Imp"}}})");
     CHECK(made.read && made.problems.empty());
@@ -205,15 +239,15 @@ void copying() {
     CHECK(made.texts.size() == 2 && made.texts[0].kind == "items" && made.texts[0].number == 70 && made.texts[0].text == "Moon Blade");
 
     // a kind of this area's: its files are wanted too
-    made = apply_changes(area, {disc, other}, R"({"format": 1, "changed": {"creature_types": {"8": {"copy_of": 4}}}})");
+    made = apply_changes(area, {disc, other}, {}, R"({"format": 1, "changed": {"creature_types": {"8": {"copy_of": 4}}}})");
     CHECK(made.problems.empty() && made.borrowed.size() == 1 && made.borrowed[0].area == -1 && made.borrowed[0].from == 4);
 
-    made = apply_changes(area, {disc, other}, R"({"format": 1,
+    made = apply_changes(area, {disc, other}, {}, R"({"format": 1,
         "changed": {"creatures": {"0": {"copy_of": 0}}, "item_types": {"1": {"copy_of": 314}, "2": {"copy_of": 1, "from_area": 2}},
                     "creature_types": {"1": {"copy_of": 1, "from_area": 3}, "2": {"copy_of": 1, "from_area": -1}}},
         "names": {"items": {"x": "a", "4": 5}}})");
     CHECK(made.problems.size() == 7 && made.borrowed.empty() && made.texts.empty());
-    CHECK(apply_changes(area, {disc, {}}, R"({"format": 1, "names": 5})").read);
+    CHECK(apply_changes(area, {disc, {}}, {}, R"({"format": 1, "names": 5})").read);
     held(area, disc);
 }
 
@@ -319,6 +353,7 @@ void disc(const char *path) {
 int main(int argc, char **argv) {
     moving();
     changing();
+    new_items();
     beginning();
     spells();
     switching_off();

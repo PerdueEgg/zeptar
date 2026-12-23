@@ -101,10 +101,31 @@ void shows_its_picture() {
     }
     Bytes last = triangle(kCorners);
     const Bytes before = last;
-    CHECK(!textures.add(last, picture(128, 128, 0)).empty() && last == before);
+    CHECK(!textures.add(last, picture(128, 128, kFit)).empty() && last == before);
+    CHECK(textures.add(last, picture(128, 128, 0)).empty() && last == models.front()); // (one that is there: the same place)
     Bytes small = triangle({{{0, 0}, {63, 5}, {4, 63}}});
     CHECK(textures.add(small, picture(64, 64, 9)).empty()); // (under them is a row of small ones)
     CHECK(colour_at(textures, small, 1) == ((63 + 15 + 9) & 255) * 7 + 9);
+}
+
+// Pictures as the disc's items have them: 128x32, wherever they say they lie
+void many_small() {
+    AddedTextures textures;
+    constexpr int kFit = 224;
+    for (int i = 0; i < kFit; i++) {
+        Bytes model = triangle({{{0, 0}, {127, 5}, {64, 31}}});
+        Bytes disc_style = picture(128, 32, i);
+        disc_style[8 + 6] = disc_style[8 + 7] = 0;
+        CHECK(!AddedTextures::asks(disc_style) && AddedTextures::make_ask(disc_style) && AddedTextures::asks(disc_style));
+        CHECK(textures.add(model, disc_style).empty());
+        CHECK(colour_at(textures, model, 1) == static_cast<unsigned>(((127 + 15 + i) & 255) * 7 + i));
+    }
+    Bytes last = triangle({{{0, 0}, {127, 5}, {64, 31}}});
+    CHECK(!textures.add(last, picture(128, 32, kFit)).empty());
+    Bytes damaged = picture(128, 32, 0);
+    damaged.resize(damaged.size() - 1);
+    const Bytes before = damaged;
+    CHECK(!AddedTextures::make_ask(damaged) && damaged == before && !AddedTextures::make_ask({}));
 }
 
 void large_ones() {
@@ -115,7 +136,8 @@ void large_ones() {
         CHECK(colour_at(textures, model, 0) == static_cast<unsigned>(((255 + 255 * 3 + i) & 255) * 7 + i));
     }
     Bytes model = triangle({{{0, 0}, {1, 0}, {0, 1}}});
-    CHECK(!textures.add(model, picture(256, 256, 0)).empty());
+    CHECK(!textures.add(model, picture(256, 256, 8)).empty());
+    CHECK(textures.add(model, picture(256, 256, 0)).empty()); // (the first of them again)
 }
 
 void refuses() {
@@ -142,6 +164,7 @@ void refuses() {
 } // namespace
 
 int main() {
+    many_small();
     shows_its_picture();
     large_ones();
     refuses();

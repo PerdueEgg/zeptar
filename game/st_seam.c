@@ -608,10 +608,10 @@ static void common_write(const Common *c, int drops) {
         e->bounces = (s8)c->drops[i].bounces;
         e->depth_bias = (s8)c->drops[i].bias;
         if (e->item < ITEM_TYPES_N && e->area == area_state.area && e->state != GROUND_ITEM_NONE) {
-            u8 *slot = &vis_table_c.model_slots[vis_table_c.types[e->item].model];
+            u8 *slot = &vis_table_c.model_slots[ITEM_MODEL(&vis_table_c.types[e->item])];
 
             if (*slot == 0xff) { /* (as it is dropped: a place for its picture) */
-                *slot = vis_table_c.next_model_slot++;
+                *slot = ITEM_PICTURE_SLOT(ITEM_MODEL(&vis_table_c.types[e->item]));
             }
         }
     }

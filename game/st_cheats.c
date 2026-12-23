@@ -274,7 +274,7 @@ static void count_lists(int held[10]) {
     int id, list;
 
     memset(held, 0, 10 * sizeof held[0]);
-    for (id = 0; id < ITEM_TYPES; id++) {
+    for (id = 0; id < ITEM_LIMIT; id++) {
         if (inventory.counts[id].count != 0 && (list = equip_list(id)) >= 0) {
             held[list]++;
         }
@@ -285,7 +285,7 @@ static void count_lists(int held[10]) {
 static int is_equipment(int id) {
     const char *name = st_names_item(id);
 
-    return id < ITEM_CUNES && equip_list(id) >= 0 &&
+    return ITEM_IS_GEAR(id) && equip_list(id) >= 0 &&
         !(name != NULL && name[0] == 'B' && name[1] == 'L' && name[2] == 'A' && name[3] == 'N' && name[4] == 'K');
 }
 
@@ -294,7 +294,7 @@ static int give_equipment(void) {
     int id, n = 0;
 
     count_lists(held);
-    for (id = 0; id < ITEM_CUNES; id++) {
+    for (id = 0; id < ITEM_LIMIT; id++) {
         if (!is_equipment(id) || inventory.counts[id].count != 0 || held[equip_list(id)] >= list_room[equip_list(id)]) {
             continue;
         }
@@ -346,10 +346,10 @@ static int give_stats(void) {
 static int give_repair(void) {
     int id, n = 0;
 
-    for (id = 0; id < ITEM_CUNES; id++) {
+    for (id = 0; id < ITEM_LIMIT; id++) {
         ItemType *t = &vis_table_c.types[id];
 
-        if (inventory.counts[id].count != 0 && t->durability < t->max_durability) {
+        if (ITEM_IS_GEAR(id) && inventory.counts[id].count != 0 && t->durability < t->max_durability) {
             t->durability = t->max_durability;
             n++;
         }
@@ -448,22 +448,22 @@ static void report(void) {
     for (i = 0; i < 10; i++) {
         port_log("[cheat] list %d: %d of %d\n", i, held[i], list_room[i]);
     }
-    for (id = 0; id < ITEM_CUNES; id++) {
-        if (inventory.counts[id].count != 0) {
+    for (id = 0; id < ITEM_LIMIT; id++) {
+        if (ITEM_IS_GEAR(id) && inventory.counts[id].count != 0) {
             kinds++;
             most = most > (int)inventory.counts[id].count ? most : (int)inventory.counts[id].count;
             worn += vis_table_c.types[id].durability < vis_table_c.types[id].max_durability;
         }
     }
     port_log("[cheat] equipment: %d kinds, most of one %d, worn %d, found %d\n", kinds, most, worn, viewer.items_found);
-    for (id = 0; id < ITEM_CUNES; id++) {
+    for (id = 0; id < ITEM_LIMIT; id++) {
         if (is_equipment(id) && inventory.counts[id].count == 0) {
             least = 0;
         }
     }
     port_log("[cheat] equipment missing: %s\n", least == 0 ? "some" : "none");
-    for (id = ITEM_CUNES; id < ITEM_TYPES; id++) {
-        if (inventory.counts[id].count != 0) {
+    for (id = ITEM_CUNES; id < ITEM_LIMIT; id++) {
+        if (inventory.counts[id].count != 0 && !ITEM_IS_GEAR(id)) {
             port_log("[cheat] item %d x%d\n", id, (int)inventory.counts[id].count);
         }
     }
@@ -561,8 +561,8 @@ static void test_frame(void) {
             break;
         }
         case PORT_CHEAT_STEP_WEAR:
-            for (id = 0; id < ITEM_CUNES; id++) {
-                if (inventory.counts[id].count != 0 && vis_table_c.types[id].max_durability > 1) {
+            for (id = 0; id < ITEM_LIMIT; id++) {
+                if (ITEM_IS_GEAR(id) && inventory.counts[id].count != 0 && vis_table_c.types[id].max_durability > 1) {
                     vis_table_c.types[id].durability = 1;
                 }
             }

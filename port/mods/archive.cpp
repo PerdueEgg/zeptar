@@ -90,7 +90,7 @@ std::string Archive::put(int member, std::vector<std::uint8_t> data, bool checke
     if (member < 0 || member > members()) {
         return "the archive has " + std::to_string(members()) + " members, and there is no member " + std::to_string(member);
     }
-    if (added && starts_.size() == kMostEntries) {
+    if (added && starts_.size() == kMostLongEntries) {
         return "the archive's table is full";
     }
     if (data.size() > kMostSectors * kSectorBytes) {
@@ -128,8 +128,9 @@ void Archive::lay_out() {
     }
     starts_.back() = at;
     table_.assign(kSectorBytes, 0);
-    put_half(table_, 0, static_cast<std::uint32_t>(starts_.size()));
-    for (std::size_t entry = 0; entry < starts_.size(); entry++) {
+    const std::size_t entries = std::min(starts_.size(), kMostEntries);
+    put_half(table_, 0, static_cast<std::uint32_t>(entries));
+    for (std::size_t entry = 0; entry < entries; entry++) {
         put_half(table_, 2 + entry * 2, starts_[entry]);
     }
 }

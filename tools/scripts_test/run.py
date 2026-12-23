@@ -143,6 +143,32 @@ class Runs:
         log = self.run("pages_no_menu", HERE, ["pages"], "--max-vblanks", "420")
         self.look("pages_no_menu", log, [r"test: took -1", r"test: read -1"], [r"page opens"])
 
+    def things(self) -> None:
+        """Items of a mod's own: given, worn, used and saved by name. The save is loaded with the same mods, after another
+        mod has taken the first numbers, and without the mod; what that saves again still has them."""
+        save, state, again = (self.work / name for name in ("things.stquick", "things.state", "things_again.stquick"))
+        mods = self.work / "things_mods"
+        shutil.copytree(HERE / "things", mods / "things")
+        (mods / "before").mkdir()
+        (mods / "before/mod.json").write_text('{"game": "zeptar"}')
+        (mods / "before/shared.json").write_text(json.dumps(
+            {"format": 1, "new": {"item_types": {f"thing_{i}": {"copy_of": i % 300, "name": f"Thing {i}"} for i in range(500)}}}))
+        alone = {"things": {"on": True}, "before": {"on": False}}  # (a mod nobody chose about is on)
+        steps = ["--auto-key-test", WARP + ",300:equip:3:320,320:use:322"]
+        log = self.run("things", mods, ["things"], *steps, "--quick-save-at", f"400:{save}", "--save-state-at", f"400:{state}", "--max-vblanks", "500", chosen=alone)
+        self.look("things", log, [r"item 320 is things/moon_blade", r"item 323 is things/band", r"test: weighs less, band 1, none -1",
+                                  r"test: the herb is used, used up true, 2 left"], [r"\[mods\]   "])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "450"]
+        has = r"test: has 1 of Moon Blade, wears things/moon_blade, item %d is things/herb"
+        self.look("things_loaded", self.run("things_loaded", mods, ["things"], *load, chosen=alone), [has % 322])
+        self.look("things_moved", self.run("things_moved", mods, ["before", "things"], *load), [r"item 820 is things/moon_blade", has % 822])
+        self.run("things_without", "none", [], *load, "--quick-save-at", f"400:{again}")
+        load[2] = str(again)
+        self.look("things_again", self.run("things_again", mods, ["before", "things"], *load), [has % 822])
+        exact = ["--load-state", str(state), "--max-vblanks", "430"]
+        self.look("things_exact", self.run("things_exact", mods, ["things"], *exact, chosen=alone), [r"State loaded"])
+        self.look("things_exact_moved", self.run("things_exact_moved", mods, ["before", "things"], *exact, ends_with=1), [r"saved with other mods on"])
+
     def native(self) -> None:
         """The example with native code (modding/examples/hello) before the scripts of `spells`; what it keeps is in the save"""
         mods = self.work / "native_mods"
@@ -180,7 +206,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

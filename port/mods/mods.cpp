@@ -6,6 +6,7 @@
 #include <port/disc_files.h>
 #include <port/host.h>
 #include <port/mod_settings.h>
+#include <port/names.h>
 #include <port/script_hooks.h>
 
 #include <algorithm>
@@ -36,6 +37,7 @@
 #include "message_table.hpp"
 #include "mod_list.hpp"
 #include "mod_package.hpp"
+#include "new_items.hpp"
 #include "used_mods.hpp"
 
 namespace {
@@ -66,6 +68,9 @@ struct Loaded {
     std::vector<ScriptedRecord> scripted;
     std::map<int, int> held; // item -> the number of its weapon or shield in the hand, where a mod changed the item's model
     std::map<int, Weapon> weapons; // by item
+    bool maps_changed = false; // what lies or lives in an area is not as on the disc
+    std::map<int, std::vector<std::uint8_t>> slot_pictures; // by new item: in its slot on the equip info page
+    int icons_given = 0; // to new items
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -105,6 +110,12 @@ void say(std::size_t mod, const std::string &problem) {
     port_log("[mods]   %s\n", problem.c_str());
     std::string &all = loaded().problems[mod];
     all += (all.empty() ? "" : "\n") + problem;
+}
+
+// Something the game goes by that is not in the disc's files: an exact state is of a game that had it
+void mix_in(const std::string &what) {
+    std::uint64_t &all = loaded().fingerprint;
+    all = hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, all);
 }
 
 // Puts it on the disc; what is wrong, "" nothing. A member that is added has a checksum when `checksum_added`.
@@ -211,6 +222,13 @@ void apply_names(std::size_t mod, const std::vector<port::area::Text> &texts) {
     constexpr const char *kNames = "COM/STAT.T";
     std::map<std::string, std::map<int, std::string>> kinds;
     for (const auto &[kind, number, text] : texts) {
+        if ((kind == "items" || kind == "descriptions") && new_items().find(number) != nullptr) {
+            const std::string problem = new_items().set_text(number, kind == "items" ? PORT_ITEM_NAME : PORT_ITEM_DESCRIPTION, text);
+            if (!problem.empty()) {
+                say(mod, std::string(port_item_key(number)).append(": ").append(problem));
+            }
+            continue;
+        }
         kinds[kind][number] = text;
     }
     for (const auto &[kind, given] : kinds) {
@@ -241,7 +259,15 @@ void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &giv
     }
     std::map<int, unsigned> rings;
     for (const auto &[item, spells] : given) {
-        rings[item] = spells;
+        if (NewItem *made = new_items().find(item)) {
+            made->spells = spells;
+            mix_in("spells " + made->key + " " + std::to_string(spells));
+        } else {
+            rings[item] = spells;
+        }
+    }
+    if (rings.empty()) {
+        return;
     }
     std::size_t size = 0;
     const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kNames, kRingsMember, &size));
@@ -252,6 +278,78 @@ void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &giv
     }
     if (!problem.empty()) {
         say(mod, "spells: " + problem);
+    }
+}
+
+// ---- New items (shared.json's "new", items/moon_blade/) --------------------------------------------------------------
+
+constexpr int kDiscItemModels = 128; // (an ItemType's byte for it goes no further than the disc's)
+constexpr const char *kItemModels = "COM/ITEM.T", *kItemPictures = "COM/ICON.T";
+constexpr std::string_view kItemTypes = "item_types";
+
+// Before any of the lists is changed, so that a mod can name the items of another
+void give_item_numbers(std::size_t mod) {
+    const Mod &from = loaded().mods[mod];
+    const auto json = read_file(from.folder / "shared.json", kMostMemberBytes);
+    if (!json) {
+        return;
+    }
+    for (const auto &[key, copy_of] : port::area::new_kinds({reinterpret_cast<const char *>(json->data()), json->size()}, kItemTypes)) {
+        const std::string problem = new_items().add(from.id, key, copy_of);
+        if (!problem.empty()) {
+            say(mod, std::string("the new item ").append(key).append(" is left out: ").append(problem));
+        }
+    }
+}
+
+// Records for them in the shared lists
+void make_item_records() {
+    if (new_items().all().empty()) {
+        return;
+    }
+    for (const NewItem &item : new_items().all()) {
+        mix_in("item " + item.key);
+    }
+    auto shared = open_area(port_disc_read_member, -1);
+    if (!shared) {
+        port_log("[mods] the disc's list of items is not as expected: there are no new ones\n");
+        new_items().forget();
+        return;
+    }
+    shared->grow(*port::area::find_list(kItemTypes), new_items().limit());
+    const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(port::area::File::shared, -1),
+                                            shared->bytes(port::area::File::shared), true);
+    if (!problem.empty()) {
+        port_log("[mods] there are no new items: %s\n", problem.c_str());
+        new_items().forget();
+    }
+}
+
+port::area::NewKinds new_kinds_for(std::size_t mod) {
+    return {[id = loaded().mods[mod].id](std::string_view list, std::string_view name) {
+                return list == kItemTypes ? new_items().number_of(id, name) : -1;
+            },
+            port_item_like};
+}
+
+void apply_new_items(std::size_t mod, const port::area::Changed &changed) {
+    for (const auto &[from, to] : changed.copied) {
+        new_items().copy(from, to);
+        if (const auto held = loaded().held.find(from); held != loaded().held.end()) {
+            loaded().held[to] = held->second;
+        }
+        if (const auto weapon = loaded().weapons.find(from); weapon != loaded().weapons.end()) {
+            loaded().weapons.try_emplace(to, weapon->second);
+        }
+    }
+    for (const auto &[item, is_icon, number] : changed.picked) {
+        const int most = is_icon ? port_disc_member_count(kItemPictures) - 1 : PORT_ITEMS_ROOM - 1;
+        if (NewItem *made = new_items().find(item); made != nullptr && number <= most) {
+            (is_icon ? made->icon : made->model) = number;
+            mix_in((is_icon ? "icon " : "model ") + made->key + " " + std::to_string(number));
+        } else {
+            say(mod, std::string(port_item_key(item)) + ": there is no " + (is_icon ? "icon " : "model ") + std::to_string(number));
+        }
     }
 }
 
@@ -272,7 +370,8 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     }
     const auto before = *area;
     const auto changed = port::area::apply_changes(
-        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, {reinterpret_cast<const char *>(json->data()), json->size()});
+        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, new_kinds_for(mod),
+        {reinterpret_cast<const char *>(json->data()), json->size()});
     if (!changed.read) {
         say(mod, name + ": it is not a file of changes");
     }
@@ -282,14 +381,13 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     }
     port_areas_switch_off(number, changed.events_off);
     if (changed.events_off != 0) { // (an exact state is of a game that ran without them)
-        const std::string what = "events_off " + std::to_string(number) + " " + std::to_string(changed.events_off);
-        std::uint64_t &all = loaded().fingerprint;
-        all = hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, all);
+        mix_in("events_off " + std::to_string(number) + " " + std::to_string(changed.events_off));
     }
     keep_behaviours(mod, number, changed.behaviours);
     for (const auto &one : changed.borrowed) {
         borrow_creature(mod, number, one, owners);
     }
+    apply_new_items(mod, changed); // (before what gives them texts of their own)
     apply_names(mod, changed.texts);
     apply_rings(mod, changed.rings);
     for (const auto &[item, model] : changed.held) {
@@ -298,6 +396,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     for (const File file : {File::blocks, File::tables, File::shared}) {
         if (area->bytes(file) != before.bytes(file)) {
             const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(file, number), area->bytes(file), true);
+            loaded().maps_changed |= file == File::tables;
             if (!problem.empty()) {
                 say(mod, std::string(start).append("it is left out: ").append(problem));
             }
@@ -462,6 +561,178 @@ void keep_weapons(std::size_t mod) {
     }
 }
 
+// A model with its picture, as numbers after the disc's; what is wrong, "" nothing
+std::string add_item_model(std::size_t mod, NewItem &item, const fs::path &folder, Owners &owners) {
+    constexpr int kFilesEach = 2;
+    const auto model = read_file(folder / "model.bin", kMostMemberBytes);
+    const auto picture = read_file(folder / "model.tim", kMostMemberBytes);
+    if (!model || !picture) {
+        return "it needs both model.bin and model.tim";
+    }
+    const int number = std::max(kDiscItemModels, (port_disc_member_count(kItemModels) + 1) / kFilesEach);
+    if (number >= PORT_ITEMS_ROOM) {
+        return "there is no room for another model";
+    }
+    std::string problem = make_room(kItemModels, number * kFilesEach);
+    if (problem.empty()) {
+        problem = put_on_disc(kItemModels, number * kFilesEach, *model, true);
+    }
+    if (problem.empty()) {
+        problem = put_on_disc(kItemModels, number * kFilesEach + 1, *picture, true);
+    }
+    if (problem.empty()) {
+        owners.push_back({kItemModels, number * kFilesEach, mod});
+        owners.push_back({kItemModels, number * kFilesEach + 1, mod});
+        item.model = number;
+    }
+    return problem;
+}
+
+// Which of the menus shows it, by how much is added to an item's number in the archive
+struct Icon {
+    const char *file;
+    int added;
+};
+constexpr std::array<Icon, 4> kIcons = {{{"icon.tim", 0}, {"icon_wide.tim", 200}, {"icon_small.tim", 400}, {"icon_large.tim", 600}}};
+
+// Those it has no file for are its like's; what is wrong, "" nothing
+std::string add_item_icons(NewItem &item, int number, const fs::path &folder) {
+    // The game adds 200, 400 and 600 to a number. The disc has 0 to 810, so numbers of 800 each follow.
+    constexpr int kFirst = 811, kTogether = 200, kApart = 800;
+    const int given = loaded().icons_given++;
+    const int icon = kFirst + given / kTogether * kApart + given % kTogether;
+    std::size_t size = 0;
+    const auto shared = open_area(port_disc_read_member, -1);
+    const auto &types = *port::area::find_list(kItemTypes);
+    const int own = shared ? static_cast<int>(shared->get(types, item.like, *port::area::find_field(types, "icon"))) : 0;
+    for (const auto &[file, added] : kIcons) {
+        auto picture = read_file(folder / file, kMostMemberBytes);
+        if (picture && added == 400) {
+            new_items().set_use_picture(number, *picture);
+        }
+        if (!picture) {
+            const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kItemPictures, own + added, &size));
+            picture.emplace(bytes.get(), bytes.get() + size);
+        }
+        std::string problem = make_room(kItemPictures, icon + added);
+        if (problem.empty()) {
+            problem = put_on_disc(kItemPictures, icon + added, *picture, true);
+        }
+        if (!problem.empty()) {
+            return problem;
+        }
+    }
+    item.icon = icon;
+    return "";
+}
+
+// items/moon_blade/: its model, its pictures in the menus and what the hand holds, each only if it is there
+void add_item_files(std::size_t mod, Owners &owners) {
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(loaded().mods[mod].folder / "items", error)) {
+        const std::string key = entry.path().filename().string();
+        const int number = new_items().number_of(loaded().mods[mod].id, key);
+        NewItem *item = new_items().find(number);
+        const auto has = [&entry, &error](const char *file) { return fs::exists(entry.path() / file, error); };
+        if (item == nullptr) {
+            say(mod, "items/" + key + " is left out: shared.json has no new item of that name");
+            continue;
+        }
+        std::string problem;
+        if (has("model.bin")) {
+            problem = add_item_model(mod, *item, entry.path(), owners);
+        }
+        if (problem.empty() && std::ranges::any_of(kIcons, [&has](const Icon &icon) { return has(icon.file); })) {
+            problem = add_item_icons(*item, number, entry.path());
+        }
+        if (problem.empty() && has("held.bin")) {
+            auto model = read_file(entry.path() / "held.bin", kMostMemberBytes);
+            auto picture = read_file(entry.path() / "held.tim", kMostMemberBytes);
+            if (model && picture) {
+                loaded().weapons.insert_or_assign(number, Weapon{mod, std::move(*model), std::move(*picture)});
+            } else {
+                problem = "it needs both held.bin and held.tim";
+            }
+        }
+        if (auto picture = has("slot.tim") ? read_file(entry.path() / "slot.tim", kMostMemberBytes) : std::nullopt) {
+            loaded().slot_pictures[number] = std::move(*picture);
+        }
+        if (!problem.empty()) {
+            say(mod, std::string("items/").append(key).append(": ").append(problem));
+        }
+    }
+}
+
+// The page's words are a picture on the disc. All its colours made the see-through one, for a text to be drawn there
+void clear_picture(std::vector<std::uint8_t> &tim) {
+    constexpr std::size_t kColoursAt = 20, kColoursBytes = 32; // (4 bits a pixel)
+    if (tim.size() >= kColoursAt + kColoursBytes) {
+        std::fill_n(tim.begin() + kColoursAt, kColoursBytes, std::uint8_t{0});
+    }
+}
+
+// The words and pictures of the equip info page, for an item that has any of its own; what is wrong, "" nothing
+std::string add_equip_pictures(NewItem &item, int number, int category) {
+    constexpr const char *kArchive = "COM/EQUIP.T";
+    constexpr int kFilesEach = 3, kWide = 200;
+    // What the game adds to an item's number, by its category (menu_equip_info_run, equip_load_slot_picture)
+    constexpr std::array<int, 11> kFirsts = {2, 3, 4, 5, 7, 9, 1, 6, 8, 1, 3};
+    constexpr int kUsable = 10;
+    const auto slot = loaded().slot_pictures.find(number);
+    const bool has_words = !item.codes[PORT_ITEM_DESCRIPTION][PORT_ITEM_FONT_WIDE].empty();
+    if (!has_words && !item.icon && slot == loaded().slot_pictures.end()) {
+        return "";
+    }
+    const auto read = [](const char *archive, int member) {
+        std::size_t size = 0;
+        const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(archive, member, &size));
+        return std::vector<std::uint8_t>(bytes.get(), bytes.get() + size);
+    };
+    const int first = category >= 0 && category < static_cast<int>(kFirsts.size()) ? kFirsts[static_cast<std::size_t>(category)] : kUsable;
+    const int from = (item.like + first) * kFilesEach;
+    std::array<std::vector<std::uint8_t>, kFilesEach> files = {read(kArchive, from), read(kArchive, from + 1), read(kArchive, from + 2)};
+    if (has_words) {
+        clear_picture(files[0]);
+    }
+    if (item.icon) {
+        files[1] = read(kItemPictures, *item.icon + kWide);
+    }
+    if (slot != loaded().slot_pictures.end()) {
+        files[2] = slot->second;
+    }
+    const int at = (port_disc_member_count(kArchive) + kFilesEach - 1) / kFilesEach;
+    std::string problem = make_room(kArchive, at * kFilesEach);
+    for (int file = 0; file < kFilesEach && problem.empty(); file++) {
+        problem = put_on_disc(kArchive, at * kFilesEach + file, files[static_cast<std::size_t>(file)], true);
+    }
+    if (problem.empty()) {
+        item.equip_picture = at;
+    }
+    return problem;
+}
+
+// Once every mod has had its say
+void finish_items() {
+    if (new_items().all().empty()) {
+        return;
+    }
+    const auto shared = open_area(port_disc_read_member, -1);
+    const auto &types = *port::area::find_list(kItemTypes);
+    for (int number = PORT_ITEMS_FIRST; number < new_items().limit(); number++) {
+        NewItem &item = *new_items().find(number);
+        port_log("[mods] item %d is %s\n", number, item.key.c_str());
+        st_names_add_item(item.like, item.texts[PORT_ITEM_NAME].c_str(), item.texts[PORT_ITEM_DESCRIPTION].c_str(),
+                          item.spells ? static_cast<int>(*item.spells) : -1);
+        if (shared && number < shared->count(types)) {
+            item.durability = static_cast<int>(shared->get(types, number, *port::area::find_field(types, "durability")));
+            const int category = static_cast<int>(shared->get(types, number, *port::area::find_field(types, "category")));
+            if (const std::string problem = add_equip_pictures(item, number, category); !problem.empty()) {
+                port_log("[mods]   %s has its like's pictures on the equip info page: %s\n", item.key.c_str(), problem.c_str());
+            }
+        }
+    }
+}
+
 // Those whose picture cannot be placed are left out
 void place_weapons(AddedTextures &textures) {
     auto &weapons = loaded().weapons;
@@ -487,7 +758,46 @@ struct ModelFiles {
 // (an object has no picture of its own on the disc; the game does not read its third file)
 constexpr std::array<ModelFiles, 3> kModelFiles = {{{"COM/ITEM.T", 2, 1}, {"COM/MO.T", 3, 2}, {"CHR", 5, 1}}};
 
-// Pictures of the mods' own models that ask for it are put in memory of the port's, with their models pointed at them
+std::vector<std::uint8_t> read_member(std::string_view archive, int member) {
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(std::string(archive).c_str(), member, &size));
+    return {bytes.get(), bytes.get() + size};
+}
+
+// Puts a model's `picture` in memory of the port's, with the model pointed at it. What is wrong, "" nothing
+std::string place_picture(AddedTextures &textures, const std::string &archive, const ModelFiles &files, int number,
+                          std::span<const std::uint8_t> picture) {
+    const int member = number * files.each;
+    std::vector<std::uint8_t> model = read_member(archive, member);
+    std::string problem = textures.add(model, picture);
+    if (problem.empty()) {
+        problem = put_on_disc(archive, member, model, true);
+    }
+    if (problem.empty()) {
+        const std::array<std::uint8_t, 4> none{}; // (a picture file of no pictures: the game reads one for every item)
+        problem = put_on_disc(archive, member + files.picture, none, true);
+    }
+    if (problem.empty() && archive == kItemModels) {
+        new_items().keep_picture(number);
+    }
+    return problem;
+}
+
+// An area has places for the pictures of 16 kinds of item, and some areas of the disc's have that many. Where a mod
+// changes a map, the disc's items get what room is left in the port's memory, so that any of them can be put anywhere.
+void place_disc_items(AddedTextures &textures, const Owners &owners) {
+    if (!loaded().maps_changed && std::ranges::none_of(owners, [](const Owner &one) { return one.archive == kAreaArchive; })) {
+        return;
+    }
+    for (int number = 0; number < kDiscItemModels; number++) {
+        std::vector<std::uint8_t> picture = read_member(kItemModels, number * kModelFiles[0].each + kModelFiles[0].picture);
+        if (!new_items().is_picture_kept(number) && AddedTextures::make_ask(picture)) {
+            static_cast<void>(place_picture(textures, kItemModels, kModelFiles[0], number, picture)); // (no room: as on the disc)
+        }
+    }
+}
+
+// Pictures of the mods' own models that ask for it, and those of new items, are put in the port's memory
 void place_pictures(const Owners &owners) {
     AddedTextures textures;
     for (const auto &[archive, member, mod] : owners) {
@@ -495,29 +805,20 @@ void place_pictures(const Owners &owners) {
         if (files == kModelFiles.end() || member % files->each != files->picture) {
             continue;
         }
-        const auto read = [&archive = archive](int number) {
-            std::size_t size = 0;
-            const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(archive.c_str(), number, &size));
-            return std::vector<std::uint8_t>(bytes.get(), bytes.get() + size);
-        };
-        const std::vector<std::uint8_t> picture = read(member);
-        if (!AddedTextures::asks(picture)) {
+        std::vector<std::uint8_t> picture = read_member(archive, member);
+        const int number = member / files->each;
+        const bool is_new_item = archive == kItemModels && number >= kDiscItemModels;
+        const bool asks = AddedTextures::asks(picture);
+        if (!asks && !(is_new_item && AddedTextures::make_ask(picture))) {
             continue;
         }
-        std::vector<std::uint8_t> model = read(member - files->picture);
-        std::string problem = textures.add(model, picture);
-        if (problem.empty()) {
-            problem = put_on_disc(archive, member - files->picture, model, true);
-        }
-        if (problem.empty()) {
-            const std::array<std::uint8_t, 4> none{}; // (a picture file of no pictures: the game reads one for every item)
-            problem = put_on_disc(archive, member, none, true);
-        }
-        if (!problem.empty()) {
-            say(mod, std::string(archive).append(" ").append(std::to_string(member - files->picture)).append(": ").append(problem));
+        const std::string problem = place_picture(textures, archive, *files, number, picture);
+        if (!problem.empty() && asks) { // (one like the disc's works as they do: in one of the places an area has)
+            say(mod, std::string(archive).append(" ").append(std::to_string(number * files->each)).append(": ").append(problem));
         }
     }
     place_weapons(textures);
+    place_disc_items(textures, owners);
     std::ranges::copy(textures.memory(), std::begin(vram_added));
 }
 
@@ -644,12 +945,20 @@ extern "C" void port_mods_open(int headless) {
         apply_files(i, owners);
     }
     add_areas(owners);
-    for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
+    for (std::size_t i = 0; i < state.mods.size(); i++) {
         if (state.mods[i].standing == Standing::used) {
-            apply_lists(i, owners);
-            keep_weapons(i);
+            give_item_numbers(i);
         }
     }
+    make_item_records();
+    for (std::size_t i = 0; i < state.mods.size(); i++) { // (over the files, whichever mod has those)
+        if (state.mods[i].standing == Standing::used) {
+            keep_weapons(i);
+            add_item_files(i, owners);
+            apply_lists(i, owners); // (after the files, which items that are copies take as well)
+        }
+    }
+    finish_items();
     place_pictures(owners);
     // A plugin is somewhere else in memory at each start, and an exact state has what it hooked: only this start's own load
     if (std::ranges::any_of(state.mods, [](const Mod &mod) { return mod.standing == Standing::used && !mod.plugins.empty(); })) {

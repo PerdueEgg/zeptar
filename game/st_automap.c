@@ -62,7 +62,7 @@ static int book_has(unsigned int kind) {
 
 /* a creature's drop as creature_roll_drops sees it: an item not collected yet (item_is_uncollected) */
 static unsigned short drop_of(unsigned int id) {
-    if (id == 0xffff || id >= 314 || (id < ITEM_CUNES && (vis_table_c.collected_bits[id / 32] & (1u << (id % 32))))) {
+    if (id == 0xffff || id >= (unsigned int)ITEM_LIMIT || (ITEM_IS_GEAR(id) && (vis_table_c.collected_bits[id / 32] & (1u << (id % 32))))) {
         return 0xffff;
     }
     return (unsigned short)id;
@@ -201,7 +201,7 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t->z = g->position.vz;
         t->yaw = g->rotation.vy & 0xfff;
         t->state = g->state;
-        t->no_pickup = g->item < 314 && vis_table_c.types[g->item].pickup_radius == 0;
+        t->no_pickup = g->item < ITEM_LIMIT && vis_table_c.types[g->item].pickup_radius == 0;
     }
     /* table A: the creatures (0xff in spawn_chance: a free entry; GONE: killed for good) */
     for (i = 0; i < 64 && n < max; i++) {
@@ -731,10 +731,10 @@ int st_automap_browse_things(int area, PortAutomapThing *out, int max) {
         unsigned int id = items[0] | items[1] << 8;
         PortAutomapThing *t;
 
-        if (id == 0xffff || id >= 314 || bit_of(&st.items_gone, r)) {
+        if (id == 0xffff || id >= (unsigned int)ITEM_LIMIT || bit_of(&st.items_gone, r)) {
             continue;
         }
-        if (r < 28 && id < ITEM_CUNES && (vis_table_c.collected_bits[id / 32] & (1u << (id % 32)))) {
+        if (r < 28 && ITEM_IS_GEAR(id) && (vis_table_c.collected_bits[id / 32] & (1u << (id % 32)))) {
             continue;
         }
         t = &out[kept++];

@@ -1,0 +1,130 @@
+#include "kept_items.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#include <port/items.h>
+
+#include "cJSON.h"
+#include "new_items.hpp"
+
+namespace port::mods {
+
+namespace {
+
+constexpr const char *kPart = "/items";
+// (as they are written in saves: a name stays what it is)
+constexpr std::array<std::string_view, PORT_KEPT_KINDS> kKinds = {"carried", "worn", "ground", "shop"};
+constexpr std::array<int, PORT_KEPT_KINDS> kNumbers = {5, 1, 10, 2};
+
+struct Kept {
+    std::string key;
+    PortKeptItem item; // (its number is found when it is asked for)
+};
+
+std::vector<Kept> &kept() {
+    static std::vector<Kept> all;
+    return all;
+}
+
+struct JsonGone {
+    void operator()(cJSON *json) const { cJSON_Delete(json); }
+};
+using Json = std::unique_ptr<cJSON, JsonGone>;
+
+// ["my-mod/moon_blade", "carried", 1, 0, 50, 1, 0]
+cJSON *to_json(const Kept &one) {
+    cJSON *out = cJSON_CreateArray();
+    const auto kind = static_cast<std::size_t>(one.item.kind);
+    cJSON_AddItemToArray(out, cJSON_CreateString(one.key.c_str()));
+    cJSON_AddItemToArray(out, cJSON_CreateString(std::string(kKinds[kind]).c_str()));
+    for (int i = 0; i < kNumbers[kind]; i++) {
+        cJSON_AddItemToArray(out, cJSON_CreateNumber(one.item.numbers[i]));
+    }
+    return out;
+}
+
+// false: it is not such an entry
+bool from_json(const cJSON *entry, Kept &out) {
+    constexpr double kMost = 2e9;
+    const cJSON *key = cJSON_GetArrayItem(entry, 0);
+    const cJSON *kind = cJSON_GetArrayItem(entry, 1);
+    const auto found = std::ranges::find(kKinds, std::string_view(cJSON_IsString(kind) ? kind->valuestring : ""));
+    if (!cJSON_IsString(key) || found == kKinds.end()) {
+        return false;
+    }
+    const std::ptrdiff_t at = found - kKinds.begin();
+    out = {key->valuestring, {static_cast<PortKeptKind>(at), -1, {}}};
+    for (int i = 0; i < kNumbers[static_cast<std::size_t>(at)]; i++) {
+        const cJSON *number = cJSON_GetArrayItem(entry, 2 + i);
+        if (!cJSON_IsNumber(number) || !(std::fabs(number->valuedouble) < kMost)) {
+            return false;
+        }
+        out.item.numbers[i] = static_cast<int>(number->valuedouble);
+    }
+    return true;
+}
+
+} // namespace
+
+std::string with_items(const std::string &all) {
+    Json json(cJSON_ParseWithLength(all.data(), all.size()));
+    if (kept().empty() && cJSON_GetObjectItemCaseSensitive(json.get(), kPart) == nullptr) {
+        return all;
+    }
+    if (!cJSON_IsObject(json.get())) {
+        json.reset(cJSON_CreateObject());
+    }
+    cJSON_DeleteItemFromObjectCaseSensitive(json.get(), kPart);
+    if (!kept().empty()) {
+        cJSON *items = cJSON_AddArrayToObject(json.get(), kPart);
+        for (const Kept &one : kept()) {
+            cJSON_AddItemToArray(items, to_json(one));
+        }
+    }
+    const std::unique_ptr<char, void (*)(void *)> text(cJSON_PrintUnformatted(json.get()), cJSON_free);
+    return text && cJSON_GetArraySize(json.get()) > 0 ? text.get() : "";
+}
+
+void take_items(const std::string &all) {
+    kept().clear();
+    const Json json(cJSON_ParseWithLength(all.data(), all.size()));
+    const cJSON *entry = nullptr;
+    cJSON_ArrayForEach(entry, cJSON_GetObjectItemCaseSensitive(json.get(), kPart)) {
+        if (Kept one; from_json(entry, one)) {
+            kept().push_back(std::move(one));
+        }
+    }
+}
+
+} // namespace port::mods
+
+using port::mods::kept;
+using port::mods::new_items;
+
+extern "C" void port_items_keep_none(void) {
+    std::erase_if(kept(), [](const port::mods::Kept &one) { return new_items().number_of("", one.key) >= 0; });
+}
+
+extern "C" void port_items_keep(const PortKeptItem *item) {
+    if (const auto *found = new_items().find(item->item)) {
+        kept().push_back({found->key, *item});
+    }
+}
+
+extern "C" int port_items_kept(int index, PortKeptItem *out) {
+    for (const port::mods::Kept &one : kept()) {
+        const int number = new_items().number_of("", one.key);
+        if (number >= PORT_ITEMS_FIRST && index-- == 0) {
+            *out = one.item;
+            out->item = number;
+            return 1;
+        }
+    }
+    return 0;
+}

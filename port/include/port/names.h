@@ -20,6 +20,10 @@
 #define ST_NAMES_SPELLS 18 /* the spells: effect definitions 0..17 (effect_kinds.h) */
 #define ST_NAMES_SPELL_BITS 0x3ffff
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* reads STAT.T off the open disc; 0 on success (also when already loaded) */
 int st_names_load(void);
 /* loads from an image of STAT.T in memory (the tests); 0 on success */
@@ -33,6 +37,9 @@ const char *st_names_area(int area);
 const char *st_names_world(int world);
 /* a creature kind's name as the creature book shows it */
 const char *st_names_creature(int kind);
+/* A kind of item the mods add, numbered from 320 in the order of the calls (port/include/port/items.h): what it is called,
+ * "" as `like`, the disc's item it is a copy of; `spells`: a ring's, -1 as `like`. Kept until the program ends; 0 when there is no room. */
+int st_names_add_item(int like, const char *name, const char *description, int spells);
 /* an item's name as the menus show it */
 const char *st_names_item(int item);
 /*
@@ -72,5 +79,9 @@ int st_names_unknown_glyphs(void);
 int st_names_check_tables(char *report, unsigned int report_size);
 /* writes every name to `path` as text; 0 on success */
 int st_names_dump(const char *path);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

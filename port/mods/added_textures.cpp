@@ -40,17 +40,24 @@ struct Picture {
     Block palette, pixels;
 };
 
-std::optional<Picture> read_picture(Bytes file) {
+// Any of 256 colours
+std::optional<Picture> read_any_picture(Bytes file) {
     constexpr std::uint32_t kMark = 0x10, kPaletted256 = 9;
     if (file.size() < kPictureHeader || word_at(file, 0) != kMark || word_at(file, 4) != kPaletted256) {
         return std::nullopt;
     }
     const auto palette = block_at(file, kPictureHeader);
     const auto pixels = palette ? block_at(file, palette->end) : std::nullopt;
-    if (!pixels || palette->y != kAskedY || pixels->y != kAskedY || palette->width != kColours || palette->height != 1) {
+    if (!pixels || palette->width != kColours || palette->height != 1) {
         return std::nullopt;
     }
     return Picture{*palette, *pixels};
+}
+
+// One that asks for a place in the port's memory
+std::optional<Picture> read_picture(Bytes file) {
+    const auto picture = read_any_picture(file);
+    return picture && picture->palette.y == kAskedY && picture->pixels.y == kAskedY ? picture : std::nullopt;
 }
 
 // Where each face's texture words begin in a model file
@@ -83,6 +90,18 @@ int cells(int length, int cell) { return (length + cell - 1) / cell; }
 AddedTextures::AddedTextures() : memory_(static_cast<std::size_t>(kMemoryWidth) * kMemoryHeight) {}
 
 bool AddedTextures::asks(Bytes picture) { return read_picture(picture).has_value(); }
+
+bool AddedTextures::make_ask(std::span<std::uint8_t> file) {
+    const auto picture = read_any_picture(file);
+    if (!picture) {
+        return false;
+    }
+    for (const std::size_t block : {kPictureHeader, picture->palette.end}) {
+        put_half(file, block + 4, 0);
+        put_half(file, block + 6, kAskedY);
+    }
+    return true;
+}
 
 bool AddedTextures::is_free(int column, int row, int columns, int rows) const {
     for (int y = row; y < row + rows; y++) {
@@ -140,13 +159,15 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
             }
         }
     }
-    Place place{};
-    if (palettes_ == kPaletteRows * kPalettesInRow || pixels.width * 2 > kColours || pixels.height > kPageHeight ||
-        !take(pixels.width, pixels.height, place)) {
+    const auto same = std::ranges::find_if(placed_, [&file](const Placed &one) { return std::ranges::equal(one.file, file); });
+    const bool is_new = same == placed_.end();
+    Place place = is_new ? Place{} : same->pixels;
+    if (is_new && (palettes_ == kPaletteRows * kPalettesInRow || pixels.width * 2 > kColours || pixels.height > kPageHeight ||
+                   !take(pixels.width, pixels.height, place))) {
         return "there is no room for its picture: the mods have too many, or too large ones";
     }
-    const Place palette = {palettes_ % kPalettesInRow * kColours, kMemoryHeight - kPaletteRows + palettes_ / kPalettesInRow};
-    palettes_++;
+    const Place palette = is_new ? Place{palettes_ % kPalettesInRow * kColours, kMemoryHeight - kPaletteRows + palettes_ / kPalettesInRow}
+                                 : same->palette;
     const auto copy = [this](const Block &from, const Place &to) {
         for (int y = 0; y < from.height; y++) {
             for (int x = 0; x < from.width; x++) {
@@ -156,8 +177,12 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
             }
         }
     };
-    copy(pixels, place);
-    copy(picture->palette, palette);
+    if (is_new) {
+        copy(pixels, place);
+        copy(picture->palette, palette);
+        placed_.push_back({{file.begin(), file.end()}, place, palette});
+        palettes_++;
+    }
     const unsigned page = static_cast<unsigned>(place.x / kPageWidth) | static_cast<unsigned>(place.y / kPageHeight) << 4;
     const int left = place.x % kPageWidth * 2, top = place.y % kPageHeight;
     for (const Face &face : faces) {

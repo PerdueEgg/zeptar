@@ -71,7 +71,7 @@ void port_hook_menu_focus(int screen, int id) {
 void port_hook_ground_item_held(void *ground_item) {
     const GroundItem *c = (const GroundItem *)ground_item;
 
-    held_item = c->item < ITEM_TYPES ? c->item : -1;
+    held_item = c->item < ITEM_LIMIT ? c->item : -1;
     LOG("[stats] holding item %d at vblank %u\n", held_item, port_vblank_count);
 }
 
@@ -83,7 +83,7 @@ void port_hook_ground_item_released(int take) {
 static void copy_items(PortStatsGame *out) {
     int i, j;
 
-    for (i = 0; i < ITEM_TYPES; i++) {
+    for (i = 0; i < ITEM_LIMIT; i++) {
         const ItemType *r = &vis_table_c.types[i];
 
         for (j = 0; j < 14; j++) {
@@ -154,7 +154,7 @@ void st_stats_read(PortStatsGame *out) {
                 for (i = 0; i < rows; i++) {
                     int id = sp->state.list.ids[sp->scroll + i];
 
-                    out->shop_row_item[i] = (short)(id >= 0 && id < ITEM_TYPES ? id : -1);
+                    out->shop_row_item[i] = (short)(id >= 0 && id < ITEM_LIMIT ? id : -1);
                 }
                 out->shop_rows = rows > 0 ? rows : 0;
             }
@@ -250,7 +250,7 @@ static void copy_creatures(PortStatsGame *out) {
         for (k = 0; k < 3; k++) {
             int id = out->creatures[n].drop[k];
 
-            out->creatures[n].open[k] = id < ITEM_TYPES && out->creatures[n].chance[k] != 0 && item_is_uncollected(id);
+            out->creatures[n].open[k] = id < ITEM_LIMIT && out->creatures[n].chance[k] != 0 && item_is_uncollected(id);
         }
         out->creature_count = n + 1;
     }
@@ -500,7 +500,7 @@ static void report(void) {
     for (i = 0; i < 64; i++) {
         const GroundItem *c = &vis_table_c.entries[i];
 
-        if (c->state != 0 && c->state != 4 && c->item < ITEM_TYPES) {
+        if (c->state != 0 && c->state != 4 && c->item < ITEM_LIMIT) {
             port_log("[stats] report: ground %d item %d category %d at %d %d %d area %d\n", i, c->item,
                 vis_table_c.types[c->item].category, (int)c->position.vx, (int)c->position.vy,
                 (int)c->position.vz, c->area);

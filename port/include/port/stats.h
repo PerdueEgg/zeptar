@@ -9,6 +9,8 @@
 #ifndef PORT_STATS_H
 #define PORT_STATS_H
 
+#include <port/items.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -76,7 +78,7 @@ typedef struct {
         unsigned short weight;
         unsigned char category, max_durability, durability, price, repair_price;
         unsigned char carried; /* inventory.counts[id].count */
-    } items[314];
+    } items[PORT_ITEMS_ROOM]; /* up to port_items_limit() */
     unsigned short spell_mp[18];
     unsigned short spell_element_damage[18][6];
     /* the attribute point screen: points left and those placed so far (bonus[14]) */

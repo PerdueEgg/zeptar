@@ -21,6 +21,9 @@ struct NameTable {
 };
 std::vector<NameTable> name_tables(std::string_view kind);
 
+// A text in the codes of a table's font, with their end, as the menus draw it; empty with `problem` when it cannot be shown
+std::vector<std::uint16_t> text_codes(const NameTable &table, const std::string &text, std::string &problem);
+
 // Puts texts (number -> text) in the member. Small letters are written as capitals: the game's fonts have no others.
 // "" when done, else what is wrong, with the member as it was.
 std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table, const std::map<int, std::string> &texts);

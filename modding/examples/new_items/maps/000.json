@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "items": [
+      {"item": "moon_blade", "position": [263400, 269312, 257500]},
+      {"item": "salve", "position": [263400, 269312, 258048]},
+      {"item": "pilgrims_ring", "position": [263400, 269312, 258600]}
+    ]
+  }
+}

@@ -2,6 +2,7 @@
 #include <port/disc_files.h>
 
 #include <port/disc.h>
+#include <port/item_hooks.h>
 
 #include <algorithm>
 #include <array>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -163,6 +165,25 @@ std::string put_member(const std::string &name, int member, std::vector<std::uin
     return "";
 }
 
+// `member` of an archive that has been changed, as it is now
+std::vector<std::uint8_t> changed_member(const Changed &from, int member) {
+    const std::span<const std::uint32_t> starts = from.archive.starts();
+    std::vector<std::uint8_t> out;
+    for (std::uint32_t at = starts[static_cast<std::size_t>(member)]; at < starts[static_cast<std::size_t>(member) + 1]; at++) {
+        const Archive::Place place = from.archive.place(at);
+        if (!place.bytes.empty()) {
+            out.insert(out.end(), place.bytes.begin(), place.bytes.end());
+            continue;
+        }
+        const auto sector = read_sectors(from.disc_lba + place.disc_sector, 1);
+        if (!sector) {
+            return {};
+        }
+        out.insert(out.end(), sector->begin(), sector->end());
+    }
+    return out;
+}
+
 // For C: malloc'd, NULL when there is nothing
 unsigned char *handed_out(const std::optional<std::vector<std::uint8_t>> &data, std::size_t *size) {
     if (!data || data->empty()) {
@@ -197,12 +218,25 @@ extern "C" int port_disc_member_count(const char *archive) {
     return on_disc ? on_disc->archive.members() : -1;
 }
 
+extern "C" int port_disc_long_table(const char *archive, unsigned short *starts, int room) {
+    const Changed *c = find_changed(archive_name(archive));
+    if (c == nullptr || c->archive.starts().size() <= port::mods::kMostEntries ||
+        c->archive.starts().size() > static_cast<std::size_t>(room)) {
+        return 0;
+    }
+    std::ranges::transform(c->archive.starts(), starts, [](std::uint32_t start) { return static_cast<unsigned short>(start); });
+    return static_cast<int>(c->archive.starts().size());
+}
+
 extern "C" unsigned char *port_disc_read_member(const char *archive, int member, size_t *size) {
     *size = 0;
     unsigned lba = 0, bytes = 0;
     if (member < 0 || member >= port_disc_member_count(archive) ||
         port_disc_find(("\\ST\\" + archive_name(archive)).c_str(), &lba, &bytes) != 0) {
         return nullptr;
+    }
+    if (const Changed *c = find_changed(archive_name(archive))) {
+        return handed_out(changed_member(*c, member), size);
     }
     const auto table = read_sectors(lba, 1);
     if (!table) {

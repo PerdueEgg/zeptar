@@ -519,7 +519,7 @@ std::string seconds(double ticks) {
 
 // ---- the model's input from the snapshot ------------------------------------------------------------------------
 void load_items() {
-    for (int i = 0; i < STATS_ITEMS; i++) {
+    for (int i = 0; i < port_items_limit(); i++) {
         StatsItem &it = items[i];
         std::memcpy(it.attributes, game.items[i].attributes, 14);
         std::memcpy(it.kind, game.items[i].kind, 3);

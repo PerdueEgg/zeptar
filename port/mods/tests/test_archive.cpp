@@ -136,7 +136,28 @@ void refused() {
     CHECK(whole(archive, disc) == disc);                                // (and nothing was changed)
     const Bytes full = made_up(std::vector<int>(kMostEntries - 1, 1));
     Archive most = opened(full);
-    CHECK(!most.put(most.members(), Bytes(1), false).empty() && most.put(0, Bytes(1), false).empty());
+    CHECK(most.put(0, Bytes(1), false).empty());
+    while (most.starts().size() < kMostLongEntries) {
+        if (!most.put(most.members(), {}, false).empty()) {
+            break;
+        }
+    }
+    CHECK(most.starts().size() == kMostLongEntries && !most.put(most.members(), {}, false).empty());
+}
+
+// More members than the first sector can name: it has the first 1023 entries, starts() has them all
+void longer_than_its_sector() {
+    const Bytes disc = made_up(std::vector<int>(kMostEntries - 1, 1));
+    Archive archive = opened(disc);
+    for (const std::uint8_t value : {7, 8, 9}) {
+        CHECK(archive.put(archive.members(), Bytes(kSectorBytes, value), false).empty());
+    }
+    const Bytes now = whole(archive, disc);
+    CHECK(now[0] == (kMostEntries & 0xFF) && now[1] == kMostEntries >> 8);
+    CHECK(archive.starts().size() == kMostEntries + 3);
+    CHECK(member_of(now, kMostEntries - 2) == Bytes(kSectorBytes, static_cast<std::uint8_t>(kMostEntries - 1)));
+    const std::uint32_t last = archive.starts()[kMostEntries + 1];
+    CHECK(archive.place(last).bytes[0] == 9 && archive.sectors() == last + 1);
 }
 
 } // namespace
@@ -148,6 +169,7 @@ int main() {
     added();
     checksums();
     refused();
+    longer_than_its_sector();
     std::printf(failures == 0 ? "ok\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

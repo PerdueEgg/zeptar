@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "area": 17,
+  "changed": {"creatures": {"5": {"drop_items": ["herb", 65535, 65535], "drop_chances": [100, 0, 0]}}},
+  "added": {"items": [{"item": "sun_blade", "position": [316720, 262144, 256900]}]}
+}
