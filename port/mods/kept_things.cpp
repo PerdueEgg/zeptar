@@ -17,7 +17,7 @@ namespace {
 
 constexpr const char *kPart = "/things";
 // (as they are written in saves: a name stays what it is)
-constexpr std::array<std::string_view, PORT_THING_KINDS> kKinds = {"creatures"};
+constexpr std::array<std::string_view, PORT_THING_KINDS> kKinds = {"creatures", "objects", "items"};
 
 struct Name {
     PortThingKind kind;

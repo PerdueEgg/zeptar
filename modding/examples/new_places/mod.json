@@ -1,0 +1,6 @@
+{
+  "game": "zeptar",
+  "name": "New Places",
+  "description": "A gate at the beginning of the game that opens once three things lying before it are taken: objects and items with names of their own.",
+  "script": "scripts/main.gd"
+}

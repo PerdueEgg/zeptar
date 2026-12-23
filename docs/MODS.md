@@ -89,15 +89,21 @@ two change the same field, the later mod's is used.
   belongs to is worked out from it. A creature must stand on a part of the map.
 - `facing` is in 4096ths of a turn.
 - A new one is a copy of one in the same area as the disc has it (which may itself be removed), with the fields given
-  changed. Without `copy_of` it is a plain one, and says at least its `type` (an item its `item`) and `position`. There is room
-  for 240 objects, items up to number 27 and 192 creatures beside the disc's 64.
-- `"id": "guard"` gives an added creature a name of its own (any text), by which saves remember that it is dead. Without one they
-  go by its place among those the mod adds there: a later version of the mod should then add new ones after the old.
+  changed. Without `copy_of` it is a plain one, and says at least its `type` (an item its `item`) and `position`. Beside
+  the disc's there is room in an area for 192 creatures, 784 objects and 176 items lying about.
+- `"id": "guard"` gives an added creature, object or item a name of its own (any text), by which scripts find it
+  (`game.object("my-mod/gate")`) and saves remember what became of it: that it is dead, open, unlocked or taken away. Without one
+  they go by its place among those the mod adds there: a later version of the mod should then add new ones after the old.
 - What cannot be done is left out, with the reason in the log and on the Mods page.
 
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
 and only while the player is in the part of the map it lives in. The disc's rule that only so many are in play at once does not
-hold for added ones. Killed ones count as kills. And an item of equipment (numbered under 266, or a copy of one) can be picked up once in a game.
+hold for added ones. Killed ones count as kills. A thing whose `params` name another of the
+area's by number (a gate that hides an item) can name one of the disc's. And an item of equipment (numbered under 266, or a copy of
+one) that the disc put somewhere or a creature drops is not there once the player has had one like it; one a mod puts somewhere
+lies there until it is picked up.
+
+`modding/examples/new_places` is a mod with a gate that opens when three things have been taken.
 
 ### New items
 

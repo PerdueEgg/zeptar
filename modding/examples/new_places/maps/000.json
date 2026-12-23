@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "objects": [
+      {"type": 93, "id": "gate", "position": [264400, 269312, 258048], "facing": 1024, "params": [255, 252, 0, 0, 0, 0, 16, 0]}
+    ],
+    "items": [
+      {"item": 266, "id": "offering_1", "position": [263100, 269312, 257500]},
+      {"item": 266, "id": "offering_2", "position": [263100, 269312, 258048]},
+      {"item": 266, "id": "offering_3", "position": [263100, 269312, 258600]}
+    ]
+  }
+}

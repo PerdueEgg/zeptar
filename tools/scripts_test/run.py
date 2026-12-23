@@ -190,6 +190,32 @@ class Runs:
         self.look("creatures_loaded", self.run("creatures_loaded", mods, ["creatures"], *load, chosen=alone), [here(friend % 65)], [r"creatures/guard"])
         self.look("creatures_moved", self.run("creatures_moved", mods, ["before", "creatures"], *load), [here(friend % 68)], [r"creatures/guard"])
 
+    def places(self) -> None:
+        """More objects and items of a mod's than the disc's lists hold: a gate opened, an object and an item gone, and all so
+        again as in `creatures`"""
+        save = self.work / "places.stquick"
+        mods = self.work / "places_mods"
+        shutil.copytree(HERE / "places", mods / "places")
+        spot = lambda i: [316720 + 40 * (i % 20) - 400, 262144, 256900 + 40 * (i // 20) + 600]
+        many = [{"type": 0, "position": spot(i)} for i in range(300)]
+        items = [{"item": 266, "id": "coin" if i == 90 else f"item{i}", "position": spot(i)} for i in range(100)]
+        gate = {"type": 32, "id": "gate", "position": [318870, 262144, 260623], "params": [255, 252, 0, 0, 0, 0, 16, 0]}
+        stone = {"type": 0, "id": "stone", "position": [320443, 262144, 259050]}
+        for name, added in (("places", {"objects": many + [gate, stone], "items": items}),
+                            ("before", {"objects": many[:3], "items": items[:2]})):
+            (mods / name / "maps").mkdir(parents=True, exist_ok=True)
+            (mods / name / "mod.json").write_text('{"game": "zeptar", "script": "scripts/main.gd"}' if name == "places" else '{"game": "zeptar"}')
+            (mods / name / "maps/017.json").write_text(json.dumps({"format": 1, "area": 17, "added": added}))
+        alone = {"places": {"on": True}, "before": {"on": False}}
+        first = r"test: gate places/gate locked true state 0, stone true, coin true, 100 of ours lie there, none here false"
+        later = r"test: gate places/gate locked false state 255, stone false, coin false, "
+        log = self.run("places", mods, ["places"], "--auto-key-test", WARP + ",1500:warp:17:316720:260544:256900:1156", "--teleport", "900:1:1",
+                       "--quick-save-at", f"1850:{save}", "--max-vblanks", "1900", "--invincible", chosen=alone)
+        self.look("places", log, [first, r"test: opened true", r"test: coin there still false, stone false", later + "99 "], [r"\[mods\]   "])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700", "--invincible"]
+        self.look("places_loaded", self.run("places_loaded", mods, ["places"], *load, chosen=alone), [later + "99 "])
+        self.look("places_moved", self.run("places_moved", mods, ["before", "places"], *load), [later + "101 "])
+
     def native(self) -> None:
         """The example with native code (modding/examples/hello) before the scripts of `spells`; what it keeps is in the save"""
         mods = self.work / "native_mods"
@@ -227,7 +253,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.places, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

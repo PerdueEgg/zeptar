@@ -154,7 +154,7 @@ static void quick_load_image(void) {
     pad_clear_input();
     pad_vibrate(0);
     entry = vis_table_b.entries;
-    for (left = 240; left--; entry++) {
+    for (left = OBJECT_ROOM; left--; entry++) {
         if (entry->kind == OBJECT_KIND_SOUND && entry->kind_data.snd.voice != -1) {
             sound_stop(entry->kind_data.snd.voice, entry->params.snd.sound + 1108);
             entry->kind_data.snd.voice = -1;

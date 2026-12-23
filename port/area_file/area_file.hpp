@@ -48,6 +48,7 @@ struct List {
     Placing placing;
     std::span<const Field> fields;
     int disc_bytes = 0; // of a list that a mods' file may have more in: how long the disc's is, unused records with it
+    int added_from = count; // the first place of those a longer list has: the ones before it are not the disc's to give
 };
 std::span<const List> lists();
 const List *find_list(std::string_view name);

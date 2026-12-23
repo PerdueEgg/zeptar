@@ -145,7 +145,7 @@ static void report(void) {
             port_log("[autokey] report: key %d x%d\n", FIRST_KEY + k, (int)inventory.counts[FIRST_KEY + k].count);
         }
     }
-    for (i = 0; i < 240; i++, e++) {
+    for (i = 0; i < OBJECT_ROOM; i++, e++) {
         if (e->type != 0xffff && key_kind(e->kind) && (e->params.door.lock < KEYS || e->examined)) {
             port_log("[autokey] report: object #%d kind %d lock %d state %d examined %d at %d %d %d\n", i, e->kind,
                 e->params.door.lock, e->state, e->examined, (int)e->position.vx, (int)e->position.vy,

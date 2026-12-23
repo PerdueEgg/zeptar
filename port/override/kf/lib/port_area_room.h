@@ -1,6 +1,6 @@
 /*
  * The port's version of the decomp's kf/lib/port_area_room.h (searched first; the guard is the decomp's): an area has room
- * for more creatures and more kinds of them, which the mods add. The disc's keep their numbers, 0 to 63 and 0 to 15.
+ * for more creatures, kinds of them, objects and items lying about, which the mods add. The disc's keep their numbers.
  */
 #ifndef KF_PORT_AREA_ROOM_H
 #define KF_PORT_AREA_ROOM_H
@@ -38,6 +38,17 @@ extern unsigned char port_creature_model_flags[128]; /* (world_draw_creatures cl
 #define CREATURE_BANK_LIKE(slot) ((slot) < PORT_SOUND_BANKS_DISC ? (slot) : 8 + ((slot)-PORT_SOUND_BANKS_DISC) % 4)
 #define SOUND_ROOM (PORT_SOUNDS_DISC + PORT_CREATURE_TYPES_ADDED * 10)
 #define SOUND_BANK_ROOM (PORT_SOUND_BANKS_DISC + PORT_CREATURE_TYPES_ADDED)
+#define OBJECT_ROOM PORT_OBJECTS_ROOM
+#define OBJECTS_IN_FILE(src) port_objects_in_file(src)
+#define OBJECTS_IN_VIEW 255 /* (counted in a byte) */
+#define OBJECT_WAS(bits, state, area, i)                                                                               \
+    ((i) < PORT_OBJECTS_DISC ? (game_progress.bits[area][(i) / 32] >> ((i) % 32)) & 1                                  \
+                             : (unsigned)port_thing_state(PORT_THING_OBJECT, area, i) & (state))
+#define OBJECT_WAS_REMOVED(area, i) OBJECT_WAS(objects_removed, PORT_THING_GONE, area, i)
+#define OBJECT_WAS_UNLOCKED(area, i) OBJECT_WAS(objects_unlocked, PORT_THING_UNLOCKED, area, i)
+#define OBJECT_WAS_FINISHED(area, i) OBJECT_WAS(objects_finished, PORT_THING_FINISHED, area, i)
+#define GROUND_ITEM_ROOM PORT_GROUND_ITEMS_ROOM
+#define GROUND_ITEM_IS_PLACED(index) ((index) < 32 || (index) >= PORT_GROUND_ITEMS_DISC)
 #define ANIM_ROOM 128
 #define MODEL_HEAP_BYTES 0x300000
 #define FILE_BUFFER_BYTES 0x40000

@@ -27,7 +27,8 @@ there again, whole, at the beginning of the next, and no rectangle lies across t
 port/area_room.h`, `game/st_area_room.c`). Creatures go on after the disc's 64, up to 256: a part longer than the disc's 4800
 bytes has as many as its length says. Kinds of creature go on after the disc's 11264 bytes: a u32 with how many, a record of 192
 bytes for each (up to 48), then what they can do, whose places in the records count from the beginning of the disc's 0x2000 bytes
-of it, up to 0x10000 in all.
+of it, up to 0x10000 in all. Objects go on after the disc's 240, up to 1024: a part longer than the disc's 8400 bytes has as many as its
+length says. Items go on after the disc's 32, from number 64 up to 239: 32 to 63 are what is dropped in play, and stay empty (FFFF) here.
 
 ## The editor's export
 

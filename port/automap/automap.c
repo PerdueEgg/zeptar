@@ -699,7 +699,7 @@ static const char *first_text_line(const char *text) {
  * listed */
 static int door_audit(int area, const PortAutomapThing *list, PortAutomapMarker *marks, int count,
     PortAutomapPlan *plan) {
-    static PortAutomapThing unmarked[240];
+    static PortAutomapThing unmarked[PORT_OBJECTS_ROOM];
     static PortAutomapMarker before[PORT_AUTOMAP_THINGS], shown[PORT_AUTOMAP_THINGS];
     int i, k, doors = 0, turned, scenery = 0, others = 0, u, bad = 0, kept, leaves = 0, paired = 0, mechanisms = 0;
     int secrets = 0, candidates = 0;
@@ -821,7 +821,7 @@ static int door_audit(int area, const PortAutomapThing *list, PortAutomapMarker 
                                          list[marks[i].thing].kind <= 1);
     }
     memset(plan->seen, 0, (size_t)plan->width * (size_t)plan->height);
-    u = st_automap_disc_unmarked(area, unmarked, 240);
+    u = st_automap_disc_unmarked(area, unmarked, PORT_OBJECTS_ROOM);
     for (i = 0; i < u; i++) {
         const PortAutomapThing *t = &unmarked[i];
 

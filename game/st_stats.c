@@ -498,7 +498,7 @@ static void report(void) {
     port_log("[stats] report: viewer at %d %d %d facing %d\n", (int)viewer.position.vx, (int)viewer.position.vy,
         (int)viewer.position.vz, (int)viewer.rotation.vy);
     /* the area's items on the ground (the pick-up tests warp beside one) */
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
         const GroundItem *c = &vis_table_c.entries[i];
 
         if (c->state != 0 && c->state != 4 && c->item < ITEM_LIMIT) {

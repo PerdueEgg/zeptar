@@ -167,7 +167,7 @@ private:
     // For one more, -1: none. In a list that can grow it is after all the disc's, whose numbers mean something to the game
     int free_place(const List &list) {
         const bool grows = list.disc_bytes != 0;
-        int index = grows ? list.count : 0;
+        int index = grows ? list.added_from : 0;
         const int end = grows ? std::min(area_.count(list), list.room) : list.room;
         while (index < end && !area_.is_free(list, index)) {
             index++;
@@ -562,7 +562,7 @@ std::string export_json(const Area &area, int number, const Names &names) {
             continue;
         }
         cJSON *out = cJSON_AddObjectToObject(all, list.name);
-        cJSON_AddNumberToObject(out, "room", list.room);
+        cJSON_AddNumberToObject(out, "room", list.room - (list.added_from - list.count)); // (as if there were no gap)
         cJSON_AddBoolToObject(out, "placed", list.placing != Placing::none);
         cJSON_AddItemToObject(out, "fields", fields_json(list));
         cJSON *records = cJSON_AddArrayToObject(out, "records");

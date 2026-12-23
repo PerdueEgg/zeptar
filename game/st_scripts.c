@@ -17,6 +17,7 @@
 #include <game/area/area.h>
 #include <game/world/vis.h>
 #include <game/world/world_ids.h>
+#include <game/anim/anim.h>
 #include <game/creature/creature.h>
 #include <game/effect/effect.h>
 #include <game/item/item.h>
@@ -40,9 +41,10 @@
 
 #define CREATURES CREATURE_ROOM
 #define LIVES (1 << 24) /* (a handle fits an int) */
-#define OBJECTS 240
+#define OBJECTS OBJECT_ROOM
+#define OBJECT_SOUNDS 1108 /* the first of the sounds objects make (objects_update) */
 #define AREAS 48
-#define OBJECTS_AN_AREA 256 /* (an object's number: its area * this + its place) */
+#define OBJECTS_AN_AREA 4096 /* (an object's number: its area * this + its place) */
 #define EVENT_FLAGS 32
 #define LONGEST_FRAME 10     /* vblanks: a longer one had a menu, a talk or a load in it, which is not time in play */
 #define EYES 1600           /* the viewer is this far above its feet */
@@ -1084,6 +1086,30 @@ static const char *object_here(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* what its mod calls it, "my-mod/gate"; "" for one of the disc's */
+static const char *object_id(const Value *args, int count, Value *result) {
+    PortScriptsInt number;
+
+    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number)) {
+        return "it takes an object";
+    }
+    give_text(result, port_thing_id(PORT_THING_OBJECT, (int)(number / OBJECTS_AN_AREA), (int)(number % OBJECTS_AN_AREA)));
+    return NULL;
+}
+
+/* (an area, "my-mod/gate") the object's number, -1: there is none */
+static const char *object_named(const Value *args, int count, Value *result) {
+    PortScriptsInt area;
+    int place;
+
+    if (!take_int(args, count, 0, 0, AREAS - 1, &area) || count != 2 || args[1].type != PORT_SCRIPTS_TEXT) {
+        return "it takes an area and an object's name";
+    }
+    place = port_thing_number(PORT_THING_OBJECT, (int)area, args[1].text);
+    give_int(result, place < 0 ? -1 : area * OBJECTS_AN_AREA + place);
+    return NULL;
+}
+
 static const char *object_position(const Value *args, int count, Value *result) {
     const AreaObject *b = take_object(args, count);
 
@@ -1171,6 +1197,113 @@ static const char *object_locked(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* it is gone from the area, and stays so */
+static const char *object_remove(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+
+    (void)result;
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (b->kind == OBJECT_KIND_SOUND && b->kind_data.snd.voice != -1) {
+        sound_stop(b->kind_data.snd.voice, b->params.snd.sound + OBJECT_SOUNDS);
+        b->kind_data.snd.voice = -1;
+    }
+    if (b->anim_slot.slot != NULL) {
+        anim_slot_free(b->anim_slot.slot); /* (a slot freed forgets its owner's too) */
+        if (b->anim_slot.slot != NULL) {
+            anim_set_free(b->anim_slot.set);
+        }
+    }
+    b->kind = OBJECT_KIND_NONE;
+    b->type = NO_OBJECT;
+    return NULL;
+}
+
+/* ---- Items lying about: their numbers are as objects' are ---- */
+
+static const char *const kNothingLies = "no item lies there now";
+
+static int lies(const GroundItem *c) {
+    return c->area == area_state.loaded_area && c->item < ITEM_ROOM &&
+        (c->state == GROUND_ITEM_RESTING || c->state == GROUND_ITEM_FALLING);
+}
+
+static GroundItem *take_ground_item(const Value *args, int count) {
+    PortScriptsInt number;
+    GroundItem *c;
+
+    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number) ||
+        number / OBJECTS_AN_AREA != area_state.loaded_area || number % OBJECTS_AN_AREA >= GROUND_ITEM_ROOM) {
+        return NULL;
+    }
+    c = &vis_table_c.entries[number % OBJECTS_AN_AREA];
+    return lies(c) ? c : NULL;
+}
+
+static const char *ground_items(const Value *args, int count, Value *result) {
+    static char all[GROUND_ITEM_ROOM * 8 + 1]; /* ("196607,": the largest number and its comma) */
+    int i, at = 0;
+
+    (void)args;
+    (void)count;
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
+        if (lies(&vis_table_c.entries[i])) {
+            at += __builtin_snprintf(all + at, sizeof all - (u32)at, "%d,", area_state.loaded_area * OBJECTS_AN_AREA + i);
+        }
+    }
+    all[at] = 0;
+    give_text(result, all);
+    return NULL;
+}
+
+static const char *ground_item_here(const Value *args, int count, Value *result) {
+    give_bool(result, take_ground_item(args, count) != NULL);
+    return NULL;
+}
+
+/* "my-mod/coin"; "" for one of the disc's or a dropped one */
+static const char *ground_item_id(const Value *args, int count, Value *result) {
+    const GroundItem *c = take_ground_item(args, count);
+
+    if (c == NULL) {
+        return kNothingLies;
+    }
+    give_text(result, port_thing_id(PORT_THING_ITEM, area_state.loaded_area, (int)(c - vis_table_c.entries)));
+    return NULL;
+}
+
+static const char *ground_item_item(const Value *args, int count, Value *result) {
+    const GroundItem *c = take_ground_item(args, count);
+
+    if (c == NULL) {
+        return kNothingLies;
+    }
+    give_int(result, c->item);
+    return NULL;
+}
+
+static const char *ground_item_position(const Value *args, int count, Value *result) {
+    const GroundItem *c = take_ground_item(args, count);
+
+    if (c == NULL) {
+        return kNothingLies;
+    }
+    give_place(result, c->position.vx, c->position.vy, c->position.vz);
+    return NULL;
+}
+
+static const char *ground_item_take_away(const Value *args, int count, Value *result) {
+    GroundItem *c = take_ground_item(args, count);
+
+    (void)result;
+    if (c == NULL) {
+        return kNothingLies;
+    }
+    ground_item_remove(c);
+    return NULL;
+}
+
 /* ---- What the player sets of a mod: (its folder's name, the key in its mod.json) ---- */
 
 static const char kNoSetting[] = "the mod has no such setting";
@@ -1239,7 +1372,10 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
     {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_find_action", creature_find_action},
     {"creature_roam", creature_roam}, {"creature_drop", creature_drop},
-    {"object_here", object_here}, {"object_position", object_position}, {"object_move_to", object_move_to},
+    {"object_here", object_here}, {"object_id", object_id}, {"object_named", object_named}, {"object_position", object_position}, {"object_move_to", object_move_to},
     {"object_get", object_get}, {"object_open", object_open}, {"object_locked", object_locked},
+    {"object_remove", object_remove}, {"ground_items", ground_items}, {"ground_item_here", ground_item_here},
+    {"ground_item_id", ground_item_id}, {"ground_item_item", ground_item_item}, {"ground_item_position", ground_item_position},
+    {"ground_item_remove", ground_item_take_away},
     {NULL, NULL},
 };

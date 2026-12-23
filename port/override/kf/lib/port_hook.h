@@ -5,7 +5,7 @@
  * player_update_look, player_turn_speed, player_look_speed, player_walk_velocity and menu_page_flip), port/include/port/gameplay.h (examine_object, menu_load, the auto key,
  * void_hall_loaded/back, use_item_listed, creature_model_wait) and
  * port/include/port/script_hooks.h (the mods': player_hurt, creature_*, item_used, item_picked_up, magic_cast),
- * port/include/port/area_room.h (creatures_load, creature_bank*, area_kept, area_restored),
+ * port/include/port/area_room.h (creatures_load, objects_load, ground_items_load, creature_bank*, area_kept, area_restored),
  * port/include/port/item_hooks.h (archive_opened, use_item_picture, save_packed, save_unpacked),
  * port/include/port/stats.h (menu_focus, ground_item_held/released, the extended stats; the PORT_FOCUS_* names the
  * decomp passes are defined there). Retail expands it to nothing. The GNU `args...` spelling is

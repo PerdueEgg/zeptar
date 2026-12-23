@@ -1,5 +1,6 @@
 /*
- * Room in an area for more than the disc puts there: how many creatures and kinds of them the tables hold, and what has
+ * Room in an area for more than the disc puts there: how many creatures, kinds of them, objects and items lying about the
+ * tables hold, and what has
  * become of the things mods add, which a save keeps by name. A thing's number is its place in its area's list, the
  * disc's first; the mods' are given out at every start, in the order of the mods. Safe to include from game code. Main
  * thread and the game's.
@@ -18,23 +19,35 @@ extern "C" {
 #define PORT_CREATURE_TYPES_ADDED (PORT_CREATURE_TYPES_ROOM - PORT_CREATURE_TYPES_DISC)
 #define PORT_CREATURE_SCRIPT_BYTES 0x10000 /* what all an area's kinds can do; the disc's 0x2000 are the first of them */
 #define PORT_CREATURE_FILE_BYTES 4800      /* the disc's list of creatures: longer than the 64 that are used */
+#define PORT_OBJECTS_DISC 240
+#define PORT_OBJECTS_ROOM 1024
+#define PORT_OBJECT_FILE_BYTES 8400 /* the disc's list of objects: longer than the 240 that are used */
+#define PORT_GROUND_ITEMS_DISC 64   /* the area's own 32, then what creatures and the player drop */
+#define PORT_GROUND_ITEMS_ROOM 240
 #define PORT_SOUNDS_DISC 1232
 #define PORT_SOUND_BANKS_DISC 322
 
 /* (creatures_load) how many the list at `src`, a section of an area file, has */
 int port_creatures_in_file(const void *src);
+int port_objects_in_file(const void *src); /* (objects_load) */
 
 /* ---- What a save keeps of the things mods add (game/st_area_room.c gives it and takes it back) ---- */
 
-typedef enum { PORT_THING_CREATURE, PORT_THING_KINDS } PortThingKind;
+typedef enum { PORT_THING_CREATURE, PORT_THING_OBJECT, PORT_THING_ITEM, PORT_THING_KINDS } PortThingKind;
+/* What has become of a thing, bits: a creature is dead, an object taken away, an item picked up (GONE); an object's lock is
+ * open, and it stands as it does when it is finished: a door open */
+enum { PORT_THING_GONE = 1, PORT_THING_UNLOCKED = 2, PORT_THING_FINISHED = 4 };
 typedef struct {
     PortThingKind kind;
     int area, number;
-    int state; /* 1: a creature that is dead or gone. Not 0: a thing as its mod put it there is not kept */
+    int state; /* not 0: a thing as its mod put it there is not kept */
 } PortKeptThing;
 void port_things_keep_none(void); /* but those of mods that are not on: a save is about to be made */
 void port_things_keep(const PortKeptThing *thing);
 int port_things_kept(int index, PortKeptThing *out); /* 0: no more */
+
+/* (game side) the same of a thing the mods added, as the player left `area`; 0 of any other */
+int port_thing_state(PortThingKind kind, int area, int number);
 
 /* ---- What mods call them ---- */
 
@@ -46,6 +59,8 @@ const char *port_creature_type_name(int area, int type);                     /* 
 /* ---- The decomp's hooks (kf/lib/port_hook.h; game/st_area_room.c) ---- */
 
 void port_hook_creatures_load(void);            /* the table is about to be filled */
+void port_hook_objects_load(void);
+void port_hook_ground_items_load(const void *src); /* the disc's part of the table is filled from the list at `src` */
 void port_hook_creature_bank_wanted(int type);  /* its sounds are about to take the buffer it shares */
 void port_hook_creature_banks_closed(void);     /* the area's are closed: those of the mods' kinds too */
 void port_hook_area_kept(int area);             /* the player leaves it, or saves in it */

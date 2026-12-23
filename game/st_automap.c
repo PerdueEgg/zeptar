@@ -133,7 +133,7 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
     int i, n = 0, area = area_state.area;
 
     /* table B: the objects (objects_load: an entry per record of the area file; type 0xffff removed) */
-    for (i = 0; i < 240 && n < max; i++) {
+    for (i = 0; i < OBJECT_ROOM && n < max; i++) {
         const AreaObject *e = &vis_table_b.entries[i];
         PortAutomapThing *t;
         int kind;
@@ -151,7 +151,7 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t = &out[n++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_OBJECT;
-        t->index = (unsigned char)i;
+        t->index = (unsigned short)i;
         t->kind = (unsigned short)kind;
         /* taken out by the area's script for now (its entry's kind NONE: objects_load sets it for every marked kind
          * but the healing point, which it hands to the area's hook) */
@@ -182,8 +182,8 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t->wall_share = kind <= OBJECT_KIND_MODEL_DOOR ? st_automap_door_wall_share(area, i) : -1;
         slot_fields(t, area, 1);
     }
-    /* table C: the ground items (0-31 the area's, 32-63 drops); NONE and PICKED_UP are not on the ground */
-    for (i = 0; i < 64 && n < max; i++) {
+    /* table C: the ground items (0-31 the area's, 32-63 drops, then the mods'); NONE and PICKED_UP are not on the ground */
+    for (i = 0; i < GROUND_ITEM_ROOM && n < max; i++) {
         const GroundItem *g = &vis_table_c.entries[i];
         PortAutomapThing *t;
 
@@ -193,7 +193,7 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t = &out[n++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_ITEM;
-        t->index = (unsigned char)i;
+        t->index = (unsigned short)i;
         t->link = -1;
         t->kind = g->item;
         t->x = g->position.vx;
@@ -216,7 +216,7 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t = &out[n++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_CREATURE;
-        t->index = (unsigned char)i;
+        t->index = (unsigned short)i;
         t->kind = type->kind;
         t->x = c->position.vx;
         t->y = c->position.vy;
@@ -276,18 +276,18 @@ static int disc_objects(int area, u8 *buf, int max, const u8 **records, const u8
         }
         at += le32(buf + at) + 4;
     }
-    if (at + 4 + 240 * 24 > (unsigned int)size) {
+    if (at + 4 > (unsigned int)size || le32(buf + at) > (unsigned int)size - at - 4 || le32(buf + at) < 240 * 24) {
         return -1;
     }
     *records = buf + at + 4;
     if (items != NULL) {
         at += le32(buf + at) + 4;
-        if (at + 4 + 32 * 24 > (unsigned int)size) {
+        if (at + 4 > (unsigned int)size || le32(buf + at) > (unsigned int)size - at - 4 || le32(buf + at) < 32 * 24) {
             return -1;
         }
         *items = buf + at + 4;
     }
-    return 0;
+    return port_objects_in_file(*records);
 }
 
 /* an object record's kind (its type record's: the common types, then the area's own from 300) */
@@ -301,12 +301,13 @@ static u8 disc_buf[256 * 1024];
 
 int st_automap_disc_things(int area, PortAutomapThing *out, int max) {
     const u8 *types = NULL, *rec;
-    int r, n = 0;
+    int r, count, n = 0;
 
-    if (disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL) != 0) {
+    count = disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL);
+    if (count < 0) {
         return -1;
     }
-    for (r = 0; r < 240 && n < max; r++, rec += 24) {
+    for (r = 0; r < count && n < max; r++, rec += 24) {
         int kind = record_kind(rec, types);
         PortAutomapThing *t;
 
@@ -317,7 +318,7 @@ int st_automap_disc_things(int area, PortAutomapThing *out, int max) {
         t = &out[n++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_OBJECT;
-        t->index = (unsigned char)r;
+        t->index = (unsigned short)r;
         t->kind = (unsigned short)kind;
         t->type = rec[4] | rec[5] << 8;
         t->radius = t->type < 300 ? vis_table_b.types[t->type].radius
@@ -376,7 +377,7 @@ int st_automap_disc_things(int area, PortAutomapThing *out, int max) {
             t = &out[n++];
             memset(t, 0, sizeof *t);
             t->source = PORT_AUTOMAP_THING_CREATURE;
-            t->index = (unsigned char)i;
+            t->index = (unsigned short)i;
             t->kind = 0xffff;
             t->link = -1;
             t->x = (blocks[home * 12 + 8] << 12) + (s16)(e[18] | e[19] << 8);
@@ -395,12 +396,13 @@ int st_automap_disc_things(int area, PortAutomapThing *out, int max) {
  * NONE, its kind and params.door.mode in kind and mode, its type in arg */
 int st_automap_disc_unmarked(int area, PortAutomapThing *out, int max) {
     const u8 *types = NULL, *rec;
-    int r, n = 0;
+    int r, count, n = 0;
 
-    if (disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL) != 0) {
+    count = disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL);
+    if (count < 0) {
         return -1;
     }
-    for (r = 0; r < 240 && n < max; r++, rec += 24) {
+    for (r = 0; r < count && n < max; r++, rec += 24) {
         int kind = record_kind(rec, types);
         PortAutomapThing *t;
 
@@ -411,7 +413,7 @@ int st_automap_disc_unmarked(int area, PortAutomapThing *out, int max) {
         t = &out[n++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_OBJECT;
-        t->index = (unsigned char)r;
+        t->index = (unsigned short)r;
         t->kind = (unsigned short)kind;
         t->mode = rec[17];
         t->arg = rec[4] | rec[5] << 8;
@@ -426,6 +428,11 @@ int st_automap_disc_unmarked(int area, PortAutomapThing *out, int max) {
 
 static int bit_of(const u32 *bits, int i) {
     return (bits[i / 32] >> (i % 32)) & 1;
+}
+
+/* whether object `i` was left so: one of the disc's by its bit, one of the mods' by its state (PORT_THING_GONE...) */
+static int object_was(const u32 *bits, int state, int area, int i) {
+    return i < PORT_OBJECTS_DISC ? bit_of(bits, i) : (port_thing_state(PORT_THING_OBJECT, area, i) & state) != 0;
 }
 
 int st_automap_area_state(int area, PortAutomapAreaState *out) {
@@ -462,16 +469,17 @@ static void swap_parts(unsigned char *records, unsigned int a, unsigned int b, u
 int st_automap_disc_records(int area, unsigned char *buf, int max) {
     PortAutomapAreaState st;
     const u8 *types = NULL, *rec;
-    int size, r;
+    int size, count, r;
 
     size = st_fdat_read_member(area * 10 + 1, buf, max);
     if (size < 512 * 12 || st_automap_area_state(area, &st) != 0) {
         return -1;
     }
-    if (disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL) != 0) {
+    count = disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, NULL);
+    if (count < 0) {
         return -1;
     }
-    for (r = 0; r < 240; r++, rec += 24) {
+    for (r = 0; r < count; r++, rec += 24) {
         int kind = record_kind(rec, types);
         unsigned int a = rec[18] | rec[19] << 8, b = rec[20] | rec[21] << 8, n = rec[22];
 
@@ -479,7 +487,7 @@ int st_automap_disc_records(int area, unsigned char *buf, int max) {
             continue;
         }
         swap_parts(buf, a, b, n); /* objects_load: every door, as the area is loaded */
-        if (!bit_of(st.removed, r) && bit_of(st.finished, r)) {
+        if (!object_was(st.removed, PORT_THING_GONE, area, r) && object_was(st.finished, PORT_THING_FINISHED, area, r)) {
             swap_parts(buf, a, b, n); /* area_restore_snapshot: a door the player left open */
         }
     }
@@ -491,7 +499,7 @@ int st_automap_disc_records(int area, unsigned char *buf, int max) {
  * The disc's records hold every door open: objects_load swaps every door's run (SWAP_RECORDS) as the area is loaded,
  * shutting it, and opening swaps it back. So a run whose parts are the disc's stands open, and one holding its other
  * run's disc parts stands shut. Kept per area: the doors' runs and the disc's parts of both. */
-#define DOOR_RUNS 240
+#define DOOR_RUNS PORT_OBJECTS_ROOM
 static struct {
     int area;      /* -1: none read */
     int count;
@@ -505,21 +513,21 @@ static struct {
 static int door_runs_of(int area) {
     static u8 objects[256 * 1024], blocks[0x10000];
     const u8 *types = NULL, *rec;
-    int r, i;
+    int r, i, count;
 
     if (door_runs.area == area) {
         return 0;
     }
     door_runs.area = -1;
     door_runs.count = 0;
-    if (st_fdat_read_member(area * 10 + 1, blocks, sizeof blocks) < 512 * 12 ||
-        disc_objects(area, objects, sizeof objects, &rec, &types, NULL) != 0) {
+    count = disc_objects(area, objects, sizeof objects, &rec, &types, NULL);
+    if (count < 0 || st_fdat_read_member(area * 10 + 1, blocks, sizeof blocks) < 512 * 12) {
         return -1;
     }
     for (i = 0; i < 512; i++) {
         door_runs.parts[i] = blocks[i * 12];
     }
-    for (r = 0; r < 240; r++, rec += 24) {
+    for (r = 0; r < count; r++, rec += 24) {
         int kind = record_kind(rec, types);
         unsigned int a = rec[18] | rec[19] << 8, b = rec[20] | rec[21] << 8, n = rec[22];
 
@@ -618,7 +626,7 @@ int st_automap_door_run_of(int area, int block) {
  * the record's bytes 18-22). Those runs hold the doorways, shut and open, and a kind 1 door's shut look is its run's
  * part (objects_update skips its model while it is shut), so they would match any door's model to itself. Off the
  * disc, kept per area and entry. */
-static short wall_share_of[48][240]; /* per mille + 1; 0 not known yet, -1 none */
+static short wall_share_of[48][PORT_OBJECTS_ROOM]; /* per mille + 1; 0 not known yet, -1 none */
 
 int st_automap_door_wall_share(int area, int index) {
     static u8 blocks[0x10000];
@@ -626,17 +634,18 @@ int st_automap_door_wall_share(int area, int index) {
     const u8 *types = NULL, *rec, *all;
     short *s;
 
-    if (area < 0 || area >= 48 || index < 0 || index >= 240 || !st_fdat_ready()) {
+    if (area < 0 || area >= 48 || index < 0 || index >= PORT_OBJECTS_ROOM || !st_fdat_ready()) {
         return -1;
     }
     s = &wall_share_of[area][index];
     if (*s == 0) {
-        int share = -1, size, r, kind;
+        int share = -1, size, count, r, kind;
         unsigned int type;
         u8 parts[256], in_run[512];
 
         *s = -1;
-        if (disc_objects(area, objects, sizeof objects, &all, &types, NULL) != 0) {
+        count = disc_objects(area, objects, sizeof objects, &all, &types, NULL);
+        if (count <= index) {
             return -1;
         }
         rec = all + index * 24;
@@ -646,7 +655,7 @@ int st_automap_door_wall_share(int area, int index) {
             return -1;
         }
         memset(in_run, 0, sizeof in_run);
-        for (r = 0; r < 240; r++) {
+        for (r = 0; r < count; r++) {
             const u8 *d = all + r * 24;
             int k = record_kind(d, types);
             unsigned int a = d[18] | d[19] << 8, b = d[20] | d[21] << 8, n = d[22], j;
@@ -695,7 +704,7 @@ int st_automap_door_wall_share(int area, int index) {
 int st_automap_browse_things(int area, PortAutomapThing *out, int max) {
     PortAutomapAreaState st;
     const u8 *types = NULL, *rec, *items = NULL;
-    int n, k, r, kept = 0;
+    int n, k, r, count, kept = 0;
 
     if (st_automap_area_state(area, &st) != 0) {
         return -1;
@@ -710,28 +719,30 @@ int st_automap_browse_things(int area, PortAutomapThing *out, int max) {
         int door = t.kind == OBJECT_KIND_DOOR || t.kind == OBJECT_KIND_MODEL_DOOR || t.kind == OBJECT_KIND_GATE ||
                    t.kind == OBJECT_KIND_ITEM_GATE || t.kind == OBJECT_KIND_GROUP_GATE;
 
-        if (t.source == PORT_AUTOMAP_THING_OBJECT && bit_of(st.removed, t.index)) {
+        if (t.source == PORT_AUTOMAP_THING_OBJECT && object_was(st.removed, PORT_THING_GONE, area, t.index)) {
             continue;
         }
-        if (door && bit_of(st.unlocked, t.index)) {
+        if (door && object_was(st.unlocked, PORT_THING_UNLOCKED, area, t.index)) {
             t.lock = 255;
         }
-        if (door && bit_of(st.finished, t.index)) {
+        if (door && object_was(st.finished, PORT_THING_FINISHED, area, t.index)) {
             t.state = 255;
         }
         slot_fields(&t, area, 1); /* (a key slot: its item in or not, by the story flag) */
         out[kept++] = t;
     }
     /* the ground items (ground_items_load): the area's 32, resting unless an item the player has already picked up
-     * (the last four always), then the ones gone when he left (area_restore_snapshot). Drops (32-63) are left out */
-    if (disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, &items) != 0) {
+     * (the last four always), and the mods' (from 64), then the ones gone when he left (area_restore_snapshot). Drops (32-63) are left out */
+    if (disc_objects(area, disc_buf, sizeof disc_buf, &rec, &types, &items) < 0) {
         return kept;
     }
-    for (r = 0; r < 32 && kept < max; r++, items += 24) {
+    count = (int)(le32(items - 4) / 24);
+    for (r = 0; r < count && r < GROUND_ITEM_ROOM && kept < max; r++, items += 24) {
         unsigned int id = items[0] | items[1] << 8;
         PortAutomapThing *t;
 
-        if (id == 0xffff || id >= (unsigned int)ITEM_LIMIT || bit_of(&st.items_gone, r)) {
+        if (id == 0xffff || id >= (unsigned int)ITEM_LIMIT || (r < 32 && bit_of(&st.items_gone, r)) ||
+            port_thing_state(PORT_THING_ITEM, area, r) != 0) {
             continue;
         }
         if (r < 28 && ITEM_IS_GEAR(id) && (vis_table_c.collected_bits[id / 32] & (1u << (id % 32)))) {
@@ -740,7 +751,7 @@ int st_automap_browse_things(int area, PortAutomapThing *out, int max) {
         t = &out[kept++];
         memset(t, 0, sizeof *t);
         t->source = PORT_AUTOMAP_THING_ITEM;
-        t->index = (unsigned char)r;
+        t->index = (unsigned short)r;
         t->link = -1;
         t->kind = (unsigned short)id;
         t->x = (items[4] << 12) + (s16)(items[8] | items[9] << 8);

@@ -390,9 +390,12 @@ void keep_new_creatures(std::size_t mod, int area, const std::vector<port::area:
 }
 
 void name_things(std::size_t mod, int area, const std::vector<port::area::Placed> &placed) {
+    constexpr std::array<std::pair<std::string_view, PortThingKind>, PORT_THING_KINDS> kPlaced = {
+        {{"creatures", PORT_THING_CREATURE}, {"objects", PORT_THING_OBJECT}, {"items", PORT_THING_ITEM}}};
     for (const auto &[list, number, id] : placed) {
-        if (list == "creatures") {
-            name_thing(PORT_THING_CREATURE, area, number, loaded().mods[mod].id, id);
+        const auto *kind = std::ranges::find(kPlaced, list, &std::pair<std::string_view, PortThingKind>::first);
+        if (kind != kPlaced.end()) {
+            name_thing(kind->second, area, number, loaded().mods[mod].id, id);
         }
     }
 }

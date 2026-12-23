@@ -108,14 +108,16 @@ void changing() {
                     "item_types": {"5": {"bonus_kind_0": 3, "bonus_amount_0": 9, "weight": 500}}},
         "added": {"objects": [{"copy_of": 0, "position": [262144, 262144, 262200], "behaviour": "a.gd"}]}})");
     CHECK(made.read && made.problems.empty());
-    CHECK(made.behaviours.size() == 1 && made.behaviours[0].list == "objects" && made.behaviours[0].number == 1 &&
+    CHECK(made.behaviours.size() == 1 && made.behaviours[0].list == "objects" && made.behaviours[0].number == 240 &&
           made.behaviours[0].script == "a.gd"); // (the place the new one was given)
     CHECK(value(area, "creatures", 0, "block") == 2 && value(area, "creatures", 0, "drop_items", 1) == 2);
     CHECK(value(area, "item_types", 5, "bonus_kind_0") == 3 && value(area, "item_types", 5, "bonus_amount_0") == 9);
-    CHECK(value(area, "objects", 1, "type") == 38 && value(area, "objects", 1, "offset", 2) == 56);
+    CHECK(value(area, "objects", 240, "type") == 38 && value(area, "objects", 240, "offset", 2) == 56);
+    CHECK(area.is_free(list_of("objects"), 1)); // (the disc's places are not given: its own scenes use them)
 
     made = apply(R"({"format": 1, "removed": {"objects": [0]}, "added": {"objects": [{"copy_of": 0}]}})");
-    CHECK(made.read && made.problems.empty() && value(area, "objects", 0, "type") == 38); // (a copy of the one taken away, in its place)
+    CHECK(made.read && made.problems.empty() && area.is_free(list_of("objects"), 0));
+    CHECK(value(area, "objects", 241, "type") == 38); // (a copy of the one taken away)
 
     // each of these is left out and said, and the rest is still made
     made = apply(R"({"format": 1,
@@ -137,7 +139,18 @@ void changing() {
     made = apply(many + "]}}");
     CHECK(made.problems.size() == 1 && made.placed.size() == 192 && made.placed[5].number == 69 && made.placed[5].id == "#5");
     CHECK(area.count(list_of("creatures")) == 256 && !area.is_free(list_of("creatures"), 255) && area.is_free(list_of("creatures"), 1));
-    CHECK(value(area, "objects", 0, "type") == 38 && value(area, "objects", 1, "type") == 38); // (what comes after it is as it was)
+    CHECK(value(area, "objects", 240, "type") == 38 && value(area, "objects", 241, "type") == 38); // (what comes after it is as it was)
+
+    // Items go on after those that are dropped in play, whose places the list then has too, empty
+    many = R"({"format": 1, "added": {"items": [{"item": 5, "position": [262144, 262144, 262144]})";
+    for (int i = 0; i < 180; i++) {
+        many += R"(,{"item": 6, "position": [262144, 262144, 262200]})";
+    }
+    made = apply(many + "]}}");
+    CHECK(made.problems.size() == 1 && made.placed.size() == 176 && made.placed[0].number == 64 && made.placed[175].number == 239);
+    CHECK(area.count(list_of("items")) == 240 && area.is_free(list_of("items"), 40) && value(area, "items", 239, "item") == 6);
+    CHECK(value(area, "items", 239, "offset", 2) == 56 && value(area, "objects", 241, "type") == 38);
+    CHECK(area.count(list_of("objects")) == 351); // (as many as the disc's bytes had room for)
 }
 
 // New kinds of item: they are made in the order they are written, and every place that holds an item's number takes a name
@@ -221,7 +234,7 @@ void beginning() {
     CHECK(value(area, "creatures", 7, "block") == 1 && value(area, "creatures", 7, "drop_items", 2) == 0xFFFF);
     CHECK(area.is_free(list_of("creatures"), 8));
     CHECK(value(area, "items", 2, "item") == 70 && value(area, "items", 2, "rotation", 1) == 0);
-    CHECK(value(area, "objects", 1, "type") == 5 && value(area, "objects", 1, "params", 7) == 0 && value(area, "objects", 1, "block") == 2);
+    CHECK(value(area, "objects", 240, "type") == 5 && value(area, "objects", 240, "params", 7) == 0 && value(area, "objects", 240, "block") == 2);
 }
 
 void copying() {

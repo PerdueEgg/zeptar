@@ -59,14 +59,14 @@ constexpr Field kMagicFields[] = {
     {"hit_effect", 0x16, Type::u16},
 };
 
-// Room: the game keeps items 28 to 31 for its scenes; a mod's creatures come after the disc's 64, whose numbers say what
-// they are (port/include/port/area_room.h)
+// Room: a mod's creatures, objects and items come after the disc's, whose numbers the game's own scenes go by, and the
+// items after those that are dropped in play (port/include/port/area_room.h)
 constexpr List kLists[] = {
     {"blocks", File::blocks, 0, 12, 512, 0, Placing::block, kBlockFields},
     {"creature_types", File::tables, 0, 192, 16, 0, Placing::none, kCreatureTypeFields},
     {"creatures", File::tables, 1, 24, 64, PORT_CREATURES_ROOM, Placing::home, kCreatureFields, PORT_CREATURE_FILE_BYTES},
-    {"objects", File::tables, 3, 24, 240, 240, Placing::cell, kObjectFields},
-    {"items", File::tables, 4, 24, 32, 28, Placing::cell, kItemFields},
+    {"objects", File::tables, 3, 24, PORT_OBJECTS_DISC, PORT_OBJECTS_ROOM, Placing::cell, kObjectFields, PORT_OBJECT_FILE_BYTES},
+    {"items", File::tables, 4, 24, 32, PORT_GROUND_ITEMS_ROOM, Placing::cell, kItemFields, 32 * 24, PORT_GROUND_ITEMS_DISC},
     {"object_types", File::shared, 0, 24, 300, 0, Placing::none, kObjectTypeFields},
     {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields, 13824},
     {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields}, // the player's, bows' shots, creatures' attacks

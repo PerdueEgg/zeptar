@@ -209,11 +209,11 @@ static struct {
         u32 dist_sq;
         s32 dist_xz;
         u8 drawn, flags, draw_flags;
-    } object[240];
+    } object[OBJECT_ROOM];
     struct {
         s32 dist_xz;
         u8 draw_flags;
-    } item[64];
+    } item[GROUND_ITEM_ROOM];
     u16 creature_count, object_count, item_count;
 } kept;
 
@@ -275,13 +275,13 @@ static void keep(void) {
         kept.creature[i].draw_state = e->draw_state;
         kept.creature[i].range_bits = e->status.bytes[2];
     }
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
         const GroundItem *g = &vis_table_c.entries[i];
 
         kept.item[i].dist_xz = g->player_dist_xz;
         kept.item[i].draw_flags = g->draw_flags;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         const AreaObject *e = &vis_table_b.entries[i];
 
         kept.object[i].dist_sq = e->player_dist_sq;
@@ -329,13 +329,13 @@ void st_cinematic_restore(void) {
         e->draw_state = kept.creature[i].draw_state;
         e->status.bytes[2] = kept.creature[i].range_bits;
     }
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
         GroundItem *g = &vis_table_c.entries[i];
 
         g->player_dist_xz = kept.item[i].dist_xz;
         g->draw_flags = kept.item[i].draw_flags;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         AreaObject *e = &vis_table_b.entries[i];
 
         e->player_dist_sq = kept.object[i].dist_sq;
@@ -448,13 +448,13 @@ int st_cinematic_view_begin(unsigned short *ids) {
         distances(&vis_table_a.entries[i].position, &vis_table_a.entries[i].player_dist_sq,
             &vis_table_a.entries[i].player_dist_xz);
     }
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
         u32 sq;
 
         distances(&vis_table_c.entries[i].position, &sq, &vis_table_c.entries[i].player_dist_xz);
         vis_table_c.entries[i].draw_flags &= 0x7f;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         distances(&vis_table_b.entries[i].position, &vis_table_b.entries[i].player_dist_sq,
             &vis_table_b.entries[i].player_dist_xz);
     }
