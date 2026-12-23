@@ -79,6 +79,7 @@ struct Placed {
 struct Disc {
     const Area &here;
     std::function<std::optional<Area>(int area)> other; // another area; nullopt, or no function: there is none
+    std::function<std::optional<Area>(std::string_view piece)> piece = {}; // the same of a map that is a mod's: only its blocks
 };
 // An area a warp can lead to, and where one comes into it, if it says
 struct Entrance {
@@ -93,6 +94,13 @@ struct NewKinds {
     std::function<std::optional<Entrance>(std::string_view name)> area; // (a name may be a number, "17")
     std::function<int(int type)> object_kind; // the "kind" of a type of object, which is in the lists all areas share
 };
+// A block that is a part of another map, whose number is that map's still
+struct Brought {
+    int block;
+    int area;          // the disc's; -1: the piece's
+    std::string piece; // "pieces/hall", as in the file
+    int part;
+};
 struct Changed {
     bool read = false;                 // false: it is not a file of changes
     std::vector<std::string> problems; // a line for each change that cannot be made and is left out
@@ -105,9 +113,14 @@ struct Changed {
     std::vector<Tinted> tinted;
     std::vector<MadeType> made_types;
     std::vector<Placed> placed;
+    std::vector<Brought> brought;
     std::vector<Picked> picked;
     std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
+
+// Things whose block was there in `before` and is no more get another where they stand. Creatures with none under them are
+// taken away: their numbers.
+std::vector<int> settle(Area &area, const Area &before);
 
 Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::string_view json);
 

@@ -14,6 +14,8 @@
 namespace port::area {
 
 inline constexpr int kAreas = 48; // on the disc, with the numbers it has none for
+// The record of a block that is not there
+inline constexpr std::array<std::uint8_t, 12> kNoBlock = {0, 0xFF, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0};
 inline constexpr int kUnitsPerCell = 4096; // the player's eyes are 1600 over the floor; y grows downward
 
 enum class File : std::uint8_t { blocks, tables, shared }; // members area*10+1, area*10+3 and 480 of COM\FDAT.T
@@ -65,6 +67,8 @@ public:
 
     bool has(const List &list) const { return !files_[static_cast<std::size_t>(list.file)].empty(); }
     const std::vector<std::uint8_t> &bytes(File file) const { return files_[static_cast<std::size_t>(file)]; }
+    // The blocks as others, as many bytes
+    void put_blocks(std::span<const std::uint8_t> blocks);
 
     // How many records there are
     int count(const List &list) const;

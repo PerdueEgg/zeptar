@@ -342,4 +342,51 @@ std::string AddedTextures::add_creature(std::span<const std::span<std::uint8_t>>
     return "";
 }
 
+std::string AddedTextures::add_map(const std::string &map, std::span<std::uint8_t> model, std::span<const area::AreaMap::Face> faces,
+                                   std::span<const std::uint16_t> video) {
+    constexpr unsigned kWhichPage = 0x1F, kDepth = 0x180, kDirect = 0x100;
+    constexpr int kFewColours = 16;
+    if (video.size() < static_cast<std::size_t>(kMemoryWidth) * kBankHeight) {
+        return "it has no pictures";
+    }
+    // (a place of the PlayStation's memory to one here; what lies past its end begins again at its left)
+    const auto copy = [&](int x, int y, int width, int height, const Place &to) {
+        for (int i = 0; i < width * height; i++) {
+            const int from_x = (x + i % width) % kMemoryWidth, from_y = (y + i / width) % kBankHeight;
+            memory_[static_cast<std::size_t>(to.y + i / width) * kMemoryWidth + static_cast<std::size_t>(to.x + i % width)] =
+                video[static_cast<std::size_t>(from_y) * kMemoryWidth + static_cast<std::size_t>(from_x)];
+        }
+    };
+    for (const auto &[at, corners] : faces) {
+        const unsigned page = half_at(model, at + 6), colours = half_at(model, at + 2);
+        if ((page & kAddedPage) != 0) {
+            continue; // (placed already)
+        }
+        if ((page & kDepth) >= kDirect) {
+            return "it has a picture without a palette";
+        }
+        const bool is_wide = (page & kDepth) != 0;
+        const auto [where, is_new] = map_pages_.try_emplace({map, page & (kWhichPage | kDepth)});
+        if (is_new) {
+            const int width = is_wide ? kWidest : kPageWidth;
+            if (!take(width, kPageHeight, where->second)) {
+                map_pages_.erase(where);
+                return kNoRoom;
+            }
+            copy(static_cast<int>(page & 15) * kPageWidth, static_cast<int>(page >> 4 & 1) * kPageHeight, width, kPageHeight, where->second);
+        }
+        const auto [palette, is_new_palette] = map_palettes_.try_emplace({map, colours << 1 | (is_wide ? 1U : 0U)});
+        if (is_new_palette) {
+            if (!take_palette(palette->second)) {
+                map_palettes_.erase(palette);
+                return kNoRoom;
+            }
+            copy(static_cast<int>(colours & 63) * 16, static_cast<int>(colours >> 6), is_wide ? kColours : kFewColours, 1, palette->second);
+        }
+        put_half(model, at + 2, palette_word(palette->second.x, palette->second.y));
+        put_half(model, at + 6, page_word(where->second.x, where->second.y) | (page & kKept));
+    }
+    return "";
+}
+
 } // namespace port::mods

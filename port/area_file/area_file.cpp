@@ -62,7 +62,7 @@ constexpr Field kMagicFields[] = {
 // Room: a mod's creatures, objects and items come after the disc's, whose numbers the game's own scenes go by, and the
 // items after those that are dropped in play (port/include/port/area_room.h)
 constexpr List kLists[] = {
-    {"blocks", File::blocks, 0, 12, 512, 0, Placing::block, kBlockFields},
+    {"blocks", File::blocks, 0, 12, 512, 512, Placing::block, kBlockFields},
     {"creature_types", File::tables, 0, 192, 16, 0, Placing::none, kCreatureTypeFields},
     {"creatures", File::tables, 1, 24, 64, PORT_CREATURES_ROOM, Placing::home, kCreatureFields, PORT_CREATURE_FILE_BYTES},
     {"objects", File::tables, 3, 24, PORT_OBJECTS_DISC, PORT_OBJECTS_ROOM, Placing::cell, kObjectFields, PORT_OBJECT_FILE_BYTES},
@@ -306,9 +306,16 @@ bool Area::is_free(const List &list, int index) const {
 }
 
 void Area::remove(const List &list, int index) {
-    if (list.placing != Placing::none) {
+    if (list.placing == Placing::block) {
+        std::ranges::copy(kNoBlock, record(list, index).begin());
+    } else if (list.placing != Placing::none) {
         std::ranges::fill(record(list, index), std::uint8_t{0xFF});
     }
+}
+
+void Area::put_blocks(std::span<const std::uint8_t> blocks) {
+    std::vector<std::uint8_t> &ours = file_of(kBlocks);
+    std::ranges::copy(blocks.first(std::min(blocks.size(), ours.size())), ours.begin());
 }
 
 void Area::begin(const List &list, int index) {
@@ -497,8 +504,8 @@ int Area::block_at(const Position &at, int now) const {
 }
 
 bool Area::move(const List &list, int index, const Position &to) {
-    constexpr int kWorld = 256 * kUnitsPerCell;
-    if (list.placing == Placing::none || std::ranges::any_of(to, [](int v) { return v < 0 || v >= kWorld; })) {
+    const int world = (list.placing == Placing::block ? 128 : 256) * kUnitsPerCell; // (blocks are looked for in so many cells)
+    if (list.placing == Placing::none || std::ranges::any_of(to, [world](int v) { return v < 0 || v >= world; })) {
         return false;
     }
     if (list.placing == Placing::block) {

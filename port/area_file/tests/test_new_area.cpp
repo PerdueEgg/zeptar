@@ -1,6 +1,7 @@
 // port/area_file/new_area.hpp: what is made for an area the disc does not have, what a mod says of one, and maps whose
 // files lead outside themselves.
 #include "../new_area.hpp"
+#include "../area_map.hpp"
 
 #include <cstdio>
 #include <initializer_list>

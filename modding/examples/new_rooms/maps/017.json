@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "area": 17,
+  "removed": {"blocks": [134]},
+  "added": {
+    "blocks": [
+      {"copy_of": 46, "position": [319488, 262144, 253952], "turn": 3},
+      {"copy_of": 46, "position": [319488, 262144, 249856], "turn": 1},
+      {"copy_of": 45, "position": [315392, 262144, 249856], "turn": 2},
+      {"copy_of": 45, "position": [323584, 262144, 249856], "turn": 1},
+      {"copy_of": 133, "position": [315392, 262144, 245760], "turn": 3},
+      {"copy_of": 131, "position": [319488, 262144, 245760], "turn": 0},
+      {"copy_of": 133, "position": [323584, 262144, 245760], "turn": 1},
+      {"copy_of": 45, "position": [315392, 262144, 241664], "turn": 3},
+      {"copy_of": 133, "position": [319488, 262144, 241664], "turn": 0},
+      {"copy_of": 45, "position": [323584, 262144, 241664], "turn": 0}
+    ],
+    "items": [{"item": 266, "id": "hidden", "position": [319488, 262144, 245760]}]
+  }
+}

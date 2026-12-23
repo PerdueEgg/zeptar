@@ -207,6 +207,28 @@ class Runs:
         if not (red > 1.5 and blue < 1.0):
             self.problems.append(f"lights: the place has {red:.2f} of its red and {blue:.2f} of its blue")
 
+    def rooms(self) -> None:
+        """A door where area 17 has a wall, walked through into the room behind it; then a block of another area and a file's
+        map to stand on, where the disc has nothing"""
+        keys = self.work / "rooms_keys.txt"
+        keys.write_text("200 key down W\n")
+        examples = HERE.parent.parent / "modding/examples"
+        mods = self.work / "rooms_mods"
+        shutil.copytree(examples / "new_rooms", mods / "rooms")
+        walk = ["--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:2048,640:report", "--kbm-events", str(keys), "--invincible", "--max-vblanks", "650"]
+        log = self.run("rooms", mods, [], *walk)
+        self.look("rooms", log, [r"viewer 319488 260544 242\d\d\d "], [r"\[mods\]   "])
+        self.look("rooms_none", self.run("rooms_none", "none", [], *walk), [r"viewer 319488 260544 25\d\d\d\d "])
+        more = mods / "more"
+        shutil.copytree(examples / "new_areas/areas/sunken_hall", more / "pieces/hall")
+        (more / "maps").mkdir()
+        (more / "mod.json").write_text('{"game": "zeptar"}')
+        (more / "maps/017.json").write_text(json.dumps({"format": 1, "area": 17, "pieces": [{"files": "pieces/hall", "position": [319488, 262144, 196608]}],
+                                                        "added": {"blocks": [{"copy_of": 131, "from_area": 17, "position": [360448, 262144, 196608]}]}}))
+        for name, place in (("hall", "319488:260544:196608"), ("block", "360448:260544:196608")):
+            log = self.run(f"rooms_{name}", mods, [], "--auto-key-test", f"50:flag:14,60:warp:17:{place}:2048,440:report", "--max-vblanks", "450")
+            self.look(f"rooms_{name}", log, [rf"viewer {place.replace(':', ' ')} "], [r"\[mods\]   "])
+
     def things(self) -> None:
         """Items of a mod's own: given, worn, used and saved by name. The save is loaded with the same mods, after another
         mod has taken the first numbers, and without the mod; what that saves again still has them."""
@@ -392,7 +414,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.lights, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

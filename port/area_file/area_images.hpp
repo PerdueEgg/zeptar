@@ -30,6 +30,8 @@ public:
     void load_tims(std::span<const std::uint8_t> file);
     // `page` and `clut`: a face's texture page and palette words. A page without a palette gives an empty picture.
     Picture picture(int page, int clut, const Box &box) const;
+    // All of it, 1024 a row
+    std::span<const std::uint16_t> words() const { return words_; }
     // Whether anything was put where a face has its palette
     bool has_palette(int clut) const;
 

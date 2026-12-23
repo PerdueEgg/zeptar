@@ -13,8 +13,6 @@
 
 namespace port::area {
 
-// The room the game's program is given for an area's two models (CMakeLists.txt has the same numbers for it)
-inline constexpr std::size_t kMostDrawnBytes = 0x80000, kMostWalkedBytes = 0x20000;
 inline constexpr int kMostNewArea = 41; // the menus have a place for the names of areas up to this one
 
 // "new_area" in a mod's maps/007.json, every part of which may be left out
@@ -34,12 +32,8 @@ NewArea read_new_area(std::string_view json, std::vector<std::string> &problems)
 // The area's lists with nothing in them (area*10+3), and a title picture of nothing (area*10)
 std::vector<std::uint8_t> empty_tables();
 std::vector<std::uint8_t> empty_title();
-
-struct MapFiles {
-    std::span<const std::uint8_t> blocks, drawn, walked; // area*10+1, +4 and +5
-};
-// What would lead the game outside the files, "" nothing
-std::string map_problem(const MapFiles &map);
+// A map with nothing in it, for blocks to be put in: area*10+1, +4, +5 and +6
+std::array<std::vector<std::uint8_t>, 4> empty_map();
 
 } // namespace port::area
 

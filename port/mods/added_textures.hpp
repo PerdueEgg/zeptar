@@ -10,9 +10,13 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "../area_file/area_map.hpp"
 
 namespace port::mods {
 
@@ -35,6 +39,11 @@ public:
     // The same for a creature of the disc's: all the pictures of its file, and its models, whose faces say where on the
     // PlayStation those lie. Empty models are passed over.
     std::string add_creature(std::span<const std::span<std::uint8_t>> models, std::span<const std::uint8_t> pictures);
+
+    // The same for part of a map: `faces` of its drawn model, which show pictures from `video`, the PlayStation's memory as the
+    // map has it. `map` is what the map is called: what was placed for it before is used again.
+    std::string add_map(const std::string &map, std::span<std::uint8_t> model, std::span<const area::AreaMap::Face> faces,
+                        std::span<const std::uint16_t> video);
 
     // The whole memory, kMemoryWidth * kMemoryHeight
     std::span<const std::uint16_t> memory() const { return memory_; }
@@ -67,6 +76,7 @@ private:
 
     std::vector<std::uint16_t> memory_;
     std::vector<Placed> placed_;
+    std::map<std::pair<std::string, unsigned>, Place> map_pages_, map_palettes_; // by the map's name and the face's word
     std::array<std::array<bool, kColumns>, kRows> taken_{};
     Place palette_strip_{}; // kCellHeight palettes, one a row
     int strip_used_ = kCellHeight;

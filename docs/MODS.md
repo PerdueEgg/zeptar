@@ -259,6 +259,33 @@ parts of it off in `maps/017.json`, and its scripts can do something else instea
 
 Doors, shops and warps that all areas have are not among them. Some scenes are needed to go on with the story: try what comes after.
 
+### The map
+
+An area's map is up to 512 blocks, each 4096 units wide and deep. A mod can take out, move, turn and add them, in the disc's areas too:
+
+```json
+{"format": 1, "area": 17,
+ "removed": {"blocks": [134]},
+ "changed": {"blocks": {"120": {"turn": 3}}},
+ "added": {"blocks": [{"copy_of": 46, "position": [319488, 262144, 253952], "turn": 3},
+                      {"copy_of": 12, "from_area": 10, "position": [319488, 262144, 249856]}]},
+ "pieces": [{"files": "pieces/hall", "position": [319488, 262144, 196608]}]}
+```
+
+- `position` is the middle of the block's floor. It goes to the nearest whole cell (4096 units), its height to steps of 128. `turn` is in quarters.
+- A new block is a copy of one of the area's, or, with `from_area`, of another of the disc's areas. Its shape and pictures come with
+  it from the player's own disc.
+- `pieces` are maps of the mod's own: a folder in the mod with the four files of one, as a new area has ("New areas"), put with its middle
+  at `position`. Verdot makes them from glTF files.
+- The game works out what is walked on and seen from where a block now is. Where there would be more than 271 points to walk on round one
+  place, a block is left out, with a line in the log; where more than 250 blocks would be seen, the furthest are not.
+- An area has room for 256 shapes, 512 KB drawn and 128 KB walked on. The pictures lie in the port's own memory and take none of the area's.
+- What stood on a block that is gone gets the nearest block under it. A creature with none is taken away.
+- Of several mods that change one area's blocks, all the changes are made.
+- An area of the mod's own needs no map files: without them it is empty, and all of its map can be such blocks and pieces.
+
+`modding/examples/new_rooms` is a door in a wall of area 17 and a room behind it.
+
 ### Light
 
 `lighting` in the file of any area, the disc's or a mod's own, says how much there is of the light it has:
@@ -300,7 +327,8 @@ areas/sunken_hall/area.json
 - The game gives it a number at every start, which is another when other mods are on: `game.area_number(name)` and
   `game.area_key(number)`. Saves keep the name, with what was taken, opened, killed and seen of the map there. A save made in an
   area that is not there any more goes on at the last save point.
-- The four files of the map are needed. They are checked before the game sees them; an area whose map is damaged is left out.
+- The four files of the map go together. They are checked before the game sees them; an area whose map is damaged is left out. Without
+  any, its map is what "The map" above puts there.
 - `light` is `tower`, `cave` or `fire`; `sounds` and `music` are the areas of the disc they are taken from.
 - `light_percent` and `sight_percent` may stand here too; `lighting` ("Light", above) has them and more.
 - The picture shown as the player comes in is 256 by 256 pixels, 16 colours, added to the scene. Verdot makes it from `title_file`.

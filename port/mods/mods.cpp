@@ -27,6 +27,8 @@
 #include <vector>
 
 #include "../area_file/area_changes.hpp"
+#include "../area_file/area_images.hpp"
+#include "../area_file/area_map.hpp"
 #include "../area_file/new_area.hpp"
 #include "../platform/data_dir.h"
 #include "../render/vram_store.h"
@@ -88,6 +90,12 @@ struct Loaded {
         int from_area, from;
     };
     std::vector<CreatureThere> creatures_there;
+    // The areas whose blocks the mods change: as they were, and which are of other maps, with the mod whose they are
+    struct Reshaped {
+        std::vector<std::uint8_t> before;
+        std::vector<std::pair<std::size_t, port::area::Brought>> brought;
+    };
+    std::map<int, Reshaped> reshaped;
     std::map<int, AreaLight> lights; // by area: the last mod's that says one
     std::optional<NewGame> new_game; // the last mod's that has one
     std::uint64_t fingerprint = 0;
@@ -509,6 +517,22 @@ void take_light(std::size_t mod, int area, const std::string &start, std::string
     }
 }
 
+// A map of a mod's to be put in an area: a folder in the mod with the files of one
+constexpr std::array<const char *, 4> kPieceFiles = {"blocks.bin", "drawn.bin", "walked.bin", "pictures.bin"};
+constexpr std::array<int, 4> kMapParts = {1, 4, 5, 6}; // the same as an area's files: area*10 and so many
+
+std::optional<fs::path> piece_folder(std::size_t mod, std::string_view piece) {
+    const fs::path path(piece);
+    const bool is_inside = !piece.empty() && path.is_relative() && std::ranges::none_of(path, [](const fs::path &part) { return part == ".."; });
+    return is_inside ? std::optional(loaded().mods[mod].folder / path) : std::nullopt;
+}
+
+std::optional<port::area::Area> open_piece(std::size_t mod, std::string_view piece) {
+    const auto folder = piece_folder(mod, piece);
+    auto blocks = folder ? read_file(*folder / kPieceFiles[0], kMostMemberBytes) : std::nullopt;
+    return blocks ? port::area::Area::open(std::move(*blocks), port::area::empty_tables(), {}) : std::nullopt;
+}
+
 // `number`: the area, -1 the shared lists
 void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owners &owners) {
     using port::area::File;
@@ -527,7 +551,8 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     }
     const auto before = *area;
     const auto changed = port::area::apply_changes(
-        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, new_kinds_for(mod, number),
+        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }, [mod](std::string_view piece) { return open_piece(mod, piece); }},
+        new_kinds_for(mod, number),
         {reinterpret_cast<const char *>(json->data()), json->size()});
     if (!changed.read) {
         say(mod, name + ": it is not a file of changes");
@@ -535,6 +560,12 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     const std::string start = name + ": ";
     for (const std::string &problem : changed.problems) {
         say(mod, start + problem);
+    }
+    if (area->bytes(File::blocks) != before.bytes(File::blocks)) {
+        auto &reshaped = loaded().reshaped.try_emplace(number, before.bytes(File::blocks), std::vector<std::pair<std::size_t, port::area::Brought>>()).first->second;
+        for (const port::area::Brought &one : changed.brought) {
+            reshaped.brought.emplace_back(mod, one);
+        }
     }
     port_areas_switch_off(number, changed.events_off);
     if (changed.events_off != 0) { // (an exact state is of a game that ran without them)
@@ -602,10 +633,30 @@ constexpr std::array<AreaFile, 7> kAreaFiles = {{{"title.bin", 0, false}, {"bloc
                                                  {"walked.bin", 5, true}, {"pictures.bin", 6, true}, {"sounds.bin", 7, true},
                                                  {"music.bin", 8, true}}};
 
+// For an area whose map is all blocks and pieces its area.json puts there
+void put_empty_map(std::size_t mod, int number, Owners &owners) {
+    const auto files = port::area::empty_map();
+    for (std::size_t i = 0; i < files.size(); i++) {
+        const int member = number * 10 + kMapParts[i];
+        std::string problem = make_room(kAreaArchive, member);
+        if (problem.empty()) {
+            problem = put_on_disc(kAreaArchive, member, files[i], true);
+        }
+        if (!problem.empty()) {
+            say(mod, new_areas().find(number)->key + " has no map: " + problem);
+            return;
+        }
+        owners.push_back({kAreaArchive, member, mod});
+    }
+}
+
 void put_area_files(std::size_t mod, Owners &owners) {
     for (const fs::path &folder : area_folders(loaded().mods[mod])) {
         const int number = area_in(mod, folder);
         std::error_code error;
+        if (number >= 0 && std::ranges::none_of(kPieceFiles, [&](const char *file) { return fs::exists(folder / file, error); })) {
+            put_empty_map(mod, number, owners);
+        }
         for (const auto &[name, part, has_checksum] : kAreaFiles) {
             if (number < 0 || !fs::exists(folder / name, error)) {
                 continue;
@@ -1200,9 +1251,99 @@ void place_new_creatures(AddedTextures &textures) {
     }
 }
 
+// ---- Areas whose map is changed -------------------------------------------------------------------------------------
+
+// A map parts are taken from
+struct MapSource {
+    std::string name; // of the mods' and the disc's together
+    port::area::AreaMap map;
+    port::area::VideoMemory video;
+};
+
+std::optional<MapSource> open_source(std::size_t mod, const port::area::Brought &one) {
+    std::array<std::vector<std::uint8_t>, 4> files;
+    const auto folder = one.area < 0 ? piece_folder(mod, one.piece) : std::nullopt;
+    for (std::size_t i = 0; i < files.size(); i++) {
+        files[i] = one.area >= 0 ? read_bytes(port_disc_read_original, one.area * 10 + kMapParts[i])
+                   : folder      ? read_file(*folder / kPieceFiles[i], kMostMemberBytes).value_or(std::vector<std::uint8_t>())
+                                 : std::vector<std::uint8_t>();
+    }
+    auto map = port::area::AreaMap::open({files[0], files[1], files[2]});
+    if (!map) {
+        return std::nullopt;
+    }
+    MapSource out{one.area >= 0 ? std::to_string(one.area) : loaded().mods[mod].id + "/" + one.piece, std::move(*map), {}};
+    out.video.load_images(files[3]);
+    return out;
+}
+
+// Gives an area the parts of other maps its blocks are of. What is wrong with each that stays out is said once.
+void bring_parts(int number, const Loaded::Reshaped &reshaped, port::area::AreaMap &map, port::area::Area &area, AddedTextures &textures) {
+    std::map<std::string, std::optional<MapSource>> sources;
+    std::map<std::pair<std::string, int>, int> parts; // of a source -> here, -1: it cannot be
+    const auto &blocks = *port::area::find_list("blocks");
+    for (const auto &[mod, one] : reshaped.brought) {
+        const std::string from = one.area >= 0 ? std::to_string(one.area) : std::to_string(mod) + "/" + one.piece;
+        const auto [source, is_new] = sources.try_emplace(from);
+        if (is_new) {
+            source->second = open_source(mod, one);
+        }
+        const auto [part, is_new_part] = parts.try_emplace({from, one.part}, -1);
+        if (is_new_part) {
+            std::string problem = "its map cannot be read";
+            if (auto &theirs = source->second) {
+                problem = textures.add_map(theirs->name, theirs->map.drawn(), theirs->map.drawn_faces(one.part), theirs->video.words());
+                part->second = problem.empty() ? map.add_part(theirs->map, one.part) : -1;
+                problem = problem.empty() && part->second < 0 ? "the area has no room for more shapes" : problem;
+            }
+            if (!problem.empty()) {
+                say(mod, "area " + area_in_words(number) + ": part " + std::to_string(one.part) + " of " + (one.area >= 0 ? "area " : "") +
+                             (one.area >= 0 ? std::to_string(one.area) : one.piece) + " is left out: " + problem);
+            }
+        }
+        if (part->second < 0) {
+            area.remove(blocks, one.block);
+        } else {
+            area.set(blocks, one.block, *port::area::find_field(blocks, "part"), 0, part->second);
+        }
+    }
+}
+
+void reshape(int number, const Loaded::Reshaped &reshaped, AddedTextures &textures) {
+    using namespace port::area;
+    constexpr int kBlocks = 1, kLists = 3, kDrawn = 4, kWalked = 5;
+    const auto file = [number](int part) { return read_bytes(port_disc_read_member, number * 10 + part); };
+    auto area = open_area(port_disc_read_member, number);
+    const auto files = std::array{file(kBlocks), file(kDrawn), file(kWalked)};
+    auto map = AreaMap::open({files[0], files[1], files[2]});
+    if (!area || !map) {
+        port_log("[mods] area %s keeps its shape: its map is damaged\n", area_in_words(number).c_str());
+        return;
+    }
+    const Area before = *area;
+    bring_parts(number, reshaped, *map, *area, textures);
+    map->put_blocks(area->bytes(File::blocks));
+    for (const int block : map->connect(reshaped.before)) {
+        port_log("[mods] area %s: block %d is left out: there is too much to walk on round it\n", area_in_words(number).c_str(), block);
+    }
+    area->put_blocks(map->files().blocks);
+    for (const int creature : settle(*area, before)) {
+        port_log("[mods] area %s: creature %d is taken away: nothing is left under it\n", area_in_words(number).c_str(), creature);
+    }
+    for (const auto &[part, bytes] : {std::pair{kBlocks, map->files().blocks}, {kDrawn, map->files().drawn}, {kWalked, map->files().walked},
+                                      {kLists, std::span<const std::uint8_t>(area->bytes(File::tables))}}) {
+        if (const std::string problem = put_on_disc(kAreaArchive, number * 10 + part, bytes, true); !problem.empty()) {
+            port_log("[mods] area %s: its map is not all changed: %s\n", area_in_words(number).c_str(), problem.c_str());
+        }
+    }
+}
+
 // Pictures of the mods' own models that ask for it, and those of new items, are put in the port's memory
 void place_pictures(const Owners &owners) {
     AddedTextures textures;
+    for (const auto &[number, reshaped] : loaded().reshaped) {
+        reshape(number, reshaped, textures);
+    }
     for (const auto &[archive, member, mod] : owners) {
         const auto files = std::ranges::find_if(kModelFiles, [&archive = archive](const ModelFiles &one) { return archive.starts_with(one.archive); });
         if (files == kModelFiles.end() || member % files->each != files->picture) {

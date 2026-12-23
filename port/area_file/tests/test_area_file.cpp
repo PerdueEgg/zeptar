@@ -123,8 +123,8 @@ void changing() {
     made = apply(R"({"format": 1,
         "changed": {"creatures": {"99": {}, "0x": {}, "0": {"facing": 70000, "nothing": 1, "position": [1, 2], "type": 1.5,
                                   "drop_items": [1], "spawn_cost": 7}}, "nowhere": {}, "blocks": {"1": {"behaviour": "a.gd"}}},
-        "removed": {"blocks": [1], "creatures": [64, "a"]},
-        "added": {"creatures": [{"copy_of": 70}], "items": [{}], "blocks": [{"copy_of": 1}]}})");
+        "removed": {"blocks": [512], "creatures": [64, "a"]},
+        "added": {"creatures": [{"copy_of": 70}], "items": [{}], "blocks": [{"copy_of": 512}]}})");
     CHECK(made.read && made.problems.size() == 15 && made.behaviours.empty() && value(area, "creatures", 0, "spawn_cost") == 7);
     for (const char *wrong : {"", "[]", "{}", "{\"format\": 2}", "{\"format\": 1"}) {
         CHECK(!apply(wrong).read);

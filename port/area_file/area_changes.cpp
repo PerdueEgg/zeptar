@@ -98,7 +98,7 @@ public:
         const cJSON *number = nullptr;
         cJSON_ArrayForEach(number, numbers) {
             const auto index = whole(number);
-            if (!index || *index < 0 || *index >= list.count || list.placing == Placing::none || list.placing == Placing::block) {
+            if (!index || *index < 0 || *index >= list.count || list.placing == Placing::none) {
                 say(list, -1, "one that cannot be removed");
                 continue;
             }
@@ -111,6 +111,10 @@ public:
         int place = 0;
         cJSON_ArrayForEach(record, records) {
             const std::string other_name = "#" + std::to_string(place++);
+            if (list.placing == Placing::block && member(record, "from_area") != nullptr) {
+                bring_block(list, record);
+                continue;
+            }
             const auto from = whole(member(record, "copy_of")).value_or(-1);
             const bool can_copy = from >= 0 && from < list.count && !disc_.here.is_free(list, static_cast<int>(from));
             const bool is_plain = member(record, "copy_of") == nullptr && is_whole(list, record);
@@ -131,6 +135,41 @@ public:
             fill(list, index, record);
             const cJSON *id = member(record, "id");
             out_.placed.push_back({list.name, index, cJSON_IsString(id) ? id->valuestring : other_name});
+        }
+    }
+
+    // Maps of the mod's own: all their blocks, moved so that their middle is at "position"
+    void add_pieces(const List &blocks, const cJSON *pieces) {
+        constexpr int kMiddle = 64 * kUnitsPerCell; // (where a map's own file has its origin)
+        const Field &part = *find_field(blocks, "part");
+        const cJSON *given = nullptr;
+        cJSON_ArrayForEach(given, pieces) {
+            const cJSON *files = member(given, "files");
+            const std::string name = cJSON_IsString(files) ? files->valuestring : "";
+            const auto at = position_in(member(given, "position"));
+            const auto piece = at && disc_.piece ? disc_.piece(name) : std::nullopt;
+            if (!piece) {
+                out_.problems.push_back("pieces: \"" + name + "\" is left out: " + (at ? "it has no map that can be read" : "it has no position"));
+                continue;
+            }
+            for (int block = 0; block < blocks.count; block++) {
+                if (piece->is_free(blocks, block)) {
+                    continue;
+                }
+                const int index = free_place(blocks);
+                if (index < 0) {
+                    out_.problems.push_back("pieces: \"" + name + "\" is not all there: the area has no room for more blocks");
+                    break;
+                }
+                area_.copy(blocks, *piece, block, index);
+                const Position from = piece->position(blocks, block).value_or(Position{});
+                if (!area_.move(blocks, index, {from[0] + (*at)[0] - kMiddle, from[1] + (*at)[1] - kMiddle, from[2] + (*at)[2] - kMiddle})) {
+                    area_.remove(blocks, index);
+                    out_.problems.push_back("pieces: \"" + name + "\" reaches out of the world");
+                    break;
+                }
+                out_.brought.push_back({index, -1, name, static_cast<int>(piece->get(blocks, block, part))});
+            }
         }
     }
 
@@ -173,6 +212,40 @@ public:
     }
 
 private:
+    static std::optional<Position> position_in(const cJSON *value) {
+        Position out{};
+        for (int axis = 0; axis < 3; axis++) {
+            const auto one = whole(cJSON_GetArrayItem(value, axis));
+            constexpr long long kWorld = 256LL * kUnitsPerCell;
+            if (!one || *one < 0 || *one >= kWorld) {
+                return std::nullopt;
+            }
+            out[static_cast<std::size_t>(axis)] = static_cast<int>(*one);
+        }
+        return cJSON_GetArraySize(value) == 3 ? std::optional(out) : std::nullopt;
+    }
+
+    // A block of another of the disc's areas
+    void bring_block(const List &blocks, const cJSON *record) {
+        const auto number = whole(member(record, "from_area")), from = whole(member(record, "copy_of"));
+        const bool can_be = number && *number >= 0 && *number < kAreas && from && *from >= 0 && *from < blocks.count && disc_.other;
+        const auto other = can_be ? disc_.other(static_cast<int>(*number)) : std::nullopt;
+        if (!other || other->is_free(blocks, static_cast<int>(*from))) {
+            say(blocks, -1, "a new one is a copy of none");
+            return;
+        }
+        const int index = free_place(blocks);
+        if (index < 0) {
+            say(blocks, -1, "there is no room for another");
+            return;
+        }
+        area_.copy(blocks, *other, static_cast<int>(*from), index);
+        const Field &part = *find_field(blocks, "part");
+        const int theirs = static_cast<int>(area_.get(blocks, index, part));
+        fill(blocks, index, record);
+        out_.brought.push_back({index, static_cast<int>(*number), "", theirs});
+    }
+
     // For one more, -1: none. In a list that can grow it is after all the disc's, whose numbers mean something to the game
     int free_place(const List &list) {
         const bool grows = list.disc_bytes != 0;
@@ -589,6 +662,27 @@ std::vector<NewKind> new_kinds(std::string_view json, std::string_view list) {
 // Kinds a mod gives a name and has in the lists all areas share
 static bool can_be_new(const List &list) { return list.name == std::string_view("item_types") || list.name == std::string_view("magic"); }
 
+std::vector<int> settle(Area &area, const Area &before) {
+    std::vector<int> out;
+    const List &blocks = *find_list("blocks");
+    for (const List &list : lists()) {
+        const Field *block = find_field(list, "block");
+        for (int i = 0; block != nullptr && area.has(list) && i < area.count(list) && i < before.count(list); i++) {
+            const auto now = area.get(list, i, *block);
+            if (area.is_free(list, i) || before.is_free(list, i) || now >= blocks.count || !area.is_free(blocks, static_cast<int>(now)) ||
+                before.is_free(blocks, static_cast<int>(now))) {
+                continue;
+            }
+            const auto stood = before.position(list, i);
+            if (!(stood && area.move(list, i, *stood)) && list.placing == Placing::home) {
+                area.remove(list, i);
+                out.push_back(i);
+            }
+        }
+    }
+    return out;
+}
+
 Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::string_view json) {
     Changed out;
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
@@ -601,6 +695,17 @@ Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::
     // before what is changed of any)
     const std::pair<const char *, void (Changes::*)(const List &, const cJSON *)> steps[] = {
         {"new", &Changes::make}, {"changed", &Changes::change}, {"removed", &Changes::remove}, {"added", &Changes::add}};
+    const List &blocks = *find_list("blocks");
+    if (area.has(blocks)) {
+        const Area before = area;
+        for (const auto &[name, make] : steps) {
+            (changes.*make)(blocks, name == std::string_view("new") ? nullptr : member(member(root.get(), name), blocks.name));
+        }
+        changes.add_pieces(blocks, member(root.get(), "pieces"));
+        for (const int creature : settle(area, before)) {
+            out.problems.push_back("creatures " + std::to_string(creature) + " is taken away: nothing is left under it");
+        }
+    }
     for (const auto &[name, make] : steps) {
         const cJSON *given = nullptr;
         cJSON_ArrayForEach(given, member(root.get(), name)) {
@@ -616,7 +721,7 @@ Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::
         }
         for (const List &list : lists()) {
             const bool can_be = name != std::string_view("new") || can_be_new(list);
-            if (area.has(list) && can_be) {
+            if (area.has(list) && can_be && list.placing != Placing::block) {
                 (changes.*make)(list, member(member(root.get(), name), list.name));
             }
         }
