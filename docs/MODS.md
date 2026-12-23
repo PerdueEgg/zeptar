@@ -499,7 +499,9 @@ under what they say first. Of the others, all happen.
 | `open`, `remove` | `object` |
 | `spawn`, `face_player`, `kill` | `creature` |
 | `walk` | `creature`, `position`, `seconds` (10: it gives up) |
-| `hurt`; `hurt_player` | `creature`, `by`; `by` |
+| `hurt`; `hurt_player`; `spend_mp` | `creature`, `by`; `by`; `by` |
+| `pace` | `percent` (100): how fast the player walks, 200 at most, until the next `pace` or a load |
+| `push` | `ahead`, `up`, metres a second: a dash or, upwards, a leap: 5 up is 0.8 metres high, 7 is 1.4 |
 | `heal`; `raise` | `hp`, `mp`; `attribute` (`"strength"`), `by` |
 | `play` | `file`, `loudness` (100, percent), `position`, `reach` (20 metres): a sound of the mod's own; without a position it is heard everywhere |
 | `play_music` | `file`, `loudness`, `fade` (2, seconds): the mod's own music until the next `play_music`, over areas and saves; without a file, back to what `music` says |
@@ -509,7 +511,7 @@ under what they say first. Of the others, all happen.
 | `stop` | the event ends |
 
 **Conditions** (`is`): `marked` (`name`, `at_least` 1), `has` (`item`, `count`), `wears` (`item`), `flag`, `in_area` (`area`), `alive`
-(`creature`), `quest` (`quest`, `stage`: it has come to it; without a stage, it is begun and not over), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `chance` (`percent`). Each may
+(`creature`), `quest` (`quest`, `stage`: it has come to it; without a stage, it is begun and not over), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `has_mp` (`at_least`), `on_ground`, `chance` (`percent`). Each may
 say `"not": true`.
 
 **Shops**: `title`, `text`, `pays_with` (266, cunes; any item), `sells` and `buys`: each `item`, `price`, `stock` (for the whole game; as many as
@@ -570,6 +572,22 @@ A mod's code can do what any program can: turn on only mods from people you trus
 How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` runs Godot on a thread of its own while the
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
+
+### How the player moves
+
+```gdscript
+func on_loaded() -> void:
+	player.pace = 1.3                                      # a third faster than the game has it; 0 to 2
+
+func on_key_pressed(key: String) -> void:
+	if key == "leap" and player.on_ground:
+		player.push(player.forward() * 4.0 + Vector3.UP * 7.0) # metres a second
+```
+
+- `pace` is walking alone, not turning. It is not in a save: set it in `on_loaded`. Weight and ailments slow the player as ever.
+- `push` takes the place of what is left of the last one. On the ground it wears off (9 metres a second end after 1.8 metres), in the air it
+  does not. Up, 5 is a leap of 0.8 metres and 7 one of 1.4. Walls and roofs stop the player as ever, and who falls far enough dies as ever.
+- `modding/examples/light_feet` has a leap and a dash without code. How it works: `port/include/port/player_moves.h`.
 
 ### Films
 

@@ -466,6 +466,7 @@ add_library(st_sdk STATIC
     game/st_area_light.c
     game/st_magic.c
     game/st_area_room.c
+    game/st_player_moves.c
     game/st_new_areas.c
     game/st_mods.c
     game/st_scripts.c

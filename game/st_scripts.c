@@ -38,6 +38,7 @@
 #include <port/mod_settings.h>
 #include <port/screen_texts.h>
 #include <port/names.h>
+#include <port/player_moves.h>
 #include <port/savestate.h>
 #include <port/script_hooks.h>
 #include <port/scripts.h>
@@ -52,6 +53,9 @@
 #define EYES 1600           /* the viewer is this far above its feet */
 #define UNITS_A_METRE 1000.0
 #define TURN 4096
+#define TICKS_A_SECOND 20.0
+#define MOST_PUSH_M_S 30.0
+#define MOST_PACE_ASKED 400 /* more than PORT_PACE_MOST is that */
 #define LONGEST_SHOT_S 600.0
 #define SCRIPT_DONE 255     /* Creature.script_state: no script runs */
 #define SCRIPT_KEPT 240     /* one that is not to be replaced */
@@ -841,6 +845,55 @@ static const char *player_heading(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+static const char *player_pace(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_int(result, port_player_pace());
+    return NULL;
+}
+
+static const char *player_set_pace(const Value *args, int count, Value *result) {
+    PortScriptsInt percent;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, MOST_PACE_ASKED, &percent)) {
+        return "the player's pace is a percentage from 0 on";
+    }
+    port_player_set_pace((int)percent);
+    return NULL;
+}
+
+/* A speed in metres a second, y up, as units a tick; at most MOST_PUSH_M_S */
+static int speed_a_tick(double metres_a_second) {
+    double kept = metres_a_second > MOST_PUSH_M_S ? MOST_PUSH_M_S : metres_a_second < -MOST_PUSH_M_S ? -MOST_PUSH_M_S : metres_a_second;
+
+    return kept == kept ? (int)(kept * UNITS_A_METRE / TICKS_A_SECOND) : 0; /* (not a number: none) */
+}
+
+static const char *player_push(const Value *args, int count, Value *result) {
+    (void)result;
+    if (count < 1 || args[0].type != PORT_SCRIPTS_VECTOR) {
+        return "push takes a speed";
+    }
+    port_player_push(speed_a_tick(args[0].vector[0]), speed_a_tick(args[0].vector[1]), speed_a_tick(-args[0].vector[2]));
+    return NULL;
+}
+
+static const char *player_on_ground(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_bool(result, port_player_on_ground());
+    return NULL;
+}
+
+static const char *player_moves_as_before(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    (void)result;
+    port_player_moves_as_before();
+    return NULL;
+}
+
 /* the item in slot 0..20 (game/player/equip_slots.h), -1 none */
 static const char *player_equipment(const Value *args, int count, Value *result) {
     PortScriptsInt slot;
@@ -1543,6 +1596,8 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},
+    {"player_pace", player_pace}, {"player_set_pace", player_set_pace}, {"player_push", player_push}, {"player_on_ground", player_on_ground},
+    {"player_moves_as_before", player_moves_as_before},
     {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
     {"creature_name", creature_name}, {"creature_id", creature_id}, {"creature_type_key", creature_type_key}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},

@@ -119,6 +119,25 @@ class Runs:
         log = self.run("orders", HERE, ["orders"], "--auto-key-test", WARP, "--max-vblanks", "1000", "--invincible")
         self.look("orders", log, [r"test: it walks true, runs true, stands true", r"test: went there", r"test: came to the player", r"test: attacks true"], [r"\[mods\]   "])
 
+    def moves(self) -> None:
+        """The player's pace, a push and leaps, one of them as fast as may be under a roof"""
+        keys = self.work / "moves_keys.txt"
+        keys.write_text("150 key down W\n")
+        log = self.run("moves", HERE, ["moves"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--max-vblanks", "1400", "--invincible", "--kbm-events", str(keys))
+        self.look("moves", log, [r"test: pace 1\.00", r"test: on the ground true", r"ratio (1\.[89]|2\.[0-3])", r"pushed 1\.[6-9]", r"leapt 0\.[78]\d, in the air true, down again true, moved 0\.00",
+                                 r"leapt 1\.\d\d, in the air true, down again true, moved 0\.00"], [r"\.gd:"])
+
+    def light_feet(self) -> None:
+        """The example of a leap and a dash without code: with its keys pressed the player is over the ground, and then further on"""
+        mods, keys = self.work / "light_mods", self.work / "light_keys.txt"
+        shutil.copytree(HERE.parents[1] / "modding/examples/light_feet", mods / "light_feet")
+        keys.write_text("440 key down N\n444 key up N\n560 key down H\n564 key up H\n")
+        log = self.run("light", mods, ["light_feet"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024,430:report,455:report,550:report,620:report",
+                       "--max-vblanks", "640", "--invincible", "--kbm-events", str(keys))
+        at = [tuple(map(int, found)) for found in re.findall(r"report: vblank \d+ area 17 viewer (\d+) (\d+) ", log)]
+        if len(at) != 4 or at[1][1] > at[0][1] - 500 or at[2][1] != at[0][1] or not at[1][0] > at[2][0] > at[3][0] + 1500:
+            self.problems.append(f"light_feet: the player was at {at}")
+
     def magic(self) -> None:
         """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
         log = self.run("magic", HERE, ["spells"], "--auto-key-test", WARP, *CAST, "--max-vblanks", "560")
@@ -489,7 +508,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0
