@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "events": [{"when": "area_entered", "area": 17, "do": [
+    {"do": "play", "file": "bell.ogg", "loudness": 80}, {"do": "wait", "seconds": 3}, {"do": "mark", "name": "calm"}]}],
+  "music": [{"area": 17, "if": [{"is": "marked", "name": "calm", "not": true}], "file": "music/hum.wav", "fade": 0.25}]
+}

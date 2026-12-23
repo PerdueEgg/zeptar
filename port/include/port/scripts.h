@@ -72,6 +72,9 @@ typedef struct {
 /* game/st_scripts.c's, ending in {NULL, NULL} */
 extern const PortScriptsEntry st_scripts_functions[];
 
+/* One of those, or of the program's own (port/scripts/mod_sounds.hpp), by its name; NULL: there is none */
+PortScriptsFunction port_scripts_function(const char *name);
+
 /* ---- The program's side ---- */
 /* After port_mods_open: starts the scripts of the mods that are used. What cannot start is said in the log. */
 void port_scripts_start(void);

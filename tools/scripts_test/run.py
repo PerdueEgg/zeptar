@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import disc_files
+import tone
 from picture import mean_colour
 
 HERE = Path(__file__).resolve().parent
@@ -192,6 +193,20 @@ class Runs:
         self.look("tale_alone", log, [r"1 mods' scripts run"], [r"tale: off", r"does nothing"])
         self.look("tale_again", self.run("tale_again", HERE, ["tale"], "--quick-image-only", "--quick-load", str(again), "--max-vblanks", "500"),
                   [r'"met":1,"met_again":1,"near":[23],"rats":3,"visits":1.*30 cunes, 1 herbs'], [r"50 cunes", r'"wrong"'])
+
+    def sounds(self) -> None:
+        """Music and a sound of a mod's own files, by its story, heard in the output for as long as they should be"""
+        mods = self.work / "sounds_mods"
+        shutil.copytree(HERE / "stories/sounds", mods / "sounds")
+        tone.write_wav(mods / "sounds/music/hum.wav", hz=3000, seconds=0.2)
+        shutil.copy(HERE.parent.parent / "third_party/verdot/sound/tests/tone.ogg", mods / "sounds/bell.ogg")
+        out = self.work / "sounds.wav"
+        log = self.run("sounds", mods, ["sounds"], "--auto-key-test", WARP, "--dump-audio", str(out), "--max-vblanks", "700")
+        self.look("sounds", log, [r"1 mods' scripts run"], [r"sounds: ", r"no such file"])
+        for name, hz, least, most in [("music", 3000, 3.0, 3.8), ("sound", 441, 0.4, 0.7)]:
+            seconds = tone.seconds_heard(out, hz)
+            if not least <= seconds <= most:
+                self.problems.append(f"sounds: the {name} was heard for {seconds:.2f} s")
 
     def lights(self) -> None:
         """An area of the disc's in another light, and a place in it with one of its own: seen in the pictures"""
@@ -414,7 +429,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

@@ -847,11 +847,17 @@ if(ST_ASAN)
     set_property(SOURCE port/platform/asan.c APPEND PROPERTY COMPILE_DEFINITIONS
         "ST_UBSAN_SUPPRESSIONS=\"${CMAKE_SOURCE_DIR}/tools/sanitizers/ubsan.supp\"")
 endif()
-target_include_directories(st_platform PRIVATE port/audio)
-target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/plugins/plugins.cpp
+target_include_directories(st_platform PRIVATE port/audio port/spu)
+target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp
+        port/scripts/mod_sounds.cpp port/plugins/plugins.cpp
         game/hook_probe.c)
 set_source_files_properties(game/hook_probe.c PROPERTIES COMPILE_OPTIONS "${ST_HOOK_FLAGS}")
-set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/plugins/plugins.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/scripts/mod_sounds.cpp
+    port/plugins/plugins.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+set(ST_VERDOT_SOURCE ${CMAKE_SOURCE_DIR}/third_party/verdot CACHE PATH "Verdot's source")
+# mods' own sounds and music (port/scripts/mod_sounds.hpp): decoded and mixed by what every game Verdot makes mods for shares
+add_subdirectory(${ST_VERDOT_SOURCE}/sound ${CMAKE_BINARY_DIR}/verdot_sound EXCLUDE_FROM_ALL)
+target_link_libraries(st_platform PRIVATE verdot_sound)
 target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core st_plugins_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
@@ -885,7 +891,6 @@ set(ST_ALLOWED_DUPLICATES game_exit_request overlay_area_hooks)
 target_link_options(zeptar PRIVATE -Wl,--allow-multiple-definition)
 # What the mods' scripts need beside the program: the API's GDScript in verdot/, as the editor has it, and libverdot when
 # there is one (third_party/verdot/runtime builds it; without it mods' scripts are off, and the log says so)
-set(ST_VERDOT_SOURCE ${CMAKE_SOURCE_DIR}/third_party/verdot CACHE PATH "Verdot's source")
 set(ST_VERDOT_API_FOLDER ${ST_VERDOT_SOURCE}/godot/addons/verdot/zeptar/api)
 if(NOT EXISTS ${ST_VERDOT_API_FOLDER}/scripts_main.gd)
     message(FATAL_ERROR "${ST_VERDOT_SOURCE} has no Zeptar scripts: run git submodule update --init")

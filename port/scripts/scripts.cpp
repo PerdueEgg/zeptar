@@ -32,6 +32,7 @@
 #include "../platform/data_dir.h"
 #include "../platform/mods_part.h"
 #include "godot_runtime.hpp"
+#include "mod_sounds.hpp"
 #include "own_folder.hpp"
 #include "scripts_project.hpp"
 
@@ -105,12 +106,8 @@ const char *ask(const std::string &name, std::span<const PortScriptsValue> args,
         running().godot->more_time();
         return nullptr;
     }
-    for (const PortScriptsEntry *entry = st_scripts_functions; entry->name != nullptr; entry++) {
-        if (name == entry->name) {
-            return entry->call(args.data(), static_cast<int>(args.size()), &result);
-        }
-    }
-    return "the game has no such function";
+    const PortScriptsFunction function = port_scripts_function(name.c_str());
+    return function != nullptr ? function(args.data(), static_cast<int>(args.size()), &result) : "the game has no such function";
 }
 
 // ---- Start --------------------------------------------------------------------------------------------------------
@@ -224,6 +221,17 @@ extern "C" int port_scripts_parse_option(int argc, char **argv, int *i) {
     return 1;
 }
 
+extern "C" PortScriptsFunction port_scripts_function(const char *name) {
+    for (const PortScriptsEntry *table : {st_scripts_functions, kSoundFunctions}) {
+        for (const PortScriptsEntry *entry = table; entry->name != nullptr; entry++) {
+            if (std::strcmp(name, entry->name) == 0) {
+                return entry->call;
+            }
+        }
+    }
+    return nullptr;
+}
+
 extern "C" void port_scripts_start(void) {
     Running &state = running();
     std::vector<ModFolder> folders;
@@ -322,6 +330,7 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     running().fresh = true;
     port_mod_pages_clear();
     port_screen_texts_clear();
+    stop_mod_sounds();
     running().kept = text ? text.get() : "";
     port::mods::take_items(running().kept);
     port::mods::take_things(running().kept);

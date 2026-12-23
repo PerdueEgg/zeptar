@@ -4,6 +4,7 @@
     {"when": "creature_used", "creature": "smith", "if": [{"is": "has", "item": "hammer"}], "do": [
       {"do": "say", "text": "My hammer! I thought the tower had kept it.\n\nTake this, and come to me when you need something."},
       {"do": "take", "item": "hammer"},
+      {"do": "play", "file": "sounds/anvil.ogg"},
       {"do": "give", "item": 266, "count": 30},
       {"do": "mark", "name": "friend"},
       {"do": "quest", "quest": "hammer", "stage": "returned"},

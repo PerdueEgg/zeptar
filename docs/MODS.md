@@ -472,6 +472,8 @@ under what they say first. Of the others, all happen.
 | `walk` | `creature`, `position`, `seconds` (10: it gives up) |
 | `hurt`; `hurt_player` | `creature`, `by`; `by` |
 | `heal`; `raise` | `hp`, `mp`; `attribute` (`"strength"`), `by` |
+| `play` | `file`, `loudness` (100, percent), `position`, `reach` (20 metres): a sound of the mod's own; without a position it is heard everywhere |
+| `play_music` | `file`, `loudness`, `fade` (2, seconds): the mod's own music until the next `play_music`, over areas and saves; without a file, back to what `music` says |
 | `quest`; `journal` | `quest`, `stage`: brings a quest to a stage, once, and says so; nothing: shows what there is to do, and what is done |
 | `shop`; `run` | `shop`; `steps`, both by name |
 | `if` | `if`, `then`, `else` |
@@ -487,6 +489,9 @@ wanted without it), `if`.
 **Quests**: `{"hammer": {"title", "stages"}}`, `stages` a list of `stage` (its name), `text` and `ends` (false). The journal shows the texts
 of the stages a quest has come to; `"ends": true` puts it among those done. To open it with a key, give the mod one in `mod.json` and an
 event `key_pressed` that does `journal`.
+
+**Music**: a list of `area`, `if`, `file`, `loudness` (100) and `fade` (2): the first whose conditions hold is heard, over and over, and
+fades into the next when that is another. `[{"area": "hall", "file": "music/hall.ogg"}]` is music for a mod's area.
 
 **People** do something else than their kind does. Of the entries for one creature, the first whose conditions hold counts.
 
@@ -536,6 +541,20 @@ A mod's code can do what any program can: turn on only mods from people you trus
 How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` runs Godot on a thread of its own while the
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
+
+### Sounds and music of a mod's own
+
+`game.play_file("my-mod/sounds/bell.ogg")` plays a file of the mod's, by the mod and its place in the mod's folder: `.ogg` (Vorbis) or
+`.wav` (PCM of 8, 16 or 24 bits), one or two channels, any rate, up to 64 MB. `game.play_file_at(place, file, reach)` plays it from a
+place, louder the nearer the player is; both give a `ZeptarSound`, which can be moved, made quieter and stopped.
+
+`game.play_music(file, loudness, fade)` plays one over and over until `game.stop_music()` or a load, fading over from what was there. An
+`.ogg` with the comments `LOOPSTART` and `LOOPLENGTH`, in samples, has a beginning that is not repeated. The tower has no music of the
+disc's, so nothing else is heard over it.
+
+The player's Music and Sound Effects volumes are for these too. Up to 32 sounds are heard at once. Without code, a
+[story](#a-story-without-code) does the same with `play` and `music`. How it works: `third_party/verdot/sound/file_sounds.hpp` decodes and mixes,
+`port/scripts/mod_sounds.cpp` finds the files, and `port/audio` adds it to the output.
 
 ### Orders to creatures
 

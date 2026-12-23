@@ -107,19 +107,17 @@ const char *ask(ZtMod * /*mod*/, const char *name, const ZtValue *args, int coun
         std::ranges::copy(from.vector, std::begin(to.vector));
         values.push_back(to);
     }
-    for (const PortScriptsEntry *entry = st_scripts_functions; name != nullptr && entry->name != nullptr; entry++) {
-        if (std::string_view(name) != entry->name) {
-            continue;
-        }
-        PortScriptsValue answer{};
-        const char *problem = entry->call(values.data(), static_cast<int>(values.size()), &answer);
-        if (result != nullptr) {
-            *result = {static_cast<ZtType>(answer.type), answer.number, answer.real, answer.text, {}};
-            std::ranges::copy(answer.vector, std::begin(result->vector));
-        }
-        return problem;
+    const PortScriptsFunction function = name != nullptr ? port_scripts_function(name) : nullptr;
+    if (function == nullptr) {
+        return "the game has no such function";
     }
-    return "the game has no such function";
+    PortScriptsValue answer{};
+    const char *problem = function(values.data(), static_cast<int>(values.size()), &answer);
+    if (result != nullptr) {
+        *result = {static_cast<ZtType>(answer.type), answer.number, answer.real, answer.text, {}};
+        std::ranges::copy(answer.vector, std::begin(result->vector));
+    }
+    return problem;
 }
 
 const char *kept(ZtMod *mod) { return mod->kept.c_str(); }
