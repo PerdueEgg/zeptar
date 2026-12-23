@@ -208,6 +208,29 @@ class Runs:
             if not least <= seconds <= most:
                 self.problems.append(f"sounds: the {name} was heard for {seconds:.2f} s")
 
+    def film(self) -> None:
+        """A story's film: the camera is at its first shot at once and goes to the second, the player held meanwhile although a key asks
+        them to walk, and walks when it is over"""
+        keys = self.work / "film_keys.txt"
+        keys.write_text("150 key down W\n")
+        frames = self.work / "film_frames"
+        mods = self.work / "film_mods"
+        shutil.copytree(HERE / "stories/film", mods / "film")
+        log = self.run("film", mods, ["film"], "--auto-key-test", WARP, "--kbm-events", str(keys), "--cinematic-log", "--invincible",
+                       "--window", "320x240", "--dump-frames", str(frames), "--max-vblanks", "700")
+        self.look("film", log, [r"1 mods' scripts run", r"flight ended: the film is over"], [r"film: "])
+        ticks = [[float(part) for part in found] for found in re.findall(
+            r"eye (\S+) (\S+) (\S+) yaw (\S+) pitch (\S+) player (\S+) (\S+) (\S+)", log)]
+        if not ticks:
+            self.problems.append("film: there was none")
+            return
+        if ticks[0][:3] != [317000, 258000, 254000] or ticks[-1][:3] != [321000, 258000, 254000]:
+            self.problems.append(f"film: it went from {ticks[0]} to {ticks[-1]}")
+        if any(abs(now[0] - before[0]) > 200 for before, now in zip(ticks, ticks[1:])):
+            self.problems.append("film: the camera jumped on its way")
+        if len({tuple(tick[5:]) for tick in ticks[10:]}) != 1: # (their last step may still be under way as it begins)
+            self.problems.append("film: the player moved during it")
+
     def lights(self) -> None:
         """An area of the disc's in another light, and a place in it with one of its own: seen in the pictures"""
         def seen(name: str, on: bool, x: int) -> tuple[float, float, float]:
@@ -429,7 +452,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

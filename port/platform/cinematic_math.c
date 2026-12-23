@@ -19,6 +19,26 @@ double port_cinematic_lag(double tau, double seconds) {
     return tau < 1e-6 ? 1.0 : 1.0 - exp(-seconds / tau);
 }
 
+void port_cinematic_shot_at(PortCinematicMotion *m, const PortCinematicPose *from, const PortCinematicPose *to, double at, double seconds) {
+    double u = seconds > 0.0 && at < seconds ? (at > 0.0 ? at / seconds : 0.0) : 1.0;
+    double share = u * u * (3.0 - 2.0 * u);
+    double rate = u < 1.0 ? 6.0 * u * (1.0 - u) / seconds : 0.0; /* the share's, a second */
+
+    for (int i = 0; i < 3; i++) {
+        double way = to->eye[i] - from->eye[i];
+
+        m->eye[i] = from->eye[i] + way * share;
+        m->velocity[i] = way * rate;
+        m->whole_eye[i] = (int)floor(m->eye[i] + 0.5);
+    }
+    m->yaw = from->yaw + (to->yaw - from->yaw) * share;
+    m->yaw_rate = (to->yaw - from->yaw) * rate;
+    m->pitch = from->pitch + (to->pitch - from->pitch) * share;
+    m->pitch_rate = (to->pitch - from->pitch) * rate;
+    m->whole_yaw = (int)floor(m->yaw + 0.5);
+    m->whole_pitch = (int)floor(m->pitch + 0.5);
+}
+
 void port_cinematic_step(PortCinematicMotion *m, PortCinematicAim *aim, const PortFlyInput *in, double speed,
     double move_tau, double look_tau, double seconds) {
     double k = port_cinematic_lag(look_tau, seconds), kv = port_cinematic_lag(move_tau, seconds);

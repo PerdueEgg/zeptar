@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "events": [{"when": "area_entered", "area": 17, "do": [
+    {"do": "wait", "seconds": 1},
+    {"do": "film", "position": [317000, 258000, 254000], "looks_at": [319488, 260000, 256900]},
+    {"do": "wait", "seconds": 1},
+    {"do": "film", "position": [321000, 258000, 254000], "looks_at": [319488, 260000, 256900], "seconds": 2},
+    {"do": "wait", "seconds": 3},
+    {"do": "film_end"}]}]
+}

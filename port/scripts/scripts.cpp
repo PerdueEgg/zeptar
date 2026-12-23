@@ -2,6 +2,7 @@
 // events passed on, the game's functions found by name, and what the scripts keep in each save.
 #include <port/scripts.h>
 
+#include <port/cinematic.h>
 #include <port/host.h>
 #include <port/mod_pages.h>
 #include <port/mod_settings.h>
@@ -331,6 +332,7 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     port_mod_pages_clear();
     port_screen_texts_clear();
     stop_mod_sounds();
+    port_cinematic_film_end();
     running().kept = text ? text.get() : "";
     port::mods::take_items(running().kept);
     port::mods::take_things(running().kept);

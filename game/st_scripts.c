@@ -30,6 +30,7 @@
 #include <game/sound/sound.h>
 #include <port/area_room.h>
 #include <port/areas.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/magic.h>
@@ -51,6 +52,7 @@
 #define EYES 1600           /* the viewer is this far above its feet */
 #define UNITS_A_METRE 1000.0
 #define TURN 4096
+#define LONGEST_SHOT_S 600.0
 #define SCRIPT_DONE 255     /* Creature.script_state: no script runs */
 #define SCRIPT_KEPT 240     /* one that is not to be replaced */
 #define SCRIPT_BEGUN 0
@@ -687,6 +689,54 @@ static const char *warp_to(const Value *args, int count, Value *result) {
     warp.dz = (s16)(at.vz & 0xfff);
     warp.yaw = (u16)heading;
     warp_asked = 1;
+    return NULL;
+}
+
+/* ---- A film: the camera where a mod puts it (port/cinematic.h) ---- */
+
+/* argument `n` as a number from `least` to `most` */
+static int take_real(const Value *args, int count, int n, double least, double most, double *out) {
+    if (n < count && args[n].type == PORT_SCRIPTS_INT) {
+        *out = (double)args[n].number;
+    } else if (n < count && args[n].type == PORT_SCRIPTS_FLOAT) {
+        *out = args[n].real;
+    } else {
+        return 0;
+    }
+    return *out >= least && *out <= most; /* (a NaN is not) */
+}
+
+static const char *film(const Value *args, int count, Value *result) {
+    PortCinematicPose to;
+    double heading, down, seconds;
+    VECTOR at;
+
+    if (!take_place(args, count, 0, &at) || !take_real(args, count, 1, -360.0, 360.0, &heading) ||
+        !take_real(args, count, 2, -90.0, 90.0, &down) || !take_real(args, count, 3, 0.0, LONGEST_SHOT_S, &seconds)) {
+        return "it takes a place in the world, a heading, how far down it looks in degrees, and at most 600 seconds";
+    }
+    to.eye[0] = at.vx;
+    to.eye[1] = at.vy;
+    to.eye[2] = at.vz;
+    to.yaw = heading * TURN / 360.0;
+    to.pitch = down * TURN / 360.0;
+    port_cinematic_shot(&to, seconds);
+    give_bool(result, 1);
+    return NULL;
+}
+
+static const char *end_film(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    (void)result;
+    port_cinematic_film_end();
+    return NULL;
+}
+
+static const char *is_filming(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_bool(result, port_cinematic_filming());
     return NULL;
 }
 
@@ -1468,7 +1518,7 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
     {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name}, {"magic_number", magic_number}, {"magic_key", magic_key}, {"magic_in_hand", magic_in_hand},
     {"area", area}, {"area_name", area_name}, {"area_key", area_key}, {"area_number", area_number}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
-    {"warp", warp_to}, {"spawn", spawn},
+    {"warp", warp_to}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},

@@ -542,6 +542,20 @@ How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` ru
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
 
+### Films
+
+```gdscript
+game.film(Vector3(77.0, -62.0, -62.0), Vector3(79.5, -65.0, -64.0))      # there at once, looking at the second place
+game.film(Vector3(81.0, -62.0, -62.0), Vector3(79.5, -65.0, -64.0), 4.0) # and over to here in 4 seconds
+await game.wait(4.0)
+game.end_film()
+```
+
+The picture is seen from where the mod puts it. The player stands where they are, unhurt and without the HUD, and creatures and scripts go
+on; `show_text` puts words over it. It ends by itself when the player comes to another area, dies or is moved, at a load, and a minute after
+its last shot. In a story: the steps `film` (`position`, `looks_at`, `seconds`), then `wait`, then `film_end`. It is a flight of the
+cinematic camera (`port/include/port/cinematic.h`), without its cheat and its keys.
+
 ### Sounds and music of a mod's own
 
 `game.play_file("my-mod/sounds/bell.ogg")` plays a file of the mod's, by the mod and its place in the mod's folder: `.ogg` (Vorbis) or
