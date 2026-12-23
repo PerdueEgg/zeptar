@@ -19,7 +19,7 @@
  * card_screen_run, is the port's load and save screens (port/include/port/saves.h, game/st_saves.c).
  *
  * KF_PORT_SKIP(name, args...), at the top of a void function, returns at once when port_skip_<name>(args) is not 0:
- * model_offset_textures (game/st_mods.c).
+ * model_offset_textures (game/st_mods.c). creature_examined (game/st_scripts.c) is within one, with nothing after it.
  */
 #ifndef KF_PORT_HOOK_H
 #define KF_PORT_HOOK_H

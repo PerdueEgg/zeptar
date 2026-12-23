@@ -32,11 +32,12 @@ typedef enum {
     PORT_SCRIPTS_OBJECT_USED,      /* (object) the player examined it */
     PORT_SCRIPTS_KEY_PRESSED,      /* (key: port/mod_settings.h's number) in play; plugins hear of their own only */
     PORT_SCRIPTS_PAGE_ANSWERED,    /* (page: ask_page's number, the choice's place, -1: closed) */
+    PORT_SCRIPTS_CREATURE_USED,    /* (creature, 1: the game's own talk follows, if it has one / 0: not) -> whether it does */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;
 
 /* A creature is a handle: its place in the game's table (0-63) + 64 times which life of that place. `kind`s, items, areas
- * and magic are the game's own numbers; an object is its area * 256 + its place in the area's list. */
+ * and magic are the game's own numbers; an object is its area * 4096 + its place in the area's list. */
 /* `otherwise`: the answer when no script runs, or one gives none. What a script's own call causes is not told. */
 PortScriptsInt port_scripts_event(PortScriptsEvent event, const PortScriptsInt *args, int count, PortScriptsInt otherwise);
 

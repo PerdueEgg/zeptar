@@ -39,6 +39,7 @@ struct Mod {
     std::vector<Key> keys;
     std::vector<std::string> problems; // what its mod.json has that is not used, for the log
     bool has_scripts = false;       // it has .gd files
+    bool has_story = false;         // it has a story.json, which the scripts' engine tells; no code of the mod's
     bool has_code = false;          // it has scripts or a plugin: off until the player turns it on
     Standing standing = Standing::unreadable;
     std::string missing;

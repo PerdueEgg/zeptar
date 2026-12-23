@@ -257,6 +257,13 @@ int port_take_over_creature_choice(int *result, Creature *e) {
     return e->script_state == SCRIPT_BEGUN; /* (creature_act was called) */
 }
 
+int port_skip_creature_examined(Creature *e) {
+    const int place = place_of(e);
+
+    meet(place);
+    return places[place].told && tell(PORT_SCRIPTS_CREATURE_USED, handle_of(place), 1, 0, 2, 1) == 0;
+}
+
 void port_hook_item_used(int item, int *result) {
     *result = (int)tell(PORT_SCRIPTS_ITEM_USED, item, *result, 0, 2, *result);
 }

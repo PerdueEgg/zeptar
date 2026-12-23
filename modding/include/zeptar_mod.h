@@ -24,7 +24,7 @@ extern "C" {
 #endif
 
 #define ZT_API_MAJOR 1
-#define ZT_API_MINOR 1
+#define ZT_API_MINOR 2
 
 #ifdef _WIN32
 #define ZT_EXPORT __declspec(dllexport)
@@ -34,7 +34,7 @@ extern "C" {
 
 typedef struct ZtMod ZtMod; /* this mod, as Zeptar knows it */
 
-/* What happens, as the scripts are told it. A creature is a handle, which `ask` takes; an object is its area * 256 + its
+/* What happens, as the scripts are told it. A creature is a handle, which `ask` takes; an object is its area * 4096 + its
  * place in the area's list. "-> it" is what the handler's answer changes. */
 typedef enum {
     ZT_EVENT_FRAME,             /* a frame of play: (sixtieths of a second since the last) */
@@ -53,6 +53,7 @@ typedef enum {
     ZT_EVENT_KEY_PRESSED,       /* (key) one of this mod's, in play: `key` gives its number (minor 1) */
     ZT_EVENT_PAGE_ANSWERED,     /* (page, the choice's place or -1: closed) any mod's: compare it with what `ask` gave for
                                    "ask_page" (title, words, choices one a line) (minor 1) */
+    ZT_EVENT_CREATURE_USED,     /* (creature, 1: the game's own talk follows / 0: not -> it) the player faces it and uses it (minor 2) */
     ZT_EVENT_CLOSING = 1000     /* Zeptar ends: () the game is not to be asked anything */
 } ZtEvent;
 

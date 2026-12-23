@@ -153,7 +153,7 @@ FileTimes script_times() {
         for (fs::recursive_directory_iterator it(mod.folder, error), end; !error && it != end; it.increment(error)) {
             std::error_code file_error;
             const auto time = it->last_write_time(file_error);
-            if (it->path().extension() == ".gd" && !file_error) {
+            if (is_watched(it->path()) && !file_error) {
                 times.emplace(it->path(), time);
             }
         }
@@ -228,7 +228,7 @@ extern "C" void port_scripts_start(void) {
     Running &state = running();
     std::vector<ModFolder> folders;
     for (const port::mods::Mod &mod : port::mods::used_mods()) {
-        if (mod.has_scripts) {
+        if (mod.has_scripts || mod.has_story) {
             folders.push_back({mod.id, mod.folder});
         }
     }

@@ -172,6 +172,26 @@ class Runs:
         log = self.run("pages_no_menu", HERE, ["pages"], "--max-vblanks", "420")
         self.look("pages_no_menu", log, [r"test: took -1", r"test: read -1"], [r"page opens"])
 
+    def tale(self) -> None:
+        """A story.json: events, conditions, a talk with choices, a shop, marks in a save"""
+        save, presses = self.work / "tale.stquick", self.work / "tale_presses.txt"
+        presses.write_text("".join(f"{at} key down {key}\n{at + 3} key up {key}\n" for at, key in
+                                   [(500, "E"), (530, "Return"), (560, "Return"), (590, "Return"), (620, "Return"), (650, "Escape"), (720, "E")]))
+        log = self.run("tale", HERE, ["tale"], "--auto-key-test", WARP, "--menu-pause-headless", "--kbm-events", str(presses),
+                       "--quick-save-at", f"660:{save}", "--max-vblanks", "750")
+        told = r'"marks":\{"as_it_should":1,"begun":1,"met":1,"met_again":1,"near":1,"rats":3,"visits":1\},"once":\{"1":true\},"sold":\{"herbs:284":1\}'
+        self.look("tale", log, [r'tale: story\.json: events\[0\]\.do\[1\]: "do" must be one of', r"a mod's page opens: The Singer", r"a mod's page opens: Herbs",
+                                r'"sold":\{"herbs:284":1\}\}, 30 cunes, 1 herbs', told], [r"nothing to say", r'"wrong"'])
+        # the mod with its story alone has no code: it is on by itself, and goes on from the save
+        shutil.copytree(HERE / "tale", self.work / "tale_mods/tale", ignore=shutil.ignore_patterns("scripts"))
+        (self.work / "tale_mods/tale/mod.json").write_text('{"game": "zeptar"}')
+        again = self.work / "tale_again.stquick"
+        log = self.run("tale_alone", self.work / "tale_mods", [], "--quick-image-only", "--quick-load", str(save), "--quick-save-at", f"500:{again}",
+                       "--max-vblanks", "520", chosen={"nothing": {}})
+        self.look("tale_alone", log, [r"1 mods' scripts run"], [r"tale: off", r"does nothing"])
+        self.look("tale_again", self.run("tale_again", HERE, ["tale"], "--quick-image-only", "--quick-load", str(again), "--max-vblanks", "500"),
+                  [r'"met":1,"met_again":1,"near":[23],"rats":3,"visits":1.*30 cunes, 1 herbs'], [r"50 cunes", r'"wrong"'])
+
     def things(self) -> None:
         """Items of a mod's own: given, worn, used and saved by name. The save is loaded with the same mods, after another
         mod has taken the first numbers, and without the mod; what that saves again still has them."""
@@ -357,7 +377,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

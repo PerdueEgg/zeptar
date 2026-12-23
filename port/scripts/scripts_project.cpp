@@ -15,7 +15,7 @@ constexpr std::uintmax_t kMostFileBytes = 4u << 20;  // a script or resource lar
 constexpr std::uintmax_t kMostModBytes = 64u << 20;
 
 bool is_script(const fs::path &path) { return path.extension() == ".gd"; }
-bool is_copied(const fs::path &path) { return is_script(path) || path.extension() == ".tres"; }
+bool is_copied(const fs::path &path) { return is_watched(path) || path.extension() == ".tres"; }
 
 std::optional<std::string> read_file(const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
@@ -205,6 +205,8 @@ bool copy_mod(const ModFolder &mod, const fs::path &run, std::string &problem) {
 }
 
 } // namespace
+
+bool is_watched(const fs::path &file) { return is_script(file) || file.filename() == "story.json"; }
 
 std::string class_name_line(std::string_view script) {
     std::string name = word_after(script, "class_name");

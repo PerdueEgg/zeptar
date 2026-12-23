@@ -18,6 +18,8 @@ void port_hook_creature_spawned(struct Creature *e);
 void port_hook_creature_gone(struct Creature *e);
 /* KF_PORT_TAKE_OVER(creature_choice, e): 1 when a script started an action, 0: the creature chooses */
 int port_take_over_creature_choice(int *result, struct Creature *e);
+/* KF_PORT_SKIP(creature_examined, e): the player faces it and uses it; 1: a mod talks in the game's place */
+int port_skip_creature_examined(struct Creature *e);
 /* `result`: game_progress.item_use_result, 1 used up / 2 not */
 void port_hook_item_used(int item, int *result);
 void port_hook_item_picked_up(int item);

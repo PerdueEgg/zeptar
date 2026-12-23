@@ -58,6 +58,7 @@ int main(int argc, char **argv) {
     write(mods / "good/maps/060/map.glb", "glTF");
     write(mods / "named/main.gd", "extends ZeptarModBehavior\nclass_name Sword # two mods could both say it\n");
     write(mods / "data/content.json", "{}");
+    write(mods / "data/story.json", "{\"format\": 1}");
     write(run / "stale.txt", "from the last start");
 
     CHECK(class_name_line("extends Node\nclass_name  Foo\n") == "class_name Foo");
@@ -75,6 +76,7 @@ int main(int argc, char **argv) {
     CHECK(read(run / "mods/good/items/gem.tres") == "[gd_resource type=\"Resource\" uid=\"uid://own\" format=3]\n\n"
                                                     "[ext_resource type=\"Script\" path=\"res://a.gd\" id=\"1\"]\n");
     CHECK(!fs::exists(run / "mods/named"));
+    CHECK(read(run / "mods/data/story.json") == "{\"format\": 1}" && !fs::exists(run / "mods/data/content.json"));
     CHECK(fs::exists(run / "addons/verdot/zeptar/api/game_link.gd") && fs::exists(run / "project.godot"));
 
     const std::string classes = read(run / ".godot/global_script_class_cache.cfg");

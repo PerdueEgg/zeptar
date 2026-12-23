@@ -61,6 +61,8 @@ std::vector<fs::path> entries(const fs::path &folder) {
     return out;
 }
 
+constexpr const char *kStoryFile = "story.json";
+
 bool has_scripts(const fs::path &folder) {
     std::error_code error;
     for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
@@ -90,6 +92,8 @@ Mod read_mod(const fs::path &folder) {
     mod.needs = texts_of(json.get(), "needs");
     mod.after = texts_of(json.get(), "after");
     mod.has_scripts = has_scripts(folder);
+    std::error_code error;
+    mod.has_story = fs::is_regular_file(folder / kStoryFile, error);
     const cJSON *plugin = nullptr;
     cJSON_ArrayForEach(plugin, cJSON_GetObjectItemCaseSensitive(json.get(), "plugin")) {
         if (plugin->string != nullptr && cJSON_IsString(plugin)) {

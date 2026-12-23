@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "new": {
+    "creature_types": {
+      "old_smith": {"copy_of": 10, "from_area": 1, "name": "Old Smith"}
+    },
+    "item_types": {
+      "hammer": {"copy_of": 284, "name": "Smith's Hammer", "description": "Someone will be looking for this."}
+    }
+  }
+}

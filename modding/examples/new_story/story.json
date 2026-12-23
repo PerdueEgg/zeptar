@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "events": [
+    {"when": "creature_used", "creature": "smith", "if": [{"is": "has", "item": "hammer"}], "do": [
+      {"do": "say", "text": "My hammer! I thought the tower had kept it.\n\nTake this, and come to me when you need something."},
+      {"do": "take", "item": "hammer"},
+      {"do": "give", "item": 266, "count": 30},
+      {"do": "mark", "name": "friend"},
+      {"do": "notice", "text": "The smith gives you 30 cunes"}
+    ]},
+    {"when": "creature_used", "creature": "smith", "if": [{"is": "marked", "name": "friend"}], "do": [{"do": "run", "steps": "trade"}]},
+    {"when": "creature_used", "creature": "smith", "do": [
+      {"do": "ask", "text": "I had a hammer. It was with me on the stairs, and now it is not.", "choices": [
+        {"text": "I will look for it", "do": [{"do": "mark", "name": "looking"}, {"do": "say", "text": "Look where the stairs begin."}]},
+        {"text": "Find it yourself", "do": [{"do": "add", "name": "rude"}, {"do": "if", "if": [{"is": "marked", "name": "rude", "at_least": 3}],
+          "then": [{"do": "say", "text": "That is {rude} times now. Enough."}]}]}
+      ]}
+    ]},
+    {"when": "item_picked_up", "item": "hammer", "if": [{"is": "marked", "name": "looking"}], "do": [{"do": "notice", "text": "This must be the smith's"}]},
+    {"when": "creature_killed", "creature": "smith", "do": [{"do": "notice", "text": "Nobody will mend anything here again"}]}
+  ],
+  "steps": {
+    "trade": [
+      {"do": "ask", "text": "What will it be?", "choices": [
+        {"text": "Show me your goods", "do": [{"do": "shop", "shop": "smithy"}, {"do": "run", "steps": "trade"}]},
+        {"text": "Have you heard anything?", "do": [
+          {"do": "say", "text": "Only the wind, and it says the same thing every night."}, {"do": "run", "steps": "trade"}]},
+        {"text": "Nothing"}
+      ]}
+    ]
+  },
+  "shops": {
+    "smithy": {"title": "The Old Smith", "text": "All of it is honest work.",
+      "sells": [{"item": 284, "price": 5}, {"item": 3, "price": 25, "stock": 1}], "buys": [{"item": 284, "price": 2}]}
+  },
+  "people": [
+    {"creature": "smith", "if": [{"is": "marked", "name": "rude", "at_least": 3}], "does": "stand", "fights": "when_near"},
+    {"creature": "smith", "does": "stand", "fights": "when_hurt"}
+  ]
+}

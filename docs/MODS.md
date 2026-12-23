@@ -371,10 +371,90 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
   Free: 79, 88, 120, 129, 130, 138, 139, 142 to 144, 150 to 159, 165, 166, 191 to 193.
 - `model_file` and `icon_file` in a record are Verdot's own notes of the files; the game passes over them.
 
+## A story without code
+
+`story.json` in a mod says what happens in the game: who speaks and what the player can answer, what is given, opened or changed,
+what a shop has, and what a creature does with its time. There is no code in it, so the mod is on without being asked about.
+`modding/examples/new_story` is one with an old smith; in Verdot it is Story, in the Mod tab.
+
+```json
+{"format": 1,
+ "events": [
+   {"when": "creature_used", "creature": "smith", "if": [{"is": "has", "item": "hammer"}], "do": [
+      {"do": "say", "text": "My hammer!"}, {"do": "take", "item": "hammer"}, {"do": "mark", "name": "friend"}]},
+   {"when": "creature_used", "creature": "smith", "do": [
+      {"do": "ask", "text": "I had a hammer.", "choices": [
+        {"text": "I will look for it", "do": [{"do": "say", "text": "Look by the stairs."}]},
+        {"text": "Find it yourself"}]}]}],
+ "steps": {"trade": [{"do": "shop", "shop": "smithy"}]},
+ "shops": {"smithy": {"title": "The Old Smith", "sells": [{"item": 284, "price": 5}, {"item": 3, "price": 25, "stock": 1}]}},
+ "people": [{"creature": "smith", "does": "stand", "fights": "when_hurt"}]}
+```
+
+- Things are the game's by number, or the mod's by name (`"smith"`; another mod's is `"other-mod/smith"`). A creature may be named
+  by its `id` or by its kind's name. Places are in the game's units, as in the mod's other files.
+- What is wrong with the file is said in the log, and only that part is left out. With `--watch-scripts` it is read again when it changes.
+
+**Events** (`when`). Each may have `area` (only there), `once`, `if` (conditions, which must all hold) and `id` (what a save knows a
+`once` by; without one it is the event's place in the list).
+
+| `when` | Fields | |
+| --- | --- | --- |
+| `game_begun` | | the first moment of a new game |
+| `area_entered` | | |
+| `came_near` | `position`, `reach` (2000) | the player is so near a place; again after going away |
+| `creature_used`, `creature_killed` | `creature` | used: the player faces it and presses the key that opens doors |
+| `object_used` | `object` | |
+| `item_used` | `item`, `used_up` (false) | |
+| `item_picked_up` | `item` | |
+| `key_pressed` | `key` | one of the mod's `keys` |
+
+Of the events that are about using something or a key, only the first whose conditions hold happens: put what someone says later
+under what they say first. Of the others, all happen.
+
+**Steps** (`do`), done one after another. A `creature` or `object` left out is the one the event is about.
+
+| `do` | Fields |
+| --- | --- |
+| `say` | `text`, `title` (who speaks, or the area) |
+| `ask` | `text`, `title`, `choices`: each `text`, `if`, `do` |
+| `notice`; `show_text` | `text`; `name`, `text` ("" takes it away), `across` (0.5), `down` (0.15) |
+| `give`, `take` | `item`, `count` (1) |
+| `mark`; `add` | `name`, `to` (1); `name`, `by` (1): a number of the story's own, kept in the save. `{name}` in a text shows it |
+| `flag` | `flag` (the game's own, 0 to 31), `on` |
+| `warp` | `area`, `position`, `heading`; without a position, the start of a mod's area |
+| `sound`; `wait` | `sound`, `volume` (128); `seconds` |
+| `open`, `remove` | `object` |
+| `spawn`, `face_player`, `kill` | `creature` |
+| `walk` | `creature`, `position`, `seconds` (10: it gives up) |
+| `hurt`; `hurt_player` | `creature`, `by`; `by` |
+| `heal`; `raise` | `hp`, `mp`; `attribute` (`"strength"`), `by` |
+| `shop`; `run` | `shop`; `steps`, both by name |
+| `if` | `if`, `then`, `else` |
+| `stop` | the event ends |
+
+**Conditions** (`is`): `marked` (`name`, `at_least` 1), `has` (`item`, `count`), `wears` (`item`), `flag`, `in_area` (`area`), `alive`
+(`creature`), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `chance` (`percent`). Each may
+say `"not": true`.
+
+**Shops**: `title`, `text`, `pays_with` (266, cunes; any item), `sells` and `buys`: each `item`, `price`, `stock` (for the whole game; as many as
+wanted without it), `if`.
+
+**People** do something else than their kind does. Of the entries for one creature, the first whose conditions hold counts.
+
+| Field | |
+| --- | --- |
+| `does` | `stand` (it looks at the player who is near), `walk` along `path` (a list of places) and round again, `wander` within `reach` (4000), `follow` the player |
+| `fights` | `never`, `when_hurt`, `when_near`: from then on it does as its kind does |
+| `safe` | true: the player cannot hurt it |
+
+The marks, what has happened once and what was sold are `save.story` for the mod's scripts, which may read and change them. How it works:
+`verdot/addons/verdot/zeptar/api/story_words.gd` has all of the above as tables, and `story_teller.gd` does it.
+
 ## Scripts
 
 A mod's scripts are GDScript, run by Godot's own engine (`libverdot`, beside the program), which is loaded only when a mod
-that is on has a `.gd` file. Each script extends one of the classes in `verdot/addons/verdot/zeptar/api`:
+that is on has a `.gd` file or a `story.json`. Each script extends one of the classes in `verdot/addons/verdot/zeptar/api`:
 
 | Given to | Where | Extends |
 | --- | --- | --- |
