@@ -107,6 +107,15 @@ void words() {
         R"({"new_area": {"sounds": 48, "music": "loud", "light": 3, "start": {"position": [1, -2, 3], "heading": 0}}})", problems);
     CHECK(problems.size() == 4 && wrong.sounds == 5 && wrong.music == 5 && wrong.light == 0x41 && !wrong.start);
     CHECK(read_new_area("not JSON", problems).sounds == 5);
+    problems.clear();
+    CHECK(plain.light_percent == (std::array<int, 3>{100, 100, 100}) && plain.sight_percent == 100);
+    const NewArea lit = read_new_area(R"({"new_area": {"light_percent": [150, 0, 400], "sight_percent": 50}})", problems);
+    CHECK(problems.empty() && lit.light_percent == (std::array<int, 3>{150, 0, 400}) && lit.sight_percent == 50);
+    for (const char *percent : {"[1, 2]", "[1, 2, 401]", "[1, 2, -1]", "[1, 2, \"3\"]", "7"}) {
+        problems.clear();
+        const NewArea bad = read_new_area(std::string(R"({"new_area": {"sight_percent": 24, "light_percent": )") + percent + "}}", problems);
+        CHECK(problems.size() == 2 && bad.light_percent == plain.light_percent && bad.sight_percent == 100);
+    }
 }
 
 } // namespace

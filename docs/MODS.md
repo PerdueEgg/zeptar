@@ -166,6 +166,10 @@ from a glTF file (its `docs/zeptar/new-areas.md`):
 - The map is four members of `COM/FDAT.T`: `files/COM/FDAT.T/0071.bin`, `0074`, `0075` and `0076` for area 7. They are checked
   before the game sees them; an area whose map is damaged is left out.
 - `light` is `tower`, `cave` or `fire`; `sounds` and `music` are the areas of the disc they are taken from.
+- `"light_percent": [150, 100, 60]` is how much of that light's red, green and blue there is (0 to 400), `"sight_percent": 60`
+  how far one sees before the dark (25 to 400).
+- The picture shown as the player comes in is `files/COM/FDAT.T/0070.bin`: 256 by 256 pixels, 16 colours, added to the scene.
+  Verdot makes it from `title_file`.
 - `start` is where the player's feet are on coming in, for the teleport list. A script brings the player there with `game.warp`.
 - Such an area begins with nothing in it: fill it with `changed` and `added` as above, and `creature_types` with `from_area`.
 - The other files the game wants (lists, code, title, sounds) come from the player's own disc or are made empty. What

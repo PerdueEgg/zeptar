@@ -43,11 +43,52 @@ int port_program_current = -1; /* PSX.EXE's index of the program running (game/s
  * PCSX-Redux does: while an area loads, area_state.hooks can be another table (area_hook_none). */
 int st_quick_frame(void); /* game/st_quicksave.c */
 
+/* ---- The light of a mod's area ---- */
+#define AREA_LIGHTS 19 /* of lighting.light: those lighting_select picks from */
+static int light_is_changed;
+
+static int part_of(int value, int percent, int most) {
+    int now = value * percent / 100;
+
+    return now > most ? most : now;
+}
+
+/* The game fills its lights from its defaults again now and then (player_status.c), so this is done every frame */
+static void keep_area_light(void) {
+    static const PortAddedArea as_it_is = {.light_percent = {100, 100, 100}, .sight_percent = 100};
+    const PortAddedArea *area = port_areas_added(port_overlay_area);
+    int i, colour, lamp;
+
+    if (area == NULL && !light_is_changed) {
+        return;
+    }
+    light_is_changed = area != NULL;
+    if (area == NULL) {
+        area = &as_it_is;
+    }
+    for (i = 0; i < AREA_LIGHTS; i++) {
+        const StLightInit *from = &lighting_defaults[i];
+        StLight *to = &lighting.light[i];
+
+        for (colour = 0; colour < 3; colour++) {
+            for (lamp = 0; lamp < 3; lamp++) {
+                to->color.m[colour][lamp] = (s16)part_of(from->color.m[colour][lamp], area->light_percent[colour], 0x7fff);
+            }
+        }
+        to->back.r = (u8)part_of(from->back.r, area->light_percent[0], 255);
+        to->back.g = (u8)part_of(from->back.g, area->light_percent[1], 255);
+        to->back.b = (u8)part_of(from->back.b, area->light_percent[2], 255);
+        to->depth_cue_near = (s16)part_of(from->depth_cue_near, area->sight_percent, 0x7fff);
+        to->depth_cue_far = (s16)part_of(from->depth_cue_far, area->sight_percent, 0x7fff);
+    }
+}
+
 static void counted_frame_hook(void) {
 #ifndef PORT_STATE_COMPARE
     port_frame_hook_calls++;
 #endif
     port_frame_hook_vblank = port_vblank_count;
+    keep_area_light();
     /* a quick save, quick load or teleport asked for (game/st_quicksave.c): the frame's point in
      * play where the game's own doors and loads run; after an area change the hook of the area
      * left is not called */
@@ -131,6 +172,7 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
         port_overlay_area = added->area;
         lighting.area_mode[added->area] = (s16)added->light;
     }
+    keep_area_light();
     header = (const FdatHeader *)overlay->header;
     overlay_hooks = header->hooks;
     switch_off(&overlay_hooks, port_areas_switched_off(overlay->area));
@@ -147,5 +189,6 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, frame_hook);
     PORT_STATE(io, overlay_hooks);
     PORT_STATE(io, port_overlay_area);
+    PORT_STATE(io, light_is_changed);
     PORT_STATE(io, port_program_current);
 }

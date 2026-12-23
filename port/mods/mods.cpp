@@ -372,7 +372,8 @@ void add_area(std::size_t mod, int number) {
         say(mod, start + problem);
         return;
     }
-    PortAddedArea added{number, wanted.light, wanted.start ? 1 : 0, {}, wanted.start ? wanted.start->heading : 0};
+    PortAddedArea added{number, wanted.light, {}, wanted.sight_percent, wanted.start ? 1 : 0, {}, wanted.start ? wanted.start->heading : 0};
+    std::ranges::copy(wanted.light_percent, std::begin(added.light_percent));
     if (wanted.start) {
         std::ranges::copy(wanted.start->feet, std::begin(added.start));
     }

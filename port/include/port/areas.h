@@ -17,6 +17,8 @@ int port_areas_has(int area);
 typedef struct {
     int area;
     int light;     /* its lighting.area_mode */
+    int light_percent[3]; /* of that light's red, green and blue: 100 as it is */
+    int sight_percent;    /* of how far one sees in it */
     int has_start; /* whether it says where one comes into it: */
     int start[3];  /* where the feet are, in the game's units */
     int heading;   /* 4096 to a turn */
