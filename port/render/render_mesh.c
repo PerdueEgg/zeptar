@@ -201,9 +201,9 @@ static void put(const PsFace *f, int n, const int *idx, const int *x, const int 
         v->z = 0.0f;
         v->u = (float)uv[i][0];
         v->v = (float)uv[i][1];
-        v->r = c[gouraud ? i : idx[0]][0];
-        v->g = c[gouraud ? i : idx[0]][1];
-        v->b = c[gouraud ? i : idx[0]][2];
+        v->r = c[gouraud ? i : 0][0]; /* (a flat face has one colour) */
+        v->g = c[gouraud ? i : 0][1];
+        v->b = c[gouraud ? i : 0][2];
         v->a = 0;
     }
 }
