@@ -25,6 +25,7 @@
 #include <port/platform.h>
 #include <port/presets.h>
 #include <port/savestate.h>
+#include <port/screen_pictures.h>
 #include "../gpu/gpu.h"
 #include "render.h"
 #include "../gte/gte.h"
@@ -2662,24 +2663,88 @@ static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_
     return 0;
 }
 
-/* the OSD's line as an RGBA overlay at 320x240 (port/platform/osd.c draws into RGB rows) */
-static const unsigned char *osd_overlay(int *w, int *h) {
-    static unsigned char rgba[320 * 240 * 4];
+#define OSD_W 320
+#define OSD_H 240
+#define OSD_ROWS_MOST 1080 /* of the mods' pictures: above, the overlay has a half, a third... of the window's rows */
+
+/* the OSD's line and the mods' texts as an RGBA overlay at 320x240 (port/platform/osd.c draws into RGB rows) */
+static const unsigned char *osd_texts(void) {
+    static unsigned char rgba[OSD_W * OSD_H * 4];
     int i;
 
-    if (!port_osd_wanted()) {
-        return NULL;
-    }
     memset(rgba, 1, sizeof rgba); /* a colour the OSD never draws */
-    port_osd_draw(rgba, 320, 240);
-    for (i = 0; i < 320 * 240; i++) {
+    port_osd_draw_texts(rgba, OSD_W, OSD_H);
+    for (i = 0; i < OSD_W * OSD_H; i++) {
         unsigned char *p = &rgba[i * 4];
 
         p[3] = p[0] == 1 && p[1] == 1 && p[2] == 1 ? 0 : 255;
     }
-    *w = 320;
-    *h = 240;
     return rgba;
+}
+
+/* the texts over `rgba`, each of their pixels as large as fits */
+static void lay_texts_over(unsigned char *rgba, int w, int h) {
+    const unsigned char *texts = osd_texts();
+    int x, y;
+
+    for (y = 0; y < h; y++) {
+        const unsigned char *row = texts + (size_t)(y * OSD_H / h) * OSD_W * 4;
+
+        for (x = 0; x < w; x++) {
+            const unsigned char *from = row + (size_t)(x * OSD_W / w) * 4;
+
+            if (from[3] != 0) {
+                memcpy(rgba + ((size_t)y * w + x) * 4, from, 4);
+            }
+        }
+    }
+}
+
+/* What lies over a picture whose 4:3 part is w x h of the window: NULL nothing. The mods' pictures are drawn at the window's
+ * own size and kept until one of them changes */
+static const unsigned char *osd_overlay(int w, int h, int *ow, int *oh) {
+    static unsigned char *kept, *out;
+    static int kept_w, kept_h;
+    static unsigned int kept_change;
+    int less = (h + OSD_ROWS_MOST - 1) / OSD_ROWS_MOST;
+    size_t bytes;
+
+    if (!port_osd_wanted()) {
+        return NULL;
+    }
+    *ow = OSD_W;
+    *oh = OSD_H;
+    if (!port_osd_has_pictures() || w < less || h < 1) {
+        return osd_texts();
+    }
+    w /= less;
+    h /= less;
+    bytes = (size_t)w * (size_t)h * 4;
+    if (kept == NULL || w != kept_w || h != kept_h) {
+        free(kept);
+        free(out);
+        kept = malloc(bytes);
+        out = malloc(bytes);
+        if (kept == NULL || out == NULL) {
+            free(kept);
+            free(out);
+            kept = out = NULL;
+            return osd_texts();
+        }
+        kept_w = w;
+        kept_h = h;
+        kept_change = port_screen_pictures_change() - 1;
+    }
+    if (kept_change != port_screen_pictures_change()) {
+        memset(kept, 0, bytes);
+        port_screen_pictures_draw(kept, w, h);
+        kept_change = port_screen_pictures_change();
+    }
+    memcpy(out, kept, bytes);
+    lay_texts_over(out, w, h);
+    *ow = w;
+    *oh = h;
+    return out;
 }
 
 /* M2g: the picture's shape for a window of target_w x target_h: the setting's ratio, or (auto) the
@@ -2975,8 +3040,8 @@ void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_n
             render_settings.ps1_look ? 1.0f : (float)hor) != 0) {
         return;
     }
-    osd = osd_overlay(&ow, &oh);
     ov_w = (vh * 4 + 1) / 3;
+    osd = osd_overlay(ov_w < vw ? ov_w : vw, vh, &ow, &oh);
     crt_values(&render_settings, vh, cur != NULL ? cur->screen_w : 320, cur != NULL ? cur->screen_h : 240,
         render_settings.ps1_look ? 1.0 : hor, &crt);
     backend->present(fbo, target_w, target_h, (target_w - vw) / 2, (target_h - vh) / 2, vw, vh,

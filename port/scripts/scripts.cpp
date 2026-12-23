@@ -8,6 +8,7 @@
 #include <port/mod_settings.h>
 #include <port/plugins.h>
 #include <port/savestate.h>
+#include <port/screen_pictures.h>
 #include <port/screen_texts.h>
 
 #include <algorithm>
@@ -331,6 +332,7 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     running().fresh = true;
     port_mod_pages_clear();
     port_screen_texts_clear();
+    port_screen_pictures_clear();
     stop_mod_sounds();
     port_cinematic_film_end();
     running().kept = text ? text.get() : "";

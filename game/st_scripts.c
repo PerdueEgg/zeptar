@@ -34,8 +34,10 @@
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/magic.h>
+#include <port/mod_menu.h>
 #include <port/mod_pages.h>
 #include <port/mod_settings.h>
+#include <port/screen_pictures.h>
 #include <port/screen_texts.h>
 #include <port/names.h>
 #include <port/player_moves.h>
@@ -208,6 +210,7 @@ int st_scripts_frame(void) {
         tell(PORT_SCRIPTS_PAGE_ANSWERED, page, choice, 0, 2, 0);
     }
     tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
+    st_mod_menu_run();
     if (warp_asked) {
         warp_asked = 0;
         player_warp(&warp, 0);
@@ -444,6 +447,54 @@ static const char *show_text(const Value *args, int count, Value *result) {
     }
     return port_screen_text_set(args[0].text, args[1].text, args[2].text, (int)across, (int)down)
         ? NULL : "32 texts are shown already, or its name is too long";
+}
+
+static const char *show_picture(const Value *args, int count, Value *result) {
+    const char *problem;
+    PortScriptsInt at[4];
+    PortPicturePlace place;
+    int i;
+
+    if (count != 7 || args[0].type != PORT_SCRIPTS_TEXT || args[1].type != PORT_SCRIPTS_TEXT || args[2].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a mod, a name, a file, a place within the screen, a height and how much is shown";
+    }
+    for (i = 0; i < 4; i++) {
+        if (!take_int(args, count, 3 + i, 0, PORT_SCREEN_PICTURE_WHOLE, &at[i])) {
+            return "a picture's place, height and part are 0 to 1000";
+        }
+    }
+    place.across = (int)at[0];
+    place.down = (int)at[1];
+    place.height = (int)at[2];
+    place.part = (int)at[3];
+    problem = port_screen_picture_set(args[0].text, args[1].text, args[2].text, &place);
+    give_bool(result, problem == NULL);
+    return problem;
+}
+
+static const char *hide_picture(const Value *args, int count, Value *result) {
+    (void)result;
+    if (count != 2 || args[0].type != PORT_SCRIPTS_TEXT || args[1].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a mod and a name";
+    }
+    port_screen_picture_remove(args[0].text, args[1].text);
+    return NULL;
+}
+
+static const char *hold_for_button(const Value *args, int count, Value *result) {
+    (void)args;
+    (void)count;
+    give_bool(result, st_mod_menu_ask());
+    return NULL;
+}
+
+static const char *show_hud(const Value *args, int count, Value *result) {
+    (void)result;
+    if (count != 1 || args[0].type != PORT_SCRIPTS_BOOL) {
+        return "it takes whether the HUD is shown";
+    }
+    port_hud_show(args[0].number != 0);
+    return NULL;
 }
 
 static const char *give(const Value *args, int count, Value *result) {
@@ -1590,7 +1641,7 @@ static const char *key_bound(const Value *args, int count, Value *result) {
 
 const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
-    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name}, {"magic_number", magic_number}, {"magic_key", magic_key}, {"magic_in_hand", magic_in_hand},
+    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"show_picture", show_picture}, {"hide_picture", hide_picture}, {"show_hud", show_hud}, {"hold_for_button", hold_for_button}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name}, {"magic_number", magic_number}, {"magic_key", magic_key}, {"magic_in_hand", magic_in_hand},
     {"area", area}, {"area_name", area_name}, {"area_key", area_key}, {"area_number", area_number}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"leave_game", leave_game}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},

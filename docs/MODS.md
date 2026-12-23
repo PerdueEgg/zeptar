@@ -491,6 +491,7 @@ under what they say first. Of the others, all happen.
 | `say` | `text`, `title` (who speaks, or the area) |
 | `ask` | `text`, `title`, `choices`: each `text`, `if`, `do` |
 | `notice`; `show_text` | `text`; `name`, `text` ("" takes it away), `across` (0.5), `down` (0.15) |
+| `picture`; `hud` | `name`, `file` ("" takes it away), `across` (0.5), `down` (0.5), `height` (0.2); `shown` (true): the game's own |
 | `give`, `take` | `item`, `count` (1) |
 | `mark`; `add` | `name`, `to` (1); `name`, `by` (1): a number of the story's own, kept in the save. `{name}` in a text shows it |
 | `flag` | `flag` (the game's own, 0 to 31), `on` |
@@ -588,6 +589,38 @@ func on_key_pressed(key: String) -> void:
 - `push` takes the place of what is left of the last one. On the ground it wears off (9 metres a second end after 1.8 metres), in the air it
   does not. Up, 5 is a leap of 0.8 metres and 7 one of 1.4. Walls and roofs stop the player as ever, and who falls far enough dies as ever.
 - `modding/examples/light_feet` has a leap and a dash without code. How it works: `port/include/port/player_moves.h`.
+
+### A mod's own HUD and pages
+
+```gdscript
+func on_loaded() -> void:
+	game.show_hud(false)                                                     # the game's own is gone
+	show_picture("frame", "ui/frame.png", Vector2(0.0, 1.0), 0.1)            # at the bottom left, a tenth of the screen high
+
+func on_frame(_seconds: float) -> void:
+	show_picture("hp", "ui/hp.png", Vector2(0.0, 1.0), 0.1, float(player.hp) / player.max_hp) # so much of it, from the left
+```
+
+A menu of the mod's own holds the game still while it asks for buttons:
+
+```gdscript
+show_picture("menu", "ui/menu.png")
+var button := "up"
+while button not in ["accept", "back", ""]:
+	button = await game.next_button()                # "up", "down", "left", "right", "accept", "back"
+hide_picture("menu")                                     # it asks no more: the game goes on
+```
+
+- A picture is a PNG file of the mod's, see-through where it is. It stays on the screen under its name until `hide_picture`, another picture of
+  that name, or a load. The place is as `show_text`'s: 0 is the left or the top edge, 1 the right or the bottom one. Its height is a part
+  of the screen's and its own shape gives the width. 64 at a time for all mods together; the first shown is the lowest, the texts are over all.
+- They are shown while the player plays, in the middle 4:3 of a wider picture. The game goes on under them.
+- `show_hud(false)` hides the game's HUD with its damage numbers, not the port's minimap and extended stats.
+- In a story: the steps `picture` (`name`, `file`, `across`, `down`, `height`; without a file it is taken away) and `hud` (`shown`).
+- `next_button` gives "" when the player is not in play or another menu asks: end the loop then. The pad's directions and the player's own
+  walking buttons are its directions, the button that takes things accepts, the one of the quick items goes back.
+- `modding/examples/own_screens` has bars, a page to read and a menu. How it works: `port/include/port/screen_pictures.h`, `mod_menu.h`; the list of them and
+  their sizes are Verdot's (`pictures/screen_pictures.hpp`).
 
 ### Films
 

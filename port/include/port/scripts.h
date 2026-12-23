@@ -33,6 +33,7 @@ typedef enum {
     PORT_SCRIPTS_KEY_PRESSED,      /* (key: port/mod_settings.h's number) in play; plugins hear of their own only */
     PORT_SCRIPTS_PAGE_ANSWERED,    /* (page: ask_page's number, the choice's place, -1: closed) */
     PORT_SCRIPTS_CREATURE_USED,    /* (creature, 1: the game's own talk follows, if it has one / 0: not) -> whether it does */
+    PORT_SCRIPTS_BUTTON_PRESSED,   /* (button: PortMenuButton) of those a mod's menu holds the game for (port/mod_menu.h) */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;
 

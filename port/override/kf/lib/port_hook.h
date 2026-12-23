@@ -31,6 +31,7 @@
 #include <port/magic_hooks.h>
 #include <port/new_game.h>
 #include <port/player_moves.h>
+#include <port/screen_pictures.h>
 #include <port/render_hooks.h>
 #include <port/saves.h>
 #include <port/script_hooks.h>

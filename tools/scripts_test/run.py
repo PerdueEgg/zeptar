@@ -138,6 +138,33 @@ class Runs:
         if len(at) != 4 or at[1][1] > at[0][1] - 500 or at[2][1] != at[0][1] or not at[1][0] > at[2][0] > at[3][0] + 1500:
             self.problems.append(f"light_feet: the player was at {at}")
 
+    def own_screens(self) -> None:
+        """The example of a mod's own HUD: its pictures in the window, in both renderers, and a page over them once its key was pressed"""
+        mods, keys = self.work / "screens_mods", self.work / "screens_keys.txt"
+        shutil.copytree(HERE.parents[1] / "modding/examples/own_screens", mods / "own_screens")
+        keys.write_text("430 key down N\n434 key up N\n")
+        for renderer in ("native", "oracle"):
+            for on in (True, False):
+                name = f"screens_{renderer}" + ("" if on else "_off")
+                shots = self.work / name
+                shots.mkdir()
+                log = self.run(name, mods, ["own_screens"] if on else [], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible",
+                               "--kbm-events", str(keys), "--renderer", renderer, "--window", "320x240", "--ui-shot", "game@400,game@490", "--ui-shot-dir", str(shots),
+                               "--max-vblanks", "520", chosen=None if on else {"own_screens": {"on": False}})
+                self.look(name, log, [], [r"\.gd:", r"show_picture"])
+                before, after = (sum(mean_colour(shots / f"ui_game_{at:06d}.png")) for at in (400, 490))
+                if (after > before + 60) != on:
+                    self.problems.append(f"{name}: the window's colours were {before:.0f}, then {after:.0f}")
+
+    def menu(self) -> None:
+        """A mod's own menu: its buttons in turn, and the game still as long as it is open"""
+        keys = self.work / "menu_keys.txt"
+        keys.write_text("".join(f"{at} key down {key}\n{at + 4} key up {key}\n" for at, key in
+                                ((430, "N"), (500, "W"), (540, "S"), (580, "A"), (620, "D"), (660, "Up"), (700, "E"), (780, "N"), (840, "Backspace"))))
+        log = self.run("menu", HERE, ["menu"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--kbm-events", str(keys),
+                       "--max-vblanks", "960")
+        self.look("menu", log, [r"a second menu gets ''", r"pressed up down left right up accept, frames 1", r"goes on true", r"pressed back, frames 1"], [r"\.gd:"])
+
     def magic(self) -> None:
         """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
         log = self.run("magic", HERE, ["spells"], "--auto-key-test", WARP, *CAST, "--max-vblanks", "560")
@@ -508,7 +535,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

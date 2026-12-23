@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <port/screen_pictures.h>
 #include <port/screen_texts.h>
 
 #include "../osd.h"
@@ -15,6 +16,17 @@ unsigned int port_vblank_count;
 
 const char *port_state_osd_text(void) {
     return text;
+}
+
+/* (none here: Verdot's pictures/tests has theirs) */
+int port_screen_pictures_count(void) {
+    return 0;
+}
+
+void port_screen_pictures_draw(unsigned char *rgba, int w, int h) {
+    (void)rgba;
+    (void)w;
+    (void)h;
 }
 
 enum { SCREEN_W = 320, SCREEN_H = 240 };

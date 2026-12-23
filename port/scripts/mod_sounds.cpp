@@ -17,7 +17,7 @@
 
 #include <file_sounds.hpp>
 
-#include "../mods/used_mods.hpp"
+#include "mod_files.hpp"
 
 namespace port::scripts {
 namespace {
@@ -42,26 +42,6 @@ verdot::FileSounds &sounds() {
 const char *problem_with(std::string_view file, std::string_view problem) {
     last_problem = "\"" + std::string(file) + "\": " + std::string(problem);
     return last_problem.c_str();
-}
-
-// "my-mod/sounds/bell.ogg", of a mod that is on; nothing when there is no such file
-std::optional<std::vector<std::byte>> bytes_of(std::string_view file) {
-    const std::size_t cut = file.find('/');
-    if (cut == std::string_view::npos || !port::mods::is_path_within(file.substr(cut + 1))) {
-        return std::nullopt;
-    }
-    const auto &mods = port::mods::used_mods();
-    const auto mod = std::ranges::find(mods, file.substr(0, cut), &port::mods::Mod::id);
-    if (mod == mods.end()) {
-        return std::nullopt;
-    }
-    const std::string path(file.substr(cut + 1));
-    const auto read = port::mods::read_file(mod->folder / fs::path(std::u8string(path.begin(), path.end())), verdot::kMostSoundBytes);
-    if (!read) {
-        return std::nullopt;
-    }
-    const auto bytes = std::as_bytes(std::span(*read));
-    return std::vector<std::byte>(bytes.begin(), bytes.end());
 }
 
 std::optional<float> number(Args args, std::size_t at) {
@@ -90,7 +70,7 @@ const char *play_file(const PortScriptsValue *given, int count, PortScriptsValue
     if (args.empty() || args[0].type != PORT_SCRIPTS_TEXT || !loudness) {
         return "it takes a file of a mod's and a loudness, 0 or more";
     }
-    std::optional<std::vector<std::byte>> file = bytes_of(args[0].text);
+    std::optional<std::vector<std::byte>> file = bytes_of_mod_file(args[0].text, verdot::kMostSoundBytes);
     if (!file) {
         return problem_with(args[0].text, "there is no such file of a mod that is on, or it is too large");
     }
@@ -149,7 +129,7 @@ const char *play_music_file(const PortScriptsValue *given, int count, PortScript
     if (args.empty() || args[0].type != PORT_SCRIPTS_TEXT || !loudness || !fade_s) {
         return "it takes a file of a mod's, a loudness and the seconds to fade, 0 or more";
     }
-    std::optional<std::vector<std::byte>> file = bytes_of(args[0].text);
+    std::optional<std::vector<std::byte>> file = bytes_of_mod_file(args[0].text, verdot::kMostSoundBytes);
     if (!file) {
         return problem_with(args[0].text, "there is no such file of a mod that is on, or it is too large");
     }
@@ -192,7 +172,7 @@ extern "C" void port_mod_title_music_begin(void) {
     if (title->music == nullptr) {
         return;
     }
-    auto file = port::scripts::bytes_of(title->music);
+    auto file = port::scripts::bytes_of_mod_file(title->music, verdot::kMostSoundBytes);
     std::string problem = "there is no such file";
     if (!file || !port::scripts::sounds().play_music(std::move(*file), title->loudness, kFadeS, problem)) {
         port_log("[mods] title.json: %s: %s\n", title->music, problem.c_str());

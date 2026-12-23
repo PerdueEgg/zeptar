@@ -58,7 +58,11 @@ void port_screen_texts_in_play(unsigned int vblank) {
     played = 1;
 }
 
+int port_screen_texts_in_view(unsigned int vblank) {
+    return played && vblank - play_vblank <= SHOWN_VBLANKS;
+}
+
 const PortScreenText *port_screen_texts_shown(unsigned int vblank, int *count) {
-    *count = played && vblank - play_vblank <= SHOWN_VBLANKS ? text_count : 0;
+    *count = port_screen_texts_in_view(vblank) ? text_count : 0;
     return texts;
 }

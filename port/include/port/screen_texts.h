@@ -24,6 +24,8 @@ int port_screen_text_set(const char *mod, const char *key, const char *text, int
 void port_screen_texts_clear(void);
 /* A frame of play at that vblank: they show until a few vblanks later */
 void port_screen_texts_in_play(unsigned int vblank);
+/* 1 while they show, and the mods' pictures (port/screen_pictures.h) */
+int port_screen_texts_in_view(unsigned int vblank);
 /* Those to draw at that vblank */
 const PortScreenText *port_screen_texts_shown(unsigned int vblank, int *count);
 
