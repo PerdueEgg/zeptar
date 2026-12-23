@@ -275,11 +275,17 @@ const OwnRow mods_now = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, []() -> std::string {
         if (port_mods_count() == 0) {
             return port_mods_restart_needed() ? "Restart Zeptar to install the mod."
-                                              : "No mods installed. Drop a mod's .stmod file on this window, then restart Zeptar.";
+                                              : "No mods installed. Get some from verdite.org, or drop a mod's .stmod file on this window and restart Zeptar.";
         }
         return port_mods_restart_needed() ? "Restart Zeptar to apply your changes."
                                           : "Drop a mod's .stmod file on this window to install it. Turning mods on or off takes effect after a restart.";
     },
+};
+
+const OwnRow get_mods = {
+    "Get Mods",
+    "Opens Zeptar's mods on verdite.org in your browser. Install on a mod's page gives it to Zeptar's launcher.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { open_mods_site(); },
 };
 
 const OwnRow open_mods_folder = {
@@ -608,6 +614,7 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
                 }
             }
             words(RowKind::heading, "Folder");
+            own(get_mods);
             own(open_mods_folder);
             break;
         case Source::report:
