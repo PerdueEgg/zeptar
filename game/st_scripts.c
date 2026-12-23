@@ -47,6 +47,7 @@
 
 #include "st_ailments.h"
 #include "st_gear.h"
+#include "st_magic.h"
 #include "st_shots.h"
 
 #define CREATURES CREATURE_ROOM
@@ -422,6 +423,27 @@ static int take_place(const Value *args, int count, int n, VECTOR *out) {
     return 1;
 }
 
+static int take_vector(const Value *args, int count, int n, double least, double most) {
+    int i;
+
+    if (n >= count || args[n].type != PORT_SCRIPTS_VECTOR) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        if (!(args[n].vector[i] >= least && args[n].vector[i] <= most)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void give_vector(Value *to, double x, double y, double z) {
+    to->type = PORT_SCRIPTS_VECTOR;
+    to->vector[0] = (float)x;
+    to->vector[1] = (float)y;
+    to->vector[2] = (float)z;
+}
+
 /* A speed in metres a second as units a tick */
 static int speed_a_tick(double metres_a_second, double most) {
     double kept = metres_a_second > most ? most : metres_a_second < -most ? -most : metres_a_second;
@@ -773,6 +795,32 @@ static const char *magic_key(const Value *args, int count, Value *result) {
         return kNoMagic;
     }
     give_text(result, port_magic_is_new((int)magic) ? port_magic_key((int)magic) : "");
+    return NULL;
+}
+
+/* (magic, place, direction) */
+static const char *show_magic(const Value *args, int count, Value *result) {
+    const double finely = 1000;
+    PortScriptsInt magic;
+    VECTOR at, toward;
+    int hand;
+
+    if (!take_magic(args, count, 0, &magic)) {
+        return kNoMagic;
+    }
+    if (!take_place(args, count, 1, &at) || !take_vector(args, count, 2, -1000, 1000)) {
+        return "it takes a magic, a place in the area and a direction";
+    }
+    toward.vx = (int)(args[2].vector[0] * finely);
+    toward.vy = (int)(-args[2].vector[1] * finely);
+    toward.vz = (int)(-args[2].vector[2] * finely);
+    for (hand = 0; hand < 2; hand++) {
+        if (viewer.magic_ids[hand] != NO_MAGIC && st_magic_in_hand(hand) == (int)magic) {
+            give_bool(result, st_magic_show(hand, at, &toward));
+            return NULL;
+        }
+    }
+    give_bool(result, 0);
     return NULL;
 }
 
@@ -1703,6 +1751,36 @@ static const char *spawn(const Value *args, int count, Value *result) {
 
 /* ---- Objects ---- */
 
+#define CELL 4096
+#define BLOCKS 512
+#define NO_CELL 255
+#define BLOCK_BELOW 300 /* a floor may be this far over what stands on it */
+#define OBJECT_SIZE_ONE 4096.0
+#define UNSEEN 2 /* AreaObject.visibility: world_draw_objects leaves it out */
+#define MOST_DEGREES 1000000.0
+
+/* The block of the map whose floor is nearest below the place, as port/area_file's Area::block_at finds it; `now` when none is there */
+static int block_below(const VECTOR *at, int now) {
+    int best = now, best_away = 0x7fffffff;
+    int i;
+
+    for (i = 0; i < BLOCKS; i++) {
+        const MapBlock *block = &vis_records[i];
+        const int up = block->cell_y * CELL + (block->y_offset - 128) * 128 - at->vy; /* (y is down) */
+        int away;
+
+        if (block->cell_x == NO_CELL || __builtin_abs(block->cell_x * CELL - at->vx) > CELL / 2 || __builtin_abs(block->cell_z * CELL - at->vz) > CELL / 2) {
+            continue;
+        }
+        away = __builtin_abs(up) + (up < -BLOCK_BELOW ? CELL : 0);
+        if (away < best_away) {
+            best = i;
+            best_away = away;
+        }
+    }
+    return best;
+}
+
 static const char *object_here(const Value *args, int count, Value *result) {
     give_bool(result, take_object(args, count) != NULL);
     return NULL;
@@ -1756,6 +1834,100 @@ static const char *object_move_to(const Value *args, int count, Value *result) {
     b->position.vx = to.vx;
     b->position.vy = to.vy;
     b->position.vz = to.vz;
+    b->block = (u16)block_below(&to, b->block);
+    return NULL;
+}
+
+/* -180 to 180 */
+static double degrees_of(int turn) {
+    const int within = ((turn + TURN / 2) & (TURN - 1)) - TURN / 2;
+
+    return within * 360.0 / TURN;
+}
+
+/* Degrees, y and z the other way (Verdot's space.gd); the game turns z, x, then y, as Godot does */
+static const char *object_rotation(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    give_vector(result, degrees_of(b->rotation.vx), -degrees_of(b->rotation.vy), -degrees_of(b->rotation.vz));
+    return NULL;
+}
+
+static short turn_of(double degrees) {
+    return (short)((int)__builtin_lround(__builtin_remainder(degrees, 360.0) * TURN / 360.0) & (TURN - 1));
+}
+
+static const char *object_turn_to(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+
+    (void)result;
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (!take_vector(args, count, 1, -MOST_DEGREES, MOST_DEGREES)) {
+        return "a rotation is three numbers of degrees";
+    }
+    b->rotation.vx = turn_of(args[1].vector[0]);
+    b->rotation.vy = turn_of(-args[1].vector[1]);
+    b->rotation.vz = turn_of(-args[1].vector[2]);
+    return NULL;
+}
+
+static const char *object_scale(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    give_vector(result, b->scale.vx / OBJECT_SIZE_ONE, b->scale.vy / OBJECT_SIZE_ONE, b->scale.vz / OBJECT_SIZE_ONE);
+    return NULL;
+}
+
+static const char *object_shown(const Value *args, int count, Value *result) {
+    const AreaObject *b = take_object(args, count);
+
+    if (b == NULL) {
+        return kNoObject;
+    }
+    give_bool(result, b->visibility != UNSEEN);
+    return NULL;
+}
+
+static const char *object_show(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+
+    (void)result;
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (count != 2 || args[1].type != PORT_SCRIPTS_BOOL) {
+        return "it takes whether it is shown";
+    }
+    if (!args[1].number) {
+        b->visibility = UNSEEN;
+    } else if (b->visibility == UNSEEN) {
+        b->visibility = 0;
+    }
+    return NULL;
+}
+
+/* Its picture alone: how wide it stands in the way is its kind's */
+static const char *object_set_scale(const Value *args, int count, Value *result) {
+    AreaObject *b = take_object(args, count);
+
+    (void)result;
+    if (b == NULL) {
+        return kNoObject;
+    }
+    if (!take_vector(args, count, 1, 0.0099, 7.95)) {
+        return "an object's scale is from 0.01 to 7.9";
+    }
+    b->scale.vx = (short)(args[1].vector[0] * OBJECT_SIZE_ONE);
+    b->scale.vy = (short)(args[1].vector[1] * OBJECT_SIZE_ONE);
+    b->scale.vz = (short)(args[1].vector[2] * OBJECT_SIZE_ONE);
     return NULL;
 }
 
@@ -2002,6 +2174,8 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_find_action", creature_find_action},
     {"creature_roam", creature_roam}, {"creature_drop", creature_drop},
     {"object_here", object_here}, {"object_id", object_id}, {"object_named", object_named}, {"object_position", object_position}, {"object_move_to", object_move_to},
+    {"show_magic", show_magic},
+    {"object_shown", object_shown}, {"object_show", object_show}, {"object_rotation", object_rotation}, {"object_turn_to", object_turn_to}, {"object_scale", object_scale}, {"object_set_scale", object_set_scale},
     {"object_get", object_get}, {"object_open", object_open}, {"object_locked", object_locked},
     {"object_remove", object_remove}, {"ground_items", ground_items}, {"ground_item_here", ground_item_here},
     {"ground_item_id", ground_item_id}, {"ground_item_item", ground_item_item}, {"ground_item_position", ground_item_position},

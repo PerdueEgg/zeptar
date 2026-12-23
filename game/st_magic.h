@@ -13,6 +13,9 @@ void st_magic_set_came_of(StEffect *e, int number);
 /* Effects made from now on come of what this one does; NULL: of nothing again */
 void st_magic_spawns_for(const StEffect *e);
 
+/* The magic in a hand flies from a place, strikes the area and hurts nobody; `direction` of any length. 0: the hand has none, or no room */
+int st_magic_show(int hand, VECTOR at, const VECTOR *direction);
+
 /* (port_overlay_state) */
 void st_magic_state(PortStateIo *io);
 

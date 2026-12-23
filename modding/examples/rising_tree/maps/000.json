@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "objects": [
+      {"type": 93, "id": "tree", "position": [264400, 269312, 258048], "facing": 1024}
+    ]
+  }
+}

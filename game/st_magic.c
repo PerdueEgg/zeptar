@@ -12,6 +12,7 @@
 #include <game/core/data.h>
 #include <game/effect/effect.h>
 #include <game/gfx/gfx.h>
+#include <game/math/math.h>
 #include <game/menu/menu.h>
 #include <game/menu/equip.h>
 #include <game/player/player.h>
@@ -86,6 +87,53 @@ void port_hook_magic_shot_fired(void) {
 
 void port_hook_effect_spawned(StEffect *e) {
     st_magic_set_came_of(e, magic.shooting != 0 ? magic.shooting : magic.running);
+}
+
+/* ---- Magic that is only seen ---- */
+
+#define OF_THE_AREA 4 /* StEffect.flags: whose it is; one of the area's strikes only the area (effect_attack) */
+#define HAND_MODELS 5 /* the bit that has the left hand's models */
+#define SPAWNER 10
+#define NO_MAGIC 255
+
+/* As player_shoot_magic sends each off: units a tick, and its size in 4096ths */
+static const struct {
+    u8 kind;
+    s16 speed, size;
+} flights[] = {
+    { EFFECT_KIND_EXPLOSIVE, 700, 4096 },      { EFFECT_KIND_CORROSIVE_ELEMENTS, 700, 2048 }, { EFFECT_KIND_DUAL_POISON, 700, 1024 },
+    { EFFECT_KIND_BLAZE, 256, 1024 },          { EFFECT_KIND_FROZEN_HORNET, 384, 512 },       { EFFECT_KIND_BUBBLE_SHOWER, 256, 768 },
+    { EFFECT_KIND_QUEEN_EYES, 512, 3072 },     { EFFECT_KIND_ICE_SABRE, 384, 8192 },          { EFFECT_KIND_JUDGEMENT, 384, 2048 },
+    { EFFECT_KIND_CLEANSING_RAY, 320, 8192 },  { EFFECT_KIND_SLAYER, 768, 1024 },             { EFFECT_KIND_UNHOLY_SPIRITS, 320, 1024 },
+};
+
+int st_magic_show(int hand, VECTOR at, const VECTOR *direction) {
+    const int number = st_magic_in_hand(hand), kind = viewer.magic_ids[hand != 0];
+    const double x = direction->vx, y = direction->vy, z = direction->vz, length = __builtin_sqrt(x * x + y * y + z * z);
+    SVECTOR velocity = { 0 }, rotation = { 0 };
+    const StEffect *made;
+    unsigned int i = 0;
+
+    while (i < sizeof flights / sizeof flights[0] && flights[i].kind != kind) {
+        i++;
+    }
+    if (kind == NO_MAGIC || i == sizeof flights / sizeof flights[0] || !(length > 0)) {
+        return 0;
+    }
+    velocity.vx = (short)(x * flights[i].speed / length);
+    velocity.vy = (short)(y * flights[i].speed / length);
+    velocity.vz = (short)(z * flights[i].speed / length);
+    vector_to_angles(velocity.vx, velocity.vy, velocity.vz, &rotation);
+    magic.shooting = port_magic_is_new(number) && port_magic_like(number) == kind ? (u16)number : 0;
+    made = effect_spawn(SPAWNER, (u8)(OF_THE_AREA | (hand != 0) << HAND_MODELS), (u8)kind, &at, &velocity, flights[i].size, &rotation, 0);
+    magic.shooting = 0;
+    if (made == NULL || made->flags == ST_EFFECT_FREE) {
+        return 0;
+    }
+    if (port_magic_has_own_shot(number)) {
+        effects.slots[made - effects.slots].rotation = rotation;
+    }
+    return 1;
 }
 
 /* ---- The equip screen's list ---- */

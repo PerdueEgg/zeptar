@@ -522,6 +522,23 @@ class Runs:
         self.look("places_loaded", self.run("places_loaded", mods, ["places"], *load, chosen=alone), [later + "99 "])
         self.look("places_moved", self.run("places_moved", mods, ["before", "places"], *load), [later + "101 "])
 
+    def moving(self) -> None:
+        """An object moved, turned, resized and hidden by a script, and held magic shown, which hurts nobody"""
+        mods = self.work / "moving_mods"
+        shutil.copytree(HERE / "moving", mods / "moving")
+        (mods / "moving/mod.json").write_text('{"game": "zeptar", "script": "scripts/main.gd"}')
+        (mods / "moving/maps").mkdir()
+        (mods / "moving/maps/017.json").write_text(json.dumps({"format": 1, "area": 17, "added": {"objects": [
+            {"type": 0, "id": "stone", "position": [320443, 262144, 259050]}]}}))
+        turned_away = WARP.replace("1156", "3204")  # (whom a shot hits, talks)
+        log = self.run("moving", mods, ["moving"], "--auto-key-test", turned_away, "--invincible", "--fx-test", "500:magic:0:0,650:magic:0", "--max-vblanks", "1060")
+        self.look("moving", log, [r"test: turned \(10\.0, 90\.0, -20\.0\), scaled \(0\.5, 2\.0, 1\.0\), shown true", r"test: hidden true, shown true",
+                                  r"test: went \(1\.0, 2\.0, 0\.0\), turned 180", r"that is no place in the area", r"scale is from 0\.01 to 7\.9",
+                                  r"test: went \(1\.0, 2\.0, 0\.0\), scaled \(0\.5, 2\.0, 1\.0\)", r"test: a shot is told of",
+                                  r"test: shown true, one not in hand false, one with no direction false", r"test: [1-9]\d* creatures, hurt 0, the player 0"], [r"\[mods\]   "])
+        if log.count("test: a shot is told of") != 1:
+            self.problems.append("moving: magic that is only shown was told of as the player's")
+
     def areas(self) -> None:
         """Areas of a mod's by name, with the disc's map of area 17: an item taken in one and a creature killed there are gone on coming back and in a save;
         in the save when a mod before it takes their numbers; without the mod the game goes on at the last save point"""
@@ -667,7 +684,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.called, runs.restless, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.own_shot, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.moving, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.called, runs.restless, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.own_shot, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

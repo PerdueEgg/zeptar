@@ -1,0 +1,8 @@
+{
+  "game": "zeptar",
+  "name": "Rising Tree",
+  "version": "1.0",
+  "author": "Verdite Project",
+  "description": "An example of an object that a script moves: a dead tree at the beginning of the game that rises when the player comes near and sinks behind them.",
+  "script": "scripts/main.gd"
+}

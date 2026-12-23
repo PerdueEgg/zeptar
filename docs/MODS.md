@@ -283,6 +283,9 @@ func on_flight(shot: ZeptarShot, seconds: float) -> void:
 - Some of the disc's magics steer their shots themselves (they hunt or fall): a script and they both pull then. `copy_of` 0 flies straight on.
 - `modding/examples/wild_magic` has one that hunts, an arrow with a model of its own, one that bursts into six and one that whirls. How it works: `game/st_shots.h`.
 
+Magic can also be only seen: `game.show_magic("my-mod/frost", place, direction)` lets one go at a place. It strikes walls and hurts nobody. One of
+the player's hands must hold that magic, as the game has only the models of those two loaded; it answers false otherwise.
+
 ### An area's own events
 
 What happens in the disc's areas (a scene, a door that opens later, a creature that waits) is code of their own. A mod switches
@@ -546,6 +549,8 @@ under what they say first. Of the others, all happen.
 | `warp` | `area`, `position`, `heading`; without a position, the start of a mod's area |
 | `sound`; `wait` | `sound`, `volume` (128); `seconds` |
 | `open`, `remove` | `object` |
+| `move` | `object`, `position`, `seconds`: the next step waits until it is there |
+| `show` | `object`, `shown` |
 | `spawn` | `creature`, `position`: where it comes, else where it belongs |
 | `face_player`, `kill` | `creature` |
 | `walk` | `creature`, `position`, `seconds` (10: it gives up) |
@@ -664,6 +669,23 @@ func on_taken_off() -> void:
   as its own.
 - `modding/examples/living_gear` has boots that hurry, a lamp that burns magic, and a sword that will not be put down. How it works:
   `game/st_gear.h`, `game/st_ailments.h`.
+
+### Objects that move
+
+```gdscript
+var tree := game.object("my-mod/tree")
+await tree.move_to(tree.position + Vector3(0, 3, 0), 2.0)                       # three metres up in two seconds
+tree.move_to(place, 5.0, Vector3(0, 180, 0))                                    # turning on the way, in degrees
+tree.scale = Vector3(1, 2, 1)
+tree.shown = false
+```
+
+- `position`, `rotation_degrees`, `scale` (0.01 to 7.9) and `shown` can be read and set, of the disc's objects as well. All hold until the area is
+  left: when it is entered again, an object stands where the map has it.
+- An object is in the way where it stands, as a round pillar of its kind's width and height. Its turn and scale do not change that, nor does hiding
+  it. One raised over the player's head lets them through. It carries nobody.
+- The game shows and hides its doors itself.
+- `modding/examples/rising_tree` has a dead tree that rises when the player comes near.
 
 ### A mod's own HUD and pages
 
