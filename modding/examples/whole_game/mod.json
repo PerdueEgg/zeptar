@@ -1,0 +1,10 @@
+{
+  "game": "zeptar",
+  "name": "The Drowned Bell",
+  "version": "1.0",
+  "author": "Verdite Project",
+  "description": "An example of a game of its own: a title, a beginning, two places, someone to talk to, something to find and an end. Nothing of Shadow Tower's story is in it, and there is no code.",
+  "keys": [
+    {"key": "journal", "label": "Journal", "default": "J"}
+  ]
+}

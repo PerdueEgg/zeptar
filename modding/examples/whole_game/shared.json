@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "new": {
+    "creature_types": {
+      "ringer": {"copy_of": 10, "from_area": 1, "name": "The Ringer", "height": 1700},
+      "drowned": {"copy_of": 0, "from_area": 1, "name": "Drowned One", "max_hp": 30}
+    },
+    "item_types": {
+      "clapper": {"copy_of": 284, "name": "The Bell's Tongue", "description": "Iron, and cold, and heavier than it was."}
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "new_area": {
+    "name": "DROWNED NAVE", "light": "cave", "light_percent": [60, 100, 110], "sight_percent": 150, "sounds": 17, "music": 17,
+    "start": {"position": [262155, 262144, 262127], "heading": 2048}
+  },
+  "added": {
+    "creatures": [
+      {"type": "ringer", "id": "ringer", "position": [262155, 262144, 258900], "facing": 2048, "spawn_chance": 100}
+    ],
+    "objects": [
+      {"type": 1, "id": "way_up", "position": [264144, 258144, 242144], "leads_to": {"area": "belfry"}}
+    ]
+  }
+}

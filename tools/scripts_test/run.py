@@ -209,25 +209,29 @@ class Runs:
                 self.problems.append(f"sounds: the {name} was heard for {seconds:.2f} s")
 
     def film(self) -> None:
-        """A story's film: the camera is at its first shot at once and goes to the second, the player held meanwhile although a key asks
-        them to walk, and walks when it is over"""
+        """A story's film: the camera is at its first shot at once and goes to the second, then from the third, asked for in one breath with
+        the fourth, to that; the player held meanwhile although a key asks them to walk, and walks when it is over"""
         keys = self.work / "film_keys.txt"
         keys.write_text("150 key down W\n")
         frames = self.work / "film_frames"
         mods = self.work / "film_mods"
         shutil.copytree(HERE / "stories/film", mods / "film")
         log = self.run("film", mods, ["film"], "--auto-key-test", WARP, "--kbm-events", str(keys), "--cinematic-log", "--invincible",
-                       "--window", "320x240", "--dump-frames", str(frames), "--max-vblanks", "700")
+                       "--window", "320x240", "--dump-frames", str(frames), "--max-vblanks", "850")
         self.look("film", log, [r"1 mods' scripts run", r"flight ended: the film is over"], [r"film: "])
         ticks = [[float(part) for part in found] for found in re.findall(
             r"eye (\S+) (\S+) (\S+) yaw (\S+) pitch (\S+) player (\S+) (\S+) (\S+)", log)]
         if not ticks:
             self.problems.append("film: there was none")
             return
-        if ticks[0][:3] != [317000, 258000, 254000] or ticks[-1][:3] != [321000, 258000, 254000]:
-            self.problems.append(f"film: it went from {ticks[0]} to {ticks[-1]}")
-        if any(abs(now[0] - before[0]) > 200 for before, now in zip(ticks, ticks[1:])):
-            self.problems.append("film: the camera jumped on its way")
+        jumps = [at for at in range(1, len(ticks)) if abs(ticks[at][0] - ticks[at - 1][0]) > 200]
+        if len(jumps) != 1:
+            self.problems.append(f"film: the camera jumped {len(jumps)} times, not once")
+            return
+        ends = [ticks[at][:3] for at in (0, jumps[0] - 1, jumps[0], -1)]
+        wanted = [[317000, 258000, 254000], [321000, 258000, 254000], [319000, 257000, 253000], [319500, 257000, 253000]]
+        if any(abs(a - b) > 20 for at, to in zip(ends, wanted) for a, b in zip(at, to)):  # (its first picture may be a moment after its start)
+            self.problems.append(f"film: it was at {ends}")
         if len({tuple(tick[5:]) for tick in ticks[10:]}) != 1: # (their last step may still be under way as it begins)
             self.problems.append("film: the player moved during it")
 
@@ -422,6 +426,20 @@ class Runs:
         if not seconds > 3:
             self.problems.append(f"titled: its music was heard for {seconds:.2f} s")
 
+    def whole(self) -> None:
+        """The example that is a game of its own (modding/examples/whole_game), played to its end: its people, places, quest and title"""
+        mods, keys = self.work / "whole_mods", self.work / "whole_keys.txt"
+        shutil.copytree(HERE.parents[1] / "modding/examples/whole_game", mods / "whole_game")
+        # The keys' clock goes on while a page is open and the game's does not. So the one key that talks, takes and turns pages is pressed
+        # again and again, and then, once the end asks whether to save, those for no
+        presses = [(at, "E") for at in range(560, 2200, 40)] + [(at, "D" if at % 80 else "Return") for at in range(2760, 3600, 40)]
+        keys.write_text("".join(f"{at} key down {key}\n{at + 8} key up {key}\n" for at, key in presses))
+        ringer, clapper = "101:262155:260544:260000:2048", "100:264144:256544:241900:0"
+        log = self.run("whole", mods, [], "--auto-key-test", f"600:warp:{ringer},900:warp:{clapper},1290:warp:{ringer}", "--menu-pause-headless",
+                       "--kbm-events", str(keys), "--invincible", "--max-vblanks", "2600", chosen={"nothing": {}})
+        self.look("whole", log, [r"the game begins as|area 101 is new: whole_game/drowned_nave", r"a mod's page opens: The Drowned Bell", r"a mod's page opens: The Ringer",
+                                 r"END\.EXE left out by a mod: on to TITLE\.EXE\n.*\n.*running TITLE\.EXE"], [r"whole_game: ", r"left out:", r"keeps its shape"])
+
     def warps(self) -> None:
         """The example of a new area (modding/examples/new_areas), which has no script: through its warp and back"""
         mods = self.work / "warps_mods"
@@ -471,7 +489,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0
