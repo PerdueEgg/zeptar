@@ -21,6 +21,7 @@
 #include <port/item_hooks.h>
 #include <port/items.h>
 #include <port/area_room.h>
+#include <port/areas.h>
 
 #define BIT_WORD(id) ((id) / 32)
 #define BIT_OF(id) (1u << ((id) % 32))
@@ -152,6 +153,7 @@ void port_hook_save_packed(void *image) {
     take_out_ground(save, 1);
     take_out_shop(save);
     port_area_room_save_packed();
+    port_new_areas_save_packed();
 }
 
 static void forget_new_items(void) {
@@ -202,7 +204,7 @@ static void put_ground(const PortKeptItem *kept) {
     GroundItem *entry;
     u8 *count;
 
-    if (numbers[0] < 0 || numbers[0] > 1 || numbers[1] < 0 || numbers[1] >= 512 || numbers[9] < 0 || numbers[9] >= AREAS) {
+    if (numbers[0] < 0 || numbers[0] > 1 || numbers[1] < 0 || numbers[1] >= 512 || numbers[9] < 0 || numbers[9] >= AREA_ROOM) {
         return;
     }
     count = &vis_table_c.ground_item_counts[2 + numbers[0]];
@@ -249,5 +251,6 @@ void port_hook_save_unpacked(void) {
     for (i = 0; port_items_kept(i, &kept) != 0; i++) {
         put[kept.kind](&kept);
     }
+    port_new_areas_save_unpacked();
     port_area_room_save_unpacked();
 }

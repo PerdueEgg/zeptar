@@ -229,27 +229,61 @@ Doors, shops and warps that all areas have are not among them. Some scenes are n
 
 ### New areas
 
-The disc has no areas 7, 16, 19, 22, 29, 31, 34, 35, 36 and 39, so a mod can add ones with these numbers. Verdot makes the map
-from a glTF file (its `docs/zeptar/new-areas.md`):
+A mod adds areas by name, 152 of them for all the mods that are on together. Each has a folder; Verdot makes the files in it from a
+glTF file (its `docs/zeptar/new-areas.md`):
 
-```json
-{"format": 1, "area": 7,
- "new_area": {"light": "cave", "sounds": 17, "music": 17, "start": {"position": [262144, 262144, 262144], "heading": 0}},
- "names": {"areas": {"7": "SUNKEN HALL"}}}
+```
+areas/sunken_hall/area.json
+                  blocks.bin  drawn.bin  walked.bin  pictures.bin    the map
+                  title.bin                                          the picture shown as the player comes in
+                  sounds.bin  music.bin                              in place of the disc's
 ```
 
-- The map is four members of `COM/FDAT.T`: `files/COM/FDAT.T/0071.bin`, `0074`, `0075` and `0076` for area 7. They are checked
-  before the game sees them; an area whose map is damaged is left out.
+```json
+{"format": 1,
+ "new_area": {"name": "SUNKEN HALL", "light": "cave", "sounds": 17, "music": 17,
+              "start": {"position": [262144, 262144, 262144], "heading": 0}},
+ "added": {"items": [{"id": "key", "item": 266, "position": [262144, 262144, 264192]}]}}
+```
+
+- Its name in scripts, in `--teleport-to` and for other mods is `my-mod/sunken_hall`: `game.enter("my-mod/sunken_hall")` brings the
+  player to its `start`, `game.warp("my-mod/sunken_hall", place, heading)` anywhere in it. A name is of small letters, digits and `_`.
+- `name` is what players see, up to 24 capitals, digits, spaces and ' ( ). Without it, it is the folder's.
+- The game gives it a number at every start, which is another when other mods are on: `game.area_number(name)` and
+  `game.area_key(number)`. Saves keep the name, with what was taken, opened, killed and seen of the map there. A save made in an
+  area that is not there any more goes on at the last save point.
+- The four files of the map are needed. They are checked before the game sees them; an area whose map is damaged is left out.
 - `light` is `tower`, `cave` or `fire`; `sounds` and `music` are the areas of the disc they are taken from.
 - `"light_percent": [150, 100, 60]` is how much of that light's red, green and blue there is (0 to 400), `"sight_percent": 60`
   how far one sees before the dark (25 to 400).
-- The picture shown as the player comes in is `files/COM/FDAT.T/0070.bin`: 256 by 256 pixels, 16 colours, added to the scene.
-  Verdot makes it from `title_file`.
-- `start` is where the player's feet are on coming in, for the teleport list. A script brings the player there with `game.warp`.
-- Such an area begins with nothing in it: fill it with `changed` and `added` as above, and `creature_types` with `from_area`.
-- The other files the game wants (lists, code, title, sounds) come from the player's own disc or are made empty. What
-  happens in the area is for the mod's scripts.
+- The picture shown as the player comes in is 256 by 256 pixels, 16 colours, added to the scene. Verdot makes it from `title_file`.
+- `start` is where the player's feet are on coming in.
+- Such an area begins with nothing in it: fill it with `added` as above. Creatures are of the mod's own kinds ("New kinds of
+  creature").
+- The other files the game wants (lists, code, sounds) come from the player's own disc or are made empty. What happens in the
+  area is for the mod's scripts.
 - The program has room for 512 KB of the drawn model and 128 KB of the one walked on.
+- `modding/examples/new_areas` is a mod with one, and warps there and back.
+
+#### Ways between areas
+
+An object that is a warp (of kinds 1 to 3, entered with the event button, or any whose object kind's `kind` is 237, or 239, which
+takes who walks in) says where it leads:
+
+```json
+"added": {"objects": [
+  {"type": 1, "id": "way_in", "position": [254000, 265728, 258048],
+   "leads_to": {"area": "sunken_hall", "position": [262144, 262144, 262144], "heading": 1024}}]}
+```
+
+- `area` is one of the mod's own by its name, another mod's as `other-mod/hall`, or a number of the disc's.
+- `position` is where the feet come to stand; without it, it is the `start` of an area that has one. The game keeps it in steps of 128
+  units, and `heading` in quarter turns (0, 1024, 2048, 3072).
+- The disc's own warps can be led elsewhere the same way, in `changed`.
+
+An area can also have one of the numbers the disc has none for: 7, 16, 19, 22, 29, 31, 34, 35, 36 and 39. Then it is `maps/007.json`
+with `"area": 7`, its name is in `"names": {"areas": {"7": "SUNKEN HALL"}}`, and its files are the members `0070` (title), `0071`, `0074`,
+`0075` and `0076` of `files/COM/FDAT.T`. Two mods with the same number are in each other's way, so use a name for a new one.
 
 ### Models
 
@@ -378,6 +412,6 @@ How it works: `port/plugins/` loads them (`plugins.cpp`), finds names in a table
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,
 so it loads only with the same mod files; otherwise F4 loads the quick save.
 
-What scripts keep in `save`, and the items the mods add, are the last part of the save file (`port/platform/mods_part.h`, `port/mods/kept_items.hpp`), for save points, quick saves and
+What scripts keep in `save`, and the items and areas the mods add, are the last part of the save file (`port/platform/mods_part.h`, `port/mods/kept_items.hpp`, `port/mods/new_areas.hpp`), for save points, quick saves and
 exact states alike. A save loads the same without the mod, and saving again without it keeps the mod's part. The game's own
 memory card screens (`--card`) do not keep it.

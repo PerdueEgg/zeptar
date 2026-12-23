@@ -286,8 +286,8 @@ private:
 
     void fill(const List &list, int index, const cJSON *record) {
         // (those ending in "_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 10> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
-                                                                  "held_file", "icon_file", "name", "description"};
+        constexpr std::array<std::string_view, 11> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
+                                                                  "held_file", "icon_file", "name", "description", "leads_to"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
@@ -308,6 +308,7 @@ private:
                 say(list, index, "it has no " + std::string(name));
             }
         }
+        lead(list, index, member(record, "leads_to")); // (its "type" is known now)
     }
 
     void pick(const List &list, int item, bool is_icon, const cJSON *value) {
@@ -364,6 +365,56 @@ private:
         out_.rings.push_back({item, spells});
     }
 
+    // "leads_to": {"area": "my-mod/hall", "position": [x, y, z], "heading": 1024}, of an object that is a warp: its params say it
+    // in steps of 128 units and of a quarter turn
+    void lead(const List &list, int index, const cJSON *to) {
+        constexpr int kStep = 128, kStepsACell = 32, kCells = 128, kQuarter = 1024;
+        constexpr long long kTurn = 4096;
+        if (to == nullptr) {
+            return;
+        }
+        if (!is_warp(list, index)) {
+            say(list, index, "leads_to is for an object that is a warp");
+            return;
+        }
+        const cJSON *name = member(to, "area");
+        const auto number = whole(name);
+        const std::string called = cJSON_IsString(name) ? name->valuestring : number ? std::to_string(*number) : "";
+        const auto entrance = kinds_.area ? kinds_.area(called) : std::nullopt;
+        if (!entrance) {
+            say(list, index, "leads_to: there is no such area");
+            return;
+        }
+        std::optional<Position> feet = position_of(member(to, "position"));
+        if (!feet && member(to, "position") == nullptr && entrance->start) {
+            feet = entrance->start->feet;
+        }
+        if (!feet || std::ranges::any_of(*feet, [](int at) { return at < 0 || at >= kCells * kStepsACell * kStep; })) {
+            say(list, index, "leads_to: position is three numbers in the area, needed where it has no start");
+            return;
+        }
+        const Field &params = *find_field(list, "params");
+        const auto put = [&](int which, int value) { area_.set(list, index, params, which, static_cast<unsigned>(value) & 0xFFU); };
+        put(0, entrance->area);
+        for (int axis = 0; axis < 3; axis++) {
+            const int at = (*feet)[static_cast<std::size_t>(axis)];
+            const int steps = std::min((axis == 1 ? at : at + kStep / 2) / kStep, kCells * kStepsACell - 1); // (never under the floor)
+            put(1 + axis, steps / kStepsACell - kCells / 2);
+            put(4 + axis, steps % kStepsACell);
+        }
+        const long long heading = whole(member(to, "heading")).value_or(entrance->start ? entrance->start->heading : 0);
+        put(7, static_cast<int>((heading % kTurn + kTurn + kQuarter / 2) / kQuarter % 4));
+    }
+
+    bool is_warp(const List &list, int index) const {
+        constexpr int kWarp = 237, kWalkInWarp = 239; // OBJECT_KIND_WARP, entered with the button, and OBJECT_KIND_WALK_IN_WARP
+        if (list.name != std::string_view("objects") || !kinds_.object_kind) {
+            return false;
+        }
+        const int kind = kinds_.object_kind(static_cast<int>(area_.get(list, index, *find_field(list, "type"))));
+        return kind == kWarp || kind == kWalkInWarp;
+    }
+
     void give(const List &list, int index, const char *script) {
         constexpr std::array<std::string_view, 5> kScripted = {"creatures", "objects", "creature_types", "item_types", "magic"};
         if (std::find(kScripted.begin(), kScripted.end(), list.name) == kScripted.end()) {
@@ -383,17 +434,23 @@ private:
         }
     }
 
-    void move(const List &list, int index, const cJSON *value) {
-        Position to{};
+    static std::optional<Position> position_of(const cJSON *value) {
+        Position out{};
         for (int axis = 0; axis < 3; axis++) {
             const cJSON *number = cJSON_GetArrayItem(value, axis);
             if (!cJSON_IsNumber(number) || !(std::fabs(number->valuedouble) < 1e8)) {
-                say(list, index, "position is three numbers");
-                return;
+                return std::nullopt;
             }
-            to[static_cast<std::size_t>(axis)] = static_cast<int>(std::lround(number->valuedouble));
+            out[static_cast<std::size_t>(axis)] = static_cast<int>(std::lround(number->valuedouble));
         }
-        if (!area_.move(list, index, to)) {
+        return out;
+    }
+
+    void move(const List &list, int index, const cJSON *value) {
+        const auto to = position_of(value);
+        if (!to) {
+            say(list, index, "position is three numbers");
+        } else if (!area_.move(list, index, *to)) {
             say(list, index, "it cannot stand there: no part of the map is near");
         }
     }

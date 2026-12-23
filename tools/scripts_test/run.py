@@ -14,6 +14,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import disc_files
+
 HERE = Path(__file__).resolve().parent
 WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
 CAST = ["--fx-test", "300:magic:0:0,450:magic:0"]
@@ -216,6 +218,54 @@ class Runs:
         self.look("places_loaded", self.run("places_loaded", mods, ["places"], *load, chosen=alone), [later + "99 "])
         self.look("places_moved", self.run("places_moved", mods, ["before", "places"], *load), [later + "101 "])
 
+    def areas(self) -> None:
+        """Areas of a mod's by name, with the disc's map of area 17: an item taken in one and a creature killed there are gone on coming back and in a save;
+        in the save when a mod before it takes their numbers; without the mod the game goes on at the last save point"""
+        save = self.work / "areas.stquick"
+        mods = self.work / "areas_mods"
+        shutil.copytree(HERE / "areas", mods / "areas")
+        map_files = {name: disc_files.member(self.disc, "COM/FDAT.T", 170 + part)
+                     for name, part in (("blocks.bin", 1), ("drawn.bin", 4), ("walked.bin", 5), ("pictures.bin", 6))}
+        start = {"position": [316720, 262144, 256900], "heading": 1156}
+        coin = {"item": 266, "id": "coin", "position": [317720, 262144, 257900]}
+        guard = {"type": "maid", "id": "guard", "position": [318870, 262144, 260623], "spawn_chance": 100}
+        for name, area, given in (("a_before", "other", {}), ("a_before", "another", {}),
+                                  ("areas", "first", {"new_area": {"name": "HALL (1)", "start": start}, "added": {"items": [coin], "creatures": [guard]}}),
+                                  ("areas", "second", {"new_area": {"start": start}})):
+            folder = mods / name / "areas" / area
+            folder.mkdir(parents=True)
+            (mods / name / "mod.json").write_text('{"game": "zeptar", "script": "scripts/main.gd"}' if name == "areas" else '{"game": "zeptar"}')
+            (folder / "area.json").write_text(json.dumps({"format": 1} | given))
+            for file, data in map_files.items():
+                (folder / file).write_bytes(data)
+        alone = {"areas": {"on": True}, "a_before": {"on": False}}
+        place = r"at \(317\.0, -26[0-9]\.0, -257\.0\)"
+        first, back = r"test: in areas/first, HALL \(1\), number right true, 1 coins, guard Stone Maid true, " + place, r"test: in areas/first, HALL \(1\), number right true, 0 coins, guard none, " + place
+        log = self.run("areas", mods, ["areas"], "--auto-key-test", WARP, "--quick-save-at", f"1500:{save}", "--max-vblanks", "1550",
+                       "--invincible", chosen=alone)
+        self.look("areas", log, [first, r"test: in areas/second, SECOND, number right true, 0 coins", back, r"area 100 is new: areas/first"], [r"\[mods\]   [^a]"])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700", "--invincible"]
+        self.look("areas_loaded", self.run("areas_loaded", mods, ["areas"], *load, chosen=alone), [back])
+        self.look("areas_moved", self.run("areas_moved", mods, ["a_before", "areas"], *load), [r"area 102 is new: areas/first", back])
+        off = {"areas": {"on": False}, "a_before": {"on": True}}
+        again = self.work / "areas_off.stquick"
+        log = self.run("areas_off", mods, [], *load, "--auto-key-test", "690:report", "--quick-save-at", f"650:{again}", chosen=off)
+        self.look("areas_off", log, [r"it goes on at", r"report: vblank \d+ area 0 "])
+        load[2] = str(again)
+        self.look("areas_on_again", self.run("areas_on_again", mods, ["areas"], *load, "--teleport", "300:areas/first:1", chosen=alone), [back])
+
+    def warps(self) -> None:
+        """The example of a new area (modding/examples/new_areas), which has no script: through its warp and back"""
+        mods = self.work / "warps_mods"
+        shutil.copytree(HERE.parents[1] / "modding/examples/new_areas", mods / "new_areas")
+        presses = self.work / "warps_presses.txt"
+        presses.write_text("900 key down E\n904 key up E\n1900 key down E\n1904 key up E\n")
+        there, back = "330:warp:0:253000:264000:258048:3072", "1300:warp:100:264144:256544:241000:0"
+        log = self.run("warps", mods, ["new_areas"], "--auto-key-test", f"50:flag:14,{there},880:report,1290:report,{back},1890:report,2390:report",
+                       "--kbm-events", str(presses), "--max-vblanks", "2400", "--invincible")
+        self.look("warps", log, [r"vblank 88\d area 0 ", r"vblank 129\d area 100 viewer 262144 260544 262144 yaw 0",
+                                 r"vblank 189\d area 100 ", r"vblank 239\d area 0 viewer 251008 263616 258048 yaw 3072"], ["left out", "leads_to"])
+
     def native(self) -> None:
         """The example with native code (modding/examples/hello) before the scripts of `spells`; what it keeps is in the save"""
         mods = self.work / "native_mods"
@@ -253,7 +303,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.places, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.places, runs.areas, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

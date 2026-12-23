@@ -187,6 +187,47 @@ void new_items() {
     CHECK(wrong.problems.size() == 3 && value(area, "creatures", 0, "drop_items", 0) == 321);
 }
 
+// "leads_to" of an object that is a warp, to an area by name or by number
+void leading() {
+    Area area = made_area();
+    const Area disc = area;
+    int kind = 237;
+    area.set(list_of("objects"), 0, *find_field(list_of("objects"), "type"), 0, 2);
+    NewKinds named;
+    named.object_kind = [&kind](int type) { return type == 2 ? kind : 0; };
+    named.area = [](std::string_view name) -> std::optional<Entrance> {
+        if (name == "a/hall") {
+            return Entrance{251, NewArea::Start{{262155, 262144, 262127}, 3000}};
+        }
+        return name == "17" ? std::optional(Entrance{17, std::nullopt}) : std::nullopt;
+    };
+    const auto apply = [&](const std::string &to) {
+        return apply_changes(area, {disc, {}}, named, R"({"format": 1, "changed": {"objects": {"0": {"leads_to": )" + to + "}}}}").problems.size();
+    };
+    const auto params_are = [&area](const std::array<long long, 8> &wanted) {
+        for (int i = 0; i < 8; i++) {
+            if (value(area, "objects", 0, "params", i) != wanted[static_cast<std::size_t>(i)]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    CHECK(apply(R"({"area": "a/hall"})") == 0 && params_are({251, 0, 0, 0, 0, 0, 0, 3})); // (its start)
+    CHECK(apply(R"({"area": 17, "position": [4096, 269439, 524287], "heading": -1024})") == 0);
+    CHECK(params_are({17, 193, 1, 63, 0, 24, 31, 3})); // (a height is never rounded to under the floor)
+    CHECK(apply(R"({"area": "a/hall", "position": [0, 0, 0], "heading": 511})") == 0 && params_are({251, 192, 192, 192, 0, 0, 0, 0}));
+    for (const char *wrong : {R"({"area": 17})", R"({"area": "a/none"})", R"({})", "5", R"({"area": "a/hall", "position": [0, -1, 0]})",
+                              R"({"area": "a/hall", "position": [0, 0]})", R"({"area": 17, "position": [524288, 0, 0]})"}) {
+        CHECK(apply(wrong) == 1);
+    }
+    CHECK(params_are({251, 192, 192, 192, 0, 0, 0, 0}));
+    kind = 239;
+    CHECK(apply(R"({"area": "a/hall"})") == 0);
+    kind = 14;
+    CHECK(apply(R"({"area": "a/hall"})") == 1); // (no warp any more)
+    CHECK(apply_changes(area, {disc, {}}, {}, R"({"format": 1, "changed": {"objects": {"0": {"leads_to": {"area": 17}}}}})").problems.size() == 1);
+}
+
 // The weapon in the hand stays the original's when the item is given another model, unless the mod says otherwise
 void held(Area &area, const Area &disc) {
     const auto original = static_cast<int>(disc.get(*find_list("item_types"), 3, *find_field(*find_list("item_types"), "model")));
@@ -422,6 +463,7 @@ int main(int argc, char **argv) {
     moving();
     changing();
     new_items();
+    leading();
     beginning();
     spells();
     switching_off();

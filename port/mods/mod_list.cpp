@@ -243,6 +243,13 @@ bool is_path_within(std::string_view path) {
 
 bool is_script_path(std::string_view path) { return path.ends_with(".gd") && is_path_within(path); }
 
+std::vector<fs::path> area_folders(const Mod &mod) {
+    std::vector<fs::path> out = entries(mod.folder / "areas");
+    std::error_code error;
+    std::erase_if(out, [&error](const fs::path &path) { return !fs::is_directory(path, error); });
+    return out;
+}
+
 std::vector<MemberFile> member_files(const Mod &mod, std::vector<std::string> &problems) {
     std::vector<MemberFile> out;
     const fs::path files = mod.folder / "files";

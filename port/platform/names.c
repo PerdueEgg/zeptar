@@ -36,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <port/areas.h>
 #include <port/disc.h>
 #include <port/host.h>
 #include <port/items.h>
@@ -73,6 +74,7 @@ typedef struct {
 } AddedItem;
 static AddedItem added_items[PORT_ITEMS_ROOM - PORT_ITEMS_FIRST];
 static int added_count;
+static char *added_areas[PORT_AREAS_ROOM - PORT_AREAS_FIRST]; /* the mods' with a name (st_names_add_area) */
 /* member 1's third block: a word of spell bits per ring (menu_equip_open, menu_equip_info_run); have_ring_spells 0
  * when the member has no such block (a made-up STAT.T) */
 static unsigned int ring_spells[ST_NAMES_RINGS];
@@ -553,7 +555,17 @@ static int ready(void) {
     return loaded == 1 || (loaded == 0 && st_names_load() == 0);
 }
 
+void st_names_add_area(int area, const char *title) {
+    if (area >= PORT_AREAS_FIRST && area < PORT_AREAS_ROOM) {
+        free(added_areas[area - PORT_AREAS_FIRST]);
+        added_areas[area - PORT_AREAS_FIRST] = strdup(title);
+    }
+}
+
 const char *st_names_area(int area) {
+    if (area >= PORT_AREAS_FIRST && area < PORT_AREAS_ROOM) {
+        return added_areas[area - PORT_AREAS_FIRST];
+    }
     return ready() && area >= 0 && area < ST_NAMES_AREAS ? areas[area] : NULL;
 }
 

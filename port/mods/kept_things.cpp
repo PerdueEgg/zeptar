@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "cJSON.h"
+#include "new_areas.hpp"
 
 namespace port::mods {
 
@@ -21,7 +22,7 @@ constexpr std::array<std::string_view, PORT_THING_KINDS> kKinds = {"creatures", 
 
 struct Name {
     PortThingKind kind;
-    int area;
+    std::string area; // as area_in_words has it
     std::string mod, id;
     auto operator<=>(const Name &) const = default;
 };
@@ -46,11 +47,12 @@ struct JsonGone {
 };
 using Json = std::unique_ptr<cJSON, JsonGone>;
 
-// ["my-mod", 17, "creatures", "guard", 1]
+// ["my-mod", 17, "creatures", "guard", 1]; an area with a name has it in place of 17
 cJSON *to_json(const Kept &one) {
+    const bool is_named = one.name.area.find('/') != std::string::npos;
     cJSON *out = cJSON_CreateArray();
     cJSON_AddItemToArray(out, cJSON_CreateString(one.name.mod.c_str()));
-    cJSON_AddItemToArray(out, cJSON_CreateNumber(one.name.area));
+    cJSON_AddItemToArray(out, is_named ? cJSON_CreateString(one.name.area.c_str()) : cJSON_CreateNumber(std::stoi(one.name.area)));
     cJSON_AddItemToArray(out, cJSON_CreateString(std::string(kKinds[one.name.kind]).c_str()));
     cJSON_AddItemToArray(out, cJSON_CreateString(one.name.id.c_str()));
     cJSON_AddItemToArray(out, cJSON_CreateNumber(one.state));
@@ -64,10 +66,11 @@ bool from_json(const cJSON *entry, Kept &out) {
     const cJSON *id = cJSON_GetArrayItem(entry, 3), *state = cJSON_GetArrayItem(entry, 4);
     const auto found = std::ranges::find(kKinds, std::string_view(cJSON_IsString(kind) ? kind->valuestring : ""));
     const auto is_small = [](const cJSON *number) { return cJSON_IsNumber(number) && number->valuedouble >= 0 && number->valuedouble <= kMost; };
-    if (!cJSON_IsString(mod) || !cJSON_IsString(id) || !is_small(area) || !is_small(state) || found == kKinds.end()) {
+    const auto is_named = [](const cJSON *place) { return cJSON_IsString(place) && std::string_view(place->valuestring).find('/') != std::string_view::npos; };
+    if (!cJSON_IsString(mod) || !cJSON_IsString(id) || !(is_small(area) || is_named(area)) || !is_small(state) || found == kKinds.end()) {
         return false;
     }
-    out = {{static_cast<PortThingKind>(found - kKinds.begin()), static_cast<int>(area->valuedouble), mod->valuestring, id->valuestring},
+    out = {{static_cast<PortThingKind>(found - kKinds.begin()), is_named(area) ? area->valuestring : std::to_string(static_cast<int>(area->valuedouble)), mod->valuestring, id->valuestring},
            static_cast<int>(state->valuedouble)};
     return true;
 }
@@ -75,7 +78,7 @@ bool from_json(const cJSON *entry, Kept &out) {
 } // namespace
 
 void name_thing(PortThingKind kind, int area, int number, const std::string &mod, const std::string &id) {
-    const Name name{kind, area, mod, id};
+    const Name name{kind, area_in_words(area), mod, id};
     things().numbers[name] = number;
     things().names[{kind, area, number}] = name;
     things().ids[{kind, area, number}] = std::string(mod).append("/").append(id);
@@ -137,7 +140,7 @@ extern "C" int port_thing_number(PortThingKind kind, int area, const char *id) {
     if (slash == std::string_view::npos) {
         return -1;
     }
-    const auto found = things().numbers.find({kind, area, std::string(name.substr(0, slash)), std::string(name.substr(slash + 1))});
+    const auto found = things().numbers.find({kind, port::mods::area_in_words(area), std::string(name.substr(0, slash)), std::string(name.substr(slash + 1))});
     return found != things().numbers.end() ? found->second : -1;
 }
 
@@ -145,7 +148,7 @@ extern "C" int port_things_kept(int index, PortKeptThing *out) {
     for (const port::mods::Kept &one : things().kept) {
         const auto number = things().numbers.find(one.name);
         if (number != things().numbers.end() && index-- == 0) {
-            *out = {one.name.kind, one.name.area, number->second, one.state};
+            *out = {one.name.kind, port::mods::area_from_words(one.name.area), number->second, one.state};
             return 1;
         }
     }

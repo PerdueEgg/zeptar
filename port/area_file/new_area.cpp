@@ -186,6 +186,9 @@ NewArea read_new_area(std::string_view json, std::vector<std::string> &problems)
             }
         }
     }
+    if (const cJSON *value = cJSON_GetObjectItemCaseSensitive(given, "name"); cJSON_IsString(value)) {
+        out.name = value->valuestring;
+    }
     if (const cJSON *value = cJSON_GetObjectItemCaseSensitive(given, "light"); value != nullptr) {
         const std::string_view name = cJSON_IsString(value) ? value->valuestring : "";
         const auto light = std::ranges::find(kLights, name, &Light::name);

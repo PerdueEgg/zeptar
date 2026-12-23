@@ -439,7 +439,7 @@ int st_automap_area_state(int area, PortAutomapAreaState *out) {
     int i;
 
     memset(out, 0, sizeof *out);
-    if (port_program_current != 3 || area < 0 || area >= 48) {
+    if (port_program_current != 3 || area < 0 || area >= AREA_ROOM) {
         return -1;
     }
     out->visited = game_progress.areas_visited[area] & 1;
@@ -583,7 +583,7 @@ int st_automap_door_records(int area, const unsigned char *now, unsigned char *o
     int d;
 
     memcpy(out, now, 512 * 12);
-    if (area < 0 || area >= 48 || !st_fdat_ready() || door_runs_of(area) != 0) {
+    if (area < 0 || area >= AREA_ROOM || !st_fdat_ready() || door_runs_of(area) != 0) {
         return -1;
     }
     for (d = 0; d < door_runs.count; d++) {
@@ -607,7 +607,7 @@ int st_automap_door_records(int area, const unsigned char *now, unsigned char *o
 int st_automap_door_run_of(int area, int block) {
     int d;
 
-    if (area < 0 || area >= 48 || block < 0 || block >= 512 || !st_fdat_ready() || door_runs_of(area) != 0) {
+    if (area < 0 || area >= AREA_ROOM || block < 0 || block >= 512 || !st_fdat_ready() || door_runs_of(area) != 0) {
         return -1;
     }
     for (d = 0; d < door_runs.count; d++) {
@@ -626,7 +626,7 @@ int st_automap_door_run_of(int area, int block) {
  * the record's bytes 18-22). Those runs hold the doorways, shut and open, and a kind 1 door's shut look is its run's
  * part (objects_update skips its model while it is shut), so they would match any door's model to itself. Off the
  * disc, kept per area and entry. */
-static short wall_share_of[48][PORT_OBJECTS_ROOM]; /* per mille + 1; 0 not known yet, -1 none */
+static short wall_share_of[AREA_ROOM][PORT_OBJECTS_ROOM]; /* per mille + 1; 0 not known yet, -1 none */
 
 int st_automap_door_wall_share(int area, int index) {
     static u8 blocks[0x10000];
@@ -634,7 +634,7 @@ int st_automap_door_wall_share(int area, int index) {
     const u8 *types = NULL, *rec, *all;
     short *s;
 
-    if (area < 0 || area >= 48 || index < 0 || index >= PORT_OBJECTS_ROOM || !st_fdat_ready()) {
+    if (area < 0 || area >= AREA_ROOM || index < 0 || index >= PORT_OBJECTS_ROOM || !st_fdat_ready()) {
         return -1;
     }
     s = &wall_share_of[area][index];

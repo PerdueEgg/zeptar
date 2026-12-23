@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "area_file.hpp"
+#include "new_area.hpp"
 
 namespace port::area {
 
@@ -72,11 +73,18 @@ struct Disc {
     const Area &here;
     std::function<std::optional<Area>(int area)> other; // another area; nullopt, or no function: there is none
 };
-// What the mods' new kinds are called. Without functions there are none.
+// An area a warp can lead to, and where one comes into it, if it says
+struct Entrance {
+    int area;
+    std::optional<NewArea::Start> start;
+};
+// What the mods' new kinds, and the areas there are, are called. Without functions there are none.
 struct NewKinds {
     std::function<int(std::string_view list, std::string_view name)> number_of; // (a name may be a number, "320") -1: there is none
     std::function<int(int item)> like; // the disc's item that one is a copy of
     std::function<std::optional<NewType>(std::string_view name)> creature; // one that has no number in this area yet
+    std::function<std::optional<Entrance>(std::string_view name)> area; // (a name may be a number, "17")
+    std::function<int(int type)> object_kind; // the "kind" of a type of object, which is in the lists all areas share
 };
 struct Changed {
     bool read = false;                 // false: it is not a file of changes

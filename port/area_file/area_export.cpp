@@ -1,6 +1,7 @@
 // An area taken from the disc for the editor (port/include/port/area_export.h)
 #include <port/area_export.h>
 
+#include <port/areas.h>
 #include <port/disc_files.h>
 #include <port/host.h>
 extern "C" {
@@ -162,7 +163,7 @@ int export_list(const std::filesystem::path &folder) {
 }
 
 int export_area(int number, const std::filesystem::path &folder) {
-    const bool is_new = number <= kMostNewArea && read_member(kAreaArchive, member_of(File::tables, number)).empty();
+    const bool is_new = number == PORT_AREAS_FIRST || (number <= kMostNewArea && read_member(kAreaArchive, member_of(File::tables, number)).empty());
     const auto area = is_new ? new_area(number) : read_area(number);
     if (!area) {
         port_log("[export] there is no area %d\n", number);
@@ -182,9 +183,9 @@ extern "C" int port_area_export(const char *what) {
     const std::string which = text.substr(0, end);
     int number = -1;
     const auto [stopped, error] = std::from_chars(which.data(), which.data() + which.size(), number);
-    const bool is_number = error == std::errc() && stopped == which.data() + which.size() && number >= 0 && number < kAreas;
+    const bool is_number = error == std::errc() && stopped == which.data() + which.size() && number >= 0 && (number < kAreas || number == PORT_AREAS_FIRST);
     if (end == std::string::npos || !(is_number || which == "list")) {
-        port_log("[export] --area-export AREA|list:DIR, AREA from 0 to %d\n", kAreas - 1);
+        port_log("[export] --area-export AREA|list:DIR, AREA from 0 to %d, or %d: what a mod's area with a name starts from\n", kAreas - 1, PORT_AREAS_FIRST);
         return -1;
     }
     const std::filesystem::path folder = text.substr(end + 1);

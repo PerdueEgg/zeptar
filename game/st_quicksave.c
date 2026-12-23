@@ -121,7 +121,7 @@ static void quick_save(void) {
     s32 save_id = game_progress.save_id;
     unsigned int seed = port_rand_state();
     int area = area_state.loaded_area;
-    int snapshot = area >= 0 && area < AREAS;
+    int snapshot = area >= 0 && area < AREA_ROOM;
 
     memset(&image, 0, sizeof(image));
     /* The card saves record the area first (the save point, player_examine; the save prompt,

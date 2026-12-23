@@ -11,6 +11,7 @@
 #include <port/items.h>
 
 #include "cJSON.h"
+#include "new_areas.hpp"
 #include "new_items.hpp"
 
 namespace port::mods {
@@ -21,10 +22,12 @@ constexpr const char *kPart = "/items";
 // (as they are written in saves: a name stays what it is)
 constexpr std::array<std::string_view, PORT_KEPT_KINDS> kKinds = {"carried", "worn", "ground", "shop"};
 constexpr std::array<int, PORT_KEPT_KINDS> kNumbers = {5, 1, 10, 2};
+constexpr int kArea = 9; // which of those on the ground is the area
 
 struct Kept {
     std::string key;
     PortKeptItem item; // (its number is found when it is asked for)
+    std::string area;  // where one lies, when that is an area with a name
 };
 
 std::vector<Kept> &kept() {
@@ -44,7 +47,8 @@ cJSON *to_json(const Kept &one) {
     cJSON_AddItemToArray(out, cJSON_CreateString(one.key.c_str()));
     cJSON_AddItemToArray(out, cJSON_CreateString(std::string(kKinds[kind]).c_str()));
     for (int i = 0; i < kNumbers[kind]; i++) {
-        cJSON_AddItemToArray(out, cJSON_CreateNumber(one.item.numbers[i]));
+        const bool is_name = i == kArea && !one.area.empty();
+        cJSON_AddItemToArray(out, is_name ? cJSON_CreateString(one.area.c_str()) : cJSON_CreateNumber(one.item.numbers[i]));
     }
     return out;
 }
@@ -59,9 +63,13 @@ bool from_json(const cJSON *entry, Kept &out) {
         return false;
     }
     const std::ptrdiff_t at = found - kKinds.begin();
-    out = {key->valuestring, {static_cast<PortKeptKind>(at), -1, {}}};
+    out = {key->valuestring, {static_cast<PortKeptKind>(at), -1, {}}, ""};
     for (int i = 0; i < kNumbers[static_cast<std::size_t>(at)]; i++) {
         const cJSON *number = cJSON_GetArrayItem(entry, 2 + i);
+        if (i == kArea && cJSON_IsString(number)) {
+            out.area = number->valuestring;
+            continue;
+        }
         if (!cJSON_IsNumber(number) || !(std::fabs(number->valuedouble) < kMost)) {
             return false;
         }
@@ -113,7 +121,8 @@ extern "C" void port_items_keep_none(void) {
 
 extern "C" void port_items_keep(const PortKeptItem *item) {
     if (const auto *found = new_items().find(item->item)) {
-        kept().push_back({found->key, *item});
+        const bool lies = item->kind == PORT_KEPT_GROUND;
+        kept().push_back({found->key, *item, lies ? port_area_key(item->numbers[port::mods::kArea]) : ""});
     }
 }
 
@@ -123,6 +132,9 @@ extern "C" int port_items_kept(int index, PortKeptItem *out) {
         if (number >= PORT_ITEMS_FIRST && index-- == 0) {
             *out = one.item;
             out->item = number;
+            if (!one.area.empty()) {
+                out->numbers[port::mods::kArea] = port_area_number(one.area.c_str());
+            }
             return 1;
         }
     }

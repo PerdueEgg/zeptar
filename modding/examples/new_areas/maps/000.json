@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "objects": [
+      {"type": 1, "id": "way_in", "position": [254000, 265728, 258048], "facing": 1024, "leads_to": {"area": "sunken_hall"}}
+    ]
+  }
+}

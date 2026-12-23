@@ -22,6 +22,9 @@ extern "C" {
 int port_disc_put_member(const char *archive, int member, const void *data, size_t size, int checksum_added, char *why,
                          size_t why_size);
 
+/* An archive the disc does not have, "CHRX/M64.T", with no members yet; one that is there stays as it is */
+void port_disc_make_archive(const char *archive);
+
 /* How many members an archive has now, -1: it is not on the disc, or not an archive */
 int port_disc_member_count(const char *archive);
 

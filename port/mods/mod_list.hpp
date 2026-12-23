@@ -63,6 +63,9 @@ bool is_path_within(std::string_view path);
 // Where a mod may have a script: in its own folder, "scripts/maid.gd"
 bool is_script_path(std::string_view path);
 
+// The areas a mod adds by name: its folders areas/sunken_hall, in the order of their names
+std::vector<std::filesystem::path> area_folders(const Mod &mod);
+
 // A file a mod has for the disc: files/CHR1/M17.T/0005.bin is member 5 of \ST\CHR1\M17.T
 struct MemberFile {
     std::string archive; // "CHR1/M17.T"

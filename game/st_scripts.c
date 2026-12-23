@@ -15,6 +15,7 @@
 #include <LIBGTE.H>
 #include <game/core/data.h>
 #include <game/area/area.h>
+#include <game/area/area_ids.h>
 #include <game/world/vis.h>
 #include <game/world/world_ids.h>
 #include <game/anim/anim.h>
@@ -43,7 +44,6 @@
 #define LIVES (1 << 24) /* (a handle fits an int) */
 #define OBJECTS OBJECT_ROOM
 #define OBJECT_SOUNDS 1108 /* the first of the sounds objects make (objects_update) */
-#define AREAS 48
 #define OBJECTS_AN_AREA 4096 /* (an object's number: its area * this + its place) */
 #define EVENT_FLAGS 32
 #define LONGEST_FRAME 10     /* vblanks: a longer one had a menu, a talk or a load in it, which is not time in play */
@@ -180,7 +180,7 @@ int st_scripts_frame(void) {
     if (since > LONGEST_FRAME) {
         since = LONGEST_FRAME;
     }
-    if (area_state.loaded_area != told_area && area_state.loaded_area < AREAS) { /* (AREA_NONE while one loads) */
+    if (area_state.loaded_area != told_area && area_state.loaded_area != AREA_NONE) { /* (AREA_NONE while one loads) */
         for (i = 0; i < CREATURES; i++) {
             forget(i);
         }
@@ -334,6 +334,15 @@ static int take_item(const Value *args, int count, int n, PortScriptsInt *out) {
     return take_int(args, count, n, 0, port_items_limit() - 1, out) && (*out < ITEM_TYPES || port_item_is_new((int)*out));
 }
 
+/* an area there is: its number, or a mod's by name */
+static int take_area(const Value *args, int count, int n, PortScriptsInt *out) {
+    if (n < count && args[n].type == PORT_SCRIPTS_TEXT) {
+        *out = port_area_number(args[n].text);
+        return *out >= 0;
+    }
+    return take_int(args, count, n, 0, PORT_AREAS_ROOM - 1, out);
+}
+
 /* a place in the game's 128 cells each way */
 static int take_place(const Value *args, int count, int n, VECTOR *out) {
     const double most = 128 * 4096;
@@ -372,7 +381,7 @@ static AreaObject *take_object(const Value *args, int count) {
     PortScriptsInt number;
     AreaObject *b;
 
-    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number) ||
+    if (!take_int(args, count, 0, 0, PORT_AREAS_ROOM * OBJECTS_AN_AREA - 1, &number) ||
         number / OBJECTS_AN_AREA != area_state.loaded_area || number % OBJECTS_AN_AREA >= OBJECTS) {
         return NULL;
     }
@@ -499,10 +508,30 @@ static const char *item_key(const Value *args, int count, Value *result) {
 static const char *area_name(const Value *args, int count, Value *result) {
     PortScriptsInt area;
 
-    if (!take_int(args, count, 0, 0, AREAS - 1, &area)) {
+    if (!take_area(args, count, 0, &area)) {
         return "there is no such area";
     }
     give_text(result, st_names_area((int)area));
+    return NULL;
+}
+
+/* "my-mod/sunken_hall", "" of an area that only has a number */
+static const char *area_key(const Value *args, int count, Value *result) {
+    PortScriptsInt area;
+
+    if (!take_area(args, count, 0, &area)) {
+        return "there is no such area";
+    }
+    give_text(result, port_area_key((int)area));
+    return NULL;
+}
+
+/* (a name) its number, -1: there is none */
+static const char *area_number(const Value *args, int count, Value *result) {
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT) {
+        return "it takes an area's name";
+    }
+    give_int(result, port_area_number(args[0].text));
     return NULL;
 }
 
@@ -559,15 +588,33 @@ static const char *set_flag(const Value *args, int count, Value *result) {
     return NULL;
 }
 
-/* (area, where the feet stand, heading): done at the next frame, with the game's own fade and load */
+/* where one comes into a mod's area, if it says so */
+static int take_start(int area, VECTOR *at, PortScriptsInt *heading) {
+    const PortAddedArea *added = port_areas_added(area);
+
+    if (added == NULL || !added->has_start) {
+        return 0;
+    }
+    at->vx = added->start[0];
+    at->vy = added->start[1];
+    at->vz = added->start[2];
+    *heading = added->heading;
+    return 1;
+}
+
+/* (area, where the feet stand, heading), or the area alone, one of the mods' that has a start: done at the next frame, with
+ * the game's own fade and load */
 static const char *warp_to(const Value *args, int count, Value *result) {
     PortScriptsInt to_area, heading;
     VECTOR at;
 
     (void)result;
-    if (!take_int(args, count, 0, 0, AREAS - 1, &to_area) || !port_areas_has((int)to_area) ||
-        !take_place(args, count, 1, &at) || !take_int(args, count, 2, 0, TURN - 1, &heading)) {
-        return "it takes an area, a place in it and a heading";
+    if (!take_area(args, count, 0, &to_area) || !port_areas_has((int)to_area)) {
+        return "there is no such area";
+    }
+    if (count == 1 ? !take_start((int)to_area, &at, &heading)
+                   : !take_place(args, count, 1, &at) || !take_int(args, count, 2, 0, TURN - 1, &heading)) {
+        return "it takes an area, a place in it and a heading; an area alone when it has a start of its own";
     }
     at.vy -= EYES;
     if (at.vy < 0) {
@@ -1090,7 +1137,7 @@ static const char *object_here(const Value *args, int count, Value *result) {
 static const char *object_id(const Value *args, int count, Value *result) {
     PortScriptsInt number;
 
-    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number)) {
+    if (!take_int(args, count, 0, 0, PORT_AREAS_ROOM * OBJECTS_AN_AREA - 1, &number)) {
         return "it takes an object";
     }
     give_text(result, port_thing_id(PORT_THING_OBJECT, (int)(number / OBJECTS_AN_AREA), (int)(number % OBJECTS_AN_AREA)));
@@ -1102,7 +1149,7 @@ static const char *object_named(const Value *args, int count, Value *result) {
     PortScriptsInt area;
     int place;
 
-    if (!take_int(args, count, 0, 0, AREAS - 1, &area) || count != 2 || args[1].type != PORT_SCRIPTS_TEXT) {
+    if (!take_int(args, count, 0, 0, PORT_AREAS_ROOM - 1, &area) || count != 2 || args[1].type != PORT_SCRIPTS_TEXT) {
         return "it takes an area and an object's name";
     }
     place = port_thing_number(PORT_THING_OBJECT, (int)area, args[1].text);
@@ -1233,7 +1280,7 @@ static GroundItem *take_ground_item(const Value *args, int count) {
     PortScriptsInt number;
     GroundItem *c;
 
-    if (!take_int(args, count, 0, 0, AREAS * OBJECTS_AN_AREA - 1, &number) ||
+    if (!take_int(args, count, 0, 0, PORT_AREAS_ROOM * OBJECTS_AN_AREA - 1, &number) ||
         number / OBJECTS_AN_AREA != area_state.loaded_area || number % OBJECTS_AN_AREA >= GROUND_ITEM_ROOM) {
         return NULL;
     }
@@ -1362,7 +1409,7 @@ static const char *key_bound(const Value *args, int count, Value *result) {
 const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
     {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name},
-    {"area", area}, {"area_name", area_name}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
+    {"area", area}, {"area_name", area_name}, {"area_key", area_key}, {"area_number", area_number}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},

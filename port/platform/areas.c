@@ -3,12 +3,12 @@
 
 #include <port/overlays.h>
 
-#define MOST_ADDED 48
-#define MOST_AREAS 48
+#include <stdio.h>
 
-static PortAddedArea added[MOST_ADDED];
+
+static PortAddedArea added[PORT_AREAS_ROOM];
 static int added_count;
-static unsigned switched_off[MOST_AREAS];
+static unsigned switched_off[PORT_AREAS_ROOM];
 
 int port_areas_count(void) { return port_overlay_count + added_count; }
 
@@ -28,7 +28,7 @@ int port_areas_has(int area) {
 }
 
 void port_areas_add(const PortAddedArea *area) {
-    if (added_count < MOST_ADDED && !port_areas_has(area->area)) {
+    if (added_count < PORT_AREAS_ROOM && !port_areas_has(area->area)) {
         added[added_count++] = *area;
     }
 }
@@ -44,10 +44,20 @@ const PortAddedArea *port_areas_added(int area) {
     return 0;
 }
 
+void port_area_archive(int area, char *name) {
+    if (area < PORT_AREAS_FIRST) {
+        snprintf(name, PORT_AREA_ARCHIVE_BYTES, "CHR%d\\M%02d.T", area / 10 % 10, area % 100);
+    } else {
+        snprintf(name, PORT_AREA_ARCHIVE_BYTES, "CHRX\\M%02X.T", (unsigned)area & 0xffu);
+    }
+}
+
+void port_hook_area_archive_named(char *name, int area) { port_area_archive(area, name); }
+
 void port_areas_switch_off(int area, unsigned parts) {
-    if (area >= 0 && area < MOST_AREAS) {
+    if (area >= 0 && area < PORT_AREAS_ROOM) {
         switched_off[area] |= parts;
     }
 }
 
-unsigned port_areas_switched_off(int area) { return area >= 0 && area < MOST_AREAS ? switched_off[area] : 0; }
+unsigned port_areas_switched_off(int area) { return area >= 0 && area < PORT_AREAS_ROOM ? switched_off[area] : 0; }

@@ -209,6 +209,19 @@ extern "C" int port_disc_put_member(const char *archive, int member, const void 
     return problem.empty() ? 0 : -1;
 }
 
+extern "C" void port_disc_make_archive(const char *archive) {
+    const std::string name = archive_name(archive);
+    if (find_changed(name) != nullptr || open_archive(name)) {
+        return;
+    }
+    const std::vector<std::uint8_t> no_members(kSectorBytes, 0);
+    if (auto made = Archive::read(no_members, 1)) {
+        changed().push_back({name, std::move(*made), 0, 0});
+        place_all();
+        port_disc_put_over(&kOver);
+    }
+}
+
 extern "C" int port_disc_member_count(const char *archive) {
     const std::string name = archive_name(archive);
     if (const Changed *c = find_changed(name)) {

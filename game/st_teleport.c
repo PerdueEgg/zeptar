@@ -33,7 +33,7 @@
 #include <port/savestate.h>
 
 
-#define AREAS 48
+#define AREAS PORT_AREAS_ROOM
 #define MAX_PLACES 24
 #define OBJECT_RECORDS 240
 #define RECORD_BYTES 24

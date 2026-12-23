@@ -47,7 +47,7 @@ every area there is. They hold the game's own data: they stay with the person wh
 | `object_N` | an object type; none when it has no model | an object's `type` |
 | `item_N` | an item's model | an item type's `model` |
 
-A number the disc has no area for (up to 41) gives an empty area for a mod to fill, with every item and the objects whose
+A number the disc has no area for (up to 41, or 100 for one with a name) gives an empty area for a mod to fill, with every item and the objects whose
 textures are not an area's own.
 
 Creatures, objects and items stand as their first animation begins. A drawn material's name says how it is drawn: `solid`,

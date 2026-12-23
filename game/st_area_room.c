@@ -28,9 +28,9 @@ unsigned char port_creature_texture_tags[CREATURE_TYPE_ROOM];
 unsigned char port_creature_model_flags[128] __attribute__((aligned(4)));
 
 /* what has become of those the mods added (PORT_THING_GONE...), by area and place after the disc's */
-static u8 creatures[AREAS][CREATURES_ADDED];
-static u8 objects[AREAS][OBJECTS_ADDED];
-static u8 items[AREAS][ITEMS_ADDED];
+static u8 creatures[AREA_ROOM][CREATURES_ADDED];
+static u8 objects[AREA_ROOM][OBJECTS_ADDED];
+static u8 items[AREA_ROOM][ITEMS_ADDED];
 
 int port_creatures_in_file(const void *src) {
     const u32 bytes = ((const u32 *)src)[-1]; /* (a section's length is before it) */
@@ -158,7 +158,7 @@ void port_hook_creature_banks_closed(void) {
 
 /* (a pointer to the state of an added thing; NULL: it is no such) */
 static u8 *state_of(PortThingKind kind, int area, int number) {
-    if (area < 0 || area >= AREAS) {
+    if (area < 0 || area >= AREA_ROOM) {
         return NULL;
     }
     switch (kind) {
@@ -224,7 +224,7 @@ void port_hook_area_restored(int area) {
 static void keep_all(PortThingKind kind, int first, int end) {
     int area, number;
 
-    for (area = 0; area < AREAS; area++) {
+    for (area = 0; area < AREA_ROOM; area++) {
         for (number = first; number < end; number++) {
             const PortKeptThing thing = { kind, area, number, port_thing_state(kind, area, number) };
 

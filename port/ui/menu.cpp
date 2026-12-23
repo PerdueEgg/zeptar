@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <string>
 #include <sys/stat.h>
 
 #include "backends/imgui_impl_sdl3.h"
@@ -712,6 +713,12 @@ void position_rows() {
     }
 }
 
+/* "my-mod/sunken_hall  "; "" for one that only has a number */
+std::string area_name(int area) {
+    const std::string name = port_area_key(area);
+    return name.empty() ? name : name + "  ";
+}
+
 void teleport_section() {
     static int area = -1, place;
     char text[256];
@@ -735,7 +742,7 @@ void teleport_section() {
     ImGui::TextUnformatted("Area");
     ImGui::SameLine(label_w);
     ImGui::SetNextItemWidth(-FLT_MIN);
-    std::snprintf(text, sizeof text, "Area %d", area);
+    std::snprintf(text, sizeof text, "Area %d  %s", area, area_name(area).c_str());
     if (ImGui::BeginCombo("##area", text)) {
         int last = -1;
         for (int i = 0; i < port_areas_count(); i++) {
@@ -744,9 +751,9 @@ void teleport_section() {
                 continue;
             }
             last = a;
-            char label[48];
+            char label[160]; /* (a mod's folder and an area's name) */
             int n = st_teleport_place(a, 0, nullptr);
-            std::snprintf(label, sizeof label, "Area %d  (%d place%s)", a, n, n == 1 ? "" : "s");
+            std::snprintf(label, sizeof label, "Area %d  %s(%d place%s)", a, area_name(a).c_str(), n, n == 1 ? "" : "s");
             if (ImGui::Selectable(label, a == area)) {
                 area = a;
                 place = 0;

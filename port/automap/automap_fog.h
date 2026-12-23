@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-#define AMAP_FOG_AREAS 48
+#define AMAP_FOG_AREAS 252
 #define AMAP_FOG_BLOCKS 512
 #define AMAP_FOG_BLOCK_CELLS 16                                          /* a block is 16 x 16 plan cells */
 #define AMAP_FOG_BLOCK_BYTES (AMAP_FOG_BLOCK_CELLS * AMAP_FOG_BLOCK_CELLS) /* a byte a cell: seen | walked << 4 */
@@ -36,6 +36,7 @@ extern "C" {
 #define AMAP_FOG_OLD_AREA_BYTES (AMAP_FOG_BLOCKS * AMAP_FOG_OLD_BLOCK_BYTES)
 
 #define AMAP_FOG_MAGIC "STAMAP\0\0"
+#define AMAP_FOG_NAMED_VERSION 4u /* 3 and the names of areas after it; written only when there are any */
 #define AMAP_FOG_VERSION 3u /* 3: per floor; 2: the trail after the areas; 1: without it (1 and 2 are still read) */
 
 /* the world units of a step of the fog's reach (automap_fog_reach): a map block, 4096 across and 4096 high (a block
@@ -109,16 +110,26 @@ int amap_fog_walked_near(const AmapFog *fog, int area, const unsigned char *reco
 int amap_fog_walked_across(const AmapFog *fog, int area, const unsigned char *records, float x, int y, float z,
     float angle, float reach, float side);
 
+/* Areas whose number is another at each start (the mods', port/areas.h): their names, which a file has beside them. NULL
+ * in place of the whole: an area is known by its number alone */
+typedef struct {
+    const char *(*key)(int area);     /* "": it is known by its number */
+    int (*number)(const char *key);   /* its number now, -1: there is no such area */
+} AmapAreaNames;
+#define AMAP_AREA_KEY_MAX 256
+
 /* the file (and save state section) form: AMAP_FOG_MAGIC, the version, the area count, then per area its number,
  * its packed size and its AMAP_FOG_AREA_BYTES (versions 1 and 2: AMAP_FOG_OLD_AREA_BYTES) run-length packed; then
  * (version 2 on) the odometer, the trail's point count and its points, oldest first, 8 bytes each (block, cell,
- * area, distance), those within AMAP_TRAIL_STEPS_MAX steps only. A malloc'd buffer (free it), its size; 0 when out
+ * area, distance), those within AMAP_TRAIL_STEPS_MAX steps only; then (version 4) how many areas have a name, and for
+ * each its number, the name's length and the name. A malloc'd buffer (free it), its size; 0 when out
  * of memory */
-size_t amap_fog_serialize(const AmapFog *fog, unsigned char **out);
-/* replaces *fog with the data: 0, or -1 when it is not a fog file of version 1 to 3 (fog unchanged). A version 1 file
+size_t amap_fog_serialize(const AmapFog *fog, const AmapAreaNames *names, unsigned char **out);
+/* replaces *fog with the data: 0, or -1 when it is not a fog file of version 1 to 4 (fog unchanged). A version 1 file
  * has no trail: the trail starts empty. Versions 1 and 2 kept a bit per cell, not per floor: every floor of the block
- * in a cell seen (walked) there is seen (walked), as they showed before */
-int amap_fog_deserialize(AmapFog *fog, const unsigned char *data, size_t size);
+ * in a cell seen (walked) there is seen (walked), as they showed before. What was seen in an area with a name that is not
+ * there now is left out */
+int amap_fog_deserialize(AmapFog *fog, const AmapAreaNames *names, const unsigned char *data, size_t size);
 
 /* FNV-1a 64 of bytes (the card saves' sidecar name) */
 unsigned long long amap_fog_hash(const unsigned char *data, size_t size);

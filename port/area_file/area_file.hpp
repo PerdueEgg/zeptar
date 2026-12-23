@@ -13,7 +13,7 @@
 
 namespace port::area {
 
-inline constexpr int kAreas = 48;
+inline constexpr int kAreas = 48; // on the disc, with the numbers it has none for
 inline constexpr int kUnitsPerCell = 4096; // the player's eyes are 1600 over the floor; y grows downward
 
 enum class File : std::uint8_t { blocks, tables, shared }; // members area*10+1, area*10+3 and 480 of COM\FDAT.T

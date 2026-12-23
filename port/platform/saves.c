@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <port/areas.h>
 #include <port/automap.h>
 #include <port/host.h>
 #include <port/scripts.h>
@@ -33,6 +34,7 @@
 #include <port/savestate.h>
 
 #include "data_dir.h"
+#include "mods_part.h"
 #include "quicksave.h"
 #include "save_slots.h"
 #include "../render/render.h"
@@ -113,6 +115,12 @@ static int entry_read(PortSaveEntry *e, int slot, int kind, int number, const ch
     }
     e->time = h.time;
     save_file_facts(image_buf, h.image_size, &e->facts);
+    if (e->facts.area >= PORT_AREAS_FIRST) { /* (its number was given out at the start it was saved in) */
+        char *of_mods = mods_part_read(path);
+
+        e->facts.area = port_area_in_text(of_mods, e->facts.area);
+        free(of_mods);
+    }
     e->max_hp = h.info.max_hp;
     e->max_mp = h.info.max_mp;
     if (kind == SAVE_KIND_QUICK) {

@@ -6,6 +6,7 @@
 #define KF_PORT_AREA_ROOM_H
 
 #include <port/area_room.h>
+#include <port/areas.h>
 
 #define CREATURE_ROOM PORT_CREATURES_ROOM
 #define CREATURE_TYPE_ROOM PORT_CREATURE_TYPES_ROOM
@@ -53,5 +54,11 @@ extern unsigned char port_creature_model_flags[128]; /* (world_draw_creatures cl
 #define MODEL_HEAP_BYTES 0x300000
 #define FILE_BUFFER_BYTES 0x40000
 #define PACKET_WORDS (0x100000 / 4)
+#define AREA_ROOM PORT_AREAS_ROOM
+/* (those mods add come after the disc's shops, and before AREA_KEEP) */
+#define AREA_IS_SHOP(area) ((area) >= AREA_SHOP_BUY && !((area) >= PORT_AREAS_FIRST && (area) < PORT_AREAS_ROOM))
+#define AREA_NAME(area)                                                                                                \
+    (port_area_letters(area) != 0 ? (u16 *)port_area_letters(area) : MESSAGE(MSG_AREA_NAMES + (area)))
+#define AREA_LISTED_AS(area) ((area) < PORT_AREAS_DISC ? (area) : 0)
 
 #endif

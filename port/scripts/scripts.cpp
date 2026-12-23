@@ -27,6 +27,7 @@
 
 #include "../mods/kept_items.hpp"
 #include "../mods/kept_things.hpp"
+#include "../mods/new_areas.hpp"
 #include "../mods/used_mods.hpp"
 #include "../platform/data_dir.h"
 #include "../platform/mods_part.h"
@@ -305,7 +306,7 @@ extern "C" char *port_scripts_save(void) {
     // (until the scripts are given what the save loaded had, that is what there is)
     const std::string of_scripts = state.godot && !state.fresh ? state.godot->call("save_json", {}).text : state.kept;
     const std::string of_mods = state.fresh ? of_scripts : port::plugins::with_kept(of_scripts);
-    const std::string text = port::mods::with_things(port::mods::with_items(of_mods));
+    const std::string text = port::mods::with_areas(port::mods::with_things(port::mods::with_items(of_mods)));
     if (text.empty()) {
         return nullptr;
     }
@@ -324,6 +325,7 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     running().kept = text ? text.get() : "";
     port::mods::take_items(running().kept);
     port::mods::take_things(running().kept);
+    port::mods::take_areas(running().kept);
 }
 
 extern "C" int port_scripts_take_game(void) {

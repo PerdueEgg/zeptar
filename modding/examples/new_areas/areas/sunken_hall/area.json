@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "new_area": {
+    "name": "SUNKEN HALL", "light": "tower", "light_percent": [60, 50, 40], "sounds": 17, "music": 17,
+    "start": {"position": [262155, 262144, 262127], "heading": 0}
+  },
+  "added": {
+    "objects": [
+      {"type": 1, "id": "way_out", "position": [264144, 258144, 242144], "leads_to": {"area": 0, "position": [251000, 265216, 258048], "heading": 3072}}
+    ],
+    "items": [
+      {"item": 266, "id": "coin", "position": [263655, 262144, 264627]}
+    ]
+  }
+}

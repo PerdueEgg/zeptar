@@ -82,7 +82,7 @@ typedef struct {
     Inventory inventory;
     u32 collected[COLLECTED_WORDS], placed[PLACED_WORDS];
     u8 durability[(ITEM_TYPES_N + 3) & ~3];
-    s16 light_mode[48];
+    s16 light_mode[AREA_ROOM];
     u8 settings[(sizeof(game_settings) + 3) & ~3u];
     /* the things dropped in any area (table C, 32..63) */
     u8 drop_counts[8];

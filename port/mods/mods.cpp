@@ -38,6 +38,8 @@
 #include "mod_list.hpp"
 #include "mod_package.hpp"
 #include "kept_things.hpp"
+#include "keys.hpp"
+#include "new_areas.hpp"
 #include "new_creatures.hpp"
 #include "new_items.hpp"
 #include "used_mods.hpp"
@@ -199,8 +201,9 @@ void keep_behaviours(std::size_t mod, int area, const std::vector<port::area::Be
 
 // Area 17 -> "CHR1/M17.T"
 std::string creature_archive(int area) {
-    std::array<char, 16> name{};
-    std::snprintf(name.data(), name.size(), "CHR%d/M%02d.T", area / 10, area);
+    std::array<char, PORT_AREA_ARCHIVE_BYTES> name{};
+    port_area_archive(area, name.data());
+    std::ranges::replace(name, '\\', '/');
     return name.data();
 }
 
@@ -343,6 +346,24 @@ int creature_number(int area, const std::string &key) {
     return found != all.end() ? found->number : -1;
 }
 
+// (of the mods before too, which may have made it another)
+int object_kind(int type) {
+    const auto &types = *port::area::find_list("object_types");
+    const auto shared = open_area(port_disc_read_member, -1);
+    return shared && type < shared->count(types) ? static_cast<int>(shared->get(types, type, *port::area::find_field(types, "kind"))) : -1;
+}
+
+std::optional<port::area::Entrance> entrance_of(int area) {
+    if (area < 0 || port_areas_has(area) == 0) {
+        return std::nullopt;
+    }
+    port::area::Entrance out{area, std::nullopt};
+    if (const PortAddedArea *added = port_areas_added(area); added != nullptr && added->has_start != 0) {
+        out.start = {{added->start[0], added->start[1], added->start[2]}, added->heading};
+    }
+    return out;
+}
+
 port::area::NewKinds new_kinds_for(std::size_t mod, int area) {
     const std::string &id = loaded().mods[mod].id;
     return {[&id, area](std::string_view list, std::string_view name) {
@@ -356,7 +377,9 @@ port::area::NewKinds new_kinds_for(std::size_t mod, int area) {
             [&id](std::string_view name) {
                 const NewCreature *kind = loaded().creatures.find(id, name);
                 return kind != nullptr ? std::optional(port::area::NewType{kind->key, kind->record}) : std::nullopt;
-            }};
+            },
+            [&id](std::string_view name) { return entrance_of(new_areas().number_of(id, name)); },
+            object_kind};
 }
 
 // ---- New kinds of creature (shared.json's "new", creatures/stone_maid/) ----------------------------------------------
@@ -425,7 +448,8 @@ void apply_new_items(std::size_t mod, const port::area::Changed &changed) {
 void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owners &owners) {
     using port::area::File;
     constexpr std::uintmax_t kMostBytes = 16u << 20;
-    const std::string name = path.filename().string();
+    const NamedArea *named = new_areas().find(number);
+    const std::string name = named != nullptr ? named->key : path.filename().string();
     const auto json = read_file(path, kMostBytes);
     auto area = open_area(port_disc_read_member, number);
     auto disc = open_area(port_disc_read_original, number);
@@ -482,7 +506,60 @@ std::vector<std::uint8_t> read_bytes(ReadMember read, int member) {
     return {bytes.get(), bytes.get() + size};
 }
 
+// Areas with a name, before any list is changed, so that a mod can name those of another
+void give_area_numbers(std::size_t mod) {
+    for (const fs::path &folder : area_folders(loaded().mods[mod])) {
+        const std::string name = folder.filename().string();
+        const std::string problem = new_areas().add(loaded().mods[mod].id, name);
+        if (!problem.empty()) {
+            say(mod, std::string("areas/").append(name).append(" is left out: ").append(problem));
+        }
+    }
+}
+
+// The number of the area in areas/sunken_hall/, -1: it has none
+int area_in(std::size_t mod, const fs::path &folder) {
+    const std::string name = folder.filename().string();
+    return is_key(name) ? new_areas().number_of(loaded().mods[mod].id, name) : -1;
+}
+
+// What may be in areas/sunken_hall/, by what is added to area*10 for its place in the archive
+struct AreaFile {
+    const char *name;
+    int part;
+    bool has_checksum;
+};
+constexpr std::array<AreaFile, 7> kAreaFiles = {{{"title.bin", 0, false}, {"blocks.bin", 1, true}, {"drawn.bin", 4, true},
+                                                 {"walked.bin", 5, true}, {"pictures.bin", 6, true}, {"sounds.bin", 7, true},
+                                                 {"music.bin", 8, true}}};
+
+void put_area_files(std::size_t mod, Owners &owners) {
+    for (const fs::path &folder : area_folders(loaded().mods[mod])) {
+        const int number = area_in(mod, folder);
+        std::error_code error;
+        for (const auto &[name, part, has_checksum] : kAreaFiles) {
+            if (number < 0 || !fs::exists(folder / name, error)) {
+                continue;
+            }
+            const int member = number * 10 + part;
+            const auto bytes = read_file(folder / name, kMostMemberBytes);
+            std::string problem = bytes ? make_room(kAreaArchive, member) : "it cannot be read";
+            if (bytes && problem.empty()) {
+                problem = put_on_disc(kAreaArchive, member, *bytes, has_checksum);
+            }
+            if (problem.empty()) {
+                owners.push_back({kAreaArchive, member, mod});
+            } else {
+                say(mod, new_areas().find(number)->key + ": " + name + " is left out: " + problem);
+            }
+        }
+    }
+}
+
 fs::path list_changes_of(const Mod &mod, int area) {
+    if (const NamedArea *named = new_areas().find(area)) {
+        return mod.folder / "areas" / named->key.substr(named->key.find('/') + 1) / "area.json";
+    }
     std::array<char, 16> name{};
     std::snprintf(name.data(), name.size(), "%03d.json", area);
     return mod.folder / "maps" / name.data();
@@ -521,8 +598,9 @@ void add_area(std::size_t mod, int number) {
     constexpr int kBlocks = 1, kDrawn = 4, kWalked = 5, kPictures = 6;
     const auto part = [number](int file) { return read_bytes(port_disc_read_member, number * 10 + file); };
     const std::vector<std::uint8_t> blocks = part(kBlocks), drawn = part(kDrawn), walked = part(kWalked);
-    const std::string start = "area " + std::to_string(number) + " is left out: ";
-    std::string problem = number > kMostNewArea ? "a new area's number is " + std::to_string(kMostNewArea) + " at most"
+    const bool is_named = new_areas().find(number) != nullptr;
+    const std::string start = "area " + area_in_words(number) + " is left out: ";
+    std::string problem = number > kMostNewArea && !is_named ? "a new area's number is " + std::to_string(kMostNewArea) + " at most"
                           : part(kPictures).empty() ? "it has no pictures"
                                                     : map_problem({blocks, drawn, walked});
     if (!problem.empty()) {
@@ -536,6 +614,16 @@ void add_area(std::size_t mod, int number) {
     for (const std::string &one : problems) {
         say(mod, one);
     }
+    if (!wanted.name.empty() && is_named) {
+        if (problem = new_areas().set_title(number, wanted.name); !problem.empty()) {
+            say(mod, "new_area: \"name\": " + problem);
+        }
+    }
+    if (is_named) {
+        st_names_add_area(number, new_areas().find(number)->title.c_str());
+        mix_in("area " + new_areas().find(number)->key);
+        port_disc_make_archive(creature_archive(number).c_str());
+    }
     problem = complete_area(number, wanted);
     if (!problem.empty()) {
         say(mod, start + problem);
@@ -547,14 +635,14 @@ void add_area(std::size_t mod, int number) {
         std::ranges::copy(wanted.start->feet, std::begin(added.start));
     }
     port_areas_add(&added);
-    port_log("[mods]   area %d is new\n", number);
+    port_log("[mods]   area %d is new%s%s\n", number, is_named ? ": " : "", port_area_key(number));
 }
 
 // Those with a map of a mod's where the disc has none
 void add_areas(const Owners &owners) {
     constexpr int kDrawn = 4, kFilesEach = 10;
     for (const auto &[archive, member, mod] : owners) {
-        if (archive == kAreaArchive && member % kFilesEach == kDrawn && member / kFilesEach < port::area::kAreas &&
+        if (archive == kAreaArchive && member % kFilesEach == kDrawn && member / kFilesEach < PORT_AREAS_ROOM &&
             read_bytes(port_disc_read_original, member).empty()) {
             add_area(mod, member / kFilesEach);
         }
@@ -571,6 +659,11 @@ void apply_lists(std::size_t mod, Owners &owners) {
     for (int number = 0; number < port::area::kAreas; number++) {
         if (const fs::path path = list_changes_of(loaded().mods[mod], number); fs::exists(path, error)) {
             apply_list_changes(mod, path, number, owners);
+        }
+    }
+    for (const fs::path &area : area_folders(loaded().mods[mod])) {
+        if (const int number = area_in(mod, area); port_areas_has(number) != 0 && fs::exists(area / "area.json", error)) {
+            apply_list_changes(mod, area / "area.json", number, owners);
         }
     }
 }
@@ -1077,6 +1170,8 @@ extern "C" void port_mods_open(int headless) {
         }
         add_keys(mod);
         apply_files(i, owners);
+        give_area_numbers(i);
+        put_area_files(i, owners);
     }
     add_areas(owners);
     for (std::size_t i = 0; i < state.mods.size(); i++) {

@@ -19,6 +19,7 @@ inline constexpr int kMostNewArea = 41; // the menus have a place for the names 
 
 // "new_area" in a mod's maps/007.json, every part of which may be left out
 struct NewArea {
+    std::string name;          // what players read; "" none is given
     int sounds = 5, music = 5; // the disc's areas they are taken from
     int light = 0x41;          // lighting.area_mode
     std::array<int, 3> light_percent = {100, 100, 100}; // of its red, green and blue
