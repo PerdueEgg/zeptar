@@ -22,8 +22,6 @@ struct NewArea {
     std::string name;          // what players read; "" none is given
     int sounds = 5, music = 5; // the disc's areas they are taken from
     int light = 0x41;          // lighting.area_mode
-    std::array<int, 3> light_percent = {100, 100, 100}; // of its red, green and blue
-    int sight_percent = 100;                            // of how far one sees
     struct Start {
         std::array<int, 3> feet; // the game's units
         int heading;

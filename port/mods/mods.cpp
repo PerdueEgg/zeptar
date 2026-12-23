@@ -30,6 +30,7 @@
 #include "../area_file/new_area.hpp"
 #include "../platform/data_dir.h"
 #include "../render/vram_store.h"
+#include "area_light.hpp"
 #include "added_textures.hpp"
 #include "held_weapon.hpp"
 #include "archive.hpp"
@@ -87,6 +88,7 @@ struct Loaded {
         int from_area, from;
     };
     std::vector<CreatureThere> creatures_there;
+    std::map<int, AreaLight> lights; // by area: the last mod's that says one
     std::optional<NewGame> new_game; // the last mod's that has one
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
@@ -497,6 +499,16 @@ void apply_new_magic(std::size_t mod, const port::area::Changed &changed) {
     }
 }
 
+void take_light(std::size_t mod, int area, const std::string &start, std::string_view json) {
+    auto [light, problems] = read_area_light(json);
+    for (const std::string &problem : problems) {
+        say(mod, start + problem);
+    }
+    if (light) {
+        loaded().lights.insert_or_assign(area, std::move(*light));
+    }
+}
+
 // `number`: the area, -1 the shared lists
 void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owners &owners) {
     using port::area::File;
@@ -527,6 +539,9 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     port_areas_switch_off(number, changed.events_off);
     if (changed.events_off != 0) { // (an exact state is of a game that ran without them)
         mix_in("events_off " + std::to_string(number) + " " + std::to_string(changed.events_off));
+    }
+    if (number >= 0) {
+        take_light(mod, number, start, {reinterpret_cast<const char *>(json->data()), json->size()});
     }
     keep_behaviours(mod, number, changed.behaviours);
     keep_new_creatures(mod, number, changed.made_types);
@@ -683,8 +698,7 @@ void add_area(std::size_t mod, int number) {
         say(mod, start + problem);
         return;
     }
-    PortAddedArea added{number, wanted.light, {}, wanted.sight_percent, wanted.start ? 1 : 0, {}, wanted.start ? wanted.start->heading : 0};
-    std::ranges::copy(wanted.light_percent, std::begin(added.light_percent));
+    PortAddedArea added{number, wanted.light, wanted.start ? 1 : 0, {}, wanted.start ? wanted.start->heading : 0};
     if (wanted.start) {
         std::ranges::copy(wanted.start->feet, std::begin(added.start));
     }
@@ -1304,6 +1318,12 @@ extern "C" const char *port_mods_usage(void) {
            "  --mods DIR|none   the mods folder (default with a window: mods in the data folder; headless: none)\n"
            "  --watch-scripts   load a mod's scripts again when they change on disk\n"
            "  --mod-changes ARCHIVE:MEMBER:FILE:OUT  write FILE as its differences from the disc's, then exit\n";
+}
+
+extern "C" int port_area_lit(int area, const int position[3], PortLit *out) {
+    const auto light = loaded().lights.find(area);
+    *out = light != loaded().lights.end() ? lit_at(light->second, {position[0], position[1], position[2]}) : port::mods::kAsItIs;
+    return light != loaded().lights.end() ? 1 : 0;
 }
 
 extern "C" const PortNewGame *port_new_game(void) { return loaded().new_game ? &loaded().new_game->told : nullptr; }

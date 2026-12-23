@@ -40,31 +40,6 @@ struct Light {
 // (what the disc's areas have: the tower's own, the earth's and water's caves, the fire's)
 constexpr std::array<Light, 3> kLights = {{{"tower", 0x11}, {"cave", 0x41}, {"fire", 0x22}}};
 
-void read_light_changes(const cJSON *given, NewArea &out, std::vector<std::string> &problems) {
-    constexpr int kMostLight = 400, kLeastSight = 25, kMostSight = 400;
-    if (const cJSON *value = cJSON_GetObjectItemCaseSensitive(given, "light_percent"); value != nullptr) {
-        std::array<int, 3> percent{};
-        bool good = cJSON_GetArraySize(value) == static_cast<int>(percent.size());
-        for (std::size_t i = 0; good && i < percent.size(); i++) {
-            const auto part = whole(cJSON_GetArrayItem(value, static_cast<int>(i)), 0, kMostLight);
-            good = part.has_value();
-            percent[i] = part.value_or(0);
-        }
-        if (good) {
-            out.light_percent = percent;
-        } else {
-            problems.emplace_back("new_area: \"light_percent\" is the red, green and blue, each 0 to 400");
-        }
-    }
-    if (const cJSON *value = cJSON_GetObjectItemCaseSensitive(given, "sight_percent"); value != nullptr) {
-        if (const auto sight = whole(value, kLeastSight, kMostSight)) {
-            out.sight_percent = *sight;
-        } else {
-            problems.emplace_back("new_area: \"sight_percent\" is 25 to 400");
-        }
-    }
-}
-
 std::optional<NewArea::Start> read_start(const cJSON *from) {
     constexpr int kWorld = kUnitsPerCell * 128, kTurn = 4096;
     const cJSON *place = cJSON_GetObjectItemCaseSensitive(from, "position");
@@ -198,7 +173,6 @@ NewArea read_new_area(std::string_view json, std::vector<std::string> &problems)
             problems.emplace_back("new_area: \"light\" is \"tower\", \"cave\" or \"fire\"");
         }
     }
-    read_light_changes(given, out, problems);
     if (const cJSON *value = cJSON_GetObjectItemCaseSensitive(given, "start"); value != nullptr) {
         out.start = read_start(value);
         if (!out.start) {

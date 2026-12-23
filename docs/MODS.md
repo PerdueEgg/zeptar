@@ -259,6 +259,22 @@ parts of it off in `maps/017.json`, and its scripts can do something else instea
 
 Doors, shops and warps that all areas have are not among them. Some scenes are needed to go on with the story: try what comes after.
 
+### Light
+
+`lighting` in the file of any area, the disc's or a mod's own, says how much there is of the light it has:
+
+```json
+{"format": 1, "area": 17,
+ "lighting": {"light_percent": [60, 80, 200], "sight_percent": 60, "places": [
+    {"position": [312000, 262144, 256900], "reach": 1500, "fade": 2500, "light_percent": [400, 100, 40]}]}}
+```
+
+- `light_percent` is the red, green and blue, 0 to 400 each; `sight_percent` how far one sees before the dark, 25 to 400.
+- `places` have a light of their own, 256 at most: all of it while the player is within `reach`, and less over `fade` beyond (as far as
+  `reach` without it). A place changes only what it says, and where two meet the later one counts more. The whole view is lit by where the
+  player is, so a place is a room or a stretch of a passage, not a lamp seen from afar.
+- Where several mods light one area, the last mod's is used.
+
 ### New areas
 
 A mod adds areas by name, 152 of them for all the mods that are on together. Each has a folder; Verdot makes the files in it from a
@@ -286,8 +302,7 @@ areas/sunken_hall/area.json
   area that is not there any more goes on at the last save point.
 - The four files of the map are needed. They are checked before the game sees them; an area whose map is damaged is left out.
 - `light` is `tower`, `cave` or `fire`; `sounds` and `music` are the areas of the disc they are taken from.
-- `"light_percent": [150, 100, 60]` is how much of that light's red, green and blue there is (0 to 400), `"sight_percent": 60`
-  how far one sees before the dark (25 to 400).
+- `light_percent` and `sight_percent` may stand here too; `lighting` ("Light", above) has them and more.
 - The picture shown as the player comes in is 256 by 256 pixels, 16 colours, added to the scene. Verdot makes it from `title_file`.
 - `start` is where the player's feet are on coming in.
 - Such an area begins with nothing in it: fill it with `added` as above. Creatures are of the mod's own kinds ("New kinds of

@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import disc_files
+from picture import mean_colour
 
 HERE = Path(__file__).resolve().parent
 WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
@@ -191,6 +192,20 @@ class Runs:
         self.look("tale_alone", log, [r"1 mods' scripts run"], [r"tale: off", r"does nothing"])
         self.look("tale_again", self.run("tale_again", HERE, ["tale"], "--quick-image-only", "--quick-load", str(again), "--max-vblanks", "500"),
                   [r'"met":1,"met_again":1,"near":[23],"rats":3,"visits":1.*30 cunes, 1 herbs'], [r"50 cunes", r'"wrong"'])
+
+    def lights(self) -> None:
+        """An area of the disc's in another light, and a place in it with one of its own: seen in the pictures"""
+        def seen(name: str, on: bool, x: int) -> tuple[float, float, float]:
+            frames = self.work / f"{name}_frames"
+            self.run(name, HERE, ["lights"] if on else [], "--auto-key-test", f"50:flag:14,60:warp:17:{x}:260544:256900:1156",
+                     "--window", "320x240", "--dump-frames", str(frames), "--max-vblanks", "400", chosen=None if on else {"lights": {"on": False}})
+            return mean_colour(max(frames.iterdir()))
+        red, _, blue = (now / before for now, before in zip(seen("lights_all", True, 316720), seen("lights_none", False, 316720)))
+        if not (red < 0.95 and blue > 1.1):
+            self.problems.append(f"lights: the area has {red:.2f} of its red and {blue:.2f} of its blue")
+        red, _, blue = (now / before for now, before in zip(seen("lights_place", True, 313000), seen("lights_place_none", False, 313000)))
+        if not (red > 1.5 and blue < 1.0):
+            self.problems.append(f"lights: the place has {red:.2f} of its red and {blue:.2f} of its blue")
 
     def things(self) -> None:
         """Items of a mod's own: given, worn, used and saved by name. The save is loaded with the same mods, after another
@@ -377,7 +392,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.tale, runs.lights, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

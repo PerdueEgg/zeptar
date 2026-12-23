@@ -463,6 +463,7 @@ add_library(st_sdk STATIC
     game/st_auto_key.c
     game/st_items.c
     game/st_new_game.c
+    game/st_area_light.c
     game/st_magic.c
     game/st_area_room.c
     game/st_new_areas.c
@@ -644,6 +645,7 @@ enable_language(CXX)
 add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp port/mods/mod_pages.cpp
     port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp
     port/mods/new_items.cpp port/mods/kept_items.cpp port/mods/new_areas.cpp port/mods/new_magic.cpp port/mods/tim_colours.cpp port/mods/new_game.cpp
+    port/mods/area_light.cpp
     port/mods/keys.cpp port/mods/new_creatures.cpp port/mods/kept_things.cpp)
 target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_area_core st_cjson)
@@ -1060,6 +1062,11 @@ target_link_libraries(st_mods_new_game_test PRIVATE st_mods_core)
 set_target_properties(st_mods_new_game_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_mods_new_game_test PRIVATE -Wall -Wextra -Wshadow)
 add_test(NAME st_mods_new_game_test COMMAND st_mods_new_game_test)
+add_executable(st_mods_area_light_test port/mods/tests/test_area_light.cpp)
+target_link_libraries(st_mods_area_light_test PRIVATE st_mods_core)
+set_target_properties(st_mods_area_light_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_area_light_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_area_light_test COMMAND st_mods_area_light_test)
 add_executable(st_mods_creatures_test port/mods/tests/test_new_creatures.cpp)
 target_link_libraries(st_mods_creatures_test PRIVATE st_mods_core)
 set_target_properties(st_mods_creatures_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)

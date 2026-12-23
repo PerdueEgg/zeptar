@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "area": 17,
+  "lighting": {"light_percent": [60, 80, 200], "places": [
+    {"position": [312000, 262144, 256900], "reach": 1500, "fade": 2500, "light_percent": [400, 100, 40], "sight_percent": 200}
+  ]}
+}
