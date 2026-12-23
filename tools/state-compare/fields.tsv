@@ -4401,7 +4401,7 @@ ground_item	vertical_speed	s16	0x26	0x2e	2	raw	1
 ground_item	player_dist_xz	s32	0x28	0x30	4	raw	1
 ground_item	area	u8	0x2c	0x34	1	raw	4
 ground_item	anim_slot	skipped				union with a pointer	0
-effect_state	index	int	0x3c88	0x4890	4	raw	1
+effect_state	index	int	0x3c88	0x6810	4	raw	1
 effect_state	def	skipped				pointer	0
 effect_state	cur	skipped				pointer	0
 effect_state	slots[*].parent	skipped				pointer	0

@@ -20,32 +20,6 @@ std::optional<int> whole_number(std::string_view text) {
     return error == std::errc() && end == text.data() + text.size() ? std::optional(number) : std::nullopt;
 }
 
-// Lines as wide as the equip info page's half, without the signs its font does not have
-std::string for_info_page(std::string_view text) {
-    constexpr std::size_t kLetters = 30;
-    constexpr std::string_view kMissing = ",;:!?*=#&|<>\"[]";
-    std::string out;
-    std::size_t line = 0;
-    while (!text.empty()) {
-        const std::size_t end = text.find_first_of(" \n");
-        std::string word(text.substr(0, end));
-        std::erase_if(word, [&](char c) { return kMissing.find(c) != std::string_view::npos; });
-        if (line > 0 && line + 1 + word.size() > kLetters) {
-            out += '\n';
-            line = 0;
-        }
-        out += (line > 0 && !word.empty() ? " " : "") + word;
-        line += (line > 0 ? 1 : 0) + word.size();
-        const bool ends_line = end != std::string_view::npos && text[end] == '\n';
-        if (ends_line) {
-            out += '\n';
-            line = 0;
-        }
-        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
-    }
-    return out;
-}
-
 } // namespace
 
 std::string NewItems::add(std::string_view mod, std::string_view key, std::string_view copy_of) {

@@ -76,6 +76,8 @@ void magic() {
     Bytes member = made();
     CHECK(put_names(member, table, {{4, "A"}, {16, "BB"}}).empty() && read(member, 919) == Codes({33}) && read(member, 927) == Codes({34, 34}));
     CHECK(!put_names(member, table, {{5, "A"}}).empty() && !put_names(member, table, {{18, "A"}}).empty());
+    Bytes wide = made(); // (the status screen's, one after another)
+    CHECK(put_names(wide, name_tables("magic").at(1), {{4, "A"}}).empty() && read(wide, 516) == Codes({23}));
 }
 
 void rings() {

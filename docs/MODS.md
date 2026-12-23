@@ -204,7 +204,39 @@ numbers: keep them once a mod is out.
   six elements (fire, cold, poison, acid, holy, dark). 0 to 17 are the player's; those with a name are 0, 1, 3, 4 and so on to 16.
   44 to 47 are the shots of bows, and from 48 on the magic creatures attack with.
 - `spells` of a ring (items 196 to 231) is the magic it lets the player choose.
-- How a spell looks and flies is in the game's code. A script can do more when it is cast or hits (`ZeptarMagicBehavior`).
+- How a spell flies is in the game's code. A script can do more when it is cast or hits (`ZeptarMagicBehavior`).
+
+### New magic
+
+The player's magic of a mod's own, by name as items are. All the mods that are on may have 256 together.
+`modding/examples/new_magic` is a mod with three and a ring that gives them.
+
+```json
+{"format": 1,
+ "new": {
+   "magic": {
+     "frost": {"copy_of": 1, "mp_cost": 6, "tint": "#4090ff", "name": "Frost", "description": "Cold as the deep.",
+               "behaviour": "scripts/frost.gd"},
+     "rime": {"copy_of": "frost", "mp_cost": 1, "name": "Rime"}},
+   "item_types": {
+     "ring_of_frost": {"copy_of": 196, "name": "Ring of Frost", "spells": [0, "frost", "rime"]}}}}
+```
+
+- `copy_of` is one of the player's that has a name in the game (0, 1, 3, 4 and so on to 16), one named before it, or another
+  mod's. The new one flies and strikes as that does; its cost, damage, texts, pictures, model and sounds can be its own.
+- `tint` gives its pictures shades of one colour, by how light each dot was.
+- `spells` of a ring takes numbers and names, 12 at most; a ring of the disc's can be given new ones under `changed`.
+- Its own files are in `magic/frost/`, each of which may be missing (the magic it is like has one). They are as the disc's:
+
+| File | Is |
+| --- | --- |
+| `model.bin`, `model.tim` | what flies, and its pictures (at the places in video memory a hand's magic has; one file, one after another) |
+| `sounds.bin` | its sounds |
+| `words.tim` | its picture on the equip page: 256 by 50, 16 colours |
+| `icon.tim` | its square on the equipment information page: 48 by 24, 16-bit |
+
+- In scripts: `game.magic_number("my-mod/frost")`, `game.magic_key`, `game.magic_name`, `player.right_magic`, `player.left_magic`.
+- Saves hold the name of the magic in each hand. Without the mod the hand is empty; it is back when the mod is on again.
 
 ### An area's own events
 
@@ -412,6 +444,6 @@ How it works: `port/plugins/` loads them (`plugins.cpp`), finds names in a table
 Saves and quick saves work whatever mods are on. The exact state beside a quick save holds data the game had already read,
 so it loads only with the same mod files; otherwise F4 loads the quick save.
 
-What scripts keep in `save`, and the items and areas the mods add, are the last part of the save file (`port/platform/mods_part.h`, `port/mods/kept_items.hpp`, `port/mods/new_areas.hpp`), for save points, quick saves and
+What scripts keep in `save`, and the items, magic and areas the mods add, are the last part of the save file (`port/platform/mods_part.h`, `port/mods/kept_items.hpp`, `port/mods/new_areas.hpp`), for save points, quick saves and
 exact states alike. A save loads the same without the mod, and saving again without it keeps the mod's part. The game's own
 memory card screens (`--card`) do not keep it.

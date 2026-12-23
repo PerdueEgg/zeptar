@@ -129,7 +129,9 @@ void st_stats_read(PortStatsGame *out) {
         if (focus_screen == PORT_FOCUS_RING_MAGIC) {
             /* the equip info's grid cursor: 6 the right ring, 13 the left */
             out->slot = MENU_SCRATCH->cursor == 13 ? 12 : 6;
-            if (MENU_SCRATCH->ring_magic != NULL && focus_id >= 0 && focus_id < 18) {
+            if (port_magic_is_new(focus_id)) {
+                out->spell_known = 1; /* (the grid shows those of the ring alone) */
+            } else if (MENU_SCRATCH->ring_magic != NULL && focus_id >= 0 && focus_id < PORT_MAGIC_DISC) {
                 out->spell_known = (*MENU_SCRATCH->ring_magic >> focus_id) & 1;
             }
         }
@@ -195,7 +197,7 @@ void st_stats_read(PortStatsGame *out) {
     }
     out->cunes = inventory.counts[ITEM_CUNES].count;
     copy_items(out);
-    for (i = 0; i < 18; i++) {
+    for (i = 0; i < port_magic_limit(); i++) {
         int k;
 
         out->spell_mp[i] = effects.defs[i].mp_cost;
@@ -291,7 +293,8 @@ static void model_input_from_viewer(StatsInput *in) {
         in->base_attributes[i] = viewer.base_attributes[i];
     }
     in->status_flags = viewer.status_flags;
-    for (i = 0; i < 18; i++) {
+    for (i = 0; i < port_magic_limit(); i++) {
+        in->spell_like[i] = (u16)port_magic_like(i);
         for (k = 0; k < 6; k++) {
             in->spell_element_damage[i][k] = effects.defs[i].element_damage[k];
         }
@@ -571,12 +574,13 @@ void port_hook_fix_weapon_element(void) {
 /* the stats page's magic attacks: the level a hit carries (effect_emit: the spell's own attribute, SPELL / 6), x3 */
 static u16 true_magic_attack(int spell) {
     MenuAttrScratch *at = MENU_ATTR;
+    const int like = port_magic_like(spell);
     int v;
 
-    if (spell == EQUIP_NONE || spell >= 18) {
+    if (like >= PORT_MAGIC_DISC) {
         return 0;
     }
-    v = (viewer.magic_base + effects.defs[spell].element_damage[spell / 3] + at->attributes_clamped[spell / 6 + 11] / 6) *
+    v = (viewer.magic_base + effects.defs[spell].element_damage[like / 3] + at->attributes_clamped[like / 6 + 11] / 6) *
         3;
     return (u16)(v > 999 ? 999 : v);
 }

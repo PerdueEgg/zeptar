@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -37,6 +38,7 @@
 
 extern "C" {
 #include <port/controls.h>
+#include <port/magic.h>
 #include <port/names.h>
 #include <port/stats.h>
 #include "../stats/stats_model.h"
@@ -540,6 +542,9 @@ void input_from(StatsInput &in, const uint16_t *equipment) {
     std::memcpy(in.base_attributes, game.base_attributes, sizeof in.base_attributes);
     in.status_flags = game.status_flags;
     std::memcpy(in.spell_element_damage, game.spell_element_damage, sizeof in.spell_element_damage);
+    for (int i = 0; i < port_magic_limit(); i++) {
+        in.spell_like[i] = static_cast<uint16_t>(port_magic_like(i));
+    }
     std::memcpy(in.prev_weapon_element_attack, game.weapon_element_attack, sizeof in.prev_weapon_element_attack);
     in.prev_shield_element_defence = game.shield_element_defence;
 }
@@ -609,7 +614,7 @@ struct Focus {
     bool shop = false;     // a shop's list or its confirm box (they show no description)
     bool own = false;      // a shop list of the player's own items (TRADE, REPAIR) or its confirm box: worn or not
     int soul_attr = -1;    // the Soul Pod's attribute screen: the attribute selected (0..13)
-    int spell = -1;        // the equip screen's magic list, the ring's spell grid: the spell (0..17)
+    int spell = -1;        // the equip screen's magic list, the ring's spell grid: the spell (0..17, a mod's from 256)
     int spell_slot = -1;   // its magic slot (6 right, 12 left), -1 unknown
     int kind = -1;         // the creature book's entry page: the creature kind
     const char *where = "";
@@ -637,7 +642,7 @@ Focus focus_now() {
     case PORT_FOCUS_EQUIP_MAGIC:
     case PORT_FOCUS_RING_MAGIC:
         f.where = port_stats_focus_name(g.screen);
-        if (g.id >= 0 && g.id < 18) {
+        if (port_magic_like(g.id) >= 0 && port_magic_like(g.id) < PORT_MAGIC_DISC) {
             f.spell = g.id;
             f.spell_slot = g.slot;
         }
@@ -1012,6 +1017,7 @@ void compare_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
 
 int spell_shots(int kind);
 int spell_level(const StatsRetail &x, int kind);
+void spell_lines(const StatsRetail &x, int kind);
 
 // what an item does that no screen shows: our words, from its record
 void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived &with, const StatsDerived &without,
@@ -1110,18 +1116,20 @@ void special_panel(const Panel &p, float fs, const Focus &f, const StatsDerived 
         // a ring: the magics it lets you equip (the disc's spell word for the ring, as the equip screen's magic list
         // and EQUIP INFO's ring grid read it), each with what the spell card shows: the game has no description
         int spells = cat == STATS_CAT_RING ? st_names_ring_spells(f.item) : -1;
-        if (spells > 0) {
+        std::array<unsigned short, PORT_MAGIC_OF_RING> added{};
+        const int added_count = cat == STATS_CAT_RING ? port_magic_of_ring(f.item, added.data()) : 0;
+        if (spells > 0 || added_count > 0) {
             shown++;
             rule();
             title("Magic");
             log_line("Magic");
             for (int k = 0; k < STATS_SPELLS; k++) {
-                if ((spells >> k & 1) == 0 || spell_shots(k) == 0) {
-                    continue;
+                if (spells > 0 && (spells >> k & 1) != 0 && spell_shots(k) != 0) {
+                    spell_lines(with.retail, k);
                 }
-                line("%s", spell_name(k));
-                note("%s, %d MP, %d shot%s, level %d", element_name(k / 3), game.spell_mp[k], spell_shots(k),
-                     spell_shots(k) == 1 ? "" : "s", spell_level(with.retail, k));
+            }
+            for (int i = 0; i < added_count; i++) {
+                spell_lines(with.retail, added[static_cast<std::size_t>(i)]);
             }
         }
     }
@@ -1409,15 +1417,23 @@ int item_duration_ticks(int item) {
 // the shots a cast fires (player_cast_magic, player_fire_magic_shot), 0: not a spell anyone casts
 int spell_shots(int kind) {
     static const int shots[18] = {1, 1, 0, 4, 1, 0, 1, 2, 0, 3, 1, 0, 2, 1, 0, 1, 1, 0};
+    kind = port_magic_like(kind);
     return kind >= 0 && kind < 18 ? shots[kind] : 0;
 }
 
 // the level a spell's hit carries with figures `x` (effect_emit: magic base + the spell's element power + PARTICLE /
 // MELTING / SOUL / 6; the hit then x3), as the spell card shows it
 int spell_level(const StatsRetail &x, int kind) {
-    int e = kind / 3, attr = 11 + kind / 6;
+    int e = port_magic_like(kind) / 3, attr = 11 + port_magic_like(kind) / 6;
     int a = x.attributes[attr] < 0 ? 0 : x.attributes[attr] > 999 ? 999 : x.attributes[attr];
     return x.magic_base + game.spell_element_damage[kind][e] + a / 6;
+}
+
+// one of a ring's magics on the ring's card
+void spell_lines(const StatsRetail &x, int kind) {
+    line("%s", spell_name(kind));
+    note("%s, %d MP, %d shot%s, level %d", element_name(port_magic_like(kind) / 3), game.spell_mp[kind], spell_shots(kind),
+         spell_shots(kind) == 1 ? "" : "s", spell_level(x, kind));
 }
 
 // ticks from a cast to the gauge full again (player_start_cast, player_update_cast: both hands' runs each tick,
@@ -1431,7 +1447,7 @@ int spell_recast_ticks(int focus) {
 
 // a spell: what the game's list does not say (it shows the name and the MP)
 void spell_panel(const Panel &p, float fs, const Focus &f, const StatsDerived &now) {
-    int k = f.spell, e = k / 3, attr = 11 + k / 6; // element: fire .. dark; PARTICLE, MELTING, SOUL
+    int k = f.spell, e = port_magic_like(k) / 3, attr = 11 + port_magic_like(k) / 6; // element: fire .. dark; PARTICLE, MELTING, SOUL
     const StatsRetail &x = now.retail;
     begin_panel(p, fs);
     title(spell_name(k));

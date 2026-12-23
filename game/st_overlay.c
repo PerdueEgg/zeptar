@@ -33,6 +33,7 @@
 #include <port/replay.h>
 #include <port/seam.h>
 #include <port/savestate.h>
+#include "st_magic.h"
 
 unsigned int port_frame_hook_calls;
 unsigned int port_frame_hook_vblank;
@@ -238,4 +239,5 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, light_is_changed);
     PORT_STATE(io, port_program_current);
     st_seam_state(io);
+    st_magic_state(io);
 }

@@ -28,7 +28,8 @@ extern "C" {
 #define STATS_ITEMS 4096 /* with the mods' (port/include/port/items.h, PORT_ITEMS_ROOM) */
 #define STATS_ATTRIBUTES 14
 #define STATS_SLOTS 21
-#define STATS_SPELLS 18
+#define STATS_SPELLS 18     /* the disc's; the mods' are from 256 on (port/magic.h) */
+#define STATS_SPELL_ROOM 512
 #define STATS_NONE 0xffff
 
 /* the equipment slots (decomp include/game/player/equip_slots.h) */
@@ -102,8 +103,9 @@ typedef struct {
     stats_u16 equipment[STATS_SLOTS];
     stats_u16 base_attributes[STATS_ATTRIBUTES];
     stats_u32 status_flags;
-    /* effects.defs[0..17].element_damage (the spells' element power) */
-    stats_u16 spell_element_damage[STATS_SPELLS][6];
+    /* effects.defs[].element_damage (the spells' element power), and the disc's spell that each of the mods' is like */
+    stats_u16 spell_element_damage[STATS_SPELL_ROOM][6];
+    stats_u16 spell_like[STATS_SPELL_ROOM];
     /* what the game leaves in place: weapon_element_attack[1..5] and shield_element_defence are only written on
      * some paths (the viewer's values before the recompute) */
     stats_u16 prev_weapon_element_attack[6];

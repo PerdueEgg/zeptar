@@ -59,6 +59,7 @@ typedef enum {
     PORT_KEPT_WORN,    /* the equipment's slot */
     PORT_KEPT_GROUND,  /* 0 dropped by a creature or 1 by the player, block, position x y z, rotation x y z, state, area */
     PORT_KEPT_SHOP,    /* the shop's place, how many it has */
+    PORT_KEPT_MAGIC,   /* `item` is magic (port/magic.h), as a hand has it: the equipment's slot */
     PORT_KEPT_KINDS
 } PortKeptKind;
 #define PORT_KEPT_NUMBERS 10

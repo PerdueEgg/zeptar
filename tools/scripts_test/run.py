@@ -76,7 +76,7 @@ class Runs:
         log = self.run("events", HERE, ["scripted"], "--auto-key-test", WARP + ",680:use:284", "--quick-save-at", f"650:{save}",
                        "--max-vblanks", "750")
         self.look("events", log, EVENTS, [r"this is not told", r"arrived <>"])
-        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "450"]
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700"]
         with ThreadPoolExecutor() as both:
             with_mod = both.submit(self.run, "loaded", HERE, ["scripted"], *load)
             without = both.submit(self.run, "without", "none", [], *load, "--quick-save-at", f"400:{self.work / 'again.stquick'}")
@@ -122,6 +122,33 @@ class Runs:
         log = self.run("magic", HERE, ["spells"], "--auto-key-test", WARP, *CAST, "--max-vblanks", "560")
         self.look("magic", log, [r"test: SPARK costs 9", r"test: the mod saw 0 cast for 2", r"test: 2 taken", r"test: 0 hits OBLID, by magic true"], [r"\[mods\]   "])
 
+    def sorcery(self) -> None:
+        """Magic of a mod's own: cast, told to its script and hitting as itself; in the hands again in a save, when another mod
+        has taken the first numbers, and after the mod was away"""
+        save, state, again = (self.work / name for name in ("sorcery.stquick", "sorcery.state", "sorcery_again.stquick"))
+        mods = self.work / "sorcery_mods"
+        shutil.copytree(HERE / "sorcery", mods / "sorcery")
+        (mods / "a_before").mkdir()
+        (mods / "a_before/mod.json").write_text('{"game": "zeptar"}')
+        (mods / "a_before/shared.json").write_text(json.dumps({"format": 1, "new": {"magic": {f"m{i}": {"copy_of": i % 2} for i in range(100)}}}))
+        alone = {"sorcery": {"on": True}, "a_before": {"on": False}}
+        steps = ["--auto-key-test", WARP, "--stats-test", "300:give:320,301:equip:0:320,302:equip:12:258,303:equip:6:256,540:equip:6:257",
+                 "--fx-test", "450:magic:256,560:magic:257"]
+        log = self.run("sorcery", mods, ["sorcery"], *steps, "--quick-save-at", f"650:{save}", "--save-state-at", f"650:{state}", "--max-vblanks", "700", chosen=alone)
+        self.look("sorcery", log, [r"magic 256 is sorcery/frost", r"test: Frost costs 9", r"test: cast sorcery/frost, is in hand true",
+                                   r"test: sorcery/frost hits AURIEL for [1-9]", r"test: cast sorcery/rime, is in hand true"], [r"\[mods\]   "])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700"]
+        has = r"test: right sorcery/rime, left sorcery/sleet, frost is sorcery/frost"
+        self.look("sorcery_loaded", self.run("sorcery_loaded", mods, ["sorcery"], *load, chosen=alone), [has])
+        self.look("sorcery_moved", self.run("sorcery_moved", mods, ["a_before", "sorcery"], *load), [r"magic 356 is sorcery/frost", has])
+        self.run("sorcery_without", "none", [], *load, "--quick-save-at", f"600:{again}")
+        load[2] = str(again)
+        self.look("sorcery_again", self.run("sorcery_again", mods, ["a_before", "sorcery"], *load), [has])
+        exact = ["--load-state", str(state), "--max-vblanks", "1150"]  # (first Auriel, whom it hit, has something to say)
+        self.look("sorcery_exact", self.run("sorcery_exact", mods, ["sorcery"], *exact, "--fx-test", "660:magic:257", chosen=alone),
+                  [r"State loaded", r"test: cast sorcery/rime, is in hand true"])
+        self.look("sorcery_exact_moved", self.run("sorcery_exact_moved", mods, ["a_before", "sorcery"], *exact, ends_with=1), [r"saved with other mods on"])
+
     def settings(self) -> None:
         """What the player chose and presses; a change by the script is kept, and what another mod chose stays"""
         presses = self.work / "presses.txt"
@@ -160,11 +187,11 @@ class Runs:
         log = self.run("things", mods, ["things"], *steps, "--quick-save-at", f"400:{save}", "--save-state-at", f"400:{state}", "--max-vblanks", "500", chosen=alone)
         self.look("things", log, [r"item 320 is things/moon_blade", r"item 323 is things/band", r"test: weighs less, band 1, none -1",
                                   r"test: the herb is used, used up true, 2 left"], [r"\[mods\]   "])
-        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "450"]
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700"]
         has = r"test: has 1 of Moon Blade, wears things/moon_blade, item %d is things/herb"
         self.look("things_loaded", self.run("things_loaded", mods, ["things"], *load, chosen=alone), [has % 322])
         self.look("things_moved", self.run("things_moved", mods, ["before", "things"], *load), [r"item 820 is things/moon_blade", has % 822])
-        self.run("things_without", "none", [], *load, "--quick-save-at", f"400:{again}")
+        self.run("things_without", "none", [], *load, "--quick-save-at", f"600:{again}")
         load[2] = str(again)
         self.look("things_again", self.run("things_again", mods, ["before", "things"], *load), [has % 822])
         exact = ["--load-state", str(state), "--max-vblanks", "430"]
@@ -303,7 +330,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.places, runs.areas, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

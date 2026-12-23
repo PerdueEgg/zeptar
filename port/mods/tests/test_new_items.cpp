@@ -73,13 +73,13 @@ void test_texts() {
     CHECK((codes[PORT_ITEM_FONT_WIDE] == std::vector<std::uint16_t>{23, 24, 0xFFFF}));
     CHECK(!items.set_text(320, PORT_ITEM_NAME, "a name with far more letters than a line has").empty());
     CHECK(items.set_text(320, PORT_ITEM_DESCRIPTION, "Heals, a little.\nTwice.").empty());
-    // (the wide font has no comma, and its page is 30 letters wide)
+    // (the wide font has no comma, and its page is 25 letters wide)
     const auto wide = [&items] { return items.find(320)->codes[PORT_ITEM_DESCRIPTION][PORT_ITEM_FONT_WIDE]; };
     const std::vector<std::uint16_t> with_comma = wide();
     CHECK(items.set_text(320, PORT_ITEM_DESCRIPTION, "Heals a little.\nTwice.").empty() && !wide().empty() && wide() == with_comma);
     CHECK(items.set_text(320, PORT_ITEM_DESCRIPTION, "It heals a little.\nThen, some time after, more it does.").empty());
     const std::vector<std::uint16_t> broken = wide();
-    CHECK(items.set_text(320, PORT_ITEM_DESCRIPTION, "It heals a little.\nThen some time after more it\ndoes.").empty() && wide() == broken);
+    CHECK(items.set_text(320, PORT_ITEM_DESCRIPTION, "It heals a little.\nThen some time after more\nit does.").empty() && wide() == broken);
     CHECK(items.find(320)->texts[PORT_ITEM_NAME] == "Ab");
     CHECK(!items.set_text(5, PORT_ITEM_NAME, "A").empty());
 }

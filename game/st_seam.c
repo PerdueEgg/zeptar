@@ -41,8 +41,10 @@
 #include <game/world/world_ids.h>
 #include <game/collision/collision.h>
 #include <port/host.h>
+#include <port/magic.h>
 #include <port/render_model.h>
 #include <port/seam.h>
+#include "st_magic.h"
 #include "st_seam.h"
 
 static const SeamDoor doors[] = {
@@ -119,6 +121,7 @@ static struct {
 static struct {
     Viewer viewer;    /* as he stands in the other area */
     __typeof__(pad_state) pad;
+    int magic[2];     /* in his hands: its models are loaded, and viewer.magic_ids does not tell the mods' apart */
     Common common;
     /* the open door's leaf. Each area has one of its own make, light and fog, in its own game. Both are in
      * one place (leaf_place); which is seen: leaf_change */
@@ -721,14 +724,14 @@ static void hands_load(void) {
         }
     }
     for (i = 0; i < 2; i++) {
-        if (viewer.magic_ids[i] != carry.viewer.magic_ids[i]) {
+        if (st_magic_in_hand(i) != carry.magic[i]) {
             player_load_magic(viewer.equipment[magic[i]], (u8)i);
         }
     }
 }
 
 static int hands_differ(void) {
-    return viewer.magic_ids[0] != carry.viewer.magic_ids[0] || viewer.magic_ids[1] != carry.viewer.magic_ids[1];
+    return st_magic_in_hand(0) != carry.magic[0] || st_magic_in_hand(1) != carry.magic[1];
 }
 
 /* ---- the other area's game ------------------------------------------------------------------------ */
@@ -904,6 +907,8 @@ static void other_tick(int cross) {
         common_read(&carry.common);
     }
     carry.viewer = viewer;
+    carry.magic[0] = st_magic_in_hand(0);
+    carry.magic[1] = st_magic_in_hand(1);
     viewer_through(seam.door, &carry.viewer);
     carry.pad = pad_state;
     port_seam_tick(cross);

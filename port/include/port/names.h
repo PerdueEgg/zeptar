@@ -40,6 +40,8 @@ const char *st_names_creature(int kind);
 /* A kind of item the mods add, numbered from 320 in the order of the calls (port/include/port/items.h): what it is called,
  * "" as `like`, the disc's item it is a copy of; `spells`: a ring's, -1 as `like`. Kept until the program ends; 0 when there is no room. */
 int st_names_add_item(int like, const char *name, const char *description, int spells);
+/* Magic the mods add, numbered from 256 in the order of the calls (port/include/port/magic.h), as st_names_add_item */
+int st_names_add_spell(int like, const char *name);
 /* The title of an area mods add by name (port/areas.h), before the game starts */
 void st_names_add_area(int area, const char *title);
 /* an item's name as the menus show it */

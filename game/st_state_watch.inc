@@ -16,7 +16,7 @@ _Static_assert(sizeof(vis_table_b) == 106824, "watch tables are stale: rerun gen
 _Static_assert(sizeof(vis_table_b.entries[0]) == 96, "watch tables are stale: rerun gen_watch.py");
 _Static_assert(sizeof(vis_table_c) == 199040, "watch tables are stale: rerun gen_watch.py");
 _Static_assert(sizeof(vis_table_c.entries[0]) == 56, "watch tables are stale: rerun gen_watch.py");
-_Static_assert(sizeof(effects) == 18584, "watch tables are stale: rerun gen_watch.py");
+_Static_assert(sizeof(effects) == 26648, "watch tables are stale: rerun gen_watch.py");
 _Static_assert(sizeof(effects.slots[0]) == 112, "watch tables are stale: rerun gen_watch.py");
 _Static_assert(sizeof(sound_state) == 23424, "watch tables are stale: rerun gen_watch.py");
 _Static_assert(sizeof(lighting) == 7428, "watch tables are stale: rerun gen_watch.py");
@@ -4332,7 +4332,7 @@ static const WatchLeaf watch_leaves[WATCH_LEAF_COUNT] = {
     { 46, 2, 0, 1 },
     { 48, 4, 0, 1 },
     { 52, 1, 0, 4 },
-    { 18576, 4, 0, 1 },
+    { 26640, 4, 0, 1 },
     { 0, 1, 0, 10 },
     { 10, 2, 0, 6 },
     { 22, 1, 0, 2 },
@@ -4492,8 +4492,8 @@ static const WatchGroup watch_groups[WATCH_GROUP_COUNT] = {
     { "object", (const unsigned char *)&vis_table_b + 7968, 240, 96, 1770, 10 },
     { "item_table", (const unsigned char *)&vis_table_c, 1, 199040, 1780, 2519 },
     { "ground_item", (const unsigned char *)&vis_table_c + 185600, 64, 56, 4299, 7 },
-    { "effect_state", (const unsigned char *)&effects, 1, 18584, 4306, 1 },
-    { "effect", (const unsigned char *)&effects + 4224, 128, 112, 4307, 7 },
+    { "effect_state", (const unsigned char *)&effects, 1, 26648, 4306, 1 },
+    { "effect", (const unsigned char *)&effects + 12288, 128, 112, 4307, 7 },
     { "sound_listener", (const unsigned char *)&sound_state, 1, 23424, 4314, 2 },
     { "lighting", (const unsigned char *)&lighting, 1, 7428, 4316, 131 },
 };

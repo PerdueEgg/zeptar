@@ -7,6 +7,7 @@
  * port/include/port/script_hooks.h (the mods': player_hurt, creature_*, item_used, item_picked_up, magic_cast),
  * port/include/port/area_room.h (creatures_load, objects_load, ground_items_load, creature_bank*, area_kept, area_restored),
  * port/include/port/item_hooks.h (archive_opened, use_item_picture, save_packed, save_unpacked),
+ * port/include/port/magic_hooks.h (magic_loaded, magic_shot*, effect_spawned, effects_ran, magic_listed, magic_grid, magic_words),
  * port/include/port/stats.h (menu_focus, ground_item_held/released, the extended stats; the PORT_FOCUS_* names the
  * decomp passes are defined there). Retail expands it to nothing. The GNU `args...` spelling is
  * the decomp's (its retail preprocessors predate C99's __VA_ARGS__); a call with only the name
@@ -26,6 +27,7 @@
 #include <port/controls.h>
 #include <port/gameplay.h>
 #include <port/item_hooks.h>
+#include <port/magic_hooks.h>
 #include <port/render_hooks.h>
 #include <port/saves.h>
 #include <port/script_hooks.h>

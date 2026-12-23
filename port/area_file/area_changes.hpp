@@ -27,12 +27,13 @@ struct Borrowed {
     int area, from; // where it is on the disc; area -1: this one
 };
 struct Text {
-    std::string kind; // "items", "descriptions", "creatures", "areas", "magic": as in the file, not checked
+    std::string kind; // "items", "descriptions", "creatures", "areas", "magic", "magic_descriptions": as in the file, not checked
     int number;
     std::string text;
 };
 // A new kind that begins as a copy of another, for what of the two is not in their records
 struct Copied {
+    std::string list; // "creature_types", "item_types", "magic"
     int from, to;
 };
 // The number of a new item's model or picture, which its record has no room for
@@ -49,7 +50,13 @@ struct Held {
 // The player's magic a ring lets them use
 struct RingSpells {
     int item;
-    unsigned spells; // bit n: magic n
+    unsigned spells;        // bit n: the disc's magic n
+    std::vector<int> added; // the mods' beside them
+};
+// The colour a new magic's pictures get: "#40c0ff", not checked
+struct Tinted {
+    int magic;
+    std::string colour;
 };
 // A kind of creature the mods add, for an area that has one of it
 struct NewType {
@@ -94,7 +101,8 @@ struct Changed {
     std::vector<Held> held;
     std::vector<RingSpells> rings;
     unsigned events_off = 0; // PORT_AREA_...: the parts of the area's own code that are not to run
-    std::vector<Copied> copied; // item_types
+    std::vector<Copied> copied;
+    std::vector<Tinted> tinted;
     std::vector<MadeType> made_types;
     std::vector<Placed> placed;
     std::vector<Picked> picked;

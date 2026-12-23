@@ -11,6 +11,7 @@
 
 #include <port/area_room.h>
 #include <port/items.h>
+#include <port/magic.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -80,8 +81,9 @@ typedef struct {
         unsigned char category, max_durability, durability, price, repair_price;
         unsigned char carried; /* inventory.counts[id].count */
     } items[PORT_ITEMS_ROOM]; /* up to port_items_limit() */
-    unsigned short spell_mp[18];
-    unsigned short spell_element_damage[18][6];
+    /* by the number of the magic, with the mods' (port/magic.h) */
+    unsigned short spell_mp[PORT_MAGIC_ROOM];
+    unsigned short spell_element_damage[PORT_MAGIC_ROOM][6];
     /* the attribute point screen: points left and those placed so far (bonus[14]) */
     short sp_left, sp_placed[14];
     /* the creature book: the kinds seen and killed (game_progress.creature_kind_bits), the book's HP for the kind in

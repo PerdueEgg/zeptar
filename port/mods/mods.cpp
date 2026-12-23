@@ -42,6 +42,8 @@
 #include "new_areas.hpp"
 #include "new_creatures.hpp"
 #include "new_items.hpp"
+#include "new_magic.hpp"
+#include "tim_colours.hpp"
 #include "used_mods.hpp"
 
 namespace {
@@ -236,6 +238,13 @@ void apply_names(std::size_t mod, const std::vector<port::area::Text> &texts) {
     constexpr const char *kNames = "COM/STAT.T";
     std::map<std::string, std::map<int, std::string>> kinds;
     for (const auto &[kind, number, text] : texts) {
+        if ((kind == "magic" || kind == "magic_descriptions") && new_magic().find(number) != nullptr) {
+            const std::string problem = new_magic().set_text(number, kind == "magic" ? PORT_ITEM_NAME : PORT_ITEM_DESCRIPTION, text);
+            if (!problem.empty()) {
+                say(mod, std::string(port_magic_key(number)).append(": ").append(problem));
+            }
+            continue;
+        }
         if ((kind == "items" || kind == "descriptions") && new_items().find(number) != nullptr) {
             const std::string problem = new_items().set_text(number, kind == "items" ? PORT_ITEM_NAME : PORT_ITEM_DESCRIPTION, text);
             if (!problem.empty()) {
@@ -272,7 +281,11 @@ void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &giv
         return;
     }
     std::map<int, unsigned> rings;
-    for (const auto &[item, spells] : given) {
+    for (const auto &[item, spells, added] : given) {
+        new_magic().teach(item, added);
+        for (const int magic : added) {
+            mix_in("spell " + std::to_string(item) + " " + port_magic_key(magic));
+        }
         if (NewItem *made = new_items().find(item)) {
             made->spells = spells;
             mix_in("spells " + made->key + " " + std::to_string(spells));
@@ -298,10 +311,10 @@ void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &giv
 // ---- New items (shared.json's "new", items/moon_blade/) --------------------------------------------------------------
 
 constexpr int kDiscItemModels = 128; // (an ItemType's byte for it goes no further than the disc's)
-constexpr const char *kItemModels = "COM/ITEM.T", *kItemPictures = "COM/ICON.T";
-constexpr std::string_view kItemTypes = "item_types", kCreatureTypes = "creature_types";
+constexpr const char *kItemModels = "COM/ITEM.T", *kItemPictures = "COM/ICON.T", *kMenuPictures = "COM/EQUIP.T";
+constexpr std::string_view kItemTypes = "item_types", kCreatureTypes = "creature_types", kMagic = "magic";
 
-// Before any of the lists is changed, so that a mod can name the items of another
+// Before any of the lists is changed, so that a mod can name the items and magic of another
 void give_item_numbers(std::size_t mod) {
     const Mod &from = loaded().mods[mod];
     const auto json = read_file(from.folder / "shared.json", kMostMemberBytes);
@@ -314,23 +327,38 @@ void give_item_numbers(std::size_t mod) {
             say(mod, std::string("the new item ").append(kind.key).append(" is left out: ").append(problem));
         }
     }
+    for (const auto &kind : port::area::new_kinds({reinterpret_cast<const char *>(json->data()), json->size()}, kMagic)) {
+        const std::string problem = new_magic().add(from.id, kind.key, kind.copy_of);
+        if (!problem.empty()) {
+            say(mod, std::string("the new magic ").append(kind.key).append(" is left out: ").append(problem));
+        }
+    }
 }
 
 // Records for them in the shared lists
 void make_item_records() {
-    if (new_items().all().empty()) {
+    if (new_items().all().empty() && new_magic().all().empty()) {
         return;
     }
     for (const NewItem &item : new_items().all()) {
         mix_in("item " + item.key);
     }
+    for (const NewMagic &magic : new_magic().all()) {
+        mix_in("magic " + magic.key);
+    }
     auto shared = open_area(port_disc_read_member, -1);
     if (!shared) {
-        port_log("[mods] the disc's list of items is not as expected: there are no new ones\n");
+        port_log("[mods] the disc's list of items is not as expected: there are no new ones, nor magic\n");
         new_items().forget();
+        new_magic().forget();
         return;
     }
-    shared->grow(*port::area::find_list(kItemTypes), new_items().limit());
+    if (!new_items().all().empty()) {
+        shared->grow(*port::area::find_list(kItemTypes), new_items().limit());
+    }
+    if (!new_magic().all().empty()) {
+        shared->grow(*port::area::find_list(kMagic), new_magic().limit());
+    }
     const std::string problem = put_on_disc(kAreaArchive, port::area::member_of(port::area::File::shared, -1),
                                             shared->bytes(port::area::File::shared), true);
     if (!problem.empty()) {
@@ -371,7 +399,7 @@ port::area::NewKinds new_kinds_for(std::size_t mod, int area) {
                     const NewCreature *kind = loaded().creatures.find(id, name);
                     return kind != nullptr ? creature_number(area, kind->key) : -1;
                 }
-                return list == kItemTypes ? new_items().number_of(id, name) : -1;
+                return list == kItemTypes ? new_items().number_of(id, name) : list == kMagic ? new_magic().number_of(id, name) : -1;
             },
             port_item_like,
             [&id](std::string_view name) {
@@ -424,8 +452,14 @@ void name_things(std::size_t mod, int area, const std::vector<port::area::Placed
 }
 
 void apply_new_items(std::size_t mod, const port::area::Changed &changed) {
-    for (const auto &[from, to] : changed.copied) {
+    for (const auto &[list, from, to] : changed.copied) {
+        if (list != kItemTypes) {
+            continue;
+        }
         new_items().copy(from, to);
+        if (const auto *magics = new_magic().given_by(from)) {
+            new_magic().teach(to, *magics);
+        }
         if (const auto held = loaded().held.find(from); held != loaded().held.end()) {
             loaded().held[to] = held->second;
         }
@@ -440,6 +474,23 @@ void apply_new_items(std::size_t mod, const port::area::Changed &changed) {
             mix_in((is_icon ? "icon " : "model ") + made->key + " " + std::to_string(number));
         } else {
             say(mod, std::string(port_item_key(item)) + ": there is no " + (is_icon ? "icon " : "model ") + std::to_string(number));
+        }
+    }
+}
+
+void apply_new_magic(std::size_t mod, const port::area::Changed &changed) {
+    for (const auto &[magic, colour] : changed.tinted) {
+        NewMagic *made = new_magic().find(magic);
+        const auto tint = colour_from(colour);
+        if (made != nullptr && tint) {
+            made->tint = tint;
+        } else {
+            say(mod, std::string("magic: \"tint\" is a colour as \"#40c0ff\", not ").append(colour));
+        }
+    }
+    for (const auto &[list, from, to] : changed.copied) {
+        if (list == kMagic) {
+            new_magic().copy(from, to);
         }
     }
 }
@@ -482,6 +533,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
         borrow_creature(mod, number, one, owners);
     }
     apply_new_items(mod, changed); // (before what gives them texts of their own)
+    apply_new_magic(mod, changed);
     apply_names(mod, changed.texts);
     apply_rings(mod, changed.rings);
     for (const auto &[item, model] : changed.held) {
@@ -826,6 +878,34 @@ void add_item_files(std::size_t mod, Owners &owners) {
     }
 }
 
+// magic/frost/: each file only if it is there. They get their places in place_magic.
+void add_magic_files(std::size_t mod) {
+    constexpr std::array<std::pair<const char *, PortMagicFile>, 5> kFiles = {{{"model.bin", PORT_MAGIC_MODEL},
+                                                                               {"model.tim", PORT_MAGIC_PICTURES},
+                                                                               {"sounds.bin", PORT_MAGIC_SOUNDS},
+                                                                               {"words.tim", PORT_MAGIC_WORDS},
+                                                                               {"icon.tim", PORT_MAGIC_ICON}}};
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(loaded().mods[mod].folder / "magic", error)) {
+        const std::string key = entry.path().filename().string();
+        const int number = new_magic().number_of(loaded().mods[mod].id, key);
+        if (new_magic().find(number) == nullptr) {
+            say(mod, "magic/" + key + " is left out: shared.json has no new magic of that name");
+            continue;
+        }
+        for (const auto &[name, file] : kFiles) {
+            if (!fs::exists(entry.path() / name, error)) {
+                continue;
+            }
+            auto bytes = read_file(entry.path() / name, kMostMemberBytes);
+            const std::string problem = bytes ? new_magic().set_file(number, file, std::move(*bytes)) : "it cannot be read";
+            if (!problem.empty()) {
+                say(mod, std::string("magic/").append(key).append("/").append(name).append(" is left out: ").append(problem));
+            }
+        }
+    }
+}
+
 // The page's words are a picture on the disc. All its colours made the see-through one, for a text to be drawn there
 void clear_picture(std::vector<std::uint8_t> &tim) {
     constexpr std::size_t kColoursAt = 20, kColoursBytes = 32; // (4 bits a pixel)
@@ -836,7 +916,7 @@ void clear_picture(std::vector<std::uint8_t> &tim) {
 
 // The words and pictures of the equip info page, for an item that has any of its own; what is wrong, "" nothing
 std::string add_equip_pictures(NewItem &item, int number, int category) {
-    constexpr const char *kArchive = "COM/EQUIP.T";
+    constexpr const char *kArchive = kMenuPictures;
     constexpr int kFilesEach = 3, kWide = 200;
     // What the game adds to an item's number, by its category (menu_equip_info_run, equip_load_slot_picture)
     constexpr std::array<int, 11> kFirsts = {2, 3, 4, 5, 7, 9, 1, 6, 8, 1, 3};
@@ -896,6 +976,59 @@ void finish_items() {
     }
 }
 
+std::vector<std::uint8_t> read_member(std::string_view archive, int member) {
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(std::string(archive).c_str(), member, &size));
+    return {bytes.get(), bytes.get() + size};
+}
+
+// The file one of them has of its own: a mod's, its like's in another colour, or a picture without the words the text stands
+// for; empty: it is its like's
+std::vector<std::uint8_t> magic_file(const NewMagic &magic, PortMagicFile file) {
+    const bool is_words = file == PORT_MAGIC_WORDS;
+    const bool has_words = is_words && !magic.codes[PORT_ITEM_DESCRIPTION][PORT_ITEM_FONT_WIDE].empty();
+    const bool is_tinted = magic.tint && (file == PORT_MAGIC_PICTURES || file == PORT_MAGIC_ICON);
+    std::vector<std::uint8_t> bytes = magic.files[file];
+    if (bytes.empty() && (has_words || is_tinted)) {
+        bytes = read_member(is_words || file == PORT_MAGIC_ICON ? kMenuPictures : kAreaArchive, port_magic_file(magic.like, file));
+        if (has_words) {
+            clear_picture(bytes);
+        }
+    }
+    if (is_tinted) {
+        tint_pictures(bytes, *magic.tint);
+    }
+    return bytes;
+}
+
+// Once every mod has had its say: their files, after all others of the archives
+void place_magic() {
+    constexpr int kFirst = PORT_AREAS_ROOM * 10; // (an area's are at ten times its number)
+    for (int number = PORT_MAGIC_FIRST; number < new_magic().limit(); number++) {
+        NewMagic &magic = *new_magic().find(number);
+        port_log("[mods] magic %d is %s\n", number, magic.key.c_str());
+        st_names_add_spell(magic.like, magic.texts[PORT_ITEM_NAME].c_str());
+        for (int which = 0; which < PORT_MAGIC_FILES; which++) {
+            const auto file = static_cast<PortMagicFile>(which);
+            const std::vector<std::uint8_t> bytes = magic_file(magic, file);
+            if (bytes.empty()) {
+                continue;
+            }
+            const char *archive = file == PORT_MAGIC_WORDS || file == PORT_MAGIC_ICON ? kMenuPictures : kAreaArchive;
+            const int at = std::max(port_disc_member_count(archive), archive == kAreaArchive ? kFirst : 0);
+            std::string problem = make_room(archive, at);
+            if (problem.empty()) {
+                problem = put_on_disc(archive, at, bytes, true);
+            }
+            if (problem.empty()) {
+                magic.members[static_cast<std::size_t>(which)] = at;
+            } else {
+                port_log("[mods]   it has its like's: %s\n", problem.c_str());
+            }
+        }
+    }
+}
+
 // Those whose picture cannot be placed are left out
 void place_weapons(AddedTextures &textures) {
     auto &weapons = loaded().weapons;
@@ -920,12 +1053,6 @@ struct ModelFiles {
 };
 // (an object has no picture of its own on the disc; the game does not read its third file)
 constexpr std::array<ModelFiles, 3> kModelFiles = {{{"COM/ITEM.T", 2, 1}, {"COM/MO.T", 3, 2}, {"CHR", 5, 1}}};
-
-std::vector<std::uint8_t> read_member(std::string_view archive, int member) {
-    std::size_t size = 0;
-    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(std::string(archive).c_str(), member, &size));
-    return {bytes.get(), bytes.get() + size};
-}
 
 // Puts a model's `picture` in memory of the port's, with the model pointed at it. What is wrong, "" nothing
 std::string place_picture(AddedTextures &textures, const std::string &archive, const ModelFiles &files, int number,
@@ -1185,10 +1312,12 @@ extern "C" void port_mods_open(int headless) {
         if (state.mods[i].standing == Standing::used) {
             keep_weapons(i);
             add_item_files(i, owners);
+            add_magic_files(i);
             apply_lists(i, owners); // (after the files, which items that are copies take as well)
         }
     }
     finish_items();
+    place_magic();
     place_pictures(owners);
     // A plugin is somewhere else in memory at each start, and an exact state has what it hooked: only this start's own load
     if (std::ranges::any_of(state.mods, [](const Mod &mod) { return mod.standing == Standing::used && !mod.plugins.empty(); })) {

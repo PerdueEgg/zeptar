@@ -36,6 +36,7 @@
 #include <port/cinematic.h>
 #include <port/host.h>
 #include <port/seam.h>
+#include "st_magic.h"
 #include "st_seam.h"
 
 void st_seam_hand_action(int hand); /* (port/include/port/seam_player.h) */
@@ -69,6 +70,7 @@ static struct {
     } hits[QUEUE];
     StEffect sent[QUEUE];
     u8 sent_slot[QUEUE];
+    u16 sent_magic[QUEUE]; /* st_magic_came_of */
     struct {
         u8 slot, kind;
     } stopped[QUEUE];
@@ -475,6 +477,7 @@ static void shots_send(void) {
         to->rotation.vy = (to->rotation.vy + turn * 1024) & 0xfff;
         to->anim_slot.slot = NULL; /* (found again when it is drawn) */
         to->hit_target = NULL;
+        fight.sent_magic[fight.sent_n] = (u16)st_magic_came_of(e);
         fight.sent_slot[fight.sent_n++] = (u8)i;
     }
     for (i = 0; i < fight.sent_n; i++) {
@@ -490,6 +493,7 @@ static void shots_take(void) {
         now[i] = effect_alloc();
         if (now[i] != NULL) {
             *now[i] = fight.sent[i];
+            st_magic_set_came_of(now[i], fight.sent_magic[i]);
         }
     }
     for (i = 0; i < fight.sent_n; i++) {

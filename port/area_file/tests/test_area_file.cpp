@@ -254,6 +254,36 @@ void spells() {
     CHECK(shared.get(magic, 4, *find_field(magic, "mp_cost")) == 7 && shared.get(magic, 4, *find_field(magic, "element_damage"), 5) == 6);
 }
 
+// A mod's own, past the disc's kinds of effect, and a ring that gives it beside the disc's
+void new_magic() {
+    Area shared = made_area();
+    const Area disc = shared;
+    const List &magic = *find_list("magic");
+    const Field &cost = *find_field(magic, "mp_cost");
+    CHECK(shared.set(magic, 1, cost, 0, 70));
+    const Area first = shared;
+    shared.grow(magic, 258);
+    CHECK(shared.count(magic) == 258 && shared.get(magic, 1, cost) == 70 && shared.get(magic, 257, cost) == 0);
+    CHECK(shared.count(*find_list("item_types")) == disc.count(*find_list("item_types")));
+    NewKinds kinds;
+    kinds.number_of = [](std::string_view list, std::string_view name) {
+        return list != "magic" ? -1 : name == "frost" || name == "256" ? 256 : name == "rime" || name == "257" ? 257 : -1;
+    };
+    const Changed made = apply_changes(shared, {first, {}}, kinds, R"({"format": 1, "new": {"magic": {
+        "frost": {"copy_of": 1, "name": "Frost", "tint": "#40c0ff", "behaviour": "frost.gd"},
+        "rime": {"copy_of": "frost", "mp_cost": 5, "description": "Cold.", "model": 3}, "lost": {"copy_of": 1}}},
+        "changed": {"item_types": {"196": {"spells": [0, "frost", 257, "frost"]}, "197": {"spells": ["none", 300]},
+                                   "198": {"spells": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, "frost"]}}}})");
+    CHECK(shared.get(magic, 256, cost) == 70 && shared.get(magic, 257, cost) == 5);
+    CHECK(made.copied.size() == 2 && made.copied[1].list == "magic" && made.copied[1].from == 256 && made.copied[1].to == 257);
+    CHECK(made.tinted.size() == 1 && made.tinted[0].magic == 256 && made.tinted[0].colour == "#40c0ff");
+    CHECK(made.texts.size() == 2 && made.texts[0].kind == "magic" && made.texts[1].kind == "magic_descriptions" && made.texts[1].number == 257);
+    CHECK(made.behaviours.size() == 1 && made.behaviours[0].number == 256);
+    CHECK(made.rings.size() == 3 && made.rings[0].spells == 1 && made.rings[0].added == std::vector<int>({256, 257}));
+    CHECK(made.rings[1].spells == 0 && made.rings[1].added.empty() && made.rings[2].added.empty());
+    CHECK(made.problems.size() == 4); // (a magic has no "model", two wrong spells, and one too many)
+}
+
 void switching_off() {
     Area area = made_area();
     const Area disc = area;
@@ -466,6 +496,7 @@ int main(int argc, char **argv) {
     leading();
     beginning();
     spells();
+    new_magic();
     switching_off();
     copying();
     scripts();

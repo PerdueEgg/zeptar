@@ -1,0 +1,9 @@
+{"format": 1,
+ "new": {
+   "magic": {
+     "frost": {"copy_of": 0, "name": "Frost", "mp_cost": 9, "tint": "#40c0ff", "behaviour": "scripts/frost.gd"},
+     "rime": {"copy_of": "frost", "name": "Rime", "mp_cost": 4},
+     "sleet": {"copy_of": 3, "description": "Four at once."}},
+   "item_types": {
+     "band": {"copy_of": 196, "name": "Band", "spells": [0, "frost", "rime", "sleet"]}}},
+ "changed": {"item_types": {"197": {"spells": ["sleet"]}}}}

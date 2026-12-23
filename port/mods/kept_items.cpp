@@ -9,10 +9,12 @@
 #include <vector>
 
 #include <port/items.h>
+#include <port/magic.h>
 
 #include "cJSON.h"
 #include "new_areas.hpp"
 #include "new_items.hpp"
+#include "new_magic.hpp"
 
 namespace port::mods {
 
@@ -20,8 +22,8 @@ namespace {
 
 constexpr const char *kPart = "/items";
 // (as they are written in saves: a name stays what it is)
-constexpr std::array<std::string_view, PORT_KEPT_KINDS> kKinds = {"carried", "worn", "ground", "shop"};
-constexpr std::array<int, PORT_KEPT_KINDS> kNumbers = {5, 1, 10, 2};
+constexpr std::array<std::string_view, PORT_KEPT_KINDS> kKinds = {"carried", "worn", "ground", "shop", "magic"};
+constexpr std::array<int, PORT_KEPT_KINDS> kNumbers = {5, 1, 10, 2, 1};
 constexpr int kArea = 9; // which of those on the ground is the area
 
 struct Kept {
@@ -78,6 +80,16 @@ bool from_json(const cJSON *entry, Kept &out) {
     return true;
 }
 
+// Its number at this start, -1 when its mod is not here
+int number_now(const Kept &one) {
+    return one.item.kind == PORT_KEPT_MAGIC ? new_magic().number_of("", one.key) : new_items().number_of("", one.key);
+}
+
+// The name of a mod's; nullptr for the disc's
+const char *key_of(const PortKeptItem &item) {
+    return item.kind == PORT_KEPT_MAGIC ? port_magic_key(item.item) : port_item_key(item.item);
+}
+
 } // namespace
 
 std::string with_items(const std::string &all) {
@@ -113,23 +125,22 @@ void take_items(const std::string &all) {
 } // namespace port::mods
 
 using port::mods::kept;
-using port::mods::new_items;
 
 extern "C" void port_items_keep_none(void) {
-    std::erase_if(kept(), [](const port::mods::Kept &one) { return new_items().number_of("", one.key) >= 0; });
+    std::erase_if(kept(), [](const port::mods::Kept &one) { return port::mods::number_now(one) >= 0; });
 }
 
 extern "C" void port_items_keep(const PortKeptItem *item) {
-    if (const auto *found = new_items().find(item->item)) {
+    if (const char *key = port::mods::key_of(*item)) {
         const bool lies = item->kind == PORT_KEPT_GROUND;
-        kept().push_back({found->key, *item, lies ? port_area_key(item->numbers[port::mods::kArea]) : ""});
+        kept().push_back({key, *item, lies ? port_area_key(item->numbers[port::mods::kArea]) : ""});
     }
 }
 
 extern "C" int port_items_kept(int index, PortKeptItem *out) {
     for (const port::mods::Kept &one : kept()) {
-        const int number = new_items().number_of("", one.key);
-        if (number >= PORT_ITEMS_FIRST && index-- == 0) {
+        const int number = port::mods::number_now(one);
+        if (number >= 0 && index-- == 0) {
             *out = one.item;
             out->item = number;
             if (!one.area.empty()) {

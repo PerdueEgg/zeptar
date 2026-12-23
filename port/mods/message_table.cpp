@@ -21,6 +21,7 @@ using Codes = std::vector<std::uint16_t>;
 constexpr NameTable kTables[] = {
     {"items", 3, 0, 314, 28},        {"items", 4, 0, 314, 28},    {"descriptions", 3, 374, 314, 40},
     {"descriptions", 4, 374, 314, 40}, {"creatures", 2, 0, 151, 24}, {"areas", 0, 700, 48, 24}, {"magic", 0, 916, 18, 24},
+    {"magic", 4, 512, 18, 24},
 };
 
 // Characters in the order of their codes, from `first` on (port/platform/names.c, low_runs and high_runs)
@@ -91,6 +92,31 @@ std::vector<NameTable> name_tables(std::string_view kind) {
     return out;
 }
 
+std::string for_info_page(std::string_view text) {
+    constexpr std::size_t kLetters = 25; // (the other half has the attributes)
+    constexpr std::string_view kMissing = ",;:!?*=#&|<>\"[]";
+    std::string out;
+    std::size_t line = 0;
+    while (!text.empty()) {
+        const std::size_t end = text.find_first_of(" \n");
+        std::string word(text.substr(0, end));
+        std::erase_if(word, [&](char c) { return kMissing.find(c) != std::string_view::npos; });
+        if (line > 0 && line + 1 + word.size() > kLetters) {
+            out += '\n';
+            line = 0;
+        }
+        out += (line > 0 && !word.empty() ? " " : "") + word;
+        line += (line > 0 ? 1 : 0) + word.size();
+        const bool ends_line = end != std::string_view::npos && text[end] == '\n';
+        if (ends_line) {
+            out += '\n';
+            line = 0;
+        }
+        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+    }
+    return out;
+}
+
 std::vector<std::uint16_t> text_codes(const NameTable &table, const std::string &text, std::string &problem) {
     if (longest_line(text) > table.longest) {
         problem = "a line has over " + std::to_string(table.longest) + " letters";
@@ -124,7 +150,7 @@ std::string put_names(std::vector<std::uint8_t> &member, const NameTable &table,
         if (number < 0 || number >= table.count) {
             return which + "there is no such number";
         }
-        const int message = table.kind == "magic" ? st_names_spell_message(number) : table.first + number;
+        const int message = table.kind == "magic" && table.member == 0 ? st_names_spell_message(number) : table.first + number;
         if (message < 0) {
             return which + "it has no name in the game";
         }

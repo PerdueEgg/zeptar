@@ -69,7 +69,7 @@ constexpr List kLists[] = {
     {"items", File::tables, 4, 24, 32, PORT_GROUND_ITEMS_ROOM, Placing::cell, kItemFields, 32 * 24, PORT_GROUND_ITEMS_DISC},
     {"object_types", File::shared, 0, 24, 300, 0, Placing::none, kObjectTypeFields},
     {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields, 13824},
-    {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields}, // the player's, bows' shots, creatures' attacks
+    {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields, 170 * 24}, // the player's, bows' shots, creatures' attacks
 };
 
 constexpr const List &kBlocks = kLists[0];

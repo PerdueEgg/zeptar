@@ -11,7 +11,7 @@
 
 namespace port::mods {
 
-// Where one kind of name lies. An item's is in two tables, one for each of the menus' fonts.
+// Where one kind of name lies. An item's and a magic's are in two tables, one for each of the menus' fonts.
 struct NameTable {
     std::string_view kind; // "items", "descriptions", "creatures", "areas", "magic"
     int member;            // of COM/STAT.T
@@ -20,6 +20,9 @@ struct NameTable {
     std::size_t longest;   // the letters a line of the menus has room for
 };
 std::vector<NameTable> name_tables(std::string_view kind);
+
+// Lines as wide as the equip info page's half, without the signs its font does not have
+std::string for_info_page(std::string_view text);
 
 // A text in the codes of a table's font, with their end, as the menus draw it; empty with `problem` when it cannot be shown
 std::vector<std::uint16_t> text_codes(const NameTable &table, const std::string &text, std::string &problem);

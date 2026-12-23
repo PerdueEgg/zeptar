@@ -32,6 +32,7 @@
 #include <port/areas.h>
 #include <port/controls.h>
 #include <port/host.h>
+#include <port/magic.h>
 #include <port/mod_pages.h>
 #include <port/mod_settings.h>
 #include <port/screen_texts.h>
@@ -222,7 +223,7 @@ void port_hook_player_hurt(int *lost) {
 static int magic_of_hit(int kind) {
     const int by_effect = 1;
 
-    return kind == by_effect && effects.cur != NULL && effects.cur->kind < ST_NAMES_SPELLS ? effects.cur->kind : -1;
+    return kind == by_effect && effects.cur != NULL && effects.cur->kind < ST_NAMES_SPELLS ? st_magic_of_effect(effects.cur) : -1;
 }
 
 void port_hook_creature_hurt(Creature *e, int kind, int *lost) {
@@ -467,13 +468,59 @@ static const char *count_of(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+static const char kNoMagic[] = "there is no such magic";
+
+/* A number, or the name of a mod's */
+static int take_magic(const Value *args, int count, int n, PortScriptsInt *out) {
+    if (n < count && args[n].type == PORT_SCRIPTS_TEXT) {
+        *out = port_magic_number(args[n].text);
+        return *out >= 0;
+    }
+    return take_int(args, count, n, 0, PORT_MAGIC_ROOM - 1, out) && (*out < PORT_MAGIC_DISC || port_magic_is_new((int)*out));
+}
+
 static const char *magic_name(const Value *args, int count, Value *result) {
     PortScriptsInt magic;
 
-    if (!take_int(args, count, 0, 0, ST_NAMES_SPELLS - 1, &magic)) {
-        return "the player's magic is 0 to 17";
+    if (!take_magic(args, count, 0, &magic)) {
+        return kNoMagic;
     }
     give_text(result, st_names_spell((int)magic));
+    return NULL;
+}
+
+static const char *magic_number(const Value *args, int count, Value *result) {
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT) {
+        return "it takes a name";
+    }
+    give_int(result, port_magic_number(args[0].text));
+    return NULL;
+}
+
+static const char *magic_key(const Value *args, int count, Value *result) {
+    PortScriptsInt magic;
+
+    if (take_int(args, count, 0, -1, -1, &magic)) { /* (an empty hand's or slot's) */
+        give_text(result, "");
+        return NULL;
+    }
+    if (!take_magic(args, count, 0, &magic)) {
+        return kNoMagic;
+    }
+    give_text(result, port_magic_is_new((int)magic) ? port_magic_key((int)magic) : "");
+    return NULL;
+}
+
+/* 0 the right hand's, 1 the left's; -1 none */
+static const char *magic_in_hand(const Value *args, int count, Value *result) {
+    PortScriptsInt hand;
+    int magic;
+
+    if (!take_int(args, count, 0, 0, 1, &hand)) {
+        return "a hand is 0, the right, or 1";
+    }
+    magic = st_magic_in_hand((int)hand);
+    give_int(result, magic == EQUIP_NONE ? -1 : magic);
     return NULL;
 }
 
@@ -498,6 +545,10 @@ static const char *item_number(const Value *args, int count, Value *result) {
 static const char *item_key(const Value *args, int count, Value *result) {
     PortScriptsInt item;
 
+    if (take_int(args, count, 0, -1, -1, &item)) { /* (an empty hand's or slot's) */
+        give_text(result, "");
+        return NULL;
+    }
     if (!take_item(args, count, 0, &item)) {
         return kNoItem;
     }
@@ -1408,7 +1459,7 @@ static const char *key_bound(const Value *args, int count, Value *result) {
 
 const PortScriptsEntry st_scripts_functions[] = {
     {"setting", setting}, {"set_setting", set_setting}, {"key_held", key_held}, {"key_bound", key_bound},
-    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name},
+    {"notice", notice}, {"ask_page", ask_page}, {"show_text", show_text}, {"give", give}, {"take", take}, {"count_of", count_of}, {"item_name", item_name}, { "item_number", item_number }, { "item_key", item_key }, {"magic_name", magic_name}, {"magic_number", magic_number}, {"magic_key", magic_key}, {"magic_in_hand", magic_in_hand},
     {"area", area}, {"area_name", area_name}, {"area_key", area_key}, {"area_number", area_number}, {"attribute_name", attribute_name}, {"play_sound", play_sound}, {"flag", flag}, {"set_flag", set_flag},
     {"warp", warp_to}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},

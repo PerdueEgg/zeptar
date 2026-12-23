@@ -20,6 +20,7 @@
 #include <game/player/player.h>
 #include <port/item_hooks.h>
 #include <port/items.h>
+#include <port/magic.h>
 #include <port/area_room.h>
 #include <port/areas.h>
 
@@ -95,8 +96,10 @@ static void take_out_worn(StSaveData *save) {
     int slot;
 
     for (slot = 0; slot < EQUIP_SLOTS; slot++) {
-        if (!is_magic_slot(slot) && port_item_is_new(save->versus.equipment[slot])) {
-            keep(PORT_KEPT_WORN, save->versus.equipment[slot], &slot, 1);
+        const int worn = save->versus.equipment[slot];
+
+        if (is_magic_slot(slot) ? port_magic_is_new(worn) : port_item_is_new(worn)) {
+            keep(is_magic_slot(slot) ? PORT_KEPT_MAGIC : PORT_KEPT_WORN, worn, &slot, 1);
             save->versus.equipment[slot] = EQUIP_NONE;
         }
     }
@@ -199,6 +202,14 @@ static void put_worn(const PortKeptItem *kept) {
     }
 }
 
+static void put_magic(const PortKeptItem *kept) {
+    const int slot = kept->numbers[0];
+
+    if (is_magic_slot(slot) && viewer.equipment[slot] == EQUIP_NONE) {
+        viewer.equipment[slot] = (u16)kept->item;
+    }
+}
+
 static void put_ground(const PortKeptItem *kept) {
     const int *numbers = kept->numbers;
     GroundItem *entry;
@@ -243,7 +254,8 @@ static void put_shop(const PortKeptItem *kept) {
 }
 
 void port_hook_save_unpacked(void) {
-    static void (*const put[PORT_KEPT_KINDS])(const PortKeptItem *) = { put_carried, put_worn, put_ground, put_shop };
+    static void (*const put[PORT_KEPT_KINDS])(const PortKeptItem *) = { put_carried, put_worn, put_ground, put_shop,
+        put_magic };
     PortKeptItem kept;
     int i;
 

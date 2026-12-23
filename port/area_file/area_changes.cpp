@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <utility>
 
 #include <port/areas.h>
+#include <port/magic.h>
 #include <port/names.h>
 
 #include "cJSON.h"
@@ -75,9 +77,16 @@ public:
             }
             start_from(list, index, record);
             fill(list, index, record);
-            hold(list, index, record);
-            teach(list, index, member(record, "spells"));
-            for (const auto &[field, kind] : {std::pair("name", "items"), std::pair("description", "descriptions")}) {
+            if (list.name == std::string_view("item_types")) {
+                hold(list, index, record);
+                teach(list, index, member(record, "spells"));
+            }
+            const bool is_magic = list.name == std::string_view("magic");
+            if (const cJSON *colour = member(record, "tint"); is_magic && cJSON_IsString(colour)) {
+                out_.tinted.push_back({index, colour->valuestring});
+            }
+            for (const auto &[field, kind] : {std::pair("name", is_magic ? "magic" : "items"),
+                                              std::pair("description", is_magic ? "magic_descriptions" : "descriptions")}) {
                 if (const cJSON *text = member(record, field); cJSON_IsString(text)) {
                     out_.texts.push_back({kind, index, text->valuestring});
                 }
@@ -153,7 +162,7 @@ public:
             cJSON_ArrayForEach(text, kind) {
                 const std::string_view name = text->string != nullptr ? text->string : "";
                 const std::string_view of = kind->string != nullptr ? kind->string : "";
-                const int number = number_named(of == "items" || of == "descriptions" ? "item_types" : of, name);
+                const int number = number_named(of == "items" || of == "descriptions" ? "item_types" : of == "magic_descriptions" ? "magic" : of, name);
                 if (number < 0 || !cJSON_IsString(text)) {
                     out_.problems.push_back("names: " + std::string(name) + " is not a number or a name with a text");
                     continue;
@@ -263,7 +272,7 @@ private:
             // (one of the mods' is as it is now: the disc has none)
             area_.copy(list, *from < list.count ? disc_.here : area_, static_cast<int>(*from), index);
             if (index >= list.count) {
-                out_.copied.push_back({static_cast<int>(*from), index});
+                out_.copied.push_back({list.name, static_cast<int>(*from), index});
             }
             if (list.name == std::string_view("creature_types")) {
                 out_.borrowed.push_back({index, -1, static_cast<int>(*from)});
@@ -286,8 +295,8 @@ private:
 
     void fill(const List &list, int index, const cJSON *record) {
         // (those ending in "_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 11> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
-                                                                  "held_file", "icon_file", "name", "description", "leads_to"};
+        constexpr std::array<std::string_view, 12> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
+                                                                  "held_file", "icon_file", "name", "description", "leads_to", "tint"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";
@@ -298,7 +307,7 @@ private:
                 give(list, index, value->valuestring);
                 continue;
             }
-            if (index >= list.count && (name == "model" || name == "icon")) {
+            if (list.name == std::string_view("item_types") && index >= list.count && (name == "model" || name == "icon")) {
                 pick(list, index, name == "icon", value);
             } else if (name == "position" && list.placing != Placing::none) {
                 move(list, index, value);
@@ -341,7 +350,7 @@ private:
         out_.held.push_back({item, static_cast<int>(*number)});
     }
 
-    // "spells": [0, 3], the magic a ring gives
+    // "spells": [0, "frost"], the magic a ring gives
     void teach(const List &list, int item, const cJSON *numbers) {
         if (numbers == nullptr) {
             return;
@@ -349,20 +358,26 @@ private:
         const int like = kinds_.like ? kinds_.like(item) : item;
         const bool is_ring = like >= ST_NAMES_FIRST_RING && like < ST_NAMES_FIRST_RING + ST_NAMES_RINGS;
         if (!is_ring || !cJSON_IsArray(numbers)) {
-            say(list, item, "only a ring has spells, a list of numbers");
+            say(list, item, "only a ring has spells, a list of numbers and names");
             return;
         }
-        unsigned spells = 0;
+        RingSpells out{item, 0, {}};
         const cJSON *entry = nullptr;
         cJSON_ArrayForEach(entry, numbers) {
-            const auto number = whole(entry);
-            if (!number || *number < 0 || *number >= ST_NAMES_SPELLS) {
-                say(list, item, "one of its spells is not a number from 0 to 17");
-                continue;
+            const auto number = cJSON_IsString(entry) ? number_named("magic", entry->valuestring) : whole(entry).value_or(-1);
+            const bool is_new = number >= PORT_MAGIC_FIRST && kinds_.number_of && kinds_.number_of("magic", std::to_string(number)) >= 0;
+            if (!is_new && (number < 0 || number >= ST_NAMES_SPELLS)) {
+                say(list, item, "one of its spells is not a number from 0 to 17 or the name of a new one");
+            } else if (std::popcount(out.spells) + static_cast<int>(out.added.size()) >= PORT_MAGIC_OF_RING) {
+                say(list, item, "a ring has at most 12 spells");
+                break;
+            } else if (!is_new) {
+                out.spells |= 1U << static_cast<unsigned>(number);
+            } else if (std::ranges::find(out.added, static_cast<int>(number)) == out.added.end()) {
+                out.added.push_back(static_cast<int>(number));
             }
-            spells |= 1U << static_cast<unsigned>(*number);
         }
-        out_.rings.push_back({item, spells});
+        out_.rings.push_back(std::move(out));
     }
 
     // "leads_to": {"area": "my-mod/hall", "position": [x, y, z], "heading": 1024}, of an object that is a warp: its params say it
@@ -571,6 +586,9 @@ std::vector<NewKind> new_kinds(std::string_view json, std::string_view list) {
     return out;
 }
 
+// Kinds a mod gives a name and has in the lists all areas share
+static bool can_be_new(const List &list) { return list.name == std::string_view("item_types") || list.name == std::string_view("magic"); }
+
 Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::string_view json) {
     Changed out;
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
@@ -592,12 +610,12 @@ Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::
             if (is_new && wanted == "creature_types" && !area.has(*list)) {
                 continue; // (shared.json's: an area gets those it has a creature of)
             }
-            if (list == nullptr || !area.has(*list) || (is_new && list != find_list("item_types"))) {
+            if (list == nullptr || !area.has(*list) || (is_new && !can_be_new(*list))) {
                 out.problems.push_back("there is no list " + std::string(wanted) + " here");
             }
         }
         for (const List &list : lists()) {
-            const bool can_be = name != std::string_view("new") || &list == find_list("item_types");
+            const bool can_be = name != std::string_view("new") || can_be_new(list);
             if (area.has(list) && can_be) {
                 (changes.*make)(list, member(member(root.get(), name), list.name));
             }

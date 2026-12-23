@@ -40,6 +40,7 @@
 #include <port/disc.h>
 #include <port/host.h>
 #include <port/items.h>
+#include <port/magic.h>
 #include <port/names.h>
 
 #define MEMBERS 5
@@ -73,6 +74,12 @@ typedef struct {
     char *name, *description; /* NULL: the like's */
 } AddedItem;
 static AddedItem added_items[PORT_ITEMS_ROOM - PORT_ITEMS_FIRST];
+typedef struct {
+    int like;   /* the disc's */
+    char *name; /* NULL: the like's */
+} AddedSpell;
+static AddedSpell added_spells[PORT_MAGIC_ROOM - PORT_MAGIC_FIRST];
+static int added_spell_count;
 static int added_count;
 static char *added_areas[PORT_AREAS_ROOM - PORT_AREAS_FIRST]; /* the mods' with a name (st_names_add_area) */
 /* member 1's third block: a word of spell bits per ring (menu_equip_open, menu_equip_info_run); have_ring_spells 0
@@ -613,7 +620,26 @@ const char *st_names_item_description(int item) {
     return ready() && item >= ST_NAMES_DESCRIBED_FIRST && item < ST_NAMES_ITEMS ? descriptions[item] : NULL;
 }
 
-const char *st_names_spell(int spell) { return st_names_message(0, st_names_spell_message(spell)); }
+int st_names_add_spell(int like, const char *name) {
+    AddedSpell *spell = &added_spells[added_spell_count];
+
+    if (added_spell_count >= PORT_MAGIC_ROOM - PORT_MAGIC_FIRST) {
+        return 0;
+    }
+    spell->like = like;
+    spell->name = name[0] != 0 ? strdup(name) : NULL;
+    added_spell_count++;
+    return 1;
+}
+
+const char *st_names_spell(int spell) {
+    if (spell >= PORT_MAGIC_FIRST && spell - PORT_MAGIC_FIRST < added_spell_count) {
+        const AddedSpell *added = &added_spells[spell - PORT_MAGIC_FIRST];
+
+        return added->name != NULL ? added->name : st_names_spell(added->like);
+    }
+    return st_names_message(0, st_names_spell_message(spell));
+}
 
 int st_names_ring_spells(int item) {
     const AddedItem *added = added_item(item);
