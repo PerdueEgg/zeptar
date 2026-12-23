@@ -114,6 +114,12 @@ void NewMagics::copy(int from, int to) {
             made->files[file] = source->files[file];
         }
     }
+    if (made->shot.model.empty()) {
+        made->shot = source->shot;
+    }
+    if (!made->glows) {
+        made->glows = source->glows;
+    }
     if (!made->tint) {
         made->tint = source->tint;
     }
@@ -178,6 +184,11 @@ extern "C" int port_magic_is_new(int magic) { return new_magic().find(magic) != 
 extern "C" int port_magic_like(int magic) {
     const auto *found = new_magic().find(magic);
     return found != nullptr ? found->like : magic;
+}
+
+extern "C" int port_magic_has_own_shot(int magic) {
+    const auto *found = new_magic().find(magic);
+    return found != nullptr && !found->shot.model.empty() ? 1 : 0;
 }
 
 extern "C" const char *port_magic_key(int magic) {

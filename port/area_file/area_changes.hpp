@@ -58,6 +58,11 @@ struct Tinted {
     int magic;
     std::string colour;
 };
+// Whether a new magic has the glow of the disc's around what flies
+struct Glowing {
+    int magic;
+    bool glows;
+};
 // A kind of creature the mods add, for an area that has one of it
 struct NewType {
     std::string key;    // "my-mod/stone_maid"
@@ -111,6 +116,7 @@ struct Changed {
     unsigned events_off = 0; // PORT_AREA_...: the parts of the area's own code that are not to run
     std::vector<Copied> copied;
     std::vector<Tinted> tinted;
+    std::vector<Glowing> glowing;
     std::vector<MadeType> made_types;
     std::vector<Placed> placed;
     std::vector<Brought> brought;

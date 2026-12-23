@@ -8,7 +8,7 @@
 /* The number of the mods' magic an effect came of, in whatever way, 0 none. Setting it is for one that was moved from
  * another of the port's two games. */
 int st_magic_came_of(const StEffect *e);
-void st_magic_set_came_of(const StEffect *e, int number);
+void st_magic_set_came_of(StEffect *e, int number);
 
 /* Effects made from now on come of what this one does; NULL: of nothing again */
 void st_magic_spawns_for(const StEffect *e);

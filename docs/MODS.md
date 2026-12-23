@@ -247,13 +247,15 @@ The player's magic of a mod's own, by name as items are. All the mods that are o
 
 - `copy_of` is one of the player's that has a name in the game (0, 1, 3, 4 and so on to 16), one named before it, or another
   mod's. The new one flies and strikes as that does; its cost, damage, texts, pictures, model and sounds can be its own.
+- `"glow": false` leaves out the light the game draws around what flies.
 - `tint` gives its pictures shades of one colour, by how light each dot was.
 - `spells` of a ring takes numbers and names, 12 at most; a ring of the disc's can be given new ones under `changed`.
 - Its own files are in `magic/frost/`, each of which may be missing (the magic it is like has one). They are as the disc's:
 
 | File | Is |
 | --- | --- |
-| `model.bin`, `model.tim` | what flies, and its pictures (at the places in video memory a hand's magic has; one file, one after another) |
+| `shot.bin`, `shot.tim` | what flies, a model of the mod's own with its picture (Models, below); the glow and what comes of a hit stay |
+| `model.bin`, `model.tim` | all its models as the disc's file has them, and their pictures (at the places in video memory a hand's magic has; one file, one after another) |
 | `sounds.bin` | its sounds |
 | `words.tim` | its picture on the equip page: 256 by 50, 16 colours |
 | `icon.tim` | its square on the equipment information page: 48 by 24, 16-bit |
@@ -279,7 +281,7 @@ func on_flight(shot: ZeptarShot, seconds: float) -> void:
   `seconds_left`, `is_flying()`, `split()` and `end()`. The game finds what it strikes, and does to it what the magic does.
 - `on_magic_shot(shot)` of a mod's own script is told of every shot of the player's, the disc's magic and bows too.
 - Some of the disc's magics steer their shots themselves (they hunt or fall): a script and they both pull then. `copy_of` 0 flies straight on.
-- `modding/examples/wild_magic` has one that hunts, one that bursts into six and one that whirls. How it works: `game/st_shots.h`.
+- `modding/examples/wild_magic` has one that hunts, an arrow with a model of its own, one that bursts into six and one that whirls. How it works: `game/st_shots.h`.
 
 ### An area's own events
 
@@ -453,7 +455,7 @@ a copy of one of the disc's, with other numbers, looks and scripts), and the sha
 
 ### Models
 
-Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature) and writes them to `files`: an
+Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature, or of a new magic) and writes them to `files`: an
 item's are members `model * 2` and the one after of `COM/ITEM.T`, an object's `type * 3` and the second after of `COM/MO.T`, a
 creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's side of it:
 
@@ -467,6 +469,10 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
 - An item is one mesh of up to 2048 points with a picture of up to 128 by 128 pixels. Free model numbers: 35, 73, 74,
   76, 80, 90 to 92, 98, 115 to 119, 121 to 126.
 - An object is the same, and can have poses. Free kinds: 87, 104, 124, 125, 176, 223 to 299.
+- What a new magic lets fly is `magic/frost/shot.bin`, a model of one part, and `shot.tim`, its picture (`port/mods/shot_model.hpp`).
+  In the glTF file (Drawn With, of a new magic) its front is -Z and its middle is at the origin. About 7 KB. It is drawn as light, as
+  the disc's are: black is not seen, and what is behind shines through. It points to where it flies; one like BLAZE, SLAYER,
+  BUBBLE SHOWER or UNHOLY SPIRITS spins as those do, one like ICE SABRE rolls.
 - A mod's own mesh in the hand is `held/0070.bin` (a model of one part) and `held/0070.tim` (its picture), by the item's number:
   it takes the place of the weapon in the game's model of the hand (`port/mods/held_weapon.hpp`), so the arm, the swing and
   the sounds stay. In the glTF file (Held With) the grip is at the origin, the blade points up, its edge or an axe's head to

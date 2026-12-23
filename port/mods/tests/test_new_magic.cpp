@@ -143,6 +143,8 @@ void copies_and_texts() {
     CHECK(!magics.set_text(256, PORT_ITEM_NAME, "a name that is far longer than there is room for").empty());
     CHECK(magics.set_file(256, PORT_MAGIC_PICTURES, picture()).empty());
     magics.find(256)->tint = Colour{1, 2, 3};
+    magics.find(256)->shot = {{1, 2}, {3}};
+    magics.find(256)->glows = false;
     magics.copy(256, 257);
     magics.copy(3, 257);
     const NewMagic &rime = *magics.find(257);
@@ -150,6 +152,7 @@ void copies_and_texts() {
     CHECK((rime.codes[PORT_ITEM_NAME][PORT_ITEM_FONT_WIDE] == std::vector<std::uint16_t>{24, 0xFFFF}));
     CHECK(rime.texts[PORT_ITEM_DESCRIPTION] == "Cold, it is." && !rime.codes[PORT_ITEM_DESCRIPTION][PORT_ITEM_FONT_WIDE].empty());
     CHECK(rime.files[PORT_MAGIC_PICTURES] == picture() && rime.tint == Colour({1, 2, 3}));
+    CHECK(rime.shot.model.size() == 2 && rime.shot.picture.size() == 1 && rime.glows == false);
 }
 
 void asked() {
@@ -157,6 +160,9 @@ void asked() {
     new_magic().forget();
     CHECK(port_magic_limit() == PORT_MAGIC_DISC && port_magic_is_new(256) == 0 && port_magic_like(4) == 4);
     new_magic().add("a", "frost", "4");
+    CHECK(port_magic_has_own_shot(256) == 0 && port_magic_has_own_shot(4) == 0);
+    new_magic().find(256)->shot = {{1}, {2}};
+    CHECK(port_magic_has_own_shot(256) == 1);
     CHECK(port_magic_is_new(256) == 1 && port_magic_is_new(0xFFFF) == 0 && port_magic_like(256) == 4 && port_magic_like(0xFFFF) == 0xFFFF);
     CHECK(port_magic_key(256) == std::string_view("a/frost") && port_magic_key(4) == nullptr);
     CHECK(port_magic_number("a/frost") == 256 && port_magic_number("3") == 3 && port_magic_number("frost") == -1);

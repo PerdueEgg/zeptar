@@ -8,6 +8,7 @@
 #include <LIBGTE.H>
 #include <game/effect/effect.h>
 #include <game/math/math.h>
+#include <port/magic.h>
 
 #include "st_magic.h"
 #include "st_shots.h"
@@ -49,13 +50,27 @@ void st_shots_fired(void) {
     shots.firing = NO_KIND;
 }
 
-void st_shots_effect_made(const StEffect *e) {
+/* The game leaves these as their models lie: they are the same from all sides */
+static int is_left_unturned(int kind) {
+    return kind == EFFECT_KIND_EXPLOSIVE || kind == EFFECT_KIND_FROZEN_HORNET || kind == EFFECT_KIND_QUEEN_EYES ||
+        kind == EFFECT_KIND_CORROSIVE_ELEMENTS || kind == EFFECT_KIND_JUDGEMENT;
+}
+
+/* As the game turns those it does turn: the model's front is where it flies to */
+static void point_ahead(StEffect *e) {
+    vector_to_angles(e->velocity.vx, e->velocity.vy, e->velocity.vz, &e->rotation);
+}
+
+void st_shots_effect_made(StEffect *e) {
     const int slot = (int)(e - effects.slots);
 
     shots.life[slot] = 0;
     shots.is_new[slot] = 0;
     if (e->kind == shots.firing) {
         begin_life(slot, 1);
+        if (is_left_unturned(e->kind) && port_magic_has_own_shot(st_magic_of_effect(e))) {
+            point_ahead(e);
+        }
     }
 }
 
@@ -143,6 +158,7 @@ int st_shot_split(const StEffect *e, const SVECTOR *velocity) {
         return 0;
     }
     made->life = e->life;
+    made->rotation = rotation; /* (not every kind takes the one given) */
     st_shot_set_velocity(made, velocity);
     begin_life((int)(made - effects.slots), 0);
     return number_of((int)(made - effects.slots));

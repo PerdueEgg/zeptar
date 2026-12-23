@@ -85,6 +85,9 @@ public:
             if (const cJSON *colour = member(record, "tint"); is_magic && cJSON_IsString(colour)) {
                 out_.tinted.push_back({index, colour->valuestring});
             }
+            if (const cJSON *glow = member(record, "glow"); is_magic && cJSON_IsBool(glow)) {
+                out_.glowing.push_back({index, cJSON_IsTrue(glow) != 0});
+            }
             for (const auto &[field, kind] : {std::pair("name", is_magic ? "magic" : "items"),
                                               std::pair("description", is_magic ? "magic_descriptions" : "descriptions")}) {
                 if (const cJSON *text = member(record, field); cJSON_IsString(text)) {
@@ -368,8 +371,8 @@ private:
 
     void fill(const List &list, int index, const cJSON *record) {
         // (those ending in "_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 13> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
-                                                                  "held_file", "icon_file", "name", "description", "leads_to", "tint", "book"};
+        constexpr std::array<std::string_view, 14> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
+                                                                  "held_file", "icon_file", "name", "description", "leads_to", "tint", "glow", "book"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
             const std::string_view name = value->string != nullptr ? value->string : "";

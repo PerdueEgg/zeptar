@@ -23,6 +23,16 @@ WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
 # The menu, CREATURE BOOK, the second in the list and its page
 BOOK_KEYS = ((400, "Tab"), (450, "S"), (490, "S"), (530, "S"), (580, "E"), (700, "D"), (740, "E"))
 CAST = ["--fx-test", "300:magic:0:0,450:magic:0"]
+HELD_STILL = """extends ZeptarMagicBehavior
+
+
+func on_shot(shot: ZeptarShot) -> void:
+	shot.position += shot.velocity.normalized() * 2.0
+	shot.velocity = shot.velocity.normalized() * 0.02
+	shot.size = 6.0
+	shot.seconds_left = 20.0
+	game.log("test: held")
+"""
 WEARER = """extends ZeptarModBehavior
 
 func on_loaded() -> void:
@@ -250,6 +260,23 @@ class Runs:
             log = self.run(name, mods, ["wild_magic"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--fx-test",
                            f"300:magic:{number}:0,420:magic:{number}", "--max-vblanks", "620")
             self.look(name, log, [rf"\[fx\] magic {number}: shots 1"], [r"\.gd:", r"that shot is gone", r"\[mods\]   "])
+
+    def own_shot(self) -> None:
+        """A mod's own model for what flies, held still and large before the player: its red is seen, and not without its files"""
+        def redness(name: str, has_model: bool) -> float:
+            mods, frames = self.work / f"{name}_mods", self.work / f"{name}_frames"
+            shutil.copytree(HERE.parents[1] / "modding/examples/wild_magic", mods / "wild_magic")
+            (mods / "wild_magic/scripts/hunter.gd").write_text(HELD_STILL)
+            if not has_model:
+                shutil.rmtree(mods / "wild_magic/magic")
+            log = self.run(name, mods, ["wild_magic"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--fx-test",
+                           "300:magic:256:0,420:magic:256", "--window", "320x240", "--dump-frames", str(frames), "--max-vblanks", "520")
+            self.look(name, log, [r"\[fx\] magic 256: shots 1", r"test: held"], [r"\.gd:", r"\[mods\]   "])
+            red, green, _ = mean_colour(max(frames.iterdir()))
+            return red / green
+        own, disc = redness("own_shot", True), redness("own_shot_none", False)
+        if not own > disc * 1.1:
+            self.problems.append(f"own_shot: the picture has {own:.2f} times as much red as green, and {disc:.2f} with the disc's model")
 
     def magic(self) -> None:
         """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
@@ -640,7 +667,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.called, runs.restless, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.called, runs.restless, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.own_shot, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

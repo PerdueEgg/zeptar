@@ -24,7 +24,7 @@ int st_shot_split(const StEffect *e, const SVECTOR *velocity);
 /* (game/st_magic.c) between the two, effects of `kind` are shots; and one was made, or came from the port's other game */
 void st_shots_firing(int kind);
 void st_shots_fired(void);
-void st_shots_effect_made(const StEffect *e);
+void st_shots_effect_made(StEffect *e);
 /* (port_overlay_state) */
 void st_shots_state(PortStateIo *io);
 

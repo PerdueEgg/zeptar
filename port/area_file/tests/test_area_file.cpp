@@ -270,13 +270,14 @@ void new_magic() {
         return list != "magic" ? -1 : name == "frost" || name == "256" ? 256 : name == "rime" || name == "257" ? 257 : -1;
     };
     const Changed made = apply_changes(shared, {first, {}}, kinds, R"({"format": 1, "new": {"magic": {
-        "frost": {"copy_of": 1, "name": "Frost", "tint": "#40c0ff", "behaviour": "frost.gd"},
+        "frost": {"copy_of": 1, "name": "Frost", "tint": "#40c0ff", "glow": false, "behaviour": "frost.gd"},
         "rime": {"copy_of": "frost", "mp_cost": 5, "description": "Cold.", "model": 3}, "lost": {"copy_of": 1}}},
         "changed": {"item_types": {"196": {"spells": [0, "frost", 257, "frost"]}, "197": {"spells": ["none", 300]},
                                    "198": {"spells": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, "frost"]}}}})");
     CHECK(shared.get(magic, 256, cost) == 70 && shared.get(magic, 257, cost) == 5);
     CHECK(made.copied.size() == 2 && made.copied[1].list == "magic" && made.copied[1].from == 256 && made.copied[1].to == 257);
     CHECK(made.tinted.size() == 1 && made.tinted[0].magic == 256 && made.tinted[0].colour == "#40c0ff");
+    CHECK(made.glowing.size() == 1 && made.glowing[0].magic == 256 && !made.glowing[0].glows);
     CHECK(made.texts.size() == 2 && made.texts[0].kind == "magic" && made.texts[1].kind == "magic_descriptions" && made.texts[1].number == 257);
     CHECK(made.behaviours.size() == 1 && made.behaviours[0].number == 256);
     CHECK(made.rings.size() == 3 && made.rings[0].spells == 1 && made.rings[0].added == std::vector<int>({256, 257}));

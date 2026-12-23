@@ -43,7 +43,7 @@ int st_magic_came_of(const StEffect *e) {
     return magic.came_of[e - effects.slots];
 }
 
-void st_magic_set_came_of(const StEffect *e, int number) {
+void st_magic_set_came_of(StEffect *e, int number) {
     magic.came_of[e - effects.slots] = (u16)number;
     st_shots_effect_made(e);
 }

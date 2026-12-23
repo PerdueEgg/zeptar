@@ -27,6 +27,8 @@ int port_magic_limit(void);
 int port_magic_is_new(int magic);
 /* The disc's magic it is a copy of; the number itself for any other */
 int port_magic_like(int magic);
+/* 1: what flies is a model of the mod's own, which is made to point ahead */
+int port_magic_has_own_shot(int magic);
 
 /* "my-mod/frost"; NULL for the disc's */
 const char *port_magic_key(int magic);

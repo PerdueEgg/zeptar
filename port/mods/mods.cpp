@@ -54,6 +54,7 @@
 #include "new_game.hpp"
 #include "new_items.hpp"
 #include "new_magic.hpp"
+#include "shot_model.hpp"
 #include "tim_colours.hpp"
 #include "used_mods.hpp"
 
@@ -517,6 +518,11 @@ void apply_new_magic(std::size_t mod, const port::area::Changed &changed) {
             made->tint = tint;
         } else {
             say(mod, std::string("magic: \"tint\" is a colour as \"#40c0ff\", not ").append(colour));
+        }
+    }
+    for (const auto &[magic, glows] : changed.glowing) {
+        if (NewMagic *made = new_magic().find(magic); made != nullptr) {
+            made->glows = glows;
         }
     }
     for (const auto &[list, from, to] : changed.copied) {
@@ -1041,6 +1047,20 @@ void add_item_files(std::size_t mod, Owners &owners) {
     }
 }
 
+// What flies, of the mod's own: two files, a model and its picture
+void take_shot(std::size_t mod, const fs::path &folder, NewMagic &magic) {
+    std::error_code error;
+    if (!fs::exists(folder / "shot.bin", error)) {
+        return;
+    }
+    auto model = read_file(folder / "shot.bin", kMostMemberBytes), picture = read_file(folder / "shot.tim", kMostMemberBytes);
+    if (model && picture) {
+        magic.shot = {std::move(*model), std::move(*picture)};
+    } else {
+        say(mod, magic.key + ": shot.bin is left out: it or shot.tim cannot be read");
+    }
+}
+
 // magic/frost/: each file only if it is there. They get their places in place_magic.
 void add_magic_files(std::size_t mod) {
     constexpr std::array<std::pair<const char *, PortMagicFile>, 5> kFiles = {{{"model.bin", PORT_MAGIC_MODEL},
@@ -1056,6 +1076,7 @@ void add_magic_files(std::size_t mod) {
             say(mod, "magic/" + key + " is left out: shared.json has no new magic of that name");
             continue;
         }
+        take_shot(mod, entry.path(), *new_magic().find(number));
         for (const auto &[name, file] : kFiles) {
             if (!fs::exists(entry.path() / name, error)) {
                 continue;
@@ -1164,8 +1185,40 @@ std::vector<std::uint8_t> magic_file(const NewMagic &magic, PortMagicFile file) 
     return bytes;
 }
 
+// Its models with the changes the mod asks for; empty: they are its like's
+std::vector<std::uint8_t> magic_models(const NewMagic &magic, AddedTextures &textures) {
+    std::vector<std::uint8_t> models = magic.files[PORT_MAGIC_MODEL];
+    const bool glows = magic.glows.value_or(true);
+    if (magic.shot.model.empty() && glows) {
+        return models;
+    }
+    if (models.empty()) {
+        models = read_member(kAreaArchive, port_magic_file(magic.like, PORT_MAGIC_MODEL));
+    }
+    if (!glows) {
+        models = without_glow(models, magic.like);
+    }
+    if (magic.shot.model.empty()) {
+        return models;
+    }
+    std::vector<std::uint8_t> shot = magic.shot.model;
+    std::string problem = textures.add(shot, magic.shot.picture);
+    std::vector<std::uint8_t> with = problem.empty() ? with_shot(models, magic.like, shot) : std::vector<std::uint8_t>();
+    if (problem.empty() && with.empty()) {
+        problem = "it is not a model";
+    }
+    if (with.size() > kMagicRoom) {
+        problem = "with the magic's other models it takes " + std::to_string(with.size()) + " bytes, and there is room for " + std::to_string(kMagicRoom);
+    }
+    if (!problem.empty()) {
+        port_log("[mods]   shot.bin is left out: %s\n", problem.c_str());
+        return models;
+    }
+    return with;
+}
+
 // Once every mod has had its say: their files, after all others of the archives
-void place_magic() {
+void place_magic(AddedTextures &textures) {
     constexpr int kFirst = PORT_AREAS_ROOM * 10; // (an area's are at ten times its number)
     for (int number = PORT_MAGIC_FIRST; number < new_magic().limit(); number++) {
         NewMagic &magic = *new_magic().find(number);
@@ -1173,7 +1226,7 @@ void place_magic() {
         st_names_add_spell(magic.like, magic.texts[PORT_ITEM_NAME].c_str());
         for (int which = 0; which < PORT_MAGIC_FILES; which++) {
             const auto file = static_cast<PortMagicFile>(which);
-            const std::vector<std::uint8_t> bytes = magic_file(magic, file);
+            const std::vector<std::uint8_t> bytes = file == PORT_MAGIC_MODEL ? magic_models(magic, textures) : magic_file(magic, file);
             if (bytes.empty()) {
                 continue;
             }
@@ -1540,6 +1593,7 @@ void place_pictures(const Owners &owners) {
         }
     }
     place_weapons(textures);
+    place_magic(textures);
     place_new_creatures(textures);
     make_book_pages();
     place_disc_items(textures, owners);
@@ -1700,7 +1754,6 @@ extern "C" void port_mods_open(int headless) {
         }
     }
     finish_items();
-    place_magic();
     for (std::size_t i = 0; i < state.mods.size(); i++) {
         if (state.mods[i].standing == Standing::used) {
             take_new_game(i);

@@ -18,10 +18,17 @@
 
 namespace port::mods {
 
+// A model of a mod's own and its picture (added_textures.hpp); empty: none
+struct ShotFiles {
+    std::vector<std::uint8_t> model, picture;
+};
+
 struct NewMagic {
     std::string key; // "my-mod/frost"
     int like;        // the disc's magic it is a copy of, through any of the mods' between
     std::array<std::vector<std::uint8_t>, PORT_MAGIC_FILES> files; // its own; empty: its like's
+    ShotFiles shot;                                                // what flies, in place of that in its models
+    std::optional<bool> glows;                                     // with the disc's glow around it; nothing said: yes
     std::optional<Colour> tint;                                    // of its pictures and icon, whosever they are
     std::array<std::string, PORT_ITEM_TEXTS> texts;                // as the mod has them
     std::array<std::array<std::vector<std::uint16_t>, PORT_ITEM_FONTS>, PORT_ITEM_TEXTS> codes; // as port_magic_text gives them
