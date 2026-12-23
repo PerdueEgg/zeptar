@@ -31,6 +31,7 @@
 #include "../platform/data_dir.h"
 #include "../platform/mods_part.h"
 #include "godot_runtime.hpp"
+#include "own_folder.hpp"
 #include "scripts_project.hpp"
 
 namespace {
@@ -49,7 +50,7 @@ using FileTimes = std::map<fs::path, fs::file_time_type>;
 
 struct Running {
     std::unique_ptr<GodotRuntime> godot; // null: no scripts
-    fs::path project;
+    std::optional<OwnFolder> project;
     std::vector<ModFolder> mods; // those whose scripts run
     bool watch = false;          // --watch-scripts
     int watch_frames = 0;
@@ -162,7 +163,7 @@ FileTimes script_times() {
 void reload_changed() {
     Running &state = running();
     FileTimes now = script_times();
-    if (now == state.seen) {
+    if (now == state.seen || !state.project) {
         return;
     }
     for (const ModFolder &mod : state.mods) {
@@ -172,7 +173,7 @@ void reload_changed() {
                 continue;
             }
             std::error_code error;
-            const fs::path to = state.project / "mods" / mod.id / within;
+            const fs::path to = state.project->path() / "mods" / mod.id / within;
             fs::create_directories(to.parent_path(), error);
             fs::copy_file(path, to, fs::copy_options::overwrite_existing, error);
             if (error) {
@@ -240,8 +241,13 @@ extern "C" void port_scripts_start(void) {
         port_log("[scripts] the mods' scripts are off: %s is missing\n", text_of(library).c_str());
         return;
     }
-    state.project = data_folder() / "scripts" / "run";
-    const ScriptsProject project = make_scripts_project(state.project, program / "verdot", folders);
+    const fs::path scripts = data_folder() / "scripts";
+    state.project = OwnFolder::take(scripts);
+    if (!state.project) {
+        port_log("[scripts] the mods' scripts are off: %s cannot be written to\n", text_of(scripts).c_str());
+        return;
+    }
+    const ScriptsProject project = make_scripts_project(state.project->path(), program / "verdot", folders);
     for (const std::string &problem : project.problems) {
         port_log("[scripts] %s\n", problem.c_str());
     }
@@ -252,7 +258,7 @@ extern "C" void port_scripts_start(void) {
         return;
     }
     std::string problem;
-    state.godot = GodotRuntime::start({library, state.project, "res://addons/verdot/zeptar/api/scripts_main.gd", ask}, problem);
+    state.godot = GodotRuntime::start({library, state.project->path(), "res://addons/verdot/zeptar/api/scripts_main.gd", ask}, problem);
     if (!state.godot) {
         port_log("[scripts] the mods' scripts are off: %s\n", problem.c_str());
         return;

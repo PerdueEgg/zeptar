@@ -5,6 +5,7 @@
 #include <sstream>
 #include <string>
 
+#include "own_folder.hpp"
 #include "scripts_project.hpp"
 
 namespace fs = std::filesystem;
@@ -37,6 +38,15 @@ static std::string read(const fs::path &path) {
 int main(int argc, char **argv) {
     const fs::path root = argc > 1 ? fs::path(argv[1]) : fs::temp_directory_path() / "scripts_project_test";
     fs::remove_all(root);
+    {
+        const auto first = port::scripts::OwnFolder::take(root / "scripts"), second = port::scripts::OwnFolder::take(root / "scripts");
+        CHECK(first && first->path() == root / "scripts/run");
+        CHECK(second && second->path() == root / "scripts/run_2");
+    }
+    {
+        const auto again = port::scripts::OwnFolder::take(root / "scripts");
+        CHECK(again && again->path() == root / "scripts/run"); // (free again)
+    }
     const fs::path api = root / "program/verdot", mods = root / "mods", run = root / "run";
     write(api / "addons/verdot/zeptar/api/zeptar_game.gd", "## The game\nclass_name ZeptarGame\nextends RefCounted\n");
     write(api / "addons/verdot/zeptar/api/zeptar_behavior.gd", "@abstract\nclass_name ZeptarBehavior extends RefCounted\n");

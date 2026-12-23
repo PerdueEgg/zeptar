@@ -661,7 +661,8 @@ set_target_properties(st_plugins_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_RE
 target_compile_options(st_plugins_core PRIVATE -Wall -Wextra -Wshadow)
 # mods' scripts (port/scripts, docs/MODS.md "Scripts"), C++20: the project they run in, made of plain files, and Godot run
 # from libverdot, which is loaded only when a mod has scripts
-add_library(st_scripts_core STATIC port/scripts/scripts_project.cpp port/scripts/godot_runtime.cpp)
+add_library(st_scripts_core STATIC port/scripts/scripts_project.cpp port/scripts/own_folder.cpp
+    port/scripts/godot_runtime.cpp)
 target_include_directories(st_scripts_core PUBLIC port/scripts port/include)
 target_include_directories(st_scripts_core SYSTEM PRIVATE third_party/libgodot)
 set_target_properties(st_scripts_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
