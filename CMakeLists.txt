@@ -891,6 +891,7 @@ if(NOT EXISTS ${ST_VERDOT_API_FOLDER}/scripts_main.gd)
     message(FATAL_ERROR "${ST_VERDOT_SOURCE} has no Zeptar scripts: run git submodule update --init")
 endif()
 file(GLOB ST_VERDOT_API CONFIGURE_DEPENDS ${ST_VERDOT_API_FOLDER}/*.gd)
+file(GLOB ST_VERDOT_STORY CONFIGURE_DEPENDS ${ST_VERDOT_SOURCE}/godot/addons/verdot/story/*.gd) # what every game's stories share
 if(WIN32)
     set(ST_VERDOT_LIBRARY windows/libverdot.dll)
 else()
@@ -900,7 +901,8 @@ set(ST_VERDOT_PREBUILT ${CMAKE_SOURCE_DIR}/out/verdot CACHE PATH "where libverdo
 set(ST_VERDOT_OUT ${CMAKE_CURRENT_BINARY_DIR}/verdot)
 set(ST_VERDOT_COPY
     COMMAND ${CMAKE_COMMAND} -E rm -rf ${ST_VERDOT_OUT}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_VERDOT_OUT}/addons/verdot/zeptar/api
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_VERDOT_OUT}/addons/verdot/zeptar/api ${ST_VERDOT_OUT}/addons/verdot/story
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_STORY} ${ST_VERDOT_OUT}/addons/verdot/story
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_API} ${ST_VERDOT_OUT}/addons/verdot/zeptar/api)
 if(EXISTS ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY})
     get_filename_component(ST_VERDOT_LIBRARY_FOLDER ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} DIRECTORY)

@@ -472,27 +472,34 @@ under what they say first. Of the others, all happen.
 | `walk` | `creature`, `position`, `seconds` (10: it gives up) |
 | `hurt`; `hurt_player` | `creature`, `by`; `by` |
 | `heal`; `raise` | `hp`, `mp`; `attribute` (`"strength"`), `by` |
+| `quest`; `journal` | `quest`, `stage`: brings a quest to a stage, once, and says so; nothing: shows what there is to do, and what is done |
 | `shop`; `run` | `shop`; `steps`, both by name |
 | `if` | `if`, `then`, `else` |
 | `stop` | the event ends |
 
 **Conditions** (`is`): `marked` (`name`, `at_least` 1), `has` (`item`, `count`), `wears` (`item`), `flag`, `in_area` (`area`), `alive`
-(`creature`), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `chance` (`percent`). Each may
+(`creature`), `quest` (`quest`, `stage`: it has come to it; without a stage, it is begun and not over), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `chance` (`percent`). Each may
 say `"not": true`.
 
 **Shops**: `title`, `text`, `pays_with` (266, cunes; any item), `sells` and `buys`: each `item`, `price`, `stock` (for the whole game; as many as
 wanted without it), `if`.
 
+**Quests**: `{"hammer": {"title", "stages"}}`, `stages` a list of `stage` (its name), `text` and `ends` (false). The journal shows the texts
+of the stages a quest has come to; `"ends": true` puts it among those done. To open it with a key, give the mod one in `mod.json` and an
+event `key_pressed` that does `journal`.
+
 **People** do something else than their kind does. Of the entries for one creature, the first whose conditions hold counts.
 
 | Field | |
 | --- | --- |
+| `area` | only there |
 | `does` | `stand` (it looks at the player who is near), `walk` along `path` (a list of places) and round again, `wander` within `reach` (4000), `follow` the player |
 | `fights` | `never`, `when_hurt`, `when_near`: from then on it does as its kind does |
 | `safe` | true: the player cannot hurt it |
 
-The marks, what has happened once and what was sold are `save.story` for the mod's scripts, which may read and change them. How it works:
-`verdot/addons/verdot/zeptar/api/story_words.gd` has all of the above as tables, and `story_teller.gd` does it.
+The marks, what has happened once, what was sold and what quests have come to are `save.story` for the mod's scripts, which may read and change them. How it works:
+`verdot/addons/verdot/zeptar/api/story_words.gd` has all of the above as tables, and `story.gd` does it, with what the stories of
+every game Verdot makes mods for share, in `verdot/addons/verdot/story/`.
 
 ## Scripts
 

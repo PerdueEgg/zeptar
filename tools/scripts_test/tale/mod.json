@@ -1,1 +1,1 @@
-{"game": "zeptar", "name": "A Tale", "script": "scripts/main.gd", "keys": [{"key": "sing", "label": "Sing", "default": "N"}]}
+{"game": "zeptar", "name": "A Tale", "script": "scripts/main.gd", "keys": [{"key": "sing", "label": "Sing", "default": "N"}, {"key": "journal", "label": "Journal", "default": "J"}]}

@@ -174,14 +174,14 @@ class Runs:
         self.look("pages_no_menu", log, [r"test: took -1", r"test: read -1"], [r"page opens"])
 
     def tale(self) -> None:
-        """A story.json: events, conditions, a talk with choices, a shop, marks in a save"""
+        """A story.json: events, conditions, a talk with choices, a shop, a quest and its journal, marks in a save"""
         save, presses = self.work / "tale.stquick", self.work / "tale_presses.txt"
         presses.write_text("".join(f"{at} key down {key}\n{at + 3} key up {key}\n" for at, key in
-                                   [(500, "E"), (530, "Return"), (560, "Return"), (590, "Return"), (620, "Return"), (650, "Escape"), (720, "E")]))
+                                   [(500, "E"), (530, "Return"), (560, "Return"), (590, "Return"), (620, "Return"), (650, "Escape"), (720, "E"), (770, "J"), (790, "Return"), (805, "Escape"), (815, "Escape")]))
         log = self.run("tale", HERE, ["tale"], "--auto-key-test", WARP, "--menu-pause-headless", "--kbm-events", str(presses),
-                       "--quick-save-at", f"660:{save}", "--max-vblanks", "750")
-        told = r'"marks":\{"as_it_should":1,"begun":1,"met":1,"met_again":1,"near":1,"rats":3,"visits":1\},"once":\{"1":true\},"sold":\{"herbs:284":1\}'
-        self.look("tale", log, [r'tale: story\.json: events\[0\]\.do\[1\]: "do" must be one of', r"a mod's page opens: The Singer", r"a mod's page opens: Herbs",
+                       "--quick-save-at", f"660:{save}", "--max-vblanks", "830")
+        told = r'"marks":\{"as_it_should":1,"begun":1,"met":1,"met_again":1,"near":1,"rats":3,"visits":1\},"once":\{"1":true\},"quests":\{"song":\["heard"\]\},"sold":\{"herbs:284":1\}'
+        self.look("tale", log, [r'tale: story\.json: events\[0\]\.do\[1\]: "do" must be one of', r"a mod's page opens: The Singer", r"a mod's page opens: Herbs", r"a mod's page opens: Journal", r"a mod's page opens: The Song",
                                 r'"sold":\{"herbs:284":1\}\}, 30 cunes, 1 herbs', told], [r"nothing to say", r'"wrong"'])
         # the mod with its story alone has no code: it is on by itself, and goes on from the save
         shutil.copytree(HERE / "tale", self.work / "tale_mods/tale", ignore=shutil.ignore_patterns("scripts"))

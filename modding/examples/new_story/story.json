@@ -6,17 +6,19 @@
       {"do": "take", "item": "hammer"},
       {"do": "give", "item": 266, "count": 30},
       {"do": "mark", "name": "friend"},
+      {"do": "quest", "quest": "hammer", "stage": "returned"},
       {"do": "notice", "text": "The smith gives you 30 cunes"}
     ]},
     {"when": "creature_used", "creature": "smith", "if": [{"is": "marked", "name": "friend"}], "do": [{"do": "run", "steps": "trade"}]},
     {"when": "creature_used", "creature": "smith", "do": [
       {"do": "ask", "text": "I had a hammer. It was with me on the stairs, and now it is not.", "choices": [
-        {"text": "I will look for it", "do": [{"do": "mark", "name": "looking"}, {"do": "say", "text": "Look where the stairs begin."}]},
+        {"text": "I will look for it", "do": [{"do": "quest", "quest": "hammer", "stage": "asked"}, {"do": "say", "text": "Look where the stairs begin."}]},
         {"text": "Find it yourself", "do": [{"do": "add", "name": "rude"}, {"do": "if", "if": [{"is": "marked", "name": "rude", "at_least": 3}],
           "then": [{"do": "say", "text": "That is {rude} times now. Enough."}]}]}
       ]}
     ]},
-    {"when": "item_picked_up", "item": "hammer", "if": [{"is": "marked", "name": "looking"}], "do": [{"do": "notice", "text": "This must be the smith's"}]},
+    {"when": "item_picked_up", "item": "hammer", "if": [{"is": "quest", "quest": "hammer"}], "do": [{"do": "notice", "text": "This must be the smith's"}]},
+    {"when": "key_pressed", "key": "journal", "do": [{"do": "journal"}]},
     {"when": "creature_killed", "creature": "smith", "do": [{"do": "notice", "text": "Nobody will mend anything here again"}]}
   ],
   "steps": {
@@ -32,6 +34,12 @@
   "shops": {
     "smithy": {"title": "The Old Smith", "text": "All of it is honest work.",
       "sells": [{"item": 284, "price": 5}, {"item": 3, "price": 25, "stock": 1}], "buys": [{"item": 284, "price": 2}]}
+  },
+  "quests": {
+    "hammer": {"title": "The Smith's Hammer", "stages": [
+      {"stage": "asked", "text": "An old smith by the stairs lost his hammer. He thinks the tower has it."},
+      {"stage": "returned", "text": "He has it again, and sells what he makes.", "ends": true}
+    ]}
   },
   "people": [
     {"creature": "smith", "if": [{"is": "marked", "name": "rude", "at_least": 3}], "does": "stand", "fights": "when_near"},
