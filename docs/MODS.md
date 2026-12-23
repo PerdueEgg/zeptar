@@ -240,6 +240,26 @@ The player's magic of a mod's own, by name as items are. All the mods that are o
 - In scripts: `game.magic_number("my-mod/frost")`, `game.magic_key`, `game.magic_name`, `player.right_magic`, `player.left_magic`.
 - Saves hold the name of the magic in each hand. Without the mod the hand is empty; it is back when the mod is on again.
 
+How it flies can be a mod's own too. Its script is told of each shot that leaves the hand, and of each frame it flies:
+
+```gdscript
+extends ZeptarMagicBehavior
+
+func on_shot(shot: ZeptarShot) -> void:
+	shot.velocity *= 0.5
+	shot.size = 2.0
+	shot.split(shot.velocity.rotated(Vector3.UP, 0.3))  # another one like it
+
+func on_flight(shot: ZeptarShot, seconds: float) -> void:
+	shot.velocity = shot.velocity.rotated(Vector3.UP, seconds)
+```
+
+- A shot has `position`, `velocity` (metres a second, 40 at most), `size` (1 as its model is made; how wide it strikes goes with it),
+  `seconds_left`, `is_flying()`, `split()` and `end()`. The game finds what it strikes, and does to it what the magic does.
+- `on_magic_shot(shot)` of a mod's own script is told of every shot of the player's, the disc's magic and bows too.
+- Some of the disc's magics steer their shots themselves (they hunt or fall): a script and they both pull then. `copy_of` 0 flies straight on.
+- `modding/examples/wild_magic` has one that hunts, one that bursts into six and one that whirls. How it works: `game/st_shots.h`.
+
 ### An area's own events
 
 What happens in the disc's areas (a scene, a door that opens later, a creature that waits) is code of their own. A mod switches
@@ -408,7 +428,7 @@ do (`story.json`, or scripts), its music, and an end (`the_end`). `modding/examp
 minutes and without any code: copy it and change it piece by piece.
 
 What still is the game's: its menus and their pictures, the ways the player moves and fights, what armour and weapons there can be (each is
-a copy of one of the disc's, with other numbers, looks and scripts), and the looks of its magic.
+a copy of one of the disc's, with other numbers, looks and scripts), and the shapes of its magic (its colour and its flight can be the mod's).
 
 ### Models
 

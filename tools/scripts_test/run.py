@@ -165,6 +165,22 @@ class Runs:
                        "--max-vblanks", "960")
         self.look("menu", log, [r"a second menu gets ''", r"pressed up down left right up accept, frames 1", r"goes on true", r"pressed back, frames 1"], [r"\.gd:"])
 
+    def shots(self) -> None:
+        """A shot of the player's magic in a script's hands: turned, larger, two of it, ended and faded"""
+        log = self.run("shots", HERE, ["shots"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", *CAST, "--max-vblanks", "620")
+        self.look("shots", log, [r"shot of 0, ahead 14\.0 m/s, up to 2\.5 s, size 1\.00", r"split true, moving 4\.0", r"went 1\.20 and 1\.20, 90 degrees apart, size 1\.00 times",
+                               r"ended true, the first flies true", r"faded true, told of its flight true"], [r"\.gd:", r"that shot is gone"])
+
+    def wild_magic(self) -> None:
+        """The example of magic with a flight of its own: each of the three cast, and what they cost taken"""
+        mods = self.work / "wild_mods"
+        shutil.copytree(HERE.parents[1] / "modding/examples/wild_magic", mods / "wild_magic")
+        for number in (256, 257, 258):  # (one a run: whom it hits may have something to say, and the game stands)
+            name = f"wild_magic_{number}"
+            log = self.run(name, mods, ["wild_magic"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--fx-test",
+                           f"300:magic:{number}:0,420:magic:{number}", "--max-vblanks", "620")
+            self.look(name, log, [rf"\[fx\] magic {number}: shots 1"], [r"\.gd:", r"that shot is gone", r"\[mods\]   "])
+
     def magic(self) -> None:
         """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
         log = self.run("magic", HERE, ["spells"], "--auto-key-test", WARP, *CAST, "--max-vblanks", "560")
@@ -535,7 +551,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

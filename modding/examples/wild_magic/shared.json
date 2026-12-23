@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "new": {
+    "magic": {
+      "hunter": {
+        "copy_of": 0,
+        "name": "Hunter",
+        "description": "It finds its own way\nto what lives.",
+        "tint": "#40ff90",
+        "mp_cost": 8,
+        "behaviour": "scripts/hunter.gd"
+      },
+      "blossom": {
+        "copy_of": 0,
+        "name": "Blossom",
+        "description": "One seed, and then\na ring of them.",
+        "tint": "#ff70d0",
+        "mp_cost": 12,
+        "behaviour": "scripts/blossom.gd"
+      },
+      "whirl": {
+        "copy_of": 0,
+        "name": "Whirl",
+        "description": "Slow, wide and\never wider.",
+        "tint": "#60c0ff",
+        "mp_cost": 10,
+        "behaviour": "scripts/whirl.gd"
+      }
+    },
+    "item_types": {
+      "ring_of_the_wild": {
+        "copy_of": 196,
+        "name": "Ring of the Wild",
+        "description": "It will not lie still on the hand.",
+        "spells": ["hunter", "blossom", "whirl"]
+      }
+    }
+  }
+}

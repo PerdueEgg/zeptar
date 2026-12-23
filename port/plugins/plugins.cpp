@@ -274,7 +274,7 @@ void run_event(void *given) {
 
 static_assert(static_cast<int>(ZT_EVENT_KEY_PRESSED) == PORT_SCRIPTS_KEY_PRESSED &&
               static_cast<int>(ZT_EVENT_PAGE_ANSWERED) == PORT_SCRIPTS_PAGE_ANSWERED &&
-              static_cast<int>(ZT_EVENT_CREATURE_USED) == PORT_SCRIPTS_CREATURE_USED && PORT_SCRIPTS_BUTTON_PRESSED + 1 == PORT_SCRIPTS_EVENTS &&
+              static_cast<int>(ZT_EVENT_CREATURE_USED) == PORT_SCRIPTS_CREATURE_USED && PORT_SCRIPTS_SHOT_FIRED + 1 == PORT_SCRIPTS_EVENTS &&
               static_cast<int>(ZT_EVENT_PLAYER_HURT) == PORT_SCRIPTS_PLAYER_HURT && static_cast<int>(ZT_EVENT_MAGIC_CAST) == PORT_SCRIPTS_MAGIC_CAST &&
               static_cast<int>(ZT_EVENT_CREATURE_HURT) == PORT_SCRIPTS_CREATURE_HURT);
 
@@ -316,7 +316,7 @@ extern "C" void port_plugins_stop(void) {
 extern "C" int port_plugins_any(void) { return plugins().loaded.empty() ? 0 : 1; }
 
 extern "C" PortScriptsInt port_plugins_event(PortScriptsEvent event, const PortScriptsInt *args, int count, PortScriptsInt now) {
-    if (port_plugins_any() == 0 || plugins().in_event || event == PORT_SCRIPTS_BUTTON_PRESSED) { // (that one is for scripts alone)
+    if (port_plugins_any() == 0 || plugins().in_event || event >= PORT_SCRIPTS_BUTTON_PRESSED) { // (from that one on they are for scripts alone)
         return now;
     }
     Call call{static_cast<ZtEvent>(event), {args, args + count}, port_scripts_changed_argument(event), now};

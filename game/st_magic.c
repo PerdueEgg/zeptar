@@ -20,6 +20,7 @@
 #include <port/magic.h>
 #include <port/magic_hooks.h>
 #include "st_magic.h"
+#include "st_shots.h"
 
 /* The running game's, so a part of its state (st_magic_state) */
 static struct {
@@ -44,6 +45,11 @@ int st_magic_came_of(const StEffect *e) {
 
 void st_magic_set_came_of(const StEffect *e, int number) {
     magic.came_of[e - effects.slots] = (u16)number;
+    st_shots_effect_made(e);
+}
+
+void st_magic_spawns_for(const StEffect *e) {
+    magic.running = e != NULL ? magic.came_of[e - effects.slots] : 0;
 }
 
 int st_magic_of_effect(const StEffect *e) {
@@ -70,10 +76,12 @@ void port_hook_magic_shot(int kind, int hand) {
     const int number = st_magic_in_hand(hand);
 
     magic.shooting = port_magic_is_new(number) && port_magic_like(number) == kind ? (u16)number : 0;
+    st_shots_firing(kind);
 }
 
 void port_hook_magic_shot_fired(void) {
     magic.shooting = 0;
+    st_shots_fired();
 }
 
 void port_hook_effect_spawned(StEffect *e) {

@@ -10,6 +10,9 @@
 int st_magic_came_of(const StEffect *e);
 void st_magic_set_came_of(const StEffect *e, int number);
 
+/* Effects made from now on come of what this one does; NULL: of nothing again */
+void st_magic_spawns_for(const StEffect *e);
+
 /* (port_overlay_state) */
 void st_magic_state(PortStateIo *io);
 

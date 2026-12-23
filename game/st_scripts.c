@@ -45,6 +45,8 @@
 #include <port/script_hooks.h>
 #include <port/scripts.h>
 
+#include "st_shots.h"
+
 #define CREATURES CREATURE_ROOM
 #define LIVES (1 << 24) /* (a handle fits an int) */
 #define OBJECTS OBJECT_ROOM
@@ -57,6 +59,10 @@
 #define TURN 4096
 #define TICKS_A_SECOND 20.0
 #define MOST_PUSH_M_S 30.0
+#define MOST_SHOT_M_S 40.0
+#define MOST_SHOT_SIZE 700 /* percent */
+#define MOST_SHOT_TIME_MS 60000
+#define MS_A_TICK 50
 #define MOST_PACE_ASKED 400 /* more than PORT_PACE_MOST is that */
 #define LONGEST_SHOT_S 600.0
 #define SCRIPT_DONE 255     /* Creature.script_state: no script runs */
@@ -174,7 +180,7 @@ static void compare_creatures(void) {
 
 int st_scripts_frame(void) {
     unsigned int since = port_vblank_count - told_vblank;
-    int i, page, choice;
+    int i, page, choice, shot;
 
     if (port_scripts_take_game()) {
         for (i = 0; i < CREATURES; i++) {
@@ -208,6 +214,9 @@ int st_scripts_frame(void) {
     }
     while (port_mod_pages_take_answer(&page, &choice)) {
         tell(PORT_SCRIPTS_PAGE_ANSWERED, page, choice, 0, 2, 0);
+    }
+    while ((shot = st_shots_take_new()) != 0) {
+        tell(PORT_SCRIPTS_SHOT_FIRED, shot, st_magic_of_effect(st_shot_effect(shot)), 0, 2, 0);
     }
     tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
     st_mod_menu_run();
@@ -388,6 +397,13 @@ static int take_place(const Value *args, int count, int n, VECTOR *out) {
     return 1;
 }
 
+/* A speed in metres a second as units a tick */
+static int speed_a_tick(double metres_a_second, double most) {
+    double kept = metres_a_second > most ? most : metres_a_second < -most ? -most : metres_a_second;
+
+    return kept == kept ? (int)(kept * UNITS_A_METRE / TICKS_A_SECOND) : 0; /* (not a number: none) */
+}
+
 static Creature *take_creature(const Value *args, int count) {
     PortScriptsInt handle;
     int place;
@@ -478,6 +494,160 @@ static const char *hide_picture(const Value *args, int count, Value *result) {
         return "it takes a mod and a name";
     }
     port_screen_picture_remove(args[0].text, args[1].text);
+    return NULL;
+}
+
+/* ---- The shots of the player's magic (st_shots.h) ---- */
+
+static const char *const kNoShot = "that shot is gone";
+
+static StEffect *take_shot(const Value *args, int count) {
+    PortScriptsInt shot;
+
+    return take_int(args, count, 0, 1, 0x7fffffff, &shot) ? st_shot_effect((int)shot) : NULL;
+}
+
+/* argument 1 */
+static int take_shot_velocity(const Value *args, int count, SVECTOR *out) {
+    if (count < 2 || args[1].type != PORT_SCRIPTS_VECTOR) {
+        return 0;
+    }
+    out->vx = (short)speed_a_tick(args[1].vector[0], MOST_SHOT_M_S);
+    out->vy = (short)speed_a_tick(-args[1].vector[1], MOST_SHOT_M_S);
+    out->vz = (short)speed_a_tick(-args[1].vector[2], MOST_SHOT_M_S);
+    out->pad = 0;
+    return 1;
+}
+
+static const char *shot_is_flying(const Value *args, int count, Value *result) {
+    give_bool(result, take_shot(args, count) != NULL);
+    return NULL;
+}
+
+static const char *shot_position(const Value *args, int count, Value *result) {
+    const StEffect *e = take_shot(args, count);
+
+    if (e == NULL) {
+        return kNoShot;
+    }
+    give_place(result, e->position.vx, e->position.vy, e->position.vz);
+    return NULL;
+}
+
+static const char *shot_move_to(const Value *args, int count, Value *result) {
+    StEffect *e = take_shot(args, count);
+    VECTOR to;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoShot;
+    }
+    if (!take_place(args, count, 1, &to)) {
+        return "that is no place in the area";
+    }
+    e->position.vx = to.vx;
+    e->position.vy = to.vy;
+    e->position.vz = to.vz;
+    return NULL;
+}
+
+static const char *shot_velocity(const Value *args, int count, Value *result) {
+    const StEffect *e = take_shot(args, count);
+
+    if (e == NULL) {
+        return kNoShot;
+    }
+    give_place(result, e->velocity.vx * (int)TICKS_A_SECOND, e->velocity.vy * (int)TICKS_A_SECOND, e->velocity.vz * (int)TICKS_A_SECOND);
+    return NULL;
+}
+
+static const char *shot_set_velocity(const Value *args, int count, Value *result) {
+    StEffect *e = take_shot(args, count);
+    SVECTOR velocity;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoShot;
+    }
+    if (!take_shot_velocity(args, count, &velocity)) {
+        return "a shot's velocity is a direction with a length";
+    }
+    st_shot_set_velocity(e, &velocity);
+    return NULL;
+}
+
+static const char *shot_size(const Value *args, int count, Value *result) {
+    const StEffect *e = take_shot(args, count);
+
+    if (e == NULL) {
+        return kNoShot;
+    }
+    give_int(result, st_shot_size(e));
+    return NULL;
+}
+
+static const char *shot_set_size(const Value *args, int count, Value *result) {
+    StEffect *e = take_shot(args, count);
+    PortScriptsInt percent;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoShot;
+    }
+    if (!take_int(args, count, 1, 1, MOST_SHOT_SIZE, &percent)) {
+        return "a shot's size is over 0 and up to 7";
+    }
+    st_shot_set_size(e, (int)percent);
+    return NULL;
+}
+
+static const char *shot_time_left_ms(const Value *args, int count, Value *result) {
+    const StEffect *e = take_shot(args, count);
+
+    if (e == NULL) {
+        return kNoShot;
+    }
+    give_int(result, (PortScriptsInt)e->life * MS_A_TICK);
+    return NULL;
+}
+
+static const char *shot_set_time_left_ms(const Value *args, int count, Value *result) {
+    StEffect *e = take_shot(args, count);
+    PortScriptsInt ms;
+
+    (void)result;
+    if (e == NULL) {
+        return kNoShot;
+    }
+    if (!take_int(args, count, 1, 0, MOST_SHOT_TIME_MS, &ms)) {
+        return "a shot's time left is up to 60 seconds";
+    }
+    e->life = (s16)(ms / MS_A_TICK);
+    return NULL;
+}
+
+/* -> the new one, 0: no room */
+static const char *shot_split(const Value *args, int count, Value *result) {
+    const StEffect *e = take_shot(args, count);
+    SVECTOR velocity;
+
+    if (e == NULL) {
+        return kNoShot;
+    }
+    if (!take_shot_velocity(args, count, &velocity)) {
+        return "split takes the new shot's velocity";
+    }
+    give_int(result, st_shot_split(e, &velocity));
+    return NULL;
+}
+
+static const char *shot_end(const Value *args, int count, Value *result) {
+    StEffect *e = take_shot(args, count);
+
+    (void)result;
+    if (e != NULL) {
+        e->flags = ST_EFFECT_FREE;
+    }
     return NULL;
 }
 
@@ -914,19 +1084,12 @@ static const char *player_set_pace(const Value *args, int count, Value *result) 
     return NULL;
 }
 
-/* A speed in metres a second, y up, as units a tick; at most MOST_PUSH_M_S */
-static int speed_a_tick(double metres_a_second) {
-    double kept = metres_a_second > MOST_PUSH_M_S ? MOST_PUSH_M_S : metres_a_second < -MOST_PUSH_M_S ? -MOST_PUSH_M_S : metres_a_second;
-
-    return kept == kept ? (int)(kept * UNITS_A_METRE / TICKS_A_SECOND) : 0; /* (not a number: none) */
-}
-
 static const char *player_push(const Value *args, int count, Value *result) {
     (void)result;
     if (count < 1 || args[0].type != PORT_SCRIPTS_VECTOR) {
         return "push takes a speed";
     }
-    port_player_push(speed_a_tick(args[0].vector[0]), speed_a_tick(args[0].vector[1]), speed_a_tick(-args[0].vector[2]));
+    port_player_push(speed_a_tick(args[0].vector[0], MOST_PUSH_M_S), speed_a_tick(args[0].vector[1], MOST_PUSH_M_S), speed_a_tick(-args[0].vector[2], MOST_PUSH_M_S));
     return NULL;
 }
 
@@ -1649,6 +1812,9 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"player_attribute", player_attribute}, {"player_raise", player_raise},
     {"player_pace", player_pace}, {"player_set_pace", player_set_pace}, {"player_push", player_push}, {"player_on_ground", player_on_ground},
     {"player_moves_as_before", player_moves_as_before},
+    {"shot_is_flying", shot_is_flying}, {"shot_position", shot_position}, {"shot_move_to", shot_move_to}, {"shot_velocity", shot_velocity},
+    {"shot_set_velocity", shot_set_velocity}, {"shot_size", shot_size}, {"shot_set_size", shot_set_size},
+    {"shot_time_left_ms", shot_time_left_ms}, {"shot_set_time_left_ms", shot_set_time_left_ms}, {"shot_split", shot_split}, {"shot_end", shot_end},
     {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
     {"creature_name", creature_name}, {"creature_id", creature_id}, {"creature_type_key", creature_type_key}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
