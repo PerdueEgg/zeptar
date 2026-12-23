@@ -29,7 +29,7 @@ static int columns(int *first, int *last) {
     *first = SCREEN_W;
     *last = -1;
     for (i = 0; i < SCREEN_W * SCREEN_H; i++) {
-        if (rgba[i * 4] != 128) {
+        if (rgba[(size_t)i * 4] != 128) {
             any = 1;
             *first = i % SCREEN_W < *first ? i % SCREEN_W : *first;
             *last = i % SCREEN_W > *last ? i % SCREEN_W : *last;

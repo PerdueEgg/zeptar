@@ -102,7 +102,7 @@ const char *open_tab_at_start;
 // --ui-shot's two (a menu's page, the hint), --automap-shot's three
 // (and --ui-shot saves...@V: the Load or Save screen once the game has opened it)
 // (and --ui-shot game@V: the window's picture with no menu opened, the CRT filter's screenshots)
-enum ShotKind { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES, SHOT_GAME, SHOT_PAGE };
+enum ShotKind : unsigned char { SHOT_MENU, SHOT_HINT, SHOT_MAP_FULL, SHOT_MAP_MINI, SHOT_MAP_TOWER, SHOT_SAVES, SHOT_GAME, SHOT_PAGE };
 struct Shot {
     char tab[32];
     unsigned int vblank;
