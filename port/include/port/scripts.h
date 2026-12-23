@@ -35,6 +35,7 @@ typedef enum {
     PORT_SCRIPTS_CREATURE_USED,    /* (creature, 1: the game's own talk follows, if it has one / 0: not) -> whether it does */
     PORT_SCRIPTS_BUTTON_PRESSED,   /* (button: PortMenuButton) of those a mod's menu holds the game for (port/mod_menu.h) */
     PORT_SCRIPTS_SHOT_FIRED,       /* (shot, its magic) one left the player's hand; game/st_shots.h */
+    PORT_SCRIPTS_GEAR_CHANGED,     /* (slot, what is in it now, what was; -1 nothing) all that is on is told after LOADED; game/st_gear.h */
     PORT_SCRIPTS_EVENTS
 } PortScriptsEvent;
 

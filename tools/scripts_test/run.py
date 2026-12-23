@@ -21,6 +21,22 @@ from picture import mean_colour, write_red
 HERE = Path(__file__).resolve().parent
 WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
 CAST = ["--fx-test", "300:magic:0:0,450:magic:0"]
+WEARER = """extends ZeptarModBehavior
+
+func on_loaded() -> void:
+	await game.wait(2.0)
+	for item: String in ["living_gear/swift_boots", "living_gear/thirsty_lamp", "living_gear/grudge"]:
+		game.give(item)
+		player.equip(item)
+	var mp := player.mp
+	await game.wait(0.2)
+	game.log("test: pace %.1f, a torch %d, burnt %d" % [player.pace, player.ailment(ZeptarPlayer.Ailment.TORCH), mp - player.mp])
+	player.take_off(ZeptarPlayer.Slot.BOOTS)
+	player.take_off(ZeptarPlayer.Slot.AMULET)
+	player.take_off(ZeptarPlayer.Slot.RIGHT_HAND)
+	await game.wait(0.2)
+	game.log("test: pace %.1f, a torch %d, still in hand %s" % [player.pace, player.ailment(ZeptarPlayer.Ailment.TORCH), player.is_wearing("living_gear/grudge")])
+"""
 RELOADED = 'extends ZeptarModBehavior\n\nfunc on_loaded() -> void:\n\tgame.log("test: version two, save %s" % save.x)\n'
 RELOADS = """extends ZeptarModBehavior
 
@@ -164,6 +180,27 @@ class Runs:
         log = self.run("menu", HERE, ["menu"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--kbm-events", str(keys),
                        "--max-vblanks", "960")
         self.look("menu", log, [r"a second menu gets ''", r"pressed up down left right up accept, frames 1", r"goes on true", r"pressed back, frames 1"], [r"\.gd:"])
+
+    def gear(self) -> None:
+        """What a script puts on the player by the equip screen's rules, and what it ails them with; told again after a load"""
+        save = self.work / "gear.stquick"
+        log = self.run("gear", HERE, ["gear"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--quick-save-at", f"1000:{save}", "--max-vblanks", "1020")
+        self.look("gear", log, [r"not carried false", r"on true, wearing true", r"shield 161, moved true", r"two hands, shield -1", r"a suit alone true, then none true",
+                                r"magic without a ring false, with one true", r"poison 2 for 20 s, slowness 1, curse 0", r"it hurt true, 18 s left, slowness is over true",
+                                r"cured true, hurts no more true", r"gear/blade is put on, worn true", r"gear/blade is taken off, worn false",
+                                r"at the end \[.*gear/blade.*\], magic 4", r"left hand 161 for -1", r"left hand -1 for 161"], [r"\.gd:"])
+        again = self.run("gear_loaded", HERE, ["gear"], "--quick-image-only", "--quick-load", str(save), "--max-vblanks", "500")
+        self.look("gear_loaded", again, [r"test: loaded\n(.*\n)*.*gear/blade is put on, worn true", r"gear/band is put on"], [r"\.gd:", r"is taken off"])
+
+    def living_gear(self) -> None:
+        """The example of equipment that does things while it is worn"""
+        mods = self.work / "living_mods"
+        shutil.copytree(HERE.parents[1] / "modding/examples/living_gear", mods / "living_gear")
+        (mods / "wearer").mkdir()
+        (mods / "wearer/mod.json").write_text('{"game": "zeptar", "script": "wearer.gd"}')
+        (mods / "wearer/wearer.gd").write_text(WEARER)
+        log = self.run("living_gear", mods, ["living_gear", "wearer"], "--auto-key-test", "50:flag:14,60:warp:17:319488:260544:256900:1024", "--invincible", "--max-vblanks", "620")
+        self.look("living_gear", log, [r"pace 1\.5, a torch 1, burnt 1", r"pace 1\.0, a torch 0, still in hand true"], [r"\.gd:", r"\[mods\]   "])
 
     def shots(self) -> None:
         """A shot of the player's magic in a script's hands: turned, larger, two of it, ended and faded"""
@@ -551,7 +588,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

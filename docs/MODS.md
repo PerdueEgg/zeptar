@@ -499,6 +499,7 @@ what a shop has, and what a creature does with its time. There is no code in it,
 | `object_used` | `object` | |
 | `item_used` | `item`, `used_up` (false) | |
 | `item_picked_up` | `item` | |
+| `put_on` | `item` | worn, or taken in hand; not told at a load |
 | `key_pressed` | `key` | one of the mod's `keys` |
 
 Of the events that are about using something or a key, only the first whose conditions hold happens: put what someone says later
@@ -524,6 +525,8 @@ under what they say first. Of the others, all happen.
 | `pace` | `percent` (100): how fast the player walks, 200 at most, until the next `pace` or a load |
 | `push` | `ahead`, `up`, metres a second: a dash or, upwards, a leap: 5 up is 0.8 metres high, 7 is 1.4 |
 | `heal`; `raise` | `hp`, `mp`; `attribute` (`"strength"`), `by` |
+| `equip`; `take_off` | `item`, one the player has |
+| `afflict`; `cure` | `ailment`, `seconds` (60), `strength` (1; poison to 3, paralysis and torch to 2); `ailment`: `poison`, `paralysis`, `darkness`, `slowness`, `curse`, or a help: `torch`, `creatures_halted`, `fire_ward`, `poison_ward`, `attack_boost`, `light`, `acid_ward`, `unsealed` (magic in spite of what seals it) |
 | `play` | `file`, `loudness` (100, percent), `position`, `reach` (20 metres): a sound of the mod's own; without a position it is heard everywhere |
 | `play_music` | `file`, `loudness`, `fade` (2, seconds): the mod's own music until the next `play_music`, over areas and saves; without a file, back to what `music` says |
 | `quest`; `journal` | `quest`, `stage`: brings a quest to a stage, once, and says so; nothing: shows what there is to do, and what is done |
@@ -532,7 +535,7 @@ under what they say first. Of the others, all happen.
 | `stop` | the event ends |
 
 **Conditions** (`is`): `marked` (`name`, `at_least` 1), `has` (`item`, `count`), `wears` (`item`), `flag`, `in_area` (`area`), `alive`
-(`creature`), `quest` (`quest`, `stage`: it has come to it; without a stage, it is begun and not over), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `hp_below` (`percent`), `has_mp` (`at_least`), `on_ground`, `chance` (`percent`). Each may
+(`creature`), `quest` (`quest`, `stage`: it has come to it; without a stage, it is begun and not over), `setting` (`setting`, `value`), `attribute` (`attribute`, `at_least`), `ailment` (`ailment`, `at_least` 1), `hp_below` (`percent`), `has_mp` (`at_least`), `on_ground`, `chance` (`percent`). Each may
 say `"not": true`.
 
 **Shops**: `title`, `text`, `pays_with` (266, cunes; any item), `sells` and `buys`: each `item`, `price`, `stock` (for the whole game; as many as
@@ -609,6 +612,29 @@ func on_key_pressed(key: String) -> void:
 - `push` takes the place of what is left of the last one. On the ground it wears off (9 metres a second end after 1.8 metres), in the air it
   does not. Up, 5 is a leap of 0.8 metres and 7 one of 1.4. Walls and roofs stop the player as ever, and who falls far enough dies as ever.
 - `modding/examples/light_feet` has a leap and a dash without code. How it works: `port/include/port/player_moves.h`.
+
+### What the player wears, and what ails them
+
+```gdscript
+extends ZeptarItemBehavior # of an item of equipment ("behaviour" in shared.json)
+
+func on_put_on() -> void:
+	player.pace = 1.5
+
+func on_taken_off() -> void:
+	player.pace = 1.0
+```
+
+- `on_put_on` and `on_taken_off` are told of an item with a behaviour, worn or in hand; what lies in a reserve is not. After a load
+  `on_put_on` is told again, after `on_loaded`. `is_worn` says how it is, for an `on_frame` that does something all the while. What is on and
+  off again within one frame is not told. A mod's own script hears of every item in `on_equipped(slot, item, before)`.
+- `player.equip(item)` puts on something the player has, by the equip screen's rules, or `player.equip(item, slot)`; `player.take_off(slot)`,
+  `player.is_wearing(item)`. `player.hold_magic("my-mod/frost", ZeptarPlayer.Hand.LEFT)` takes any magic there is in a hand with a ring on.
+- `player.afflict(ZeptarPlayer.Ailment.POISON, 20.0, 2)` for 20 seconds at strength 2, `player.cure`, `player.ailment` (its strength, 0
+  none) and `player.ailment_seconds`. The helps are among them: torches, wards, the boost of attacks. The game shows, counts and saves them
+  as its own.
+- `modding/examples/living_gear` has boots that hurry, a lamp that burns magic, and a sword that will not be put down. How it works:
+  `game/st_gear.h`, `game/st_ailments.h`.
 
 ### A mod's own HUD and pages
 

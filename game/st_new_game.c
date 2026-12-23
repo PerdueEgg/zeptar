@@ -18,25 +18,9 @@
 #include <game/world/vis.h>
 #include <port/areas.h>
 #include <port/new_game.h>
+#include "st_gear.h"
 
 #define EYES 1600
-
-/* Where the items of a category go, in the order they are filled (menu_equip_pick_slot's kinds) */
-static const struct {
-    u8 category, slots[2];
-} places[] = {
-    { 0, { EQUIP_SLOT_HELMET, EQUIP_SLOT_HELMET } },
-    { 1, { EQUIP_SLOT_ARMOR, EQUIP_SLOT_ARMOR } },
-    { 10, { EQUIP_SLOT_ARMOR, EQUIP_SLOT_ARMOR } },
-    { 2, { EQUIP_SLOT_GLOVES, EQUIP_SLOT_GLOVES } },
-    { 3, { EQUIP_SLOT_BOOTS, EQUIP_SLOT_BOOTS } },
-    { 4, { EQUIP_SLOT_RIGHT_RING, EQUIP_SLOT_LEFT_RING } },
-    { 5, { EQUIP_SLOT_AMULET, EQUIP_SLOT_AMULET } },
-    { 6, { EQUIP_SLOT_RIGHT_HAND, EQUIP_SLOT_RIGHT_RESERVE } },
-    { 9, { EQUIP_SLOT_RIGHT_HAND, EQUIP_SLOT_RIGHT_RESERVE } },
-    { 7, { EQUIP_SLOT_LEFT_HAND, EQUIP_SLOT_LEFT_RESERVE } },
-    { 8, { EQUIP_SLOT_RIGHT_BRACELET, EQUIP_SLOT_LEFT_BRACELET } },
-};
 
 static void put_player(const PortNewGame *start) {
     const int eye = start->feet[1] - EYES;
@@ -58,17 +42,12 @@ static void put_player(const PortNewGame *start) {
 }
 
 static void wear(int item) {
-    int i, n;
+    const int slot = st_gear_empty_slot(item);
 
-    for (i = 0; ITEM_IS_GEAR(item) && i < ARRAY_COUNT(places); i++) {
-        for (n = 0; vis_table_c.types[item].category == places[i].category && n < 2; n++) {
-            if (viewer.equipment[places[i].slots[n]] == EQUIP_NONE) {
-                viewer.equipment[places[i].slots[n]] = (u16)item;
-                if (places[i].slots[n] == EQUIP_SLOT_GLOVES) {
-                    viewer.equipment[EQUIP_SLOT_GLOVES_MIRROR] = (u16)item;
-                }
-                return;
-            }
+    if (slot != ST_GEAR_ANY_PLACE) {
+        viewer.equipment[slot] = (u16)item;
+        if (slot == EQUIP_SLOT_GLOVES) {
+            viewer.equipment[EQUIP_SLOT_GLOVES_MIRROR] = (u16)item;
         }
     }
 }

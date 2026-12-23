@@ -45,6 +45,8 @@
 #include <port/script_hooks.h>
 #include <port/scripts.h>
 
+#include "st_ailments.h"
+#include "st_gear.h"
 #include "st_shots.h"
 
 #define CREATURES CREATURE_ROOM
@@ -80,6 +82,7 @@ static struct {
     s16 heading;
 } places[CREATURES];
 static int told_area = -1;
+static u16 told_gear[ST_GEAR_PLACES]; /* 0: nothing, else the item and one */
 static unsigned int told_vblank;
 static int invincible;
 static int forced_damage = -1; /* a script's hurt(): what creature_take_damage takes, whatever the creature resists */
@@ -178,6 +181,20 @@ static void compare_creatures(void) {
     }
 }
 
+static void compare_gear(void) {
+    int i;
+
+    for (i = 0; i < ST_GEAR_PLACES; i++) {
+        const int slot = st_gear_slot(i), before = told_gear[i];
+        const u16 now = (u16)(viewer.equipment[slot] + 1); /* (EQUIP_NONE: 0) */
+
+        if (now != before) {
+            told_gear[i] = now;
+            tell(PORT_SCRIPTS_GEAR_CHANGED, slot, now - 1, before - 1, 3, 0);
+        }
+    }
+}
+
 int st_scripts_frame(void) {
     unsigned int since = port_vblank_count - told_vblank;
     int i, page, choice, shot;
@@ -187,6 +204,9 @@ int st_scripts_frame(void) {
             places[i].told = places[i].roams = places[i].turned = 0; /* (the scripts have dropped them) */
         }
         told_area = -1;
+        for (i = 0; i < ST_GEAR_PLACES; i++) {
+            told_gear[i] = 0;
+        }
         since = 0;
         tell(PORT_SCRIPTS_LOADED, 0, 0, 0, 0, 0);
     }
@@ -205,6 +225,7 @@ int st_scripts_frame(void) {
     if (told_area >= 0) {
         compare_creatures();
     }
+    compare_gear();
     for (i = 0; i < port_mods_key_count(); i++) {
         int presses = port_controls_take_presses(port_mods_key(i).action);
 
@@ -220,6 +241,7 @@ int st_scripts_frame(void) {
     }
     tell(PORT_SCRIPTS_FRAME, since, 0, 0, 1, 0);
     st_mod_menu_run();
+    st_gear_run();
     if (warp_asked) {
         warp_asked = 0;
         player_warp(&warp, 0);
@@ -708,6 +730,7 @@ static const char *count_of(const Value *args, int count, Value *result) {
 }
 
 static const char kNoMagic[] = "there is no such magic";
+static const char kNoHand[] = "a hand is 0, the right, or 1";
 
 /* A number, or the name of a mod's */
 static int take_magic(const Value *args, int count, int n, PortScriptsInt *out) {
@@ -756,7 +779,7 @@ static const char *magic_in_hand(const Value *args, int count, Value *result) {
     int magic;
 
     if (!take_int(args, count, 0, 0, 1, &hand)) {
-        return "a hand is 0, the right, or 1";
+        return kNoHand;
     }
     magic = st_magic_in_hand((int)hand);
     give_int(result, magic == EQUIP_NONE ? -1 : magic);
@@ -1118,6 +1141,104 @@ static const char *player_equipment(const Value *args, int count, Value *result)
     }
     item = viewer.equipment[slot];
     give_int(result, item < port_items_limit() ? item : -1);
+    return NULL;
+}
+
+static const char *const kNoPlace = "it is not worn there";
+
+/* an item, a slot, -1: where it goes -> whether it is on: false when the player has none, or it is broken */
+static const char *player_equip(const Value *args, int count, Value *result) {
+    PortScriptsInt item, slot;
+
+    if (!take_item(args, count, 0, &item)) {
+        return kNoItem;
+    }
+    if (!take_int(args, count, 1, ST_GEAR_ANY_PLACE, EQUIP_SLOTS - 1, &slot) ||
+        (slot != ST_GEAR_ANY_PLACE && !st_gear_fits((int)item, (int)slot))) {
+        return kNoPlace;
+    }
+    give_bool(result, st_gear_put_on((int)item, (int)slot));
+    return NULL;
+}
+
+static const char *player_take_off(const Value *args, int count, Value *result) {
+    PortScriptsInt slot;
+    int i;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, EQUIP_SLOTS - 1, &slot)) {
+        return kNoPlace;
+    }
+    for (i = 0; i < ST_GEAR_PLACES; i++) {
+        if (st_gear_slot(i) == slot) {
+            st_gear_take_off((int)slot);
+            return NULL;
+        }
+    }
+    return kNoPlace;
+}
+
+/* a hand, 0 the right one, a magic or -1 -> false when it has no ring on */
+static const char *player_hold_magic(const Value *args, int count, Value *result) {
+    PortScriptsInt hand, magic;
+
+    if (!take_int(args, count, 0, 0, 1, &hand)) {
+        return kNoHand;
+    }
+    if (take_int(args, count, 1, -1, -1, &magic)) {
+        magic = EQUIP_NONE;
+    } else if (!take_magic(args, count, 1, &magic)) {
+        return kNoMagic;
+    }
+    give_bool(result, st_gear_hold_magic((int)hand, (int)magic));
+    return NULL;
+}
+
+static const char *const kNoAilment = "there is no such ailment";
+
+/* an ailment -> its strength, 0 the player does not have it */
+static const char *player_ailment(const Value *args, int count, Value *result) {
+    PortScriptsInt which;
+
+    if (!take_int(args, count, 0, 0, ST_AILMENTS - 1, &which)) {
+        return kNoAilment;
+    }
+    give_int(result, st_ailment_strength((int)which));
+    return NULL;
+}
+
+static const char *player_ailment_left_ms(const Value *args, int count, Value *result) {
+    PortScriptsInt which;
+
+    if (!take_int(args, count, 0, 0, ST_AILMENTS - 1, &which)) {
+        return kNoAilment;
+    }
+    give_int(result, (PortScriptsInt)st_ailment_ticks_left((int)which) * MS_A_TICK);
+    return NULL;
+}
+
+static const char *player_afflict(const Value *args, int count, Value *result) {
+    PortScriptsInt which, ms, strength;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, ST_AILMENTS - 1, &which)) {
+        return kNoAilment;
+    }
+    if (!take_int(args, count, 1, 1, (PortScriptsInt)ST_AILMENT_LONGEST_TICKS * MS_A_TICK, &ms) || !take_int(args, count, 2, 1, 3, &strength)) {
+        return "an ailment lasts up to 3000 seconds, at a strength of 1 to 3";
+    }
+    st_ailment_give((int)which, (int)strength, (int)ms / MS_A_TICK);
+    return NULL;
+}
+
+static const char *player_cure(const Value *args, int count, Value *result) {
+    PortScriptsInt which;
+
+    (void)result;
+    if (!take_int(args, count, 0, 0, ST_AILMENTS - 1, &which)) {
+        return kNoAilment;
+    }
+    st_ailment_cure((int)which);
     return NULL;
 }
 
@@ -1809,6 +1930,8 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"warp", warp_to}, {"leave_game", leave_game}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
+    {"player_equip", player_equip}, {"player_take_off", player_take_off}, {"player_hold_magic", player_hold_magic},
+    {"player_ailment", player_ailment}, {"player_ailment_left_ms", player_ailment_left_ms}, {"player_afflict", player_afflict}, {"player_cure", player_cure},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},
     {"player_pace", player_pace}, {"player_set_pace", player_set_pace}, {"player_push", player_push}, {"player_on_ground", player_on_ground},
     {"player_moves_as_before", player_moves_as_before},

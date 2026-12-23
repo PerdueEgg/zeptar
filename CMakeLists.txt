@@ -468,6 +468,8 @@ add_library(st_sdk STATIC
     game/st_area_room.c
     game/st_mod_menu.c
     game/st_shots.c
+    game/st_gear.c
+    game/st_ailments.c
     game/st_player_moves.c
     game/st_new_areas.c
     game/st_mods.c
