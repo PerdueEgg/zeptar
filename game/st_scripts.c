@@ -58,6 +58,8 @@
 #define LONGEST_FRAME 10     /* vblanks: a longer one had a menu, a talk or a load in it, which is not time in play */
 #define EYES 1600           /* the viewer is this far above its feet */
 #define UNITS_A_METRE 1000.0
+#define NO_MAGIC 255 /* viewer.magic_ids, shot_magic */
+#define MOST_MP 0x7fff
 #define TURN 4096
 #define TICKS_A_SECOND 20.0
 #define MOST_PUSH_M_S 30.0
@@ -85,6 +87,7 @@ static int told_area = -1;
 static u16 told_gear[ST_GEAR_PLACES]; /* 0: nothing, else the item and one */
 static unsigned int told_vblank;
 static int invincible;
+static int is_launching;       /* a script's launch(): magic that costs nothing, and that no script is asked about */
 static int forced_damage = -1; /* a script's hurt(): what creature_take_damage takes, whatever the creature resists */
 static StWarp warp;
 static int warp_asked;
@@ -318,7 +321,7 @@ void port_hook_item_picked_up(int item) {
 }
 
 void port_hook_magic_cast(int magic, int *cost) {
-    int now = (int)tell(PORT_SCRIPTS_MAGIC_CAST, magic, *cost, 0, 2, *cost);
+    int now = is_launching ? 0 : (int)tell(PORT_SCRIPTS_MAGIC_CAST, magic, *cost, 0, 2, *cost);
 
     *cost = now < 0 ? 0 : now > viewer.mp ? viewer.mp : now;
 }
@@ -1209,6 +1212,27 @@ static const char *player_hold_magic(const Value *args, int count, Value *result
     return NULL;
 }
 
+/* a hand: its magic is let go for no MP -> false when it has none, or its last one is still going out */
+static const char *player_launch(const Value *args, int count, Value *result) {
+    const u16 before = viewer.mp;
+    PortScriptsInt hand;
+
+    if (!take_int(args, count, 0, 0, 1, &hand)) {
+        return kNoHand;
+    }
+    if (viewer.magic_ids[hand] == NO_MAGIC || viewer.shot_magic[hand] != NO_MAGIC) {
+        give_bool(result, 0);
+        return NULL;
+    }
+    is_launching = 1;
+    viewer.mp = MOST_MP; /* (the game first looks whether there is enough) */
+    player_cast_magic(viewer.magic_ids[hand], (u8)hand);
+    viewer.mp = before;
+    is_launching = 0;
+    give_bool(result, viewer.shot_magic[hand] != NO_MAGIC);
+    return NULL;
+}
+
 static const char *const kNoAilment = "there is no such ailment";
 
 /* an ailment -> its strength, 0 the player does not have it */
@@ -1633,13 +1657,29 @@ static int take_creature_place(const Value *args, int count, int n, PortScriptsI
     return take_int(args, count, n, 0, CREATURES - 1, out);
 }
 
-/* the area's creature `place` comes into play now, where it belongs, if it is not in play */
+/* It faces the player from there. Its next move finds the block it stands on; till then it is in the player's */
+static void put_at(Creature *e, const VECTOR *at) {
+    roam(place_of(e)); /* (it may be in another region than it belongs to) */
+    e->position = *at;
+    if (viewer.block >= 0) {
+        e->block = (u16)viewer.block;
+        e->region = vis_records[e->block].region;
+    }
+    e->rotation.vy = (short)((ratan2(at->vz - viewer.position.vz, at->vx - viewer.position.vx) - TURN / 4) & (TURN - 1));
+    e->target_heading = e->rotation.vy;
+}
+
+/* (creature[, place]) the area's creature comes into play now, there or where it belongs, if it is not in play */
 static const char *spawn(const Value *args, int count, Value *result) {
     PortScriptsInt place;
     Creature *e;
+    VECTOR at;
 
     if (!take_creature_place(args, count, 0, &place)) {
         return "there is no such creature in this area";
+    }
+    if (count > 1 && !take_place(args, count, 1, &at)) {
+        return "a creature is brought to a place in the area";
     }
     e = &vis_table_a.entries[place];
     if (e->spawn_chance == 0xff || in_play(e)) {
@@ -1650,6 +1690,9 @@ static const char *spawn(const Value *args, int count, Value *result) {
     vis_table_a.spawn_cost_total += e->spawn_cost;
     creature_copy_type_stats(e);
     creature_spawn(e, &vis_table_a.types[e->type]);
+    if (count > 1) {
+        put_at(e, &at);
+    }
     e->zone = vis_table_a.zone; /* (so that the game does not take it away as one of another zone) */
     e->unk1B = 255;
     e->aggressive = e->range_bits = 0xffff;
@@ -1945,7 +1988,7 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"warp", warp_to}, {"leave_game", leave_game}, {"film", film}, {"end_film", end_film}, {"is_filming", is_filming}, {"spawn", spawn},
     {"player_get", player_get}, {"player_set", player_set}, {"player_hurt", player_hurt},
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
-    {"player_equip", player_equip}, {"player_take_off", player_take_off}, {"player_hold_magic", player_hold_magic},
+    {"player_equip", player_equip}, {"player_take_off", player_take_off}, {"player_hold_magic", player_hold_magic}, {"player_launch", player_launch},
     {"player_ailment", player_ailment}, {"player_ailment_left_ms", player_ailment_left_ms}, {"player_afflict", player_afflict}, {"player_cure", player_cure},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},
     {"player_pace", player_pace}, {"player_set_pace", player_set_pace}, {"player_push", player_push}, {"player_on_ground", player_on_ground},

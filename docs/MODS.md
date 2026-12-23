@@ -169,6 +169,9 @@ and in `maps/000.json`:
   `sounds.bin` (a sound bank as the disc's, the third of a creature's five members).
 - In scripts `creature.id` is `"my-mod/first_spider"`, `creature.type_key` `"my-mod/pale_spider"`, and
   `game.spawn("my-mod/first_spider")` brings one into play, also one that is dead.
+  `game.spawn("my-mod/first_spider", player.position + player.forward() * 4.0)` brings it there, facing the player: a creature that calls
+  for help. It then may walk through all of the area; the next time it comes where it belongs.
+  `modding/examples/restless` has what the player kills rise once more behind them.
 - One whose `spawn_chance` is 100 stands there as the player comes into the area, near the entrance too. Any other comes, as the disc's do,
   only while the player is 4 metres away or more.
 - Some areas have rules of their own for their creatures (in area 17 none is seen until an item is used), which hold for new
@@ -537,7 +540,8 @@ under what they say first. Of the others, all happen.
 | `warp` | `area`, `position`, `heading`; without a position, the start of a mod's area |
 | `sound`; `wait` | `sound`, `volume` (128); `seconds` |
 | `open`, `remove` | `object` |
-| `spawn`, `face_player`, `kill` | `creature` |
+| `spawn` | `creature`, `position`: where it comes, else where it belongs |
+| `face_player`, `kill` | `creature` |
 | `walk` | `creature`, `position`, `seconds` (10: it gives up) |
 | `hurt`; `hurt_player`; `spend_mp` | `creature`, `by`; `by`; `by` |
 | `pace` | `percent` (100): how fast the player walks, 200 at most, until the next `pace` or a load |
@@ -648,6 +652,7 @@ func on_taken_off() -> void:
   off again within one frame is not told. A mod's own script hears of every item in `on_equipped(slot, item, before)`.
 - `player.equip(item)` puts on something the player has, by the equip screen's rules, or `player.equip(item, slot)`; `player.take_off(slot)`,
   `player.is_wearing(item)`. `player.hold_magic("my-mod/frost", ZeptarPlayer.Hand.LEFT)` takes any magic there is in a hand with a ring on.
+  `player.launch(ZeptarPlayer.Hand.LEFT)` lets go what that hand holds for no MP: a sword that throws fire, an amulet that answers a blow.
 - `player.afflict(ZeptarPlayer.Ailment.POISON, 20.0, 2)` for 20 seconds at strength 2, `player.cure`, `player.ailment` (its strength, 0
   none) and `player.ailment_seconds`. The helps are among them: torches, wards, the boost of attacks. The game shows, counts and saves them
   as its own.

@@ -39,6 +39,21 @@ func on_loaded() -> void:
 	await game.wait(0.2)
 	game.log("test: pace %.1f, a torch %d, still in hand %s" % [player.pace, player.ailment(ZeptarPlayer.Ailment.TORCH), player.is_wearing("living_gear/grudge")])
 """
+KILLER = """extends ZeptarModBehavior
+
+func on_area_entered(area: int) -> void:
+	if area == 17:
+		await game.wait(1.0)
+		game.spawn(5)
+		await game.wait(16.0)
+		game.log("test: over")
+
+func on_creature_spawned(creature: ZeptarCreature) -> void:
+	if creature.place == 5:
+		game.log("test: it came")
+		await game.wait(1.0)
+		creature.kill()
+"""
 RELOADED = 'extends ZeptarModBehavior\n\nfunc on_loaded() -> void:\n\tgame.log("test: version two, save %s" % save.x)\n'
 RELOADS = """extends ZeptarModBehavior
 
@@ -136,6 +151,22 @@ class Runs:
         """A creature sent away from the player and then at the player with walk_to, run_to_player and attack"""
         log = self.run("orders", HERE, ["orders"], "--auto-key-test", WARP, "--max-vblanks", "1000", "--invincible")
         self.look("orders", log, [r"test: it walks true, runs true, stands true", r"test: went there", r"test: came to the player", r"test: attacks true"], [r"\[mods\]   "])
+
+    def called(self) -> None:
+        """A creature brought before the player, alive and after its death; and magic let go for no MP"""
+        log = self.run("called", HERE, ["called"], "--auto-key-test", WARP, "--max-vblanks", "1100", "--invincible")
+        self.look("called", log, [r"launched without false, with true, at once again false, mp 0", r"a shot of 1", r"a creature is brought to a place", r"called true, again false",
+                                  r"it is [0-2]\.\d m from there", r"called back true", r"came 2 times"], [r"a cast is told"])
+
+    def restless(self) -> None:
+        """The example of creatures called in: one is killed twice, and rises once"""
+        mods = self.work / "restless_mods"
+        shutil.copytree(HERE.parents[1] / "modding/examples/restless", mods / "restless")
+        (mods / "killer").mkdir()
+        (mods / "killer/mod.json").write_text('{"game": "zeptar", "script": "killer.gd"}')
+        (mods / "killer/killer.gd").write_text(KILLER)
+        log = self.run("restless", mods, ["restless", "killer"], "--auto-key-test", WARP, "--max-vblanks", "1500", "--invincible")
+        self.look("restless", log, [r"test: it came\n(.*\n)*.*test: it came\n(.*\n)*.*test: over"], [r"\.gd:", r"\[mods\]   ", r"(test: it came\n(.*\n)*.*){3}"])
 
     def moves(self) -> None:
         """The player's pace, a push and leaps, one of them as fast as may be under a roof"""
@@ -609,7 +640,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.called, runs.restless, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0
