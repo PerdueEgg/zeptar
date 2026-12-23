@@ -57,8 +57,12 @@ cmake -G Ninja -S . -B out/windows-cross -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMA
   -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$LM/bin/x86_64-w64-mingw32-clang \
   -DCMAKE_CXX_COMPILER=$LM/bin/x86_64-w64-mingw32-clang++ -DCMAKE_RC_COMPILER=$LM/bin/x86_64-w64-mingw32-windres \
   -DCMAKE_FIND_ROOT_PATH=$LM/x86_64-w64-mingw32 -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY -DVulkanHeaders_DIR=<Vulkan-Headers' own folder>/share/cmake/VulkanHeaders \
   -DSDL3_DIR=<SDL's MinGW package>/x86_64-w64-mingw32/lib/cmake/SDL3
 ```
+
+Vulkan-Headers is installed in a folder of its own for this: from `/usr`, Linux's own headers would come with it. Without
+`VulkanHeaders_DIR` the program is built with OpenGL only.
 
 Wine runs the result, and `tools/scripts_test/run.py` with a small script that starts it.
 
