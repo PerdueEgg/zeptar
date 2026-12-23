@@ -56,7 +56,7 @@ class Runs:
 
     def run(self, name: str, mods: Path | str, on: list[str], *options: str, chosen: dict | None = None, ends_with: int = 2) -> str:
         data = self.work / name
-        data.mkdir(parents=True)
+        data.mkdir(parents=True, exist_ok=True)
         (data / "mods.json").write_text(json.dumps(chosen or {mod: {"on": True} for mod in on}))
         done = subprocess.run(
             [self.program, "--disc", self.disc, "--headless", "--no-audio", "--start", "st", "--mods", mods, *options],
@@ -280,6 +280,33 @@ class Runs:
         self.look("areas_off", log, [r"it goes on at", r"report: vblank \d+ area 0 "])
         load[2] = str(again)
         self.look("areas_on_again", self.run("areas_on_again", mods, ["areas"], *load, "--teleport", "300:areas/first:1", chosen=alone), [back])
+        # continued from the title, without the exact state: there the game chooses the area's light before it loads any of it
+        keys = self.work / "areas_title.txt"
+        keys.write_text("".join(f"{at} key down {key}\n{at + 4} key up {key}\n" for at, key in
+                                ((300, "E"), (340, "Down"), (400, "E"), (460, "Return"), (520, "Return"))))
+        slot = self.work / "areas_title/saves/slot01/quick/q0.stquick"
+        slot.parent.mkdir(parents=True)
+        shutil.copy(save, slot)
+        self.look("areas_title", self.run("areas_title", mods, ["areas"], "--start", "title", "--menu-pause-headless", "--saves", "--kbm-events", str(keys),
+                                          "--max-vblanks", "1500", chosen=alone), [r"the title's choice is loaded", back])
+
+    def beginning(self) -> None:
+        """A new game that begins as a mod's new_game.json has it: in an area of the mod's; as a later mod's when two have one"""
+        mods = self.work / "beginning_mods"
+        shutil.copytree(HERE / "beginning", mods / "beginning")
+        folder = mods / "beginning/areas/first"
+        folder.mkdir(parents=True)
+        (folder / "area.json").write_text(json.dumps({"format": 1, "new_area": {"start": {"position": [316720, 262144, 256900], "heading": 1156}}}))
+        for name, part in (("blocks.bin", 1), ("drawn.bin", 4), ("walked.bin", 5), ("pictures.bin", 6)):
+            (folder / name).write_bytes(disc_files.member(self.disc, "COM/FDAT.T", 170 + part))
+        steps = ["--auto-key-test", "300:report", "--max-vblanks", "350"]
+        self.look("beginning", self.run("beginning", mods, ["beginning"], *steps),
+                  [r"new_game.json: \"items\": there is no nothing", r"test: in beginning/first at \(316\.7, -262\.1, -256\.9\) heading \d+",
+                   r"test: wears beginning/blade, 3, beginning/band, 196, magic beginning/spark, 4 herbs, 50 cunes, 0 swords, 1 blades",
+                   r"test: soul \d+, flags true true false, full true"])
+        shutil.copytree(HERE.parents[1] / "modding/examples/new_beginning", mods / "new_beginning")
+        self.look("beginning_later", self.run("beginning_later", mods, ["beginning"], *steps),
+                  [r"begins as new_beginning has it", r"report: vblank \d+ area 17 viewer 316720 260544 256900 yaw 1156"])
 
     def warps(self) -> None:
         """The example of a new area (modding/examples/new_areas), which has no script: through its warp and back"""
@@ -330,7 +357,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.warps, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

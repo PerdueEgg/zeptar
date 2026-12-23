@@ -41,6 +41,7 @@
 #include "keys.hpp"
 #include "new_areas.hpp"
 #include "new_creatures.hpp"
+#include "new_game.hpp"
 #include "new_items.hpp"
 #include "new_magic.hpp"
 #include "tim_colours.hpp"
@@ -86,6 +87,7 @@ struct Loaded {
         int from_area, from;
     };
     std::vector<CreatureThere> creatures_there;
+    std::optional<NewGame> new_game; // the last mod's that has one
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -701,6 +703,43 @@ void add_areas(const Owners &owners) {
     }
 }
 
+void take_new_game(std::size_t mod) {
+    constexpr std::uintmax_t kMostBytes = 1u << 20;
+    const Mod &from = loaded().mods[mod];
+    const fs::path path = from.folder / "new_game.json";
+    std::error_code error;
+    if (!fs::exists(path, error)) {
+        return;
+    }
+    const auto json = read_file(path, kMostBytes);
+    const std::string &id = from.id;
+    auto [game, problems] = read_new_game(json ? std::string_view(reinterpret_cast<const char *>(json->data()), json->size()) : "",
+                                          {[&id](std::string_view name) {
+                                               const int area = new_areas().number_of(id, name);
+                                               return area >= 0 && port_areas_has(area) != 0 ? area : -1;
+                                           },
+                                           [&id](std::string_view name) { return new_items().number_of(id, name); },
+                                           [&id](std::string_view name) { return new_magic().number_of(id, name); },
+                                           [](int area) -> std::optional<StartPlace> {
+                                               const PortAddedArea *added = port_areas_added(area);
+                                               if (added == nullptr || added->has_start == 0) {
+                                                   return std::nullopt;
+                                               }
+                                               return StartPlace{{added->start[0], added->start[1], added->start[2]}, added->heading};
+                                           }});
+    for (const std::string &problem : problems) {
+        say(mod, "new_game.json: " + problem);
+    }
+    if (!game) {
+        return;
+    }
+    if (loaded().new_game) {
+        port_log("[mods] the game begins as %s has it, not as a mod before it does\n", id.c_str());
+    }
+    loaded().new_game = std::move(game);
+    loaded().new_game->told.items = loaded().new_game->items.data();
+}
+
 // Several mods' changes to one area are all made: the later mod's where they are of the same field
 void apply_lists(std::size_t mod, Owners &owners) {
     const fs::path &folder = loaded().mods[mod].folder;
@@ -1267,6 +1306,8 @@ extern "C" const char *port_mods_usage(void) {
            "  --mod-changes ARCHIVE:MEMBER:FILE:OUT  write FILE as its differences from the disc's, then exit\n";
 }
 
+extern "C" const PortNewGame *port_new_game(void) { return loaded().new_game ? &loaded().new_game->told : nullptr; }
+
 extern "C" void port_mods_open(int headless) {
     Loaded &state = loaded();
     if (state.given == "none" || (state.given.empty() && headless)) {
@@ -1318,6 +1359,11 @@ extern "C" void port_mods_open(int headless) {
     }
     finish_items();
     place_magic();
+    for (std::size_t i = 0; i < state.mods.size(); i++) {
+        if (state.mods[i].standing == Standing::used) {
+            take_new_game(i);
+        }
+    }
     place_pictures(owners);
     // A plugin is somewhere else in memory at each start, and an exact state has what it hooked: only this start's own load
     if (std::ranges::any_of(state.mods, [](const Mod &mod) { return mod.standing == Standing::used && !mod.plugins.empty(); })) {

@@ -317,6 +317,27 @@ An area can also have one of the numbers the disc has none for: 7, 16, 19, 22, 2
 with `"area": 7`, its name is in `"names": {"areas": {"7": "SUNKEN HALL"}}`, and its files are the members `0070` (title), `0071`, `0074`,
 `0075` and `0076` of `files/COM/FDAT.T`. Two mods with the same number are in each other's way, so use a name for a new one.
 
+### The beginning of the game
+
+`new_game.json` says where a new game begins, and as whom. All of it may be left out but `format`; what is not said is as in the
+game. `modding/examples/new_beginning` is an example. Where several mods have one, the last mod's is used.
+
+```json
+{"format": 1,
+ "area": "sunken_hall", "position": [316720, 262144, 256900], "heading": 1156,
+ "attributes": {"strength": 40, "particle": 80},
+ "items": {"moon_blade": 1, "268": 2, "266": 20},
+ "worn": ["moon_blade", 196], "magic": ["frost"],
+ "flags": [14]}
+```
+
+- An area of the mod's that has a `start` needs no `position`. Verdot's Begin Here writes the place under the editor's view.
+- `attributes` are without what is worn: strength, speed, defense, balance, slash, smash, pierce, spirit, focus, harmony, purity,
+  particle, melting and soul, 50 each in the game. The most HP and MP follow from them.
+- With `items` or `worn` the player has those alone, not the game's short sword. Each of `worn` is put where its kind goes; the
+  second weapon or shield is the one in reserve. `magic` is the right hand's, then the left's: the ring there should give it.
+- `flags` are the story flags that are set (`game.flag`).
+
 ### Models
 
 Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature) and writes them to `files`: an

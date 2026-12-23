@@ -49,6 +49,7 @@ void port_areas_keep(const PortKeptArea *area);
 int port_areas_kept(int index, PortKeptArea *out); /* 0: no more */
 void port_new_areas_save_packed(void);  /* (of game/st_items.c's hooks) */
 void port_new_areas_save_unpacked(void);
+void port_new_areas_light(void); /* before a game begins in one of them: the light each has */
 /* The number now of the area that had `number` in the save that was loaded (or in the one whose mods' part is `text`); -1:
  * there is no such area now. The disc's keep theirs. */
 int port_area_from_save(int number);

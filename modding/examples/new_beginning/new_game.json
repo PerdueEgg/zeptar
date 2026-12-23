@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "area": 17,
+  "position": [316720, 262144, 256900],
+  "heading": 1156,
+  "attributes": {"strength": 40, "spirit": 70, "particle": 80},
+  "items": {"266": 20, "268": 2},
+  "worn": [0, 196],
+  "magic": [0],
+  "flags": [14]
+}

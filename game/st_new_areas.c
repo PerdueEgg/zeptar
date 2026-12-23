@@ -12,6 +12,7 @@
 #include <game/area/area_ids.h>
 #include <game/core/data.h>
 #include <game/menu/menu.h>
+#include <game/world/lighting.h>
 #include <game/world/vis.h>
 #include <port/areas.h>
 #include <port/host.h>
@@ -128,10 +129,24 @@ static void leave_missing_area(void) {
     stand_at(has_point ? &viewer.save_point : &start);
 }
 
+/* The game chooses the light of the area it begins in before it loads any of it, and stops for good at one with none */
+void port_new_areas_light(void) {
+    int i;
+
+    for (i = 0; i < port_areas_count(); i++) {
+        const PortAddedArea *added = port_areas_added(port_areas_at(i));
+
+        if (added != NULL) {
+            lighting.area_mode[added->area] = (s16)added->light;
+        }
+    }
+}
+
 void port_new_areas_save_unpacked(void) {
     PortKeptArea kept;
     int i, number;
 
+    port_new_areas_light();
     forget_all();
     for (i = 0; port_areas_kept(i, &kept) != 0; i++) {
         put_back(&kept);
