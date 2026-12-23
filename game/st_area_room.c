@@ -15,7 +15,9 @@
 #include <game/menu/menu.h>
 #include <game/world/vis.h>
 #include <game/world/world_ids.h>
+#include <game/ui/text.h>
 #include <port/area_room.h>
+#include <port/book.h>
 
 #define CREATURES_ADDED (CREATURE_ROOM - PORT_CREATURES_DISC)
 #define OBJECTS_ADDED (OBJECT_ROOM - PORT_OBJECTS_DISC)
@@ -34,6 +36,9 @@ static u8 has_come[CREATURE_ROOM]; /* since the area was loaded */
 static u8 creatures[AREA_ROOM][CREATURES_ADDED];
 static u8 objects[AREA_ROOM][OBJECTS_ADDED];
 static u8 items[AREA_ROOM][ITEMS_ADDED];
+static u8 pages[PORT_BOOK_ROOM]; /* of the creature book */
+
+static int creatures_area; /* the one whose creatures the table has: they are drawn while the next is loaded, too */
 
 int port_creatures_in_file(const void *src) {
     const u32 bytes = ((const u32 *)src)[-1]; /* (a section's length is before it) */
@@ -46,6 +51,7 @@ int port_creatures_in_file(const void *src) {
 void port_hook_creatures_load(void) {
     int i;
 
+    creatures_area = area_state.area;
     for (i = 0; i < CREATURE_ROOM; i++) {
         vis_table_a.entries[i].spawn_chance = 0xff;
         vis_table_a.entries[i].state = CREATURE_STATE_WAITING;
@@ -182,6 +188,8 @@ static u8 *state_of(PortThingKind kind, int area, int number) {
         return number >= PORT_OBJECTS_DISC && number < OBJECT_ROOM ? &objects[area][number - PORT_OBJECTS_DISC] : NULL;
     case PORT_THING_ITEM:
         return number >= PORT_GROUND_ITEMS_DISC && number < GROUND_ITEM_ROOM ? &items[area][number - PORT_GROUND_ITEMS_DISC] : NULL;
+    case PORT_THING_PAGE:
+        return area == 0 && number >= 0 && number < PORT_BOOK_ROOM ? &pages[number] : NULL;
     case PORT_THING_KINDS:
         break;
     }
@@ -236,9 +244,10 @@ void port_hook_area_restored(int area) {
 }
 
 static void keep_all(PortThingKind kind, int first, int end) {
+    const int areas = kind == PORT_THING_PAGE ? 1 : AREA_ROOM;
     int area, number;
 
-    for (area = 0; area < AREA_ROOM; area++) {
+    for (area = 0; area < areas; area++) {
         for (number = first; number < end; number++) {
             const PortKeptThing thing = { kind, area, number, port_thing_state(kind, area, number) };
 
@@ -254,6 +263,7 @@ void port_area_room_save_packed(void) {
     keep_all(PORT_THING_CREATURE, PORT_CREATURES_DISC, CREATURE_ROOM);
     keep_all(PORT_THING_OBJECT, PORT_OBJECTS_DISC, OBJECT_ROOM);
     keep_all(PORT_THING_ITEM, PORT_GROUND_ITEMS_DISC, GROUND_ITEM_ROOM);
+    keep_all(PORT_THING_PAGE, 0, PORT_BOOK_ROOM);
 }
 
 void port_area_room_save_unpacked(void) {
@@ -263,6 +273,7 @@ void port_area_room_save_unpacked(void) {
     memset(creatures, 0, sizeof creatures);
     memset(objects, 0, sizeof objects);
     memset(items, 0, sizeof items);
+    memset(pages, 0, sizeof pages);
     for (i = 0; port_things_kept(i, &thing) != 0; i++) {
         u8 *state = state_of(thing.kind, thing.area, thing.number);
 
@@ -273,5 +284,52 @@ void port_area_room_save_unpacked(void) {
         if (thing.kind == PORT_THING_CREATURE) {
             game_progress.area_kills[thing.area]++; /* (as save_unpack_data counts the disc's) */
         }
+    }
+}
+
+/* ---- The creature book's pages of the mods' kinds (port/book.h) ---- */
+
+int port_book_meet(int type, int kind) {
+    const int page = port_book_page_of(creatures_area, type);
+
+    if (page < 0 || page >= PORT_BOOK_ROOM) {
+        return kind;
+    }
+    pages[page] = PORT_THING_GONE;
+    return PORT_BOOK_NO_KIND;
+}
+
+const PortBookPage *port_book_page_of_kind(int kind) {
+    return kind >= PORT_BOOK_DISC ? port_book_page(kind - PORT_BOOK_DISC) : NULL;
+}
+
+void port_hook_book_listed(unsigned short *kinds, short *count) {
+    int page;
+
+    for (page = 0; page < port_book_pages() && page < PORT_BOOK_ROOM; page++) {
+        if (pages[page] != 0) {
+            kinds[(*count)++] = (u16)(PORT_BOOK_DISC + page);
+        }
+    }
+}
+
+/* The lines where the picture of the disc's text has them (menu_creature_book_draw_entry's `pos`), further apart than ui_draw_text's */
+void port_hook_book_text(int kind, void *colour) {
+    enum { LEFT = 34, TOP = 155, LINE = 12, LETTERS = 32, NEW_LINE = 0, END = 0xffff };
+    const PortBookPage *page = port_book_page_of_kind(kind);
+    const u16 *from = page != NULL ? page->text : NULL;
+    u16 line[LETTERS + 1];
+    int y = TOP;
+
+    while (from != NULL) {
+        int count = 0;
+
+        while (*from != NEW_LINE && *from != END && count < LETTERS) {
+            line[count++] = *from++;
+        }
+        line[count] = END;
+        ui_draw_text(line, LEFT, y, colour);
+        y += LINE;
+        from = *from == NEW_LINE ? from + 2 : NULL; /* (a code the game passes over follows it) */
     }
 }

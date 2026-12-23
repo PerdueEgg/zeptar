@@ -2,6 +2,7 @@
 #include <port/mods.h>
 
 #include <port/areas.h>
+#include <port/book.h>
 #include <port/controls.h>
 #include <port/disc_files.h>
 #include <port/host.h>
@@ -21,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,6 +42,7 @@
 #include "added_textures.hpp"
 #include "held_weapon.hpp"
 #include "archive.hpp"
+#include "book_pages.hpp"
 #include "delta.hpp"
 #include "message_table.hpp"
 #include "mod_list.hpp"
@@ -94,6 +97,13 @@ struct Loaded {
         int from_area, from;
     };
     std::vector<CreatureThere> creatures_there;
+    // Of the creature book, by its number (port/include/port/book.h)
+    struct BookPlace {
+        std::string key; // of the kind of creature
+        std::vector<std::uint16_t> name, text;
+        PortBookPage told{}; // (points into the others)
+    };
+    std::vector<BookPlace> pages;
     // The areas whose blocks the mods change: as they were, and which are of other maps, with the mod whose they are
     struct Reshaped {
         std::vector<std::uint8_t> before;
@@ -1300,6 +1310,124 @@ void place_new_creatures(AddedTextures &textures) {
     }
 }
 
+// ---- Their pages in the creature book ---------------------------------------------------------------------------------
+
+constexpr const char *kBookArchive = "COM/CRT.T";
+constexpr int kBookFigures = 400, kBookPageAfter = 200; // (its members: the figures of all; a page's, after that of its cell)
+
+std::vector<std::uint8_t> book_member(int member) {
+    std::size_t size = 0;
+    const std::unique_ptr<unsigned char, Freed> bytes(port_disc_read_member(kBookArchive, member, &size));
+    return {bytes.get(), bytes.get() + size};
+}
+
+// The disc's page that a kind of an area has, -1 none
+int book_kind_of(int area, int type) {
+    const auto &types = *port::area::find_list(kCreatureTypes);
+    const auto from = open_area(port_disc_read_original, area);
+    const auto kind = from ? from->get(types, type, *port::area::find_field(types, "kind")) : PORT_BOOK_NO_KIND;
+    return kind >= 0 && kind < PORT_BOOK_DISC ? static_cast<int>(kind) : -1;
+}
+
+BookFigures book_figures(int kind) {
+    BookFigures out{};
+    const auto all = book_member(kBookFigures);
+    const std::size_t at = static_cast<std::size_t>(std::max(kind, 0)) * sizeof(out);
+    if (kind >= 0 && at + sizeof(out) <= all.size()) {
+        std::memcpy(out.data(), all.data() + at, sizeof(out));
+    }
+    return out;
+}
+
+// book.png of the kind's folder, or of the one it is a copy of; none: `problem`, "" there is no such file
+std::optional<verdot::Picture> book_picture(const NewCreature &kind, std::string &problem) {
+    for (const fs::path &folder : kind.folders) {
+        if (const auto file = read_file(folder / "book.png", verdot::kMostPictureBytes)) {
+            return verdot::read_png(std::as_bytes(std::span(*file)), problem);
+        }
+    }
+    return std::nullopt;
+}
+
+// Its two members, the one after the other; what is wrong, "" nothing
+std::string put_book_pictures(const NewCreature &kind, int like, bool has_text, PortBookPage &out) {
+    std::string problem;
+    const auto picture = book_picture(kind, problem);
+    if (!problem.empty()) {
+        return "book.png: " + problem;
+    }
+    std::vector<std::uint8_t> cell, page;
+    if (picture || like < 0) {
+        const verdot::Picture shown = picture.value_or(verdot::Picture{1, 1, {0, 0, 0, 0xff}});
+        cell = book_cell(verdot::in_15_bits(verdot::resized(shown, kBookCellWidth, kBookCellHeight)));
+        page = book_pictures(verdot::in_15_bits(verdot::resized(shown, kBookPictureWidth, kBookPictureHeight)));
+    } else {
+        cell = book_member(like);
+        page = book_member(like + kBookPageAfter);
+        page = has_text ? without_text(std::move(page)) : page;
+    }
+    out.cell = std::max(port_disc_member_count(kBookArchive), kBookFigures + 1);
+    out.page = out.cell + 1;
+    problem = make_room(kBookArchive, out.cell);
+    problem = problem.empty() ? put_on_disc(kBookArchive, out.cell, cell, true) : problem;
+    return problem.empty() ? put_on_disc(kBookArchive, out.page, page, true) : problem;
+}
+
+// A text in the font of the book; empty: none, or it cannot be shown, which is said
+std::vector<std::uint16_t> book_text(const std::string &key, std::size_t longest, const std::string &text) {
+    std::string problem;
+    NameTable font = name_tables("creatures").front();
+    font.longest = longest;
+    auto codes = text.empty() ? std::vector<std::uint16_t>() : text_codes(font, text, problem);
+    if (!problem.empty()) {
+        port_log("[mods]   the creature book has not all of %s: %s\n", key.c_str(), problem.c_str());
+    }
+    return codes;
+}
+
+void add_book_page(const NewCreature &kind, int from_area, int from) {
+    constexpr std::size_t kLongestName = 24, kLongestLine = 25, kMostLines = 6;
+    const int like = book_kind_of(from_area, from);
+    const auto [read, problems] = read_book_page(kind.record, book_figures(like));
+    for (const std::string &problem : problems) {
+        port_log("[mods]   the creature %s: %s\n", kind.key.c_str(), problem.c_str());
+    }
+    if (!read || loaded().pages.size() >= PORT_BOOK_ROOM) {
+        return;
+    }
+    if (std::ranges::count(read->text, '\n') >= static_cast<std::ptrdiff_t>(kMostLines)) {
+        port_log("[mods]   the creature %s: a page of the book has room for %zu lines\n", kind.key.c_str(), kMostLines);
+    }
+    Loaded::BookPlace page{kind.key, book_text(kind.key, kLongestName, kind.name), book_text(kind.key, kLongestLine, read->text), {}};
+    if (page.name.empty()) {
+        page.name = book_text(kind.key, kLongestName, "UNKNOWN");
+    }
+    std::ranges::copy(read->figures, page.told.figures);
+    const std::string problem = put_book_pictures(kind, like, !page.text.empty(), page.told);
+    if (!problem.empty()) {
+        port_log("[mods]   the creature %s has no page in the book: %s\n", kind.key.c_str(), problem.c_str());
+        return;
+    }
+    const auto slash = kind.key.find('/');
+    name_thing(PORT_THING_PAGE, 0, static_cast<int>(loaded().pages.size()), kind.key.substr(0, slash), kind.key.substr(slash + 1));
+    loaded().pages.push_back(std::move(page));
+}
+
+// Of the kinds that some area has
+void make_book_pages() {
+    std::set<std::string> done;
+    for (const auto &[key, area, number, from_area, from] : loaded().creatures_there) {
+        const NewCreature *kind = loaded().creatures.find("", key);
+        if (kind != nullptr && done.insert(key).second) {
+            add_book_page(*kind, from_area, from);
+        }
+    }
+    for (Loaded::BookPlace &page : loaded().pages) { // (they stay where they are from here on)
+        page.told.name = page.name.data();
+        page.told.text = page.text.empty() ? nullptr : page.text.data();
+    }
+}
+
 // ---- Areas whose map is changed -------------------------------------------------------------------------------------
 
 // A map parts are taken from
@@ -1413,6 +1541,7 @@ void place_pictures(const Owners &owners) {
     }
     place_weapons(textures);
     place_new_creatures(textures);
+    make_book_pages();
     place_disc_items(textures, owners);
     if (std::ranges::any_of(textures.memory(), [](std::uint16_t pixel) { return pixel != 0; })) {
         loaded().textures.assign(textures.memory().begin(), textures.memory().end());
@@ -1637,6 +1766,19 @@ extern "C" const char *port_creature_type_key(int area, int type) {
     const auto &all = loaded().creatures_there;
     const auto found = std::ranges::find_if(all, [&](const Loaded::CreatureThere &one) { return one.area == area && one.number == type; });
     return found != all.end() ? found->key.c_str() : "";
+}
+
+extern "C" int port_book_pages(void) { return static_cast<int>(loaded().pages.size()); }
+
+extern "C" const PortBookPage *port_book_page(int page) {
+    return page >= 0 && page < port_book_pages() ? &loaded().pages[static_cast<std::size_t>(page)].told : nullptr;
+}
+
+extern "C" int port_book_page_of(int area, int type) {
+    const auto &all = loaded().pages;
+    const char *key = all.empty() ? "" : port_creature_type_key(area, type);
+    const auto found = key[0] != 0 ? std::ranges::find(all, key, &Loaded::BookPlace::key) : all.end();
+    return found != all.end() ? static_cast<int>(found - all.begin()) : -1;
 }
 
 extern "C" const char *port_creature_type_name(int area, int type) {

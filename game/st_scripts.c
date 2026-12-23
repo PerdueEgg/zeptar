@@ -886,6 +886,21 @@ static const char *flag(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* (kind: a number of the disc's creature book, or "my-mod/stone_maid") the book has its page */
+static const char *kind_is_met(const Value *args, int count, Value *result) {
+    PortScriptsInt kind;
+
+    if (take_int(args, count, 0, 0, PORT_BOOK_DISC - 1, &kind)) {
+        give_bool(result, (game_progress.creature_kind_bits[0][kind / 32] >> (kind % 32) & 1) != 0);
+        return NULL;
+    }
+    if (count != 1 || args[0].type != PORT_SCRIPTS_TEXT || port_thing_number(PORT_THING_PAGE, 0, args[0].text) < 0) {
+        return "the creature book has no such page";
+    }
+    give_bool(result, port_thing_state(PORT_THING_PAGE, 0, port_thing_number(PORT_THING_PAGE, 0, args[0].text)) != 0);
+    return NULL;
+}
+
 static const char *set_flag(const Value *args, int count, Value *result) {
     PortScriptsInt number;
 
@@ -1939,7 +1954,7 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"shot_set_velocity", shot_set_velocity}, {"shot_size", shot_size}, {"shot_set_size", shot_set_size},
     {"shot_time_left_ms", shot_time_left_ms}, {"shot_set_time_left_ms", shot_set_time_left_ms}, {"shot_split", shot_split}, {"shot_end", shot_end},
     {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
-    {"creature_name", creature_name}, {"creature_id", creature_id}, {"creature_type_key", creature_type_key}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
+    {"creature_name", creature_name}, {"creature_id", creature_id}, {"creature_type_key", creature_type_key}, {"kind_is_met", kind_is_met}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
     {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_find_action", creature_find_action},
     {"creature_roam", creature_roam}, {"creature_drop", creature_drop},

@@ -174,6 +174,9 @@ void st_stats_read(PortStatsGame *out) {
             focus_id < 151) {
         out->book_hp = MENU_SCRATCH->state.book.entries[focus_id].hp;
     }
+    if (out->screen == PORT_FOCUS_BOOK_ENTRY && port_book_page_of_kind(focus_id) != NULL) {
+        out->book_hp = ((const CreatureBookEntry *)port_book_page_of_kind(focus_id)->figures)->hp;
+    }
     for (i = 0; i < 21; i++) {
         out->equipment[i] = viewer.equipment[i];
     }

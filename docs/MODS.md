@@ -163,7 +163,8 @@ and in `maps/000.json`:
   (`"other-mod/pale_spider"`). It has that one's model, textures, sounds and what it can do.
 - The name stands wherever a creature's `type` can. A disc's creature can be made one: `"changed": {"creatures": {"5": {"type":
   "pale_spider"}}}`.
-- `name` is what scripts read (`creature.name`). The creature book goes by the field `kind`, and shows the one it is a copy of.
+- `name` is what scripts read (`creature.name`). The creature book goes by the field `kind`, and shows the one it is a copy of, unless
+  the new kind has a page of its own (A page in the creature book, below).
 - Its own files are in `creatures/pale_spider/`, each of which may be missing: `model.bin`, `model.tim` (Models, below) and
   `sounds.bin` (a sound bank as the disc's, the third of a creature's five members).
 - In scripts `creature.id` is `"my-mod/first_spider"`, `creature.type_key` `"my-mod/pale_spider"`, and
@@ -173,6 +174,23 @@ and in `maps/000.json`:
 - Some areas have rules of their own for their creatures (in area 17 none is seen until an item is used), which hold for new
   ones as well; and some kinds have an order that is code of the area they are from, which does nothing elsewhere.
 - Sounds: the game has room for those of four kinds at a time, so more kinds near each other load them again and again.
+
+#### A page in the creature book
+
+```json
+"pale_spider": {"copy_of": 0, "from_area": 1, "name": "Pale Spider", "max_hp": 40,
+                "book": {"text": "IT LEFT THE DARK SO LONG\nAGO THAT IT HAS FORGOTTEN\nTHE COLOUR OF ITS KIN.", "weight_kg": 4}}
+```
+
+- A kind with a `"book"`, even an empty one, has a page after the disc's 151 once the player has seen one. The kind it is a copy of is then
+  not marked as seen. There is room for 256 such kinds. A save keeps the pages by name.
+- What it does not say is its like's: `text` (6 lines of 25 letters, in the menus' letters), `type` (`demon king`, `demon`, `bug`, `gel`,
+  `plant`, `battle demon`, `earth elemental`, `fire elemental`, `undead`, `water elemental`, `beast`, `shadow`, `high demon`,
+  `unknown`), `hp` (or else its `max_hp`), `soul_points`, `height_mm`, `weight_kg`, `weapon_attack`, `magic_attack`, `weapon_defense`,
+  `magic_defense`, `abilities` (three at most of `laugh`, `scream`, `hurl rock`, `mp drain`, `warp`, `curse`, `darkness`, `drain`) and
+  `attributes` (14 numbers up to 99, as the page lists them). They are what the book says; they change nothing about the creature.
+- `creatures/pale_spider/book.png` is its picture, best a square one. A kind that is a copy of a new one has that one's page and picture.
+- In scripts `game.has_met("my-mod/pale_spider")`, and with a number the same of the disc's.
 
 ### Free numbers and names
 

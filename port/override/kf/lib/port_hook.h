@@ -6,6 +6,7 @@
  * void_hall_loaded/back, use_item_listed, creature_model_wait) and
  * port/include/port/script_hooks.h (the mods': player_hurt, creature_*, item_used, item_picked_up, magic_cast),
  * port/include/port/area_room.h (creatures_load, objects_load, ground_items_load, creature_bank*, area_kept, area_restored),
+ * port/include/port/book.h (book_listed, book_text),
  * port/include/port/item_hooks.h (archive_opened, use_item_picture, save_packed, save_unpacked),
  * port/include/port/magic_hooks.h (magic_loaded, magic_shot*, effect_spawned, effects_ran, magic_listed, magic_grid, magic_words),
  * port/include/port/new_game.h (start_given),
@@ -25,6 +26,7 @@
 #define KF_PORT_HOOK_H
 
 #include <port/area_room.h>
+#include <port/book.h>
 #include <port/controls.h>
 #include <port/gameplay.h>
 #include <port/item_hooks.h>

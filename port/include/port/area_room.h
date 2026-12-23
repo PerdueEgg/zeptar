@@ -33,9 +33,9 @@ int port_objects_in_file(const void *src); /* (objects_load) */
 
 /* ---- What a save keeps of the things mods add (game/st_area_room.c gives it and takes it back) ---- */
 
-typedef enum { PORT_THING_CREATURE, PORT_THING_OBJECT, PORT_THING_ITEM, PORT_THING_KINDS } PortThingKind;
+typedef enum { PORT_THING_CREATURE, PORT_THING_OBJECT, PORT_THING_ITEM, PORT_THING_PAGE, PORT_THING_KINDS } PortThingKind;
 /* What has become of a thing, bits: a creature is dead, an object taken away, an item picked up (GONE); an object's lock is
- * open, and it stands as it does when it is finished: a door open */
+ * open, and it stands as it does when it is finished: a door open. A page of the creature book (port/book.h; its area is 0) is met (GONE) */
 enum { PORT_THING_GONE = 1, PORT_THING_UNLOCKED = 2, PORT_THING_FINISHED = 4 };
 typedef struct {
     PortThingKind kind;

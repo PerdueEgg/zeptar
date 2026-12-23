@@ -20,6 +20,8 @@ from picture import mean_colour, write_red
 
 HERE = Path(__file__).resolve().parent
 WARP = "50:flag:14,60:warp:17:316720:260544:256900:1156"
+# The menu, CREATURE BOOK, the second in the list and its page
+BOOK_KEYS = ((400, "Tab"), (450, "S"), (490, "S"), (530, "S"), (580, "E"), (700, "D"), (740, "E"))
 CAST = ["--fx-test", "300:magic:0:0,450:magic:0"]
 WEARER = """extends ZeptarModBehavior
 
@@ -408,14 +410,33 @@ class Runs:
             {"copy_of": 0, "position": [316720 + 300 * i, 262144, 261200]} for i in range(3)]}}))
         alone = {"creatures": {"on": True}, "before": {"on": False}}
         both, friend = "creatures/guard (creatures/maid, %d)", "creatures/friend (creatures/tall_maid, %d)"
+        met = r"test: met the maid %s, the tall one %s, of the disc's \[30\]"  # (30 lives there; the kinds they are copies of are not met)
         here = lambda *who: re.escape("test: here are [" + ", ".join(f'"{one}"' for one in who) + "]")
         log = self.run("creatures", mods, ["creatures"], "--auto-key-test", WARP + ",1500:warp:17:316720:260544:256900:1156", "--teleport", "900:1:1",
                        "--quick-save-at", f"1850:{save}", "--max-vblanks", "1900", "--invincible", chosen=alone)
         self.look("creatures", log, [r"test: creatures/friend comes as Stone Maid with 90", here(both % 64, friend % 65), here(friend % 65),
-                                     r"test: friend comes again false"], [r"\[mods\]   "])
+                                     r"test: friend comes again false", met % ("true", "true")], [r"\[mods\]   "])
         load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700", "--invincible"]
-        self.look("creatures_loaded", self.run("creatures_loaded", mods, ["creatures"], *load, chosen=alone), [here(friend % 65)], [r"creatures/guard"])
-        self.look("creatures_moved", self.run("creatures_moved", mods, ["before", "creatures"], *load), [here(friend % 68)], [r"creatures/guard"])
+        self.look("creatures_loaded", self.run("creatures_loaded", mods, ["creatures"], *load, chosen=alone), [here(friend % 65), met % ("true", "true")], [r"creatures/guard"])
+        self.look("creatures_moved", self.run("creatures_moved", mods, ["before", "creatures"], *load), [here(friend % 68), met % ("true", "true")], [r"creatures/guard"])
+
+    def book(self) -> None:
+        """The creature book's page of a mod's kind, with a picture of its own: red"""
+        mods, shots = self.work / "book_mods", self.work / "book_shots"
+        shutil.copytree(HERE.parents[1] / "modding/examples/new_creatures", mods / "new_creatures")
+        folder = mods / "new_creatures/creatures/pale_spider"
+        folder.mkdir(parents=True)
+        write_red(folder / "book.png", 300, 200)
+        shots.mkdir()
+        events = self.work / "book_events.txt"
+        events.write_text("".join(f"{at} key down {key}\n{at + 4} key up {key}\n" for at, key in BOOK_KEYS))
+        log = self.run("book", mods, ["new_creatures"], "--auto-key-test", "60:warp:0:272500:270400:258048:3072", "--kbm-events", str(events),
+                       "--ui-shot-dir", str(shots), "--ui-shot", "game@690,game@790", "--max-vblanks", "800")
+        self.look("book", log, [r"1 mods' scripts run"], [r"\[mods\]   "])
+        for name, least in (("ui_game_000690.png", 1.5), ("ui_game_000790.png", 15.0)):  # (the list, with it small in it, and its page)
+            red, green, _ = mean_colour(shots / name)
+            if red - green < least:
+                self.problems.append(f"book: {name} is not red enough: {red - green:.1f}")
 
     def places(self) -> None:
         """More objects and items of a mod's than the disc's lists hold: a gate opened, an object and an item gone, and all so
@@ -588,7 +609,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.sorcery, runs.things, runs.creatures, runs.book, runs.places, runs.areas, runs.beginning, runs.titled, runs.whole, runs.warps, runs.settings, runs.orders, runs.moves, runs.light_feet, runs.own_screens, runs.menu, runs.shots, runs.gear, runs.living_gear, runs.wild_magic, runs.pages, runs.tale, runs.sounds, runs.film, runs.lights, runs.rooms, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

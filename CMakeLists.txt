@@ -651,7 +651,7 @@ add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/m
     port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp
     port/mods/new_items.cpp port/mods/kept_items.cpp port/mods/new_areas.cpp port/mods/new_magic.cpp port/mods/tim_colours.cpp port/mods/new_game.cpp
     port/mods/area_light.cpp
-    port/mods/keys.cpp port/mods/new_creatures.cpp port/mods/kept_things.cpp)
+    port/mods/keys.cpp port/mods/new_creatures.cpp port/mods/book_pages.cpp port/mods/kept_things.cpp)
 target_include_directories(st_mods_core PUBLIC port/mods port/include)
 target_link_libraries(st_mods_core PUBLIC st_area_core st_cjson)
 set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -1088,6 +1088,11 @@ target_link_libraries(st_mods_creatures_test PRIVATE st_mods_core)
 set_target_properties(st_mods_creatures_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_compile_options(st_mods_creatures_test PRIVATE -Wall -Wextra -Wshadow)
 add_test(NAME st_mods_creatures_test COMMAND st_mods_creatures_test)
+add_executable(st_mods_book_test port/mods/tests/test_book_pages.cpp)
+target_link_libraries(st_mods_book_test PRIVATE st_mods_core)
+set_target_properties(st_mods_book_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_book_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_book_test COMMAND st_mods_book_test)
 add_executable(st_mods_areas_test port/mods/tests/test_new_areas.cpp port/platform/areas.c)
 target_link_libraries(st_mods_areas_test PRIVATE st_mods_core)
 set_target_properties(st_mods_areas_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
