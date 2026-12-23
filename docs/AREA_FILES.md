@@ -23,6 +23,12 @@ they stand, and moving each to its own place changes nothing.
 rectangle ends them. The game reads the file in runs of 0x8000 bytes: a row that would lie across two runs is cut off and is
 there again, whole, at the beginning of the next, and no rectangle lies across two.
 
+**Lists longer than the disc's.** The port reads them as well, and writes them where a mod adds to one (the game: `port/include/
+port/area_room.h`, `game/st_area_room.c`). Creatures go on after the disc's 64, up to 256: a part longer than the disc's 4800
+bytes has as many as its length says. Kinds of creature go on after the disc's 11264 bytes: a u32 with how many, a record of 192
+bytes for each (up to 48), then what they can do, whose places in the records count from the beginning of the disc's 0x2000 bytes
+of it, up to 0x10000 in all.
+
 ## The editor's export
 
 `--area-export AREA:DIR` writes two files from the disc (mods play no part), `--area-export list:DIR` writes `areas.json`,

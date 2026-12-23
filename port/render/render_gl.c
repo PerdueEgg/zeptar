@@ -3,7 +3,7 @@
  * Host code, on the platform's context (port/platform/platform_sdl.c); functions are loaded
  * through SDL.
  *
- * - VRAM: one 1024x1024 R16UI texture: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
+ * - VRAM: one R16UI texture, 1024 wide: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
  * - The indexed-texture shader: 4-bit and 8-bit texels looked up through their CLUT at sample time,
  *   15-bit direct; texel 0x0000 transparent; modulation (texel * colour) >> 7 unless raw;
  *   semi-transparency by the texel's STP bit (docs/M2_RENDERER_PLAN.md 2.5's table); nearest or
@@ -268,7 +268,7 @@ static const char *scene_fs =
     "uniform vec4 u_cut_out, u_cut_across, u_cut_up;\n"
     "uniform vec2 u_cut_size; /* the doorway's half width, its height */\n"
     "out vec4 o_color;\n"
-    "/* `half_y`: 0 the PlayStation's memory, 512 the mods' textures under it (vram_store.h, vram_added) */\n"
+    "/* `half_y`: 0 the PlayStation's memory; from 512 on the banks of the mods' textures (vram_store.h, vram_added) */\n"
     "uint vram(int x, int y, int half_y) { return texelFetch(u_vram, ivec2(x & 1023, (y & 511) + half_y), 0).r; }\n"
     "/* the raw 16-bit texel at integer texture coordinates (page-relative, wrapping at 256) */\n"
     "uint texel(ivec2 t) {\n"
@@ -276,7 +276,7 @@ static const char *scene_fs =
     "    int bx = int(tpage & 15u) * 64, by = int((tpage >> 4) & 1u) * 256;\n"
     "    int depth = int((tpage >> 7) & 3u);\n"
     "    int cx = int(clut & 63u) * 16, cy = int((clut >> 6) & 511u);\n"
-    "    int page_half = int((tpage >> 11) & 1u) * 512, clut_half = int(clut >> 15) * 512;\n"
+    "    int page_half = int((tpage >> 11) & 1u) * (512 + int((tpage >> 12) & 7u) * 512), clut_half = int(clut >> 15) * 512;\n"
     "    /* smooth texture animation: a scrolling page's rows (first: bits 0-7, page-relative; count: bits 8-15) wrap */\n"
     "    if (v_info.w != 0u) {\n"
     "        int y0 = int(v_info.w & 255u), h = int(v_info.w >> 8), r = t.y - y0;\n"
@@ -872,7 +872,16 @@ static void tex_params(GLenum filter) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
+/* the mods' textures, under the store's rows in the texture bound */
+static void upload_added(void) {
+    if (vram_added != NULL) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_ADDED_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
+            vram_added);
+    }
+}
+
 static int gl_init(int es) {
+    const int rows = VRAM_STORE_H + (vram_added != NULL ? VRAM_ADDED_H : 0);
     const char *header = es ? "#version 300 es\nprecision highp float;\nprecision highp int;\n"
                               "precision highp usampler2D;\nprecision highp sampler2D;\n"
                             : "#version 330 core\n";
@@ -1001,16 +1010,14 @@ static int gl_init(int es) {
     glBindTexture(GL_TEXTURE_2D, vram_tex);
     tex_params(GL_NEAREST);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H * 2, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, rows, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram_store);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
-        vram_added);
+    upload_added();
     glGenTextures(1, &scene_tex);
     glBindTexture(GL_TEXTURE_2D, scene_tex);
     tex_params(GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H * 2, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
-        vram_added);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, rows, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
+    upload_added();
     glActiveTexture(GL_TEXTURE0);
 
     glGenTextures(1, &overlay_tex);

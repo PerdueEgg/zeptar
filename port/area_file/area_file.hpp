@@ -47,7 +47,7 @@ struct List {
     int room;    // new records take free places before this one; 0: none can be added
     Placing placing;
     std::span<const Field> fields;
-    bool grows = false; // a mods' file may have more
+    int disc_bytes = 0; // of a list that a mods' file may have more in: how long the disc's is, unused records with it
 };
 std::span<const List> lists();
 const List *find_list(std::string_view name);
@@ -83,6 +83,8 @@ public:
     // A kind of creature of another area, with its scripts (what it can do and when), which lie beside the records.
     // false: there is no room for them, and nothing is changed
     bool copy_creature_type(const Area &source, int from, int to);
+    // A new kind, a copy as above; its number, -1 when there is no room
+    int add_creature_type(const Area &source, int from);
 
     // Where a record of a placed list stands, in the game's units; nullopt: a creature whose home block is none
     std::optional<Position> position(const List &list, int index) const;
@@ -94,6 +96,8 @@ public:
 private:
     std::span<std::uint8_t> record(const List &list, int index);
     std::span<const std::uint8_t> record(const List &list, int index) const;
+    int record_start(const List &list, int index) const;
+    std::vector<std::uint8_t> &file_of(const List &list) { return files_[static_cast<std::size_t>(list.file)]; }
 
     std::array<std::vector<std::uint8_t>, kFiles> files_;
 };

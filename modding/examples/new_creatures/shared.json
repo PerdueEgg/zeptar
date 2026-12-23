@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "new": {
+    "creature_types": {
+      "pale_spider": {
+        "copy_of": 0,
+        "from_area": 1,
+        "name": "Pale Spider",
+        "max_hp": 40
+      },
+      "brood_mother": {
+        "copy_of": "pale_spider",
+        "name": "Brood Mother",
+        "max_hp": 400
+      },
+      "sentinel": {
+        "copy_of": 10,
+        "from_area": 1,
+        "name": "Sentinel",
+        "behaviour": "scripts/sentinel.gd"
+      }
+    }
+  }
+}

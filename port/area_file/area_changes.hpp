@@ -50,6 +50,23 @@ struct RingSpells {
     int item;
     unsigned spells; // bit n: magic n
 };
+// A kind of creature the mods add, for an area that has one of it
+struct NewType {
+    std::string key;    // "my-mod/stone_maid"
+    std::string record; // as JSON: "from_area" and a number in "copy_of", and what is changed
+};
+struct MadeType {
+    std::string key;
+    int number;     // here
+    int area, from; // the disc's it is a copy of
+    std::string script; // "" none
+};
+// A thing put where the area has none; `id`: what the file calls it, else "#3", the fourth of its list there
+struct Placed {
+    std::string list;
+    int number;
+    std::string id;
+};
 // The disc's own lists, which new records are copies from
 struct Disc {
     const Area &here;
@@ -59,6 +76,7 @@ struct Disc {
 struct NewKinds {
     std::function<int(std::string_view list, std::string_view name)> number_of; // (a name may be a number, "320") -1: there is none
     std::function<int(int item)> like; // the disc's item that one is a copy of
+    std::function<std::optional<NewType>(std::string_view name)> creature; // one that has no number in this area yet
 };
 struct Changed {
     bool read = false;                 // false: it is not a file of changes
@@ -69,6 +87,8 @@ struct Changed {
     std::vector<RingSpells> rings;
     unsigned events_off = 0; // PORT_AREA_...: the parts of the area's own code that are not to run
     std::vector<Copied> copied; // item_types
+    std::vector<MadeType> made_types;
+    std::vector<Placed> placed;
     std::vector<Picked> picked;
     std::vector<Text> texts; // "names": {"items": {"70": "MOON BLADE"}}
 };
@@ -79,8 +99,13 @@ Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::
 struct NewKind {
     std::string key;     // "moon_blade"
     std::string copy_of; // a number or a name, "" none
+    bool from_area;      // it says which area that number is of
+    std::string record;  // all of it, as JSON
+    std::string name = {}; // "name": what players read; "" none
 };
 std::vector<NewKind> new_kinds(std::string_view json, std::string_view list);
+// The record of a copy of another new kind: `base` with all that `over` says, but what each is a copy of
+std::string merged(std::string_view base, std::string_view over);
 
 // Names for the editor, from the disc's own text; "" when there is none
 struct Names {

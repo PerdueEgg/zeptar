@@ -90,11 +90,14 @@ two change the same field, the later mod's is used.
 - `facing` is in 4096ths of a turn.
 - A new one is a copy of one in the same area as the disc has it (which may itself be removed), with the fields given
   changed. Without `copy_of` it is a plain one, and says at least its `type` (an item its `item`) and `position`. There is room
-  for creatures up to number 55, 240 objects and items up to number 27.
+  for 240 objects, items up to number 27 and 192 creatures beside the disc's 64.
+- `"id": "guard"` gives an added creature a name of its own (any text), by which saves remember that it is dead. Without one they
+  go by its place among those the mod adds there: a later version of the mod should then add new ones after the old.
 - What cannot be done is left out, with the reason in the log and on the Mods page.
 
 The game has rules of its own that still hold: a creature appears only when the player is over 4096 units from its place,
-and an item of equipment (numbered under 266, or a copy of one) can be picked up once in a game.
+and only while the player is in the part of the map it lives in. The disc's rule that only so many are in play at once does not
+hold for added ones. Killed ones count as kills. And an item of equipment (numbered under 266, or a copy of one) can be picked up once in a game.
 
 ### New items
 
@@ -131,10 +134,42 @@ is a mod with three of them.
 - An area has room for 16 kinds of the disc's items; new ones with a model do not count, up to 224 different pictures, and where a
   mod changes a map the disc's do not either while there is room.
 
-### New creatures, free numbers and names
+### New kinds of creature
 
-A new kind of creature takes a number that is free, and so did a new item before items had names (that still works). Saves
-hold these numbers: keep them once a mod is out.
+They have names too, and any area can have them: up to 48 in one area, beside its own 16. `modding/examples/new_creatures` is a
+mod with three.
+
+```json
+{"format": 1,
+ "new": {"creature_types": {
+   "pale_spider": {"copy_of": 0, "from_area": 1, "name": "Pale Spider", "max_hp": 40},
+   "brood_mother": {"copy_of": "pale_spider", "max_hp": 400, "behaviour": "scripts/mother.gd"}}}}
+```
+
+and in `maps/000.json`:
+
+```json
+{"format": 1, "area": 0,
+ "added": {"creatures": [{"type": "pale_spider", "id": "first_spider", "position": [275500, 270332, 258048], "spawn_chance": 100}]}}
+```
+
+- `copy_of` is a kind's number in the area `from_area`, or a new one named before it, or another mod's
+  (`"other-mod/pale_spider"`). It has that one's model, textures, sounds and what it can do.
+- The name stands wherever a creature's `type` can. A disc's creature can be made one: `"changed": {"creatures": {"5": {"type":
+  "pale_spider"}}}`.
+- `name` is what scripts read (`creature.name`). The creature book goes by the field `kind`, and shows the one it is a copy of.
+- Its own files are in `creatures/pale_spider/`, each of which may be missing: `model.bin`, `model.tim` (Models, below) and
+  `sounds.bin` (a sound bank as the disc's, the third of a creature's five members).
+- In scripts `creature.id` is `"my-mod/first_spider"`, `creature.type_key` `"my-mod/pale_spider"`, and
+  `game.spawn("my-mod/first_spider")` brings one into play, also one that is dead.
+- Some areas have rules of their own for their creatures (in area 17 none is seen until an item is used), which hold for new
+  ones as well; and some kinds have an order that is code of the area they are from, which does nothing elsewhere.
+- Sounds: the game has room for those of four kinds at a time, so more kinds near each other load them again and again.
+
+### Free numbers and names
+
+Kinds of creature and items could be added before they had names, at a number that is free. That still works. Saves hold these
+numbers: keep them once a mod is out.
 
 ```json
 {"format": 1,
@@ -146,8 +181,7 @@ hold these numbers: keep them once a mod is out.
   the fields given changed.
 - Free items: 70, 267, 271, 281, 282, 283, 289, 306 to 309 (BLANK in the menus).
 - `"from_area": 1` beside it in `creature_types` takes a kind of creature from another area, with its model, textures, sounds and
-  what it can do. An area has 16 kinds; those without a model in the editor are free. Some areas have rules of their own for
-  their creatures (in area 17 none is seen until an item is used), and those hold for new ones as well.
+  what it can do. The disc's 16 numbers are meant; those without a model in the editor are free.
 - `names` is in `shared.json`: `items` by number (28 letters), `descriptions` of items from 268 on (`\n` begins a line of 40),
   `creatures` by their `kind` (24), `areas` by number for the map and the menus (24; the title shown on entering is a picture).
   The game's fonts have capitals, digits and `'()`; the menus' small one has `.,?!+-*/#&:;<>"[]=~` as well.
@@ -235,7 +269,7 @@ creature's `type * 5` and the one after of its area's `CHR1/M17.T`. The game's s
 - A weapon or shield in the hand is another model, which the game finds by the item's `model`. An item given another `model`
   keeps the one it had (or that of its `copy_of`); `"held_model": 12` takes another (weapons 0 to 34, shields 36 to 54).
 - A creature is one mesh with poses the game blends between, and a picture of up to 256 by 128 pixels (`vram_tag_count` 1). All
-  the models in view share 345 KB: keep one under 128 KB.
+  the models in view share 3 MB: keep one under 128 KB.
 - 1000 units are a metre, a creature stands on its origin and looks along glTF's +Z.
 - What it does names its animation by number (0 to 13 in the disc's own). A glTF animation called `3 Walk` is number 3; those
   with no number take the ones left, in order; a missing number stands still.

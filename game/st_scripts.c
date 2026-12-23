@@ -26,6 +26,7 @@
 #include <game/player/equip_slots.h>
 #include <game/player/player_ids.h>
 #include <game/sound/sound.h>
+#include <port/area_room.h>
 #include <port/areas.h>
 #include <port/controls.h>
 #include <port/host.h>
@@ -37,8 +38,7 @@
 #include <port/script_hooks.h>
 #include <port/scripts.h>
 
-#define CREATURES 64
-#define DOORS_FROM 56 /* (the places from here on are doors between areas: no script is told of them) */
+#define CREATURES CREATURE_ROOM
 #define LIVES (1 << 24) /* (a handle fits an int) */
 #define OBJECTS 240
 #define AREAS 48
@@ -70,6 +70,11 @@ static StWarp warp;
 static int warp_asked;
 
 /* ---- What happens ------------------------------------------------------------------------------------------------ */
+
+/* (the leaves of doors between areas: no script is told of them) */
+static int is_door_leaf(int place) {
+    return place >= 56 && place < PORT_CREATURES_DISC;
+}
 
 static int handle_of(int place) {
     return place + CREATURES * places[place].life;
@@ -130,7 +135,7 @@ static void forget(int place) {
 }
 
 static void meet(int place) {
-    if (!places[place].told && place < DOORS_FROM) {
+    if (!places[place].told && !is_door_leaf(place)) {
         places[place].told = 1;
         places[place].told_dying = 0;
         places[place].life = (places[place].life + 1) % LIVES;
@@ -700,14 +705,14 @@ static const char *player_raise(const Value *args, int count, Value *result) {
 /* ---- Creatures ---- */
 
 static const char *creatures(const Value *args, int count, Value *result) {
-    static char text[DOORS_FROM * 24];
+    static char text[CREATURES * 24];
     int used = 0;
     int i;
 
     (void)args;
     (void)count;
     text[0] = 0;
-    for (i = 0; i < DOORS_FROM; i++) {
+    for (i = 0; i < CREATURES; i++) {
         if (places[i].told && used < (int)sizeof text) {
             used += __builtin_snprintf(text + used, sizeof text - used, "%d,", handle_of(i));
         }
@@ -766,11 +771,13 @@ static const char *creature_get(const Value *args, int count, Value *result) {
 
 static const char *creature_name(const Value *args, int count, Value *result) {
     const Creature *e = take_creature(args, count);
+    const char *name;
 
     if (e == NULL) {
         return kNoCreature;
     }
-    give_text(result, st_names_creature((int)number_kind(e)));
+    name = port_creature_type_name(area_state.loaded_area, e->type);
+    give_text(result, *name != 0 ? name : st_names_creature((int)number_kind(e)));
     return NULL;
 }
 
@@ -1014,13 +1021,44 @@ static const char *creature_drop(const Value *args, int count, Value *result) {
     return NULL;
 }
 
+/* what its mod calls it, "my-mod/guard"; "" for one of the disc's */
+static const char *creature_id(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    give_text(result, port_thing_id(PORT_THING_CREATURE, area_state.loaded_area, (int)number_place(e)));
+    return NULL;
+}
+
+/* the same of its kind, "my-mod/stone_maid" */
+static const char *creature_type_key(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    give_text(result, port_creature_type_key(area_state.loaded_area, e->type));
+    return NULL;
+}
+
+/* a creature of this area: its place, or a mod's by name */
+static int take_creature_place(const Value *args, int count, int n, PortScriptsInt *out) {
+    if (n < count && args[n].type == PORT_SCRIPTS_TEXT) {
+        *out = port_thing_number(PORT_THING_CREATURE, area_state.loaded_area, args[n].text);
+        return *out >= 0;
+    }
+    return take_int(args, count, n, 0, CREATURES - 1, out);
+}
+
 /* the area's creature `place` comes into play now, where it belongs, if it is not in play */
 static const char *spawn(const Value *args, int count, Value *result) {
     PortScriptsInt place;
     Creature *e;
 
-    if (!take_int(args, count, 0, 0, CREATURES - 1, &place)) {
-        return "an area's creatures are 0 to 63";
+    if (!take_creature_place(args, count, 0, &place)) {
+        return "there is no such creature in this area";
     }
     e = &vis_table_a.entries[place];
     if (e->spawn_chance == 0xff || in_play(e)) {
@@ -1197,7 +1235,7 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"player_position", player_position}, {"player_heading", player_heading}, {"player_equipment", player_equipment},
     {"player_attribute", player_attribute}, {"player_raise", player_raise},
     {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
-    {"creature_name", creature_name}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
+    {"creature_name", creature_name}, {"creature_id", creature_id}, {"creature_type_key", creature_type_key}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
     {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_find_action", creature_find_action},
     {"creature_roam", creature_roam}, {"creature_drop", creature_drop},

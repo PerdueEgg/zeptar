@@ -169,6 +169,27 @@ class Runs:
         self.look("things_exact", self.run("things_exact", mods, ["things"], *exact, chosen=alone), [r"State loaded"])
         self.look("things_exact_moved", self.run("things_exact_moved", mods, ["before", "things"], *exact, ends_with=1), [r"saved with other mods on"])
 
+    def creatures(self) -> None:
+        """Kinds of creature of a mod's own: one killed stays so when the area is entered again and in a save, loaded with the
+        same mods and after another mod has taken the first places"""
+        save = self.work / "creatures.stquick"
+        mods = self.work / "creatures_mods"
+        shutil.copytree(HERE / "creatures", mods / "creatures")
+        (mods / "before/maps").mkdir(parents=True)
+        (mods / "before/mod.json").write_text('{"game": "zeptar"}')
+        (mods / "before/maps/017.json").write_text(json.dumps({"format": 1, "area": 17, "added": {"creatures": [
+            {"copy_of": 0, "position": [316720 + 300 * i, 262144, 261200]} for i in range(3)]}}))
+        alone = {"creatures": {"on": True}, "before": {"on": False}}
+        both, friend = "creatures/guard (creatures/maid, %d)", "creatures/friend (creatures/tall_maid, %d)"
+        here = lambda *who: re.escape("test: here are [" + ", ".join(f'"{one}"' for one in who) + "]")
+        log = self.run("creatures", mods, ["creatures"], "--auto-key-test", WARP + ",1500:warp:17:316720:260544:256900:1156", "--teleport", "900:1:1",
+                       "--quick-save-at", f"1850:{save}", "--max-vblanks", "1900", "--invincible", chosen=alone)
+        self.look("creatures", log, [r"test: creatures/friend comes as Stone Maid with 90", here(both % 64, friend % 65), here(friend % 65),
+                                     r"test: friend comes again false"], [r"\[mods\]   "])
+        load = ["--quick-image-only", "--quick-load", str(save), "--max-vblanks", "700", "--invincible"]
+        self.look("creatures_loaded", self.run("creatures_loaded", mods, ["creatures"], *load, chosen=alone), [here(friend % 65)], [r"creatures/guard"])
+        self.look("creatures_moved", self.run("creatures_moved", mods, ["before", "creatures"], *load), [here(friend % 68)], [r"creatures/guard"])
+
     def native(self) -> None:
         """The example with native code (modding/examples/hello) before the scripts of `spells`; what it keeps is in the save"""
         mods = self.work / "native_mods"
@@ -206,7 +227,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.things, runs.creatures, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

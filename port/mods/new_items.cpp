@@ -7,25 +7,17 @@
 
 #include <port/host.h>
 
+#include "keys.hpp"
 #include "message_table.hpp"
 
 namespace port::mods {
 
 namespace {
 
-constexpr std::size_t kLongestKey = 48;
-
 std::optional<int> whole_number(std::string_view text) {
     int number = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
     return error == std::errc() && end == text.data() + text.size() ? std::optional(number) : std::nullopt;
-}
-
-// Small letters, digits and _ after a letter: it is a folder's name and a part of a script's text
-bool is_key(std::string_view key) {
-    const auto letter = [](char c) { return c >= 'a' && c <= 'z'; };
-    return !key.empty() && key.size() <= kLongestKey && letter(key.front()) &&
-           std::ranges::all_of(key, [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '_'; });
 }
 
 // Lines as wide as the equip info page's half, without the signs its font does not have
@@ -54,17 +46,13 @@ std::string for_info_page(std::string_view text) {
     return out;
 }
 
-std::string full_name(std::string_view mod, std::string_view name) {
-    return name.find('/') != std::string_view::npos ? std::string(name) : std::string(mod).append("/").append(name);
-}
-
 } // namespace
 
 std::string NewItems::add(std::string_view mod, std::string_view key, std::string_view copy_of) {
     if (!is_key(key)) {
-        return "a name is small letters, digits and _, and begins with a letter";
+        return kKeyRule;
     }
-    const std::string name = full_name(mod, key);
+    const std::string name = full_key(mod, key);
     if (number_of(mod, name) >= 0) {
         return "there is one of that name";
     }
@@ -87,7 +75,7 @@ int NewItems::number_of(std::string_view mod, std::string_view name) const {
     if (const auto number = whole_number(name)) {
         return *number >= 0 && (*number < PORT_ITEMS_DISC || find(*number) != nullptr) ? *number : -1;
     }
-    const auto found = std::ranges::find(items_, full_name(mod, name), &NewItem::key);
+    const auto found = std::ranges::find(items_, full_key(mod, name), &NewItem::key);
     return found != items_.end() ? PORT_ITEMS_FIRST + static_cast<int>(found - items_.begin()) : -1;
 }
 

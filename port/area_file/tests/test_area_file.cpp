@@ -131,11 +131,13 @@ void changing() {
 
     // more than there is room for
     std::string many = R"({"format": 1, "added": {"creatures": [{"copy_of": 0})";
-    for (int i = 0; i < 60; i++) {
+    for (int i = 0; i < 200; i++) {
         many += R"(,{"copy_of": 0})";
     }
-    CHECK(apply(many + "]}}").problems.size() == 1);
-    CHECK(!area.is_free(list_of("creatures"), 55) && area.is_free(list_of("creatures"), 56));
+    made = apply(many + "]}}");
+    CHECK(made.problems.size() == 1 && made.placed.size() == 192 && made.placed[5].number == 69 && made.placed[5].id == "#5");
+    CHECK(area.count(list_of("creatures")) == 256 && !area.is_free(list_of("creatures"), 255) && area.is_free(list_of("creatures"), 1));
+    CHECK(value(area, "objects", 0, "type") == 38 && value(area, "objects", 1, "type") == 38); // (what comes after it is as it was)
 }
 
 // New kinds of item: they are made in the order they are written, and every place that holds an item's number takes a name
@@ -254,7 +256,8 @@ void copying() {
 // Kinds' records with scripts: 4 bytes to a section's size, 16 records of 192, then the scripts
 std::uint32_t script_start(const Area &area, std::size_t kind, std::size_t which) {
     const Bytes &file = area.bytes(File::tables);
-    const std::size_t at = 4 + kind * 192 + 0x60 + which * 4;
+    const std::size_t added = kind < 16 ? 0 : 8192 + 4; // (the mods' kinds come after the disc's and their scripts)
+    const std::size_t at = 4 + added + kind * 192 + 0x60 + which * 4;
     return file[at] | file[at + 1] << 8 | file[at + 2] << 16 | static_cast<std::uint32_t>(file[at + 3]) << 24;
 }
 
@@ -292,9 +295,61 @@ void scripts() {
     CHECK(block[40] == 10 && block[87] == 10 && block[88] == 0 && block[108] == 5 && block[155] == 5 && block[156] == 25 && block[203] == 25);
     Area full = with_scripts({0, 8100});
     const Bytes before = full.bytes(File::tables);
-    CHECK(!full.copy_creature_type(theirs, 3, 7) && full.bytes(File::tables) == before);
+    CHECK(full.copy_creature_type(theirs, 3, 7)); // (they go after the disc's, and all that was there is as it was)
+    CHECK(script_start(full, 7, 0) == 8192 && script_start(full, 7, 2) == 8192 + 68 && script_start(full, 6, 1) == 8100);
+    CHECK(full.bytes(File::tables).size() == before.size() + 4 + 116 && full.bytes(File::tables).back() == before.back());
+    CHECK(full.count(list_of("creature_types")) == 16);
     Area wild = with_scripts({8190}); // (a script cut off by the block's end)
-    CHECK(!wild.copy_creature_type(theirs, 0, 1) && ours.copy_creature_type(wild, 0, 2));
+    CHECK(wild.copy_creature_type(theirs, 0, 1) && ours.copy_creature_type(wild, 0, 2));
+}
+
+// More kinds than the disc's, each by name and only in an area that has one of it
+void more_kinds() {
+    const List &types = list_of("creature_types");
+    std::vector<std::uint32_t> starts;
+    for (std::uint32_t i = 0; i < 24; i++) {
+        starts.push_back(i * 340);
+    }
+    Area source = with_scripts(starts);
+    source.set(types, 3, *find_field(types, "max_hp"), 0, 321);
+    Area area = made_area();
+    const Area disc = area;
+    const auto other = [&source](int number) { return number == 2 ? std::optional(source) : std::nullopt; };
+    int maid = -1; // (its number, once the area has it)
+    const NewKinds named = {[&maid](std::string_view list, std::string_view name) { return list == "creature_types" && name == "maid" ? maid : -1; },
+                            {},
+                            [](std::string_view name) {
+                                return name != "maid" ? std::nullopt
+                                                      : std::optional(NewType{"a/maid", R"({"copy_of": 3, "from_area": 2, "kind": 9, "behaviour": "m.gd"})"});
+                            }};
+    constexpr std::string_view kTwo = R"({"format": 1, "added": {"creatures": [{"copy_of": 0, "type": "maid", "id": "first"},
+        {"copy_of": 0, "type": "maid"}, {"copy_of": 0, "type": "nobody"}]}})";
+    Changed made = apply_changes(area, {disc, other}, named, kTwo);
+    CHECK(made.problems.size() == 1 && made.behaviours.empty() && made.made_types.size() == 1);
+    CHECK(made.made_types[0].key == "a/maid" && made.made_types[0].number == 16 && made.made_types[0].area == 2 &&
+          made.made_types[0].from == 3 && made.made_types[0].script == "m.gd");
+    CHECK(area.count(types) == 17 && value(area, "creature_types", 16, "max_hp") == 321 && value(area, "creature_types", 16, "kind") == 9);
+    CHECK(value(area, "creatures", 64, "type") == 16 && value(area, "creatures", 65, "type") == 16);
+    CHECK(made.placed.size() == 3 && made.placed[0].id == "first" && made.placed[1].number == 65);
+    maid = 16; // (another mod's file: it is there)
+    made = apply_changes(area, {disc, other}, named, R"({"format": 1, "changed": {"creatures": {"0": {"type": "maid"}}}})");
+    CHECK(made.problems.empty() && made.made_types.empty() && value(area, "creatures", 0, "type") == 16);
+
+    // Until there is no room; what they can do goes on after the disc's 8192 bytes, and stays theirs
+    int added = 1;
+    while (area.add_creature_type(source, 3) >= 0) {
+        added++;
+    }
+    CHECK(added == 48 && area.count(types) == 64);
+    for (const int kind : {16, 40, 63}) {
+        CHECK(value(area, "creature_types", kind, "max_hp") == 321);
+    }
+    const std::uint32_t last = script_start(area, 63, 23);
+    const std::span<const std::uint8_t> tables = area.bytes(File::tables);
+    const std::size_t added_scripts = 4 + 11264 + 4 + 48 * 192;
+    CHECK(last > 8192 && tables[added_scripts + last - 8192] == static_cast<std::uint8_t>(23 * 340 / 4));
+    CHECK(value(area, "creatures", 64, "type") == 16 && value(area, "objects", 0, "type") == 38);
+    CHECK(new_kinds(R"({"new": {"creature_types": {"a": {"copy_of": 1, "from_area": 0}}}})", "creature_types")[0].from_area);
 }
 
 void damaged() {
@@ -359,6 +414,7 @@ int main(int argc, char **argv) {
     switching_off();
     copying();
     scripts();
+    more_kinds();
     damaged();
     if (argc > 1) {
         disc(argv[1]);

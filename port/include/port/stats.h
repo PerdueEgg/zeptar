@@ -9,6 +9,7 @@
 #ifndef PORT_STATS_H
 #define PORT_STATS_H
 
+#include <port/area_room.h>
 #include <port/items.h>
 
 #ifdef __cplusplus
@@ -93,14 +94,14 @@ typedef struct {
     int type_count;
     struct {
         unsigned short kind, max_hp, resist[9];
-    } types[16];
+    } types[PORT_CREATURE_TYPES_ROOM];
     int creature_count;
     struct {
         unsigned char type, alive;
         unsigned short hp;
         unsigned short drop[3];        /* item ids */
         unsigned char chance[3], open[3]; /* percent; the item can still drop (not collected) */
-    } creatures[64];
+    } creatures[PORT_CREATURES_ROOM];
 } PortStatsGame;
 
 void st_stats_read(PortStatsGame *out);

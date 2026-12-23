@@ -99,8 +99,13 @@ void gpu_texture_setup(GpuTexture *t, uint32_t tpage, uint32_t clut) {
     t->depth = (int)((tpage >> 7) & 3);
     t->clut_x = (int)(clut & 0x3f) * 16;
     t->clut_y = (int)((clut >> 6) & 0x1ff);
-    t->page_half = (tpage & VRAM_ADDED_PAGE) ? vram_added : gpu_vram;
-    t->clut_half = (clut & VRAM_ADDED_CLUT) ? vram_added : gpu_vram;
+    t->page_half = t->clut_half = gpu_vram;
+    if (vram_added != NULL && (tpage & VRAM_ADDED_PAGE)) {
+        t->page_half = vram_added + (tpage >> VRAM_ADDED_BANK_SHIFT & 7) * VRAM_STORE_W * VRAM_STORE_H;
+    }
+    if (vram_added != NULL && (clut & VRAM_ADDED_CLUT)) {
+        t->clut_half = vram_added;
+    }
     t->u_and = ~mask_x & 0xff;
     t->u_or = off_x & mask_x;
     t->v_and = ~mask_y & 0xff;

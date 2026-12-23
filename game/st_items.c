@@ -20,6 +20,7 @@
 #include <game/player/player.h>
 #include <port/item_hooks.h>
 #include <port/items.h>
+#include <port/area_room.h>
 
 #define BIT_WORD(id) ((id) / 32)
 #define BIT_OF(id) (1u << ((id) % 32))
@@ -150,6 +151,7 @@ void port_hook_save_packed(void *image) {
     take_out_ground(save, 0);
     take_out_ground(save, 1);
     take_out_shop(save);
+    port_area_room_save_packed();
 }
 
 static void forget_new_items(void) {
@@ -247,4 +249,5 @@ void port_hook_save_unpacked(void) {
     for (i = 0; port_items_kept(i, &kept) != 0; i++) {
         put[kept.kind](&kept);
     }
+    port_area_room_save_unpacked();
 }

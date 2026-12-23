@@ -37,6 +37,8 @@
 #include "message_table.hpp"
 #include "mod_list.hpp"
 #include "mod_package.hpp"
+#include "kept_things.hpp"
+#include "new_creatures.hpp"
 #include "new_items.hpp"
 #include "used_mods.hpp"
 
@@ -71,6 +73,15 @@ struct Loaded {
     bool maps_changed = false; // what lies or lives in an area is not as on the disc
     std::map<int, std::vector<std::uint8_t>> slot_pictures; // by new item: in its slot on the equip info page
     int icons_given = 0; // to new items
+    std::vector<std::uint16_t> textures; // vram_added
+    NewCreatures creatures;
+    // By area and name: the number of a new kind of creature there, and where on the disc what it is a copy of is
+    struct CreatureThere {
+        std::string key;
+        int area, number;
+        int from_area, from;
+    };
+    std::vector<CreatureThere> creatures_there;
     std::uint64_t fingerprint = 0;
     std::string taken;          // what was said of the package given last
     bool package_waits = false; // one was taken: the next start installs it
@@ -285,7 +296,7 @@ void apply_rings(std::size_t mod, const std::vector<port::area::RingSpells> &giv
 
 constexpr int kDiscItemModels = 128; // (an ItemType's byte for it goes no further than the disc's)
 constexpr const char *kItemModels = "COM/ITEM.T", *kItemPictures = "COM/ICON.T";
-constexpr std::string_view kItemTypes = "item_types";
+constexpr std::string_view kItemTypes = "item_types", kCreatureTypes = "creature_types";
 
 // Before any of the lists is changed, so that a mod can name the items of another
 void give_item_numbers(std::size_t mod) {
@@ -294,10 +305,10 @@ void give_item_numbers(std::size_t mod) {
     if (!json) {
         return;
     }
-    for (const auto &[key, copy_of] : port::area::new_kinds({reinterpret_cast<const char *>(json->data()), json->size()}, kItemTypes)) {
-        const std::string problem = new_items().add(from.id, key, copy_of);
+    for (const auto &kind : port::area::new_kinds({reinterpret_cast<const char *>(json->data()), json->size()}, kItemTypes)) {
+        const std::string problem = new_items().add(from.id, kind.key, kind.copy_of);
         if (!problem.empty()) {
-            say(mod, std::string("the new item ").append(key).append(" is left out: ").append(problem));
+            say(mod, std::string("the new item ").append(kind.key).append(" is left out: ").append(problem));
         }
     }
 }
@@ -325,11 +336,65 @@ void make_item_records() {
     }
 }
 
-port::area::NewKinds new_kinds_for(std::size_t mod) {
-    return {[id = loaded().mods[mod].id](std::string_view list, std::string_view name) {
+// Their number in this area, -1: it has none of them yet
+int creature_number(int area, const std::string &key) {
+    const auto &all = loaded().creatures_there;
+    const auto found = std::ranges::find_if(all, [&](const Loaded::CreatureThere &one) { return one.area == area && one.key == key; });
+    return found != all.end() ? found->number : -1;
+}
+
+port::area::NewKinds new_kinds_for(std::size_t mod, int area) {
+    const std::string &id = loaded().mods[mod].id;
+    return {[&id, area](std::string_view list, std::string_view name) {
+                if (list == kCreatureTypes) {
+                    const NewCreature *kind = loaded().creatures.find(id, name);
+                    return kind != nullptr ? creature_number(area, kind->key) : -1;
+                }
                 return list == kItemTypes ? new_items().number_of(id, name) : -1;
             },
-            port_item_like};
+            port_item_like,
+            [&id](std::string_view name) {
+                const NewCreature *kind = loaded().creatures.find(id, name);
+                return kind != nullptr ? std::optional(port::area::NewType{kind->key, kind->record}) : std::nullopt;
+            }};
+}
+
+// ---- New kinds of creature (shared.json's "new", creatures/stone_maid/) ----------------------------------------------
+
+void take_new_creatures(std::size_t mod) {
+    const Mod &from = loaded().mods[mod];
+    const auto json = read_file(from.folder / "shared.json", kMostMemberBytes);
+    if (!json) {
+        return;
+    }
+    for (const auto &kind : port::area::new_kinds({reinterpret_cast<const char *>(json->data()), json->size()}, kCreatureTypes)) {
+        const std::string problem = loaded().creatures.add(from.id, kind, from.folder);
+        if (!problem.empty()) {
+            say(mod, std::string("the new creature ").append(kind.key).append(" is left out: ").append(problem));
+        }
+    }
+}
+
+// Its files get their places in place_new_creatures
+void keep_new_creatures(std::size_t mod, int area, const std::vector<port::area::MadeType> &made) {
+    for (const auto &[key, number, from_area, from, script] : made) {
+        loaded().creatures_there.push_back({key, area, number, from_area, from});
+        mix_in("creature " + key + " " + std::to_string(area) + " " + std::to_string(number));
+        if (!script.empty()) { // (a script of the mod that has the kind, which may be another)
+            const std::string owner = key.substr(0, key.find('/'));
+            const auto of = std::ranges::find(loaded().mods, owner, &Mod::id);
+            keep_behaviours(of != loaded().mods.end() ? static_cast<std::size_t>(of - loaded().mods.begin()) : mod, area,
+                            {{std::string(kCreatureTypes), number, script}});
+        }
+    }
+}
+
+void name_things(std::size_t mod, int area, const std::vector<port::area::Placed> &placed) {
+    for (const auto &[list, number, id] : placed) {
+        if (list == "creatures") {
+            name_thing(PORT_THING_CREATURE, area, number, loaded().mods[mod].id, id);
+        }
+    }
 }
 
 void apply_new_items(std::size_t mod, const port::area::Changed &changed) {
@@ -370,7 +435,7 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
     }
     const auto before = *area;
     const auto changed = port::area::apply_changes(
-        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, new_kinds_for(mod),
+        *area, {*disc, [](int other) { return open_area(port_disc_read_original, other); }}, new_kinds_for(mod, number),
         {reinterpret_cast<const char *>(json->data()), json->size()});
     if (!changed.read) {
         say(mod, name + ": it is not a file of changes");
@@ -384,6 +449,8 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
         mix_in("events_off " + std::to_string(number) + " " + std::to_string(changed.events_off));
     }
     keep_behaviours(mod, number, changed.behaviours);
+    keep_new_creatures(mod, number, changed.made_types);
+    name_things(mod, number, changed.placed);
     for (const auto &one : changed.borrowed) {
         borrow_creature(mod, number, one, owners);
     }
@@ -797,6 +864,66 @@ void place_disc_items(AddedTextures &textures, const Owners &owners) {
     }
 }
 
+// The five files of each kind of creature in each area that has it: the mod's own, else those of what it is a copy of, with
+// their pictures in the port's memory, as an area's own have no room to spare
+void place_new_creatures(AddedTextures &textures) {
+    constexpr int kModel = 0, kPictures = 1, kSounds = 2, kSecondModel = 4;
+    constexpr std::array<const char *, 5> kNames = {"model.bin", "model.tim", "sounds.bin", nullptr, nullptr};
+    using Files = std::array<std::vector<std::uint8_t>, kNames.size()>;
+    std::map<std::string, Files> made; // by name: the same in every area
+    for (const auto &[key, area, number, from_area, from] : loaded().creatures_there) {
+        auto files = made.find(key);
+        std::string problem;
+        if (files == made.end()) {
+            files = made.emplace(key, Files{}).first;
+            Files &all = files->second;
+            bool has_model = false;
+            for (std::size_t file = 0; file < all.size(); file++) {
+                const std::string archive = creature_archive(from_area);
+                std::size_t size = 0;
+                const std::unique_ptr<unsigned char, Freed> bytes(
+                    port_disc_read_original(archive.c_str(), from * static_cast<int>(all.size()) + static_cast<int>(file), &size));
+                all[file].assign(bytes.get(), bytes.get() + size);
+                for (const fs::path &folder : loaded().creatures.find("", key)->folders) {
+                    auto own = kNames[file] != nullptr ? read_file(folder / kNames[file], kMostMemberBytes) : std::nullopt;
+                    if (own) {
+                        all[file] = std::move(*own);
+                        has_model |= file == kModel;
+                        break;
+                    }
+                }
+            }
+            if (has_model) {
+                all[kSecondModel].clear(); // (the disc's, of the same bones as its first)
+            }
+            const std::vector<std::uint8_t> pictures = all[kPictures];
+            if (AddedTextures::asks(pictures)) {
+                problem = textures.add(all[kModel], pictures);
+            } else {
+                std::array<std::span<std::uint8_t>, 2> models = {all[kModel], all[kSecondModel]};
+                problem = textures.add_creature(models, pictures);
+            }
+            all[kPictures].assign(4, 0); // (a picture file of no pictures)
+            if (!problem.empty()) {
+                port_log("[mods]   the creature %s has no picture: %s\n", key.c_str(), problem.c_str());
+            }
+        }
+        const std::string to = creature_archive(area);
+        for (std::size_t file = 0; file < files->second.size(); file++) {
+            const int member = number * static_cast<int>(kNames.size()) + static_cast<int>(file);
+            const std::vector<std::uint8_t> &data = files->second[file];
+            problem = data.empty() ? "" : make_room(to, member);
+            if (problem.empty() && !data.empty()) {
+                problem = put_on_disc(to, member, data, file != kSounds || has_valid_checksum(data));
+            }
+            if (!problem.empty()) {
+                port_log("[mods]   the creature %s is not in area %d: %s\n", key.c_str(), area, problem.c_str());
+                break;
+            }
+        }
+    }
+}
+
 // Pictures of the mods' own models that ask for it, and those of new items, are put in the port's memory
 void place_pictures(const Owners &owners) {
     AddedTextures textures;
@@ -818,8 +945,12 @@ void place_pictures(const Owners &owners) {
         }
     }
     place_weapons(textures);
+    place_new_creatures(textures);
     place_disc_items(textures, owners);
-    std::ranges::copy(textures.memory(), std::begin(vram_added));
+    if (std::ranges::any_of(textures.memory(), [](std::uint16_t pixel) { return pixel != 0; })) {
+        loaded().textures.assign(textures.memory().begin(), textures.memory().end());
+        vram_added = loaded().textures.data();
+    }
 }
 
 std::string why_not_used(const Mod &mod) {
@@ -948,6 +1079,7 @@ extern "C" void port_mods_open(int headless) {
     for (std::size_t i = 0; i < state.mods.size(); i++) {
         if (state.mods[i].standing == Standing::used) {
             give_item_numbers(i);
+            take_new_creatures(i);
         }
     }
     make_item_records();
@@ -1012,6 +1144,17 @@ extern "C" void port_mods_hold(int item, unsigned char *hand, int room) {
         return;
     }
     std::ranges::copy(made, hand);
+}
+
+extern "C" const char *port_creature_type_key(int area, int type) {
+    const auto &all = loaded().creatures_there;
+    const auto found = std::ranges::find_if(all, [&](const Loaded::CreatureThere &one) { return one.area == area && one.number == type; });
+    return found != all.end() ? found->key.c_str() : "";
+}
+
+extern "C" const char *port_creature_type_name(int area, int type) {
+    const NewCreature *kind = loaded().creatures.find("", port_creature_type_key(area, type));
+    return kind != nullptr ? kind->name.c_str() : "";
 }
 
 extern "C" unsigned long long port_mods_fingerprint(void) { return loaded().fingerprint; }

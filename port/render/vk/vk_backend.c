@@ -3,7 +3,7 @@
  * render_gl.c does, with the same shaders (port/render/vk/shaders: GL's, their uniforms push constants). Host code,
  * main thread.
  *
- * - VRAM: one 1024x1024 R16_UINT image: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
+ * - VRAM: one R16_UINT image, 1024 wide: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
  * - Targets: RENDER_TARGETS of RGBA8 colour and depth, top row first (GL's are bottom-up; nothing here is flipped).
  *   Depth is 24-bit where the GPU has it (GL's), else 32-bit float; its values are GL's window depth.
  * - The 3D's multisampled target (ms_*) and the lighting look pass's 10-bit target (look_*), shared by the targets.
@@ -582,6 +582,8 @@ static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *
 static int vk_init(int es) {
     static const unsigned char black[4] = { 0, 0, 0, 255 };
     VramRect all = { 0, 0, VRAM_STORE_W, VRAM_STORE_H };
+    const int rows = VRAM_STORE_H + (vram_added != NULL ? VRAM_ADDED_H : 0);
+    int bank;
 
     (void)es;
     if (vkd.device == VK_NULL_HANDLE) {
@@ -590,9 +592,9 @@ static int vk_init(int es) {
     }
     if (make_layouts() != 0 || make_modules() != 0 || make_sampler(VK_FILTER_NEAREST, &nearest) != 0 ||
             make_sampler(VK_FILTER_LINEAR, &linear) != 0 ||
-            vkd_image_create(&vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H * 2, 1,
+            vkd_image_create(&vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, rows, 1,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
-            vkd_image_create(&scene_vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H * 2, 1,
+            vkd_image_create(&scene_vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, rows, 1,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
             upload_rgba(&dummy, black, 1, 1) != 0) {
         vk_shutdown();
@@ -600,8 +602,12 @@ static int vk_init(int es) {
     }
     ready = 1;
     upload_words(&vram, vram_store, &all, 1, 0);
-    upload_words(&vram, vram_added, &all, 1, VRAM_STORE_H);
-    upload_words(&scene_vram, vram_added, &all, 1, VRAM_STORE_H);
+    for (bank = 0; vram_added != NULL && bank < VRAM_ADDED_BANKS; bank++) {
+        const unsigned short *words = vram_added + (size_t)bank * VRAM_STORE_W * VRAM_STORE_H;
+
+        upload_words(&vram, words, &all, 1, VRAM_STORE_H * (1 + bank));
+        upload_words(&scene_vram, words, &all, 1, VRAM_STORE_H * (1 + bank));
+    }
     sampled(&dummy);
     vkd_finish();
     return 0;

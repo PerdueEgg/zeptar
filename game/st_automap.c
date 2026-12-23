@@ -204,12 +204,12 @@ int st_automap_read_things(PortAutomapThing *out, int max) {
         t->no_pickup = g->item < ITEM_LIMIT && vis_table_c.types[g->item].pickup_radius == 0;
     }
     /* table A: the creatures (0xff in spawn_chance: a free entry; GONE: killed for good) */
-    for (i = 0; i < 64 && n < max; i++) {
+    for (i = 0; i < CREATURE_ROOM && n < max; i++) {
         const Creature *c = &vis_table_a.entries[i];
         const CreatureType *type;
         PortAutomapThing *t;
 
-        if (c->spawn_chance == 0xff || c->state == CREATURE_STATE_GONE || c->type >= 16) {
+        if (c->spawn_chance == 0xff || c->state == CREATURE_STATE_GONE || c->type >= CREATURE_TYPE_ROOM) {
             continue;
         }
         type = &vis_table_a.types[c->type];

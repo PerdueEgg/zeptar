@@ -10,9 +10,18 @@ namespace port::mods {
 
 namespace {
 
-constexpr int kColours = 256, kPageWidth = 64, kPageHeight = 256; // (a page is 256 of a picture's pixels, 4 kPageWidth)
-constexpr int kAskedY = kMemoryHeight;                            // where such a picture says it lies
+constexpr int kColours = 256, kPageWidth = 64, kPageHeight = 256;
+constexpr int kWidest = 128; // (256 of a picture's pixels, as far as a face can count: they may go on in the next page)
+constexpr int kAskedY = kBankHeight;                              // where such a picture says it lies
 constexpr std::size_t kPictureHeader = 8, kBlockHeader = 12;
+constexpr std::uint32_t kPictureMark = 0x10, kPaletted = 8, kPaletted256 = 9;
+
+// Of a face's words: the page its texture is in and where its palette is
+constexpr unsigned kAddedPage = 0x800, kAddedPalette = 0x8000, k256Colours = 0x80;
+constexpr unsigned kBankShift = 12;
+constexpr unsigned kKept = 0x1E0; // (of the page's: how it is mixed, and how many colours)
+constexpr unsigned kBlend = 0x60;
+constexpr std::array<std::size_t, 4> kCorners = {0, 4, 8, 12};
 
 struct Block {
     int x, y, width, height;
@@ -42,8 +51,7 @@ struct Picture {
 
 // Any of 256 colours
 std::optional<Picture> read_any_picture(Bytes file) {
-    constexpr std::uint32_t kMark = 0x10, kPaletted256 = 9;
-    if (file.size() < kPictureHeader || word_at(file, 0) != kMark || word_at(file, 4) != kPaletted256) {
+    if (file.size() < kPictureHeader || word_at(file, 0) != kPictureMark || word_at(file, 4) != kPaletted256) {
         return std::nullopt;
     }
     const auto palette = block_at(file, kPictureHeader);
@@ -114,33 +122,88 @@ bool AddedTextures::is_free(int column, int row, int columns, int rows) const {
     return true;
 }
 
+void AddedTextures::mark(int column, int row, int columns, int rows) {
+    for (int y = row; y < row + rows; y++) {
+        std::fill_n(taken_[static_cast<std::size_t>(y)].begin() + column, columns, true);
+    }
+}
+
 bool AddedTextures::take(int width, int height, Place &place) {
     const int columns = cells(width, kCellWidth), rows = cells(height, kCellHeight);
-    for (int row = 0; row + rows <= kRows; row++) {
+    for (int row = kRows - rows; row >= 0; row--) { // (from the last bank: the first is wanted for palettes)
         if (row * kCellHeight % kPageHeight + height > kPageHeight) {
             continue; // (a face counts 256 rows from its page's top)
         }
         for (int column = 0; column + columns <= kColumns; column++) {
             const int in_page = column * kCellWidth % kPageWidth;
-            if ((in_page + width) * 2 > kColours || !is_free(column, row, columns, rows)) {
-                continue;
+            const bool can_be_counted = width > kPageWidth ? in_page == 0 : in_page + width <= kPageWidth;
+            if (can_be_counted && is_free(column, row, columns, rows)) {
+                mark(column, row, columns, rows);
+                place = {column * kCellWidth, row * kCellHeight};
+                return true;
             }
-            for (int y = row; y < row + rows; y++) {
-                const auto first = taken_[static_cast<std::size_t>(y)].begin() + column;
-                std::fill(first, first + columns, true);
-            }
-            place = {column * kCellWidth, row * kCellHeight};
-            return true;
         }
     }
     return false;
 }
 
+bool AddedTextures::take_palette(Place &place) {
+    constexpr int kStripColumns = kColours / kCellWidth;
+    if (strip_used_ == kCellHeight) {
+        for (int row = 0; row < kBankHeight / kCellHeight && strip_used_ != 0; row++) {
+            for (int column = 0; column < kColumns; column += kStripColumns) {
+                if (is_free(column, row, kStripColumns, 1)) {
+                    mark(column, row, kStripColumns, 1);
+                    palette_strip_ = {column * kCellWidth, row * kCellHeight};
+                    strip_used_ = 0;
+                    break;
+                }
+            }
+        }
+        if (strip_used_ != 0) {
+            return false;
+        }
+    }
+    place = {palette_strip_.x, palette_strip_.y + strip_used_++};
+    return true;
+}
+
+void AddedTextures::put(Bytes pixels, int width, const Place &to) {
+    const std::size_t count = pixels.size() / 2;
+    for (std::size_t i = 0; i < count; i++) {
+        const std::size_t x = i % static_cast<std::size_t>(width), y = i / static_cast<std::size_t>(width);
+        memory_[(static_cast<std::size_t>(to.y) + y) * kMemoryWidth + static_cast<std::size_t>(to.x) + x] =
+            static_cast<std::uint16_t>(half_at(pixels, i * 2));
+    }
+}
+
+const AddedTextures::Placed *AddedTextures::placed_before(Bytes file) const {
+    const auto same = std::ranges::find_if(placed_, [&file](const Placed &one) { return std::ranges::equal(one.file, file); });
+    return same != placed_.end() ? &*same : nullptr;
+}
+
+namespace {
+
+constexpr const char *kNoRoom = "there is no room for its picture: the mods have too many, or too large ones";
+
+unsigned page_word(int x, int y) {
+    return static_cast<unsigned>(x / kPageWidth) | static_cast<unsigned>(y % kBankHeight / kPageHeight) << 4 | kAddedPage |
+           static_cast<unsigned>(y / kBankHeight) << kBankShift;
+}
+unsigned palette_word(int x, int y) { return static_cast<unsigned>(x / 16) | static_cast<unsigned>(y) << 6 | kAddedPalette; }
+
+// Moves the place each corner of a face shows by so many of the picture's own pixels
+void move_corners(std::span<std::uint8_t> model, const Face &face, int right, int down) {
+    for (int corner = 0; corner < face.corners; corner++) {
+        const std::size_t at = face.at + kCorners[static_cast<std::size_t>(corner)];
+        model[at] = static_cast<std::uint8_t>(model[at] + right);
+        model[at + 1] = static_cast<std::uint8_t>(model[at + 1] + down);
+    }
+}
+
+} // namespace
+
 std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
-    constexpr unsigned kAddedPage = 0x800, kAddedPalette = 0x8000, k256Colours = 0x80;
-    constexpr unsigned kBlend = 0x60; // (of a face's page word: how it is mixed, kept)
-    constexpr std::array<std::size_t, 4> kCorners = {0, 4, 8, 12};
-    constexpr int kPalettesInRow = kMemoryWidth / kColours;
     const auto picture = read_picture(file);
     if (!picture) {
         return "its picture is not one of 256 colours for a mod's model";
@@ -159,39 +222,121 @@ std::string AddedTextures::add(std::span<std::uint8_t> model, Bytes file) {
             }
         }
     }
-    const auto same = std::ranges::find_if(placed_, [&file](const Placed &one) { return std::ranges::equal(one.file, file); });
-    const bool is_new = same == placed_.end();
-    Place place = is_new ? Place{} : same->pixels;
-    if (is_new && (palettes_ == kPaletteRows * kPalettesInRow || pixels.width * 2 > kColours || pixels.height > kPageHeight ||
-                   !take(pixels.width, pixels.height, place))) {
-        return "there is no room for its picture: the mods have too many, or too large ones";
-    }
-    const Place palette = is_new ? Place{palettes_ % kPalettesInRow * kColours, kMemoryHeight - kPaletteRows + palettes_ / kPalettesInRow}
-                                 : same->palette;
-    const auto copy = [this](const Block &from, const Place &to) {
-        for (int y = 0; y < from.height; y++) {
-            for (int x = 0; x < from.width; x++) {
-                const std::size_t source = (static_cast<std::size_t>(y) * static_cast<std::size_t>(from.width) + static_cast<std::size_t>(x)) * 2;
-                memory_[static_cast<std::size_t>(to.y + y) * kMemoryWidth + static_cast<std::size_t>(to.x + x)] =
-                    static_cast<std::uint16_t>(half_at(from.pixels, source));
-            }
+    const Placed *placed = placed_before(file);
+    if (placed == nullptr) {
+        Placed made{{file.begin(), file.end()}, {}, std::vector<Palette>(1)};
+        if (pixels.width > kWidest || pixels.height > kPageHeight || !take_palette(made.palettes[0].to) ||
+            !take(pixels.width, pixels.height, made.pixels)) {
+            return kNoRoom;
         }
-    };
-    if (is_new) {
-        copy(pixels, place);
-        copy(picture->palette, palette);
-        placed_.push_back({{file.begin(), file.end()}, place, palette});
-        palettes_++;
+        put(pixels.pixels, pixels.width, made.pixels);
+        put(picture->palette.pixels, kColours, made.palettes[0].to);
+        placed_.push_back(std::move(made));
+        placed = &placed_.back();
     }
-    const unsigned page = static_cast<unsigned>(place.x / kPageWidth) | static_cast<unsigned>(place.y / kPageHeight) << 4;
-    const int left = place.x % kPageWidth * 2, top = place.y % kPageHeight;
+    const Place place = placed->pixels, palette = placed->palettes[0].to;
     for (const Face &face : faces) {
-        put_half(model, face.at + 2, static_cast<unsigned>(palette.x / 16) | static_cast<unsigned>(palette.y) << 6 | kAddedPalette);
-        put_half(model, face.at + 6, page | k256Colours | kAddedPage | (half_at(model, face.at + 6) & kBlend));
-        for (int corner = 0; corner < face.corners; corner++) {
-            const std::size_t at = face.at + kCorners[static_cast<std::size_t>(corner)];
-            model[at] = static_cast<std::uint8_t>(model[at] + left);
-            model[at + 1] = static_cast<std::uint8_t>(model[at + 1] + top);
+        put_half(model, face.at + 2, palette_word(palette.x, palette.y));
+        put_half(model, face.at + 6, page_word(place.x, place.y) | k256Colours | (half_at(model, face.at + 6) & kBlend));
+        move_corners(model, face, place.x % kPageWidth * 2, place.y % kPageHeight);
+    }
+    return "";
+}
+
+namespace {
+
+// The pictures of a creature's file, one after another, and the pages they lie in
+struct Sheet {
+    std::vector<Picture> pictures;
+    int left = kMemoryWidth, top = kBankHeight, right = 0, bottom = 0; // (`left`: where a page begins)
+};
+
+std::optional<Sheet> read_sheet(Bytes file) {
+    Sheet out;
+    std::size_t at = 0;
+    while (at + kPictureHeader <= file.size() && word_at(file, at) == kPictureMark) {
+        const std::uint32_t kind = word_at(file, at + 4);
+        const auto palette = kind == kPaletted || kind == kPaletted256 ? block_at(file, at + kPictureHeader) : std::nullopt;
+        const auto pixels = palette ? block_at(file, palette->end) : std::nullopt;
+        if (!pixels || palette->height != 1 || palette->width > kColours || pixels->x + pixels->width > kMemoryWidth ||
+            pixels->y + pixels->height > kBankHeight) {
+            return std::nullopt;
+        }
+        out.pictures.push_back({*palette, *pixels});
+        out.left = std::min(out.left, pixels->x / kPageWidth * kPageWidth);
+        out.top = std::min(out.top, pixels->y);
+        out.right = std::max(out.right, pixels->x + pixels->width);
+        out.bottom = std::max(out.bottom, pixels->y + pixels->height);
+        at = pixels->end;
+    }
+    const bool in_one_row_of_pages = out.top / kPageHeight == (out.bottom - 1) / kPageHeight;
+    return out.pictures.empty() || !in_one_row_of_pages ? std::nullopt : std::optional(std::move(out));
+}
+
+// How many of a picture's pixels are in one here
+int pixels_in_one(unsigned page) { return (page & 0x180) == 0 ? 4 : 2; }
+
+// Whether every corner of the face is in the sheet, a picture's far edge with it
+bool is_in_sheet(Bytes model, const Face &face, const Sheet &sheet) {
+    const unsigned page = half_at(model, face.at + 6);
+    const int x = static_cast<int>(page & 15) * kPageWidth, y = static_cast<int>(page >> 4 & 1) * kPageHeight;
+    for (int corner = 0; corner < face.corners; corner++) {
+        const std::size_t at = face.at + kCorners[static_cast<std::size_t>(corner)];
+        const int right = x + model[at] / pixels_in_one(page), down = y + model[at + 1];
+        if (right < sheet.left || right > sheet.right || down < sheet.top || down > sheet.bottom) {
+            return false;
+        }
+    }
+    return (page & kAddedPage) == 0;
+}
+
+} // namespace
+
+std::string AddedTextures::add_creature(std::span<const std::span<std::uint8_t>> models, Bytes file) {
+    const auto sheet = read_sheet(file);
+    if (!sheet) {
+        return "its pictures are not as a creature's are";
+    }
+    std::vector<std::vector<Face>> faces;
+    for (const std::span<std::uint8_t> model : models) {
+        const auto parts = model.empty() ? std::nullopt : read_model(model);
+        faces.push_back(parts ? faces_of(model, *parts) : std::vector<Face>());
+        if ((!parts && !model.empty()) ||
+            !std::ranges::all_of(faces.back(), [&](const Face &face) { return is_in_sheet(model, face, *sheet); })) {
+            return "its model is damaged, or shows what is not in its pictures";
+        }
+    }
+    const Placed *placed = placed_before(file);
+    if (placed == nullptr) {
+        Placed made{{file.begin(), file.end()}, {}, {}};
+        if (!take(sheet->right - sheet->left, sheet->bottom - sheet->top, made.pixels)) {
+            return kNoRoom;
+        }
+        for (const auto &[palette, pixels] : sheet->pictures) {
+            put(pixels.pixels, pixels.width, {made.pixels.x + pixels.x - sheet->left, made.pixels.y + pixels.y - sheet->top});
+            const auto known = std::ranges::find_if(made.palettes, [&palette = palette](const Palette &one) { return one.from.x == palette.x && one.from.y == palette.y; });
+            Place to = known != made.palettes.end() ? known->to : Place{};
+            if (known == made.palettes.end()) {
+                if (!take_palette(to)) {
+                    return kNoRoom;
+                }
+                made.palettes.push_back({{palette.x, palette.y}, to});
+            }
+            put(palette.pixels, palette.width, to);
+        }
+        placed_.push_back(std::move(made));
+        placed = &placed_.back();
+    }
+    for (std::size_t i = 0; i < models.size(); i++) {
+        for (const Face &face : faces[i]) {
+            const std::span<std::uint8_t> model = models[i];
+            const unsigned page = half_at(model, face.at + 6), colours = half_at(model, face.at + 2);
+            const int x = placed->pixels.x + static_cast<int>(page & 15) * kPageWidth - sheet->left;
+            const auto palette = std::ranges::find_if(placed->palettes, [colours](const Palette &one) { return (palette_word(one.from.x, one.from.y) & ~kAddedPalette) == colours; });
+            const Place &to = (palette != placed->palettes.end() ? *palette : placed->palettes.front()).to;
+            put_half(model, face.at + 2, palette_word(to.x, to.y));
+            put_half(model, face.at + 6, page_word(x, placed->pixels.y) | (page & kKept));
+            move_corners(model, face, x % kPageWidth * pixels_in_one(page), placed->pixels.y % kPageHeight - sheet->top % kPageHeight);
         }
     }
     return "";

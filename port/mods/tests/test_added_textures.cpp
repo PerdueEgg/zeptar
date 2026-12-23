@@ -78,8 +78,8 @@ unsigned colour_at(const AddedTextures &textures, const Bytes &model, std::size_
     const unsigned clut = half(model, kFaces + 2), page = half(model, kFaces + 6);
     const unsigned u = model[kFaces + corner * 4], v = model[kFaces + corner * 4 + 1];
     CHECK((clut & 0x8000) != 0 && (page & 0x800) != 0 && ((page >> 7) & 3) == 1);
-    const auto at = [&textures](unsigned x, unsigned y) { return textures.memory()[std::size_t{y & 511} * 1024 + (x & 1023)]; };
-    const unsigned both = at((page & 15) * 64 + u / 2, ((page >> 4) & 1) * 256 + v);
+    const auto at = [&textures](unsigned x, unsigned y) { return textures.memory()[std::size_t{y} * 1024 + (x & 1023)]; };
+    const unsigned both = at((page & 15) * 64 + u / 2, (page >> 12) * 512 + ((page >> 4) & 1) * 256 + v);
     return at((clut & 63) * 16 + ((both >> (u % 2 * 8)) & 255), (clut >> 6) & 511);
 }
 
@@ -87,7 +87,7 @@ void shows_its_picture() {
     AddedTextures textures;
     constexpr std::array<std::array<int, 2>, 3> kCorners = {{{0, 0}, {127, 5}, {64, 127}}};
     std::vector<Bytes> models;
-    constexpr int kFit = 48;
+    constexpr int kFit = 495;
     for (int i = 0; i < kFit; i++) {
         models.push_back(triangle(kCorners));
         CHECK(textures.add(models.back(), picture(128, 128, i)).empty());
@@ -99,19 +99,19 @@ void shows_its_picture() {
         }
         CHECK((half(models[static_cast<std::size_t>(i)], kFaces + 6) & 0x60) == 0x60);
     }
+    Bytes small = triangle({{{0, 0}, {63, 5}, {4, 63}}});
+    CHECK(textures.add(small, picture(64, 64, 9)).empty()); // (in what is left)
     Bytes last = triangle(kCorners);
     const Bytes before = last;
     CHECK(!textures.add(last, picture(128, 128, kFit)).empty() && last == before);
     CHECK(textures.add(last, picture(128, 128, 0)).empty() && last == models.front()); // (one that is there: the same place)
-    Bytes small = triangle({{{0, 0}, {63, 5}, {4, 63}}});
-    CHECK(textures.add(small, picture(64, 64, 9)).empty()); // (under them is a row of small ones)
     CHECK(colour_at(textures, small, 1) == ((63 + 15 + 9) & 255) * 7 + 9);
 }
 
 // Pictures as the disc's items have them: 128x32, wherever they say they lie
 void many_small() {
     AddedTextures textures;
-    constexpr int kFit = 224;
+    constexpr int kFit = 1820;
     for (int i = 0; i < kFit; i++) {
         Bytes model = triangle({{{0, 0}, {127, 5}, {64, 31}}});
         Bytes disc_style = picture(128, 32, i);
@@ -130,14 +130,85 @@ void many_small() {
 
 void large_ones() {
     AddedTextures textures;
-    for (int i = 0; i < 8; i++) {
+    constexpr int kFit = 120;
+    for (int i = 0; i < kFit; i++) {
         Bytes model = triangle({{{255, 255}, {0, 255}, {255, 0}}});
         CHECK(textures.add(model, picture(256, 256, i)).empty());
         CHECK(colour_at(textures, model, 0) == static_cast<unsigned>(((255 + 255 * 3 + i) & 255) * 7 + i));
     }
     Bytes model = triangle({{{0, 0}, {1, 0}, {0, 1}}});
-    CHECK(!textures.add(model, picture(256, 256, 8)).empty());
+    CHECK(!textures.add(model, picture(256, 256, kFit)).empty());
     CHECK(textures.add(model, picture(256, 256, 0)).empty()); // (the first of them again)
+}
+
+// Two pictures as a creature of the disc's has them: one of 256 colours, and one of 16 at the next page's left
+Bytes creature_pictures() {
+    Bytes out = picture(128, 224, 5);
+    const auto lie = [&out](std::size_t block, unsigned x, unsigned y) {
+        out[block + 4] = static_cast<std::uint8_t>(x);
+        out[block + 5] = static_cast<std::uint8_t>(x >> 8);
+        out[block + 6] = static_cast<std::uint8_t>(y);
+        out[block + 7] = static_cast<std::uint8_t>(y >> 8);
+    };
+    lie(8, 256, 480);
+    lie(8 + 12 + 512, 320, 256);
+    put32(out, 0x10);
+    put32(out, 8);
+    put32(out, 12 + 32);
+    for (const unsigned value : {16U, 483U, 16U, 1U}) {
+        put16(out, value);
+    }
+    for (unsigned c = 0; c < 16; c++) {
+        put16(out, 0x4000 + c);
+    }
+    put32(out, 12 + 8);
+    for (const unsigned value : {384U, 256U, 4U, 1U}) {
+        put16(out, value);
+    }
+    for (const unsigned four : {0x3210U, 0x7654U, 0xBA98U, 0xFEDCU}) {
+        put16(out, four);
+    }
+    return out;
+}
+
+void set_half(Bytes &to, std::size_t at, unsigned value) {
+    to[at] = static_cast<std::uint8_t>(value);
+    to[at + 1] = static_cast<std::uint8_t>(value >> 8);
+}
+
+void creatures_of_the_disc() {
+    const Bytes pictures = creature_pictures();
+    Bytes first = triangle({{{0, 0}, {127, 5}, {64, 200}}}), second = triangle({{{0, 0}, {13, 0}, {15, 0}}});
+    set_half(first, kFaces + 2, 480 << 6 | 256 / 16);
+    set_half(first, kFaces + 6, 0x80 | 0x20 | 1 << 4 | 320 / 64);
+    set_half(second, kFaces + 2, 483 << 6 | 16 / 16);
+    set_half(second, kFaces + 6, 1 << 4 | 384 / 64);
+    const Bytes first_was = first, second_was = second;
+
+    AddedTextures textures;
+    std::array<std::span<std::uint8_t>, 2> models = {first, second};
+    CHECK(textures.add_creature(models, pictures).empty());
+    CHECK(colour_at(textures, first, 1) == ((127 + 15 + 5) & 255) * 7 + 5 && colour_at(textures, first, 2) == ((64 + 600 + 5) & 255) * 7 + 5);
+    CHECK((half(first, kFaces + 6) & 0x60) == 0x20);
+    const unsigned page = half(second, kFaces + 6), palette = half(second, kFaces + 2);
+    const std::size_t row = std::size_t{page >> 12} * 512 + (page >> 4 & 1) * 256 + second[kFaces + 5];
+    const unsigned four = textures.memory()[row * 1024 + (page & 15) * 64 + second[kFaces + 4] / 4];
+    CHECK((page & 0x880) == 0x800 && four == 0xFEDC);
+    CHECK(textures.memory()[std::size_t{palette >> 6 & 511} * 1024 + (palette & 63) * 16 + 13] == 0x400D);
+
+    Bytes again = first_was;
+    std::array<std::span<std::uint8_t>, 2> one = {again, {}};
+    CHECK(textures.add_creature(one, pictures).empty() && again == first); // (its pictures are there: the same place)
+    Bytes past = second_was;
+    past[kFaces + 5] = 230; // (under the pictures)
+    const Bytes past_was = past;
+    one[0] = past;
+    CHECK(!textures.add_creature(one, pictures).empty() && past == past_was);
+    for (std::size_t size = 0; size < pictures.size(); size += 13) {
+        Bytes whole = second_was;
+        one[0] = whole;
+        (void)textures.add_creature(one, std::span(pictures).first(size));
+    }
 }
 
 void refuses() {
@@ -167,6 +238,7 @@ int main() {
     many_small();
     shows_its_picture();
     large_ones();
+    creatures_of_the_disc();
     refuses();
     std::printf(failures == 0 ? "ok\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;

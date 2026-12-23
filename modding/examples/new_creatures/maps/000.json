@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "creatures": [
+      {"type": "sentinel", "id": "sentinel", "position": [268000, 270852, 258048], "facing": 1024, "spawn_chance": 100},
+      {"type": "pale_spider", "id": "first_spider", "position": [275500, 270332, 258048], "spawn_chance": 100},
+      {"type": "brood_mother", "id": "brood_mother", "position": [277000, 270332, 258048], "spawn_chance": 100, "drop_items": [284, 65535, 65535]}
+    ]
+  }
+}

@@ -218,11 +218,12 @@ static void copy_creatures(PortStatsGame *out) {
         out->weapon_attack[i] = viewer.weapon_attack[i];
     }
     out->area = port_overlay_area;
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < CREATURE_TYPE_ROOM; i++) {
         const CreatureType *t = &vis_table_a.types[i];
 
-        if (t->unk00 == 0xff) {
-            break;
+        if (t->unk00 == 0xff) { /* (not used, and none of the disc's after it: the mods' are) */
+            i = i < PORT_CREATURE_TYPES_DISC ? PORT_CREATURE_TYPES_DISC - 1 : i;
+            continue;
         }
         out->types[i].kind = t->kind;
         out->types[i].max_hp = t->max_hp;
@@ -231,7 +232,7 @@ static void copy_creatures(PortStatsGame *out) {
         }
         out->type_count = i + 1;
     }
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < CREATURE_ROOM; i++) {
         const Creature *e = &vis_table_a.entries[i];
         int n = out->creature_count;
 

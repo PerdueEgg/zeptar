@@ -428,7 +428,7 @@ static void log_creatures(void) {
     const Creature *e = vis_table_a.entries;
     int i;
 
-    for (i = 0; i < 64; i++, e++) {
+    for (i = 0; i < CREATURE_ROOM; i++, e++) {
         if (e->spawn_chance != 0xff && e->state == CREATURE_STATE_ACTIVE) {
             port_log("[cheat] creature #%d type %d alert %d action %d command %d range %d distance %d hp %d talks %d "
                      "dormant %d\n", i, e->type, e->status.bytes[1], (int)e->action, e->command,

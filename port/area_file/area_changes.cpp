@@ -99,19 +99,18 @@ public:
 
     void add(const List &list, const cJSON *records) {
         const cJSON *record = nullptr;
+        int place = 0;
         cJSON_ArrayForEach(record, records) {
+            const std::string other_name = "#" + std::to_string(place++);
             const auto from = whole(member(record, "copy_of")).value_or(-1);
-                        const bool can_copy = from >= 0 && from < list.count && !disc_.here.is_free(list, static_cast<int>(from));
+            const bool can_copy = from >= 0 && from < list.count && !disc_.here.is_free(list, static_cast<int>(from));
             const bool is_plain = member(record, "copy_of") == nullptr && is_whole(list, record);
             if (!can_copy && !is_plain) {
                 say(list, -1, "a new one is a copy of none");
                 continue;
             }
-            int index = 0;
-            while (index < list.room && !area_.is_free(list, index)) {
-                index++;
-            }
-            if (index >= list.room) {
+            const int index = free_place(list);
+            if (index < 0) {
                 say(list, -1, "there is no room for another");
                 return;
             }
@@ -121,6 +120,8 @@ public:
                 area_.begin(list, index);
             }
             fill(list, index, record);
+            const cJSON *id = member(record, "id");
+            out_.placed.push_back({list.name, index, cJSON_IsString(id) ? id->valuestring : other_name});
         }
     }
 
@@ -163,6 +164,50 @@ public:
     }
 
 private:
+    // For one more, -1: none. In a list that can grow it is after all the disc's, whose numbers mean something to the game
+    int free_place(const List &list) {
+        const bool grows = list.disc_bytes != 0;
+        int index = grows ? list.count : 0;
+        const int end = grows ? std::min(area_.count(list), list.room) : list.room;
+        while (index < end && !area_.is_free(list, index)) {
+            index++;
+        }
+        if (index >= list.room) {
+            return -1;
+        }
+        area_.grow(list, index + 1);
+        return index;
+    }
+
+    // The number here of a new kind of creature, which the area is given if it has none of it yet; -1: it cannot be
+    int bring_type(std::string_view name) {
+        const auto wanted = kinds_.creature ? kinds_.creature(name) : std::nullopt;
+        if (!wanted) {
+            return -1;
+        }
+        const Json record(cJSON_ParseWithLength(wanted->record.data(), wanted->record.size()));
+        const List &list = *find_list("creature_types");
+        const auto from = whole(member(record.get(), "copy_of")), number = whole(member(record.get(), "from_area"));
+        const auto source = from && number && disc_.other ? disc_.other(static_cast<int>(*number)) : std::nullopt;
+        if (!source || *from < 0 || *from >= list.count) {
+            return -1;
+        }
+        const int index = area_.add_creature_type(*source, static_cast<int>(*from));
+        if (index < 0) {
+            say(list, -1, "the area has no room for " + wanted->key);
+            return -1;
+        }
+        const std::size_t before = out_.behaviours.size();
+        fill(list, index, record.get());
+        std::string script;
+        if (out_.behaviours.size() > before) {
+            script = out_.behaviours.back().script;
+            out_.behaviours.resize(before);
+        }
+        out_.made_types.push_back({wanted->key, index, static_cast<int>(*number), static_cast<int>(*from), script});
+        return index;
+    }
+
     // A number, or the name of a new one; -1: neither
     int number_named(std::string_view list, std::string_view name) const {
         int number = -1;
@@ -172,18 +217,30 @@ private:
         }
         return kinds_.number_of ? kinds_.number_of(list, name) : -1;
     }
-    std::optional<long long> number_in(const char *list, const cJSON *value) const {
+    std::optional<long long> number_in(const char *list, const cJSON *value) {
         if (list == nullptr || !cJSON_IsString(value)) {
             return whole(value);
         }
-        const int number = number_named(list, value->valuestring);
+        int number = made_before(list, value->valuestring);
+        number = number >= 0 ? number : number_named(list, value->valuestring);
+        if (number < 0 && list == std::string_view("creature_types")) {
+            number = bring_type(value->valuestring);
+        }
         return number >= 0 ? std::optional<long long>(number) : std::nullopt;
+    }
+
+    // A kind this file itself has brought
+    int made_before(std::string_view list, std::string_view name) const {
+        const auto wanted = list == "creature_types" && kinds_.creature ? kinds_.creature(name) : std::nullopt;
+        const auto made = std::ranges::find_if(out_.made_types, [&](const MadeType &one) { return wanted && one.key == wanted->key; });
+        return made != out_.made_types.end() ? made->number : -1;
     }
 
     // Whether a number is of a record there is, or none (0xFFFF). `list`: null for a field that is no such number.
     bool is_there(const char *list, long long number) const {
         constexpr long long kNone = 0xFFFF;
         return list == nullptr || number == kNone || number < find_list(list)->count ||
+               (list == std::string_view("creature_types") && number < area_.count(*find_list(list))) ||
                (kinds_.number_of && kinds_.number_of(list, std::to_string(number)) >= 0);
     }
 
@@ -229,7 +286,7 @@ private:
 
     void fill(const List &list, int index, const cJSON *record) {
         // (those ending in "_file" are the editor's own notes)
-        constexpr std::array<std::string_view, 9> kNotFields = {"copy_of",    "from_area", "held_model",  "spells", "model_file",
+        constexpr std::array<std::string_view, 10> kNotFields = {"id", "copy_of",    "from_area", "held_model",  "spells", "model_file",
                                                                   "held_file", "icon_file", "name", "description"};
         const cJSON *value = nullptr;
         cJSON_ArrayForEach(value, record) {
@@ -429,15 +486,30 @@ void add_rings(cJSON *to, const std::function<int(int)> &ring_spells) {
 
 } // namespace
 
+std::string merged(std::string_view base, std::string_view over) {
+    const Json out(cJSON_ParseWithLength(base.data(), base.size())), changes(cJSON_ParseWithLength(over.data(), over.size()));
+    const cJSON *value = nullptr;
+    cJSON_ArrayForEach(value, changes.get()) {
+        if (value->string != nullptr && value->string != std::string_view("copy_of")) {
+            cJSON_DeleteItemFromObjectCaseSensitive(out.get(), value->string);
+            cJSON_AddItemToObject(out.get(), value->string, cJSON_Duplicate(value, 1));
+        }
+    }
+    const std::unique_ptr<char, void (*)(void *)> text(cJSON_PrintUnformatted(out.get()), cJSON_free);
+    return text ? text.get() : "";
+}
+
 std::vector<NewKind> new_kinds(std::string_view json, std::string_view list) {
     std::vector<NewKind> out;
     const Json root(cJSON_ParseWithLength(json.data(), json.size()));
     const cJSON *record = nullptr;
     cJSON_ArrayForEach(record, member(member(root.get(), "new"), std::string(list).c_str())) {
-        const cJSON *copy_of = member(record, "copy_of");
+        const cJSON *copy_of = member(record, "copy_of"), *name = member(record, "name");
         const auto number = whole(copy_of);
+        const std::unique_ptr<char, void (*)(void *)> text(cJSON_PrintUnformatted(record), cJSON_free);
         out.push_back({record->string != nullptr ? record->string : "",
-                       number ? std::to_string(*number) : cJSON_IsString(copy_of) ? copy_of->valuestring : ""});
+                       number ? std::to_string(*number) : cJSON_IsString(copy_of) ? copy_of->valuestring : "", whole(member(record, "from_area")).has_value(),
+                       text ? text.get() : "", cJSON_IsString(name) ? name->valuestring : ""});
     }
     return out;
 }
@@ -459,12 +531,17 @@ Changed apply_changes(Area &area, const Disc &disc, const NewKinds &kinds, std::
         cJSON_ArrayForEach(given, member(root.get(), name)) {
             const std::string_view wanted = given->string != nullptr ? given->string : "";
             const List *list = find_list(wanted);
-            if (list == nullptr || !area.has(*list) || (name == std::string_view("new") && !list->grows)) {
+            const bool is_new = name == std::string_view("new");
+            if (is_new && wanted == "creature_types" && !area.has(*list)) {
+                continue; // (shared.json's: an area gets those it has a creature of)
+            }
+            if (list == nullptr || !area.has(*list) || (is_new && list != find_list("item_types"))) {
                 out.problems.push_back("there is no list " + std::string(wanted) + " here");
             }
         }
         for (const List &list : lists()) {
-            if (area.has(list)) {
+            const bool can_be = name != std::string_view("new") || &list == find_list("item_types");
+            if (area.has(list) && can_be) {
                 (changes.*make)(list, member(member(root.get(), name), list.name));
             }
         }

@@ -117,11 +117,11 @@ static Creature *caster(int kind, int *script) {
     long best_d = 0;
     int i;
 
-    for (i = 0; i < 64; i++, e++) {
+    for (i = 0; i < CREATURE_ROOM; i++, e++) {
         int s;
         long dx, dz, d;
 
-        if (e->spawn_chance == 0xff || e->type >= 16 || (s = attack_script(&vis_table_a.types[e->type], kind)) < 0) {
+        if (e->spawn_chance == 0xff || e->type >= CREATURE_TYPE_ROOM || (s = attack_script(&vis_table_a.types[e->type], kind)) < 0) {
             continue;
         }
         dx = (e->position.vx - viewer.position.vx) >> 4;

@@ -4,9 +4,13 @@
 #include <cstdlib>
 #include <limits>
 
+#include <port/area_room.h>
+
 namespace port::area {
 
 namespace {
+
+using Bytes = std::span<const std::uint8_t>;
 
 // (names as the decompiled structures have them: decomp/include/game/world/vis.h)
 constexpr Field kBlockFields[] = {
@@ -23,7 +27,7 @@ constexpr Field kCreatureTypeFields[] = {
     {"kill_bonus", 0x24, Type::s8, 14}, {"max_hp", 0x32, Type::u16},    {"resistances", 0x4A, Type::u16, 9},
 };
 constexpr Field kCreatureFields[] = {
-    {"spawn_chance", 0x00, Type::u8}, {"type", 0x01, Type::u8},          {"block", 0x02, Type::u16},
+    {"spawn_chance", 0x00, Type::u8}, {"type", 0x01, Type::u8, 1, "creature_types"}, {"block", 0x02, Type::u16},
     {"drop_items", 0x04, Type::u16, 3, "item_types"}, {"spawn_cost", 0x0A, Type::u8},  {"drop_chances", 0x0B, Type::u8, 3},
     {"facing", 0x10, Type::u16},      {"offset", 0x12, Type::s16, 3},
 };
@@ -55,15 +59,16 @@ constexpr Field kMagicFields[] = {
     {"hit_effect", 0x16, Type::u16},
 };
 
-// Room: creatures 56 to 63 are the doors a passage opens; the game keeps items 28 to 31 for its scenes
+// Room: the game keeps items 28 to 31 for its scenes; a mod's creatures come after the disc's 64, whose numbers say what
+// they are (port/include/port/area_room.h)
 constexpr List kLists[] = {
     {"blocks", File::blocks, 0, 12, 512, 0, Placing::block, kBlockFields},
     {"creature_types", File::tables, 0, 192, 16, 0, Placing::none, kCreatureTypeFields},
-    {"creatures", File::tables, 1, 24, 64, 56, Placing::home, kCreatureFields},
+    {"creatures", File::tables, 1, 24, 64, PORT_CREATURES_ROOM, Placing::home, kCreatureFields, PORT_CREATURE_FILE_BYTES},
     {"objects", File::tables, 3, 24, 240, 240, Placing::cell, kObjectFields},
     {"items", File::tables, 4, 24, 32, 28, Placing::cell, kItemFields},
     {"object_types", File::shared, 0, 24, 300, 0, Placing::none, kObjectTypeFields},
-    {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields, true},
+    {"item_types", File::shared, 7, 44, 314, 0, Placing::none, kItemTypeFields, 13824},
     {"magic", File::shared, 3, 24, 170, 0, Placing::none, kMagicFields}, // the player's, bows' shots, creatures' attacks
 };
 
@@ -169,43 +174,81 @@ std::optional<Area> Area::open(std::vector<std::uint8_t> blocks, std::vector<std
     return area;
 }
 
+namespace {
+
+// ---- The kinds of creature ----
+//
+// The disc's part has 16 records and then 8192 bytes of scripts, up to 48 bytes each, one after another; a record has 24
+// offsets into them. What mods add comes after: how many more kinds, their records, and more bytes of scripts, whose
+// offsets go on from the disc's.
+constexpr std::size_t kScriptBytes = 8192, kLongestScript = 48, kScriptsEach = 24, kScriptsAt = 0x60;
+constexpr std::size_t kTypeBytes = 192, kDiscTypes = PORT_CREATURE_TYPES_DISC, kDiscTypesBytes = kDiscTypes * kTypeBytes + kScriptBytes;
+constexpr std::uint32_t kNoScript = 0xFFFFFFFF;
+
+const List &kinds_list() { return kLists[1]; }
+
+// The section, without its length
+Bytes kinds_section(Bytes file) {
+    const auto start = static_cast<std::size_t>(start_of(kinds_list(), file));
+    return file.subspan(start, load(file, static_cast<int>(start) - 4, 4));
+}
+
+std::size_t added_kinds(Bytes section) {
+    if (section.size() < kDiscTypesBytes + 4) {
+        return 0;
+    }
+    return std::min<std::size_t>(load(section, static_cast<int>(kDiscTypesBytes), 4), (section.size() - kDiscTypesBytes - 4) / kTypeBytes);
+}
+
+void put_word(std::span<std::uint8_t> to, std::size_t at, std::size_t value) {
+    for (std::size_t byte = 0; byte < 4; byte++) {
+        to[at + byte] = static_cast<std::uint8_t>(value >> (8 * byte));
+    }
+}
+
+} // namespace
+
 int Area::count(const List &list) const {
-    if (!list.grows) {
+    if (&list == &kinds_list()) {
+        return static_cast<int>(kDiscTypes + added_kinds(kinds_section(bytes(list.file))));
+    }
+    if (list.disc_bytes == 0) {
         return list.count;
     }
     const std::span<const std::uint8_t> file = bytes(list.file);
-    const std::size_t length = load(file, start_of(list, file) - 4, 4);
-    return static_cast<int>(length / static_cast<std::size_t>(list.record_size));
+    const auto length = static_cast<int>(load(file, start_of(list, file) - 4, 4));
+    return length == list.disc_bytes ? list.count : length / list.record_size;
 }
 
 void Area::grow(const List &list, int count) {
-    if (!list.grows || count <= this->count(list)) {
+    if (list.disc_bytes == 0 || count <= this->count(list)) {
         return;
     }
-    std::vector<std::uint8_t> &file = files_[static_cast<std::size_t>(list.file)];
+    count = std::max(count, list.disc_bytes / list.record_size + 1); // (so that it is seen to have grown)
+    std::vector<std::uint8_t> &file = file_of(list);
     const auto start = static_cast<std::size_t>(start_of(list, file));
     const std::size_t before = load(file, static_cast<int>(start) - 4, 4);
     const std::size_t used = static_cast<std::size_t>(this->count(list)) * static_cast<std::size_t>(list.record_size);
     const std::size_t after = static_cast<std::size_t>(count) * static_cast<std::size_t>(list.record_size);
+    const std::uint8_t free = list.placing == Placing::none ? 0 : 0xFF;
     const auto records_end = file.begin() + static_cast<std::ptrdiff_t>(start + used);
-    // (the disc's list has some bytes behind its last record, which are none)
-    std::fill(records_end, file.begin() + static_cast<std::ptrdiff_t>(start + before), std::uint8_t{0});
-    file.insert(records_end, after - before, std::uint8_t{0});
-    for (std::size_t byte = 0; byte < 4; byte++) {
-        file[start - 4 + byte] = static_cast<std::uint8_t>(after >> (8 * byte));
-    }
+    std::fill(records_end, file.begin() + static_cast<std::ptrdiff_t>(start + before), free);
+    file.insert(records_end, after - before, free);
+    put_word(file, start - 4, after);
+}
+
+int Area::record_start(const List &list, int index) const {
+    const int start = start_of(list, bytes(list.file)) + index * list.record_size;
+    const bool is_added_kind = &list == &kinds_list() && index >= static_cast<int>(kDiscTypes);
+    return is_added_kind ? start + static_cast<int>(kScriptBytes) + 4 : start;
 }
 
 std::span<const std::uint8_t> Area::record(const List &list, int index) const {
-    const std::span<const std::uint8_t> file = bytes(list.file);
-    const int at = start_of(list, file) + index * list.record_size;
-    return file.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(list.record_size));
+    return Bytes(bytes(list.file)).subspan(static_cast<std::size_t>(record_start(list, index)), static_cast<std::size_t>(list.record_size));
 }
 
 std::span<std::uint8_t> Area::record(const List &list, int index) {
-    std::vector<std::uint8_t> &file = files_[static_cast<std::size_t>(list.file)];
-    const int at = start_of(list, file) + index * list.record_size;
-    return std::span(file).subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(list.record_size));
+    return std::span(file_of(list)).subspan(static_cast<std::size_t>(record_start(list, index)), static_cast<std::size_t>(list.record_size));
 }
 
 long long Area::get(const List &list, int index, const Field &field, int element) const {
@@ -287,77 +330,119 @@ void Area::copy(const List &list, const Area &source, int from, int to) {
 
 namespace {
 
-// Behind the kinds' records: scripts of up to 48 bytes, one after another. A record has 24 offsets into them.
-constexpr std::size_t kScriptBytes = 8192, kLongestScript = 48, kScriptsEach = 24, kScriptsAt = 0x60;
-constexpr std::uint32_t kNoScript = 0xFFFFFFFF;
-
-struct Scripts {
-    std::span<const std::uint8_t> bytes; // the block; empty when the file ends before it
-    std::vector<std::uint32_t> starts;   // of all kinds', in order
-
-    std::size_t length_at(std::uint32_t start) const {
-        const auto next = std::ranges::upper_bound(starts, start);
-        const std::size_t end = next != starts.end() ? *next : bytes.size();
-        return std::min(end - start, kLongestScript);
+// All the scripts of an area's kinds as one run of bytes
+class Scripts {
+public:
+    explicit Scripts(Bytes section) {
+        const std::size_t added = added_kinds(section), more_at = kDiscTypesBytes + 4 + added * kTypeBytes;
+        const auto disc = section.subspan(kDiscTypes * kTypeBytes, kScriptBytes);
+        bytes_.assign(disc.begin(), disc.end());
+        if (section.size() > more_at) {
+            bytes_.insert(bytes_.end(), section.begin() + static_cast<std::ptrdiff_t>(more_at), section.end());
+        }
+        take_starts(section.first(kDiscTypes * kTypeBytes));
+        take_starts(added > 0 ? section.subspan(kDiscTypesBytes + 4, added * kTypeBytes) : Bytes());
+        std::ranges::sort(starts_);
     }
-    std::size_t end() const { return starts.empty() ? 0 : starts.back() + length_at(starts.back()); }
-};
-
-Scripts scripts_of(std::span<const std::uint8_t> file, const List &kinds) {
-    const auto records = static_cast<std::size_t>(start_of(kinds, file));
-    const auto record_bytes = static_cast<std::size_t>(kinds.record_size);
-    const std::size_t at = records + record_bytes * static_cast<std::size_t>(kinds.count);
-    Scripts out;
-    if (at > file.size() || file.size() - at < kScriptBytes) {
-        return out;
+    bool has(std::uint32_t start) const { return start < bytes_.size(); }
+    Bytes at(std::uint32_t start) const {
+        const auto next = std::ranges::upper_bound(starts_, start);
+        const std::size_t end = next != starts_.end() ? *next : bytes_.size();
+        return Bytes(bytes_).subspan(start, std::min(end - start, kLongestScript));
     }
-    out.bytes = file.subspan(at, kScriptBytes);
-    for (std::size_t kind = 0; kind < static_cast<std::size_t>(kinds.count); kind++) {
-        for (std::size_t i = 0; i < kScriptsEach; i++) {
-            const std::uint32_t start = load(file, static_cast<int>(records + kind * record_bytes + kScriptsAt + i * 4), 4);
-            if (start < kScriptBytes) {
-                out.starts.push_back(start);
+    std::size_t end() const { return starts_.empty() ? 0 : starts_.back() + at(starts_.back()).size(); }
+
+private:
+    void take_starts(Bytes records) {
+        for (std::size_t record = 0; record < records.size(); record += kTypeBytes) {
+            for (std::size_t i = 0; i < kScriptsEach; i++) {
+                if (const std::uint32_t start = load(records, static_cast<int>(record + kScriptsAt + i * 4), 4); has(start)) {
+                    starts_.push_back(start);
+                }
             }
         }
     }
-    std::ranges::sort(out.starts);
-    return out;
-}
+    std::vector<std::uint8_t> bytes_;
+    std::vector<std::uint32_t> starts_; // of all kinds', in order
+};
+
+std::size_t round_up(std::size_t bytes) { return (bytes + 3) / 4 * 4; }
 
 } // namespace
 
 bool Area::copy_creature_type(const Area &source, int from, int to) {
-    const List &kinds = *find_list("creature_types");
-    const Scripts theirs = scripts_of(source.bytes(File::tables), kinds);
-    const Scripts ours = scripts_of(bytes(File::tables), kinds);
-    if (theirs.bytes.empty() || ours.bytes.empty()) {
+    const List &kinds = kinds_list();
+    const Bytes theirs_section = kinds_section(source.bytes(File::tables)), section = kinds_section(bytes(File::tables));
+    if (theirs_section.size() < kDiscTypesBytes || section.size() < kDiscTypesBytes) {
         return false;
     }
+    const Scripts theirs(theirs_section), ours(section);
     const auto copied = source.record(kinds, from);
     std::vector<std::uint8_t> kind(copied.begin(), copied.end());
     std::vector<std::uint8_t> added;
-    const std::size_t end = (ours.end() + 3) / 4 * 4;
     for (std::size_t i = 0; i < kScriptsEach; i++) {
         const std::uint32_t start = load(kind, static_cast<int>(kScriptsAt + i * 4), 4);
-        std::uint32_t now = kNoScript;
-        if (start < kScriptBytes) {
-            now = static_cast<std::uint32_t>(end + added.size());
-            const auto script = theirs.bytes.subspan(start, theirs.length_at(start));
+        std::size_t now = kNoScript;
+        if (theirs.has(start)) {
+            now = added.size();
+            const Bytes script = theirs.at(start);
             added.insert(added.end(), script.begin(), script.end());
-            added.resize((added.size() + 3) / 4 * 4);
+            added.resize(round_up(added.size()));
         }
-        for (std::size_t byte = 0; byte < 4; byte++) {
-            kind[kScriptsAt + i * 4 + byte] = static_cast<std::uint8_t>(now >> (8 * byte));
-        }
+        put_word(kind, kScriptsAt + i * 4, now);
     }
-    if (end + added.size() > kScriptBytes) {
+    const std::size_t end = round_up(ours.end()), more_at = kDiscTypesBytes + 4 + added_kinds(section) * kTypeBytes;
+    const std::size_t more = section.size() > more_at ? section.size() - more_at : 0;
+    const bool fits_disc = end + added.size() <= kScriptBytes;
+    const std::size_t first = fits_disc ? end : kScriptBytes + more;
+    if (first + added.size() > PORT_CREATURE_SCRIPT_BYTES) {
         return false;
     }
-    std::vector<std::uint8_t> &file = files_[static_cast<std::size_t>(File::tables)];
-    const std::ptrdiff_t block = ours.bytes.data() - file.data();
-    std::ranges::copy(added, file.begin() + block + static_cast<std::ptrdiff_t>(end));
+    std::vector<std::uint8_t> &file = file_of(kinds);
+    const auto start = static_cast<std::size_t>(start_of(kinds, file));
+    if (fits_disc) {
+        std::ranges::copy(added, file.begin() + static_cast<std::ptrdiff_t>(start + kDiscTypes * kTypeBytes + end));
+    } else {
+        std::size_t length = section.size();
+        if (length < kDiscTypesBytes + 4) { // (the first thing added: no more kinds before it)
+            added.insert(added.begin(), 4, std::uint8_t{0});
+        }
+        file.insert(file.begin() + static_cast<std::ptrdiff_t>(start + length), added.begin(), added.end());
+        length += added.size();
+        put_word(file, start - 4, length);
+    }
+    for (std::size_t i = 0; i < kScriptsEach; i++) {
+        if (const std::uint32_t at = load(kind, static_cast<int>(kScriptsAt + i * 4), 4); at != kNoScript) {
+            put_word(kind, kScriptsAt + i * 4, first + at);
+        }
+    }
     std::ranges::copy(kind, record(kinds, to).begin());
     return true;
+}
+
+int Area::add_creature_type(const Area &source, int from) {
+    const List &kinds = kinds_list();
+    const int number = count(kinds);
+    if (number >= PORT_CREATURE_TYPES_ROOM) {
+        return -1;
+    }
+    std::vector<std::uint8_t> &file = file_of(kinds);
+    const std::vector<std::uint8_t> before = file;
+    const auto start = static_cast<std::size_t>(start_of(kinds, file));
+    std::size_t length = load(file, static_cast<int>(start) - 4, 4);
+    if (length < kDiscTypesBytes + 4) {
+        file.insert(file.begin() + static_cast<std::ptrdiff_t>(start + length), 4, std::uint8_t{0});
+        length += 4;
+    }
+    const std::size_t added = static_cast<std::size_t>(number) - kDiscTypes;
+    file.insert(file.begin() + static_cast<std::ptrdiff_t>(start + kDiscTypesBytes + 4 + added * kTypeBytes), kTypeBytes, std::uint8_t{0xFF});
+    put_word(file, start + kDiscTypesBytes, added + 1);
+    put_word(file, start - 4, length + kTypeBytes);
+    if (!copy_creature_type(source, from, number)) {
+        file = before;
+        return -1;
+    }
+    return number;
 }
 
 std::optional<Position> Area::position(const List &list, int index) const {
