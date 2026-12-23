@@ -138,7 +138,7 @@ below, the same layout and help column as on a wide one. Only a window under 600
 said when a change is saved, only when it could not be (right of the section's name, in the warning colour).
 
 The sections, in the order the other ports have them where they share one: **Display, Graphics, Audio, Controls, Key
-Bindings, Gameplay, Interface, General, Guide, Report a Problem**, **Cheats** once unlocked (below), and **Quit**. The
+Bindings, Gameplay, Interface, General, Guide, Mods, Report a Problem**, **Cheats** once unlocked (below), and **Quit**. The
 settings are the same tables as the developers' menu's (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY`
 (the renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab.
 
@@ -150,13 +150,14 @@ settings are the same tables as the developers' menu's (`port/ui/menu_tables.cpp
 | Interface | Menus (Menu Size, Two-Handed Note, Potions First, Instant Menus); HUD (Status Timers); Map; Minimap; Extended Stats |
 | General | Save Slot; Updates; Menu (Pause While Open): "General", below |
 | Guide | how the game works, with the true numbers (`port/ui/guide.h`, "The Guide" below) |
+| Mods | the mods found, each on or off, their settings, and the mods folder ([MODS.md](MODS.md)) |
 | Report a Problem | Create Report and Include Quick Save ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line |
 | Quit | Quit to Desktop, below |
 
 While a newer release is known the sidebar's foot says "NEW: V0.2.0" under the build.
 
 The section ids for `--ui-open` / `--ui-shot` are `display, graphics, audio, controls, bindings, gameplay, interface,
-general, guide, report, quit`, and `cheats` while it is shown. The sections that were folded into others on 2026-12-19
+general, guide, mods, report, quit`, and `cheats` while it is shown. The sections that were folded into others on 2026-12-19
 keep their ids: `framerate` opens Display at Frame Rate, `map` Interface at Map, `updates` General at Updates and
 `menu` General at Menu (`section_aliases`, `port/ui/player_rows.cpp`). `setup` and `setup-PAGE` (welcome, lighting,
 controls, display, ready) open the first-start setup's pages.

@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "new": {
+    "creature_types": {
+      "pale_spider": {
+        "copy_of": 0,
+        "from_area": 1,
+        "name": "Pale Spider",
+        "max_hp": 40,
+        "book": {
+          "text": "IT LEFT THE DARK SO LONG\nAGO THAT IT HAS FORGOTTEN\nTHE COLOUR OF ITS KIN.",
+          "weight_kg": 4,
+          "height_mm": 300
+        }
+      },
+      "brood_mother": {
+        "copy_of": "pale_spider",
+        "name": "Brood Mother",
+        "max_hp": 400,
+        "book": {
+          "text": "THE PALE ONES ARE HERS.\nSO IS THE KEY SHE GUARDS.",
+          "type": "demon",
+          "weight_kg": 90,
+          "height_mm": 1200,
+          "abilities": ["scream", "curse"]
+        }
+      },
+      "sentinel": {
+        "copy_of": 10,
+        "from_area": 1,
+        "name": "Sentinel",
+        "behaviour": "scripts/sentinel.gd"
+      }
+    }
+  }
+}

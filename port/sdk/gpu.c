@@ -9,6 +9,7 @@
 #include <LIBGPU.H>
 #include <LIBGTE.H>
 #include <MEMORY.H>
+#include <port/load_image.h>
 #include <port/stubs.h>
 #include <port/render_record.h>
 #include "../gpu/gpu.h"
@@ -22,7 +23,24 @@
 
 typedef __typeof__(sizeof(0)) usize; /* size_t, without the host headers */
 
+static struct {
+    int x, y, w, h;
+    const unsigned short *pixels;
+} instead;
+
+void port_load_image_instead(int x, int y, int w, int h, const unsigned short *pixels) {
+    instead.x = x;
+    instead.y = y;
+    instead.w = w;
+    instead.h = h;
+    instead.pixels = pixels;
+}
+
 int LoadImage(RECT *rect, u_long *p) {
+    if (instead.pixels != NULL && rect->x == instead.x && rect->y == instead.y && rect->w == instead.w && rect->h == instead.h) {
+        p = (u_long *)instead.pixels;
+        instead.pixels = NULL;
+    }
     CENSUS_VRAM(CENSUS_LOAD, rect);
     render_note_vram_write(R_VRAM_LOAD, rect->x, rect->y, rect->w, rect->h, p, 0, 0);
     if (rect->w > 0 && rect->h > 0) {

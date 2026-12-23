@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "events": [
+    {"when": "game_begun", "do": [{"do": "mark", "name": "begun"}, {"do": "dance"}]},
+    {"when": "area_entered", "area": 17, "once": true, "do": [
+      {"do": "give", "item": 266, "count": 50},
+      {"do": "run", "steps": "rats"},
+      {"do": "if", "if": [{"is": "marked", "name": "rats", "at_least": 3}, {"is": "flag", "flag": 14}, {"is": "in_area", "area": 17}],
+        "then": [{"do": "mark", "name": "as_it_should"}, {"do": "stop"}], "else": [{"do": "mark", "name": "wrong"}]},
+      {"do": "mark", "name": "wrong"}]},
+    {"when": "came_near", "area": 17, "position": [316720, 262144, 256900], "reach": 1500, "do": [{"do": "add", "name": "near"}]},
+    {"when": "came_near", "area": 17, "position": [300000, 262144, 256900], "reach": 1500, "do": [{"do": "mark", "name": "wrong"}]},
+    {"when": "creature_used", "creature": 48, "if": [{"is": "marked", "name": "met", "not": true}], "do": [
+      {"do": "say", "title": "The Singer", "text": "There are {rats} rats."},
+      {"do": "mark", "name": "met"},
+      {"do": "quest", "quest": "song", "stage": "heard"},
+      {"do": "ask", "title": "The Singer", "text": "What will it be?", "choices": [
+        {"text": "A secret", "if": [{"is": "has", "item": 313}], "do": [{"do": "mark", "name": "wrong"}]},
+        {"text": "Your goods", "do": [{"do": "shop", "shop": "herbs"}, {"do": "add", "name": "visits"}]},
+        {"text": "Nothing"}]}]},
+    {"when": "creature_used", "creature": 48, "do": [{"do": "add", "name": "met_again"}]},
+    {"when": "key_pressed", "key": "journal", "do": [{"do": "journal"}]},
+    {"when": "key_pressed", "key": "sing", "do": [{"do": "add", "name": "songs"}, {"do": "wait", "seconds": 0.5}, {"do": "add", "name": "songs", "by": 10}]}
+  ],
+  "steps": {"rats": [{"do": "add", "name": "rats", "by": 3}]},
+  "shops": {"herbs": {"title": "Herbs", "text": "Fresh today.", "sells": [
+    {"item": 284, "price": 20, "stock": 1}, {"item": 285, "price": 90}], "buys": [{"item": 284, "price": 5}]}},
+  "quests": {"song": {"title": "The Song", "stages": [{"stage": "heard", "text": "She sang of rats."}, {"stage": "sung", "text": "It is sung.", "ends": true}]}},
+  "people": [{"creature": 48, "if": [{"is": "marked", "name": "met", "not": true}]},
+    {"creature": 48, "does": "walk", "path": [[314000, 262144, 256598]], "safe": true}]
+}

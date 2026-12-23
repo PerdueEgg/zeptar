@@ -204,16 +204,16 @@ static struct {
         u32 dist_sq;
         s32 dist_xz;
         u8 draw_state, range_bits;
-    } creature[64];
+    } creature[CREATURE_ROOM];
     struct {
         u32 dist_sq;
         s32 dist_xz;
         u8 drawn, flags, draw_flags;
-    } object[240];
+    } object[OBJECT_ROOM];
     struct {
         s32 dist_xz;
         u8 draw_flags;
-    } item[64];
+    } item[GROUND_ITEM_ROOM];
     u16 creature_count, object_count, item_count;
 } kept;
 
@@ -267,18 +267,21 @@ static void keep(void) {
         kept.block_flags[i] = vis_records[i].draw_flags;
     }
     memcpy(kept.kind_bits, game_progress.creature_kind_bits, sizeof kept.kind_bits);
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < CREATURE_ROOM; i++) {
         const Creature *e = &vis_table_a.entries[i];
-        const GroundItem *g = &vis_table_c.entries[i];
 
         kept.creature[i].dist_sq = e->player_dist_sq;
         kept.creature[i].dist_xz = e->player_dist_xz;
         kept.creature[i].draw_state = e->draw_state;
         kept.creature[i].range_bits = e->status.bytes[2];
+    }
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
+        const GroundItem *g = &vis_table_c.entries[i];
+
         kept.item[i].dist_xz = g->player_dist_xz;
         kept.item[i].draw_flags = g->draw_flags;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         const AreaObject *e = &vis_table_b.entries[i];
 
         kept.object[i].dist_sq = e->player_dist_sq;
@@ -318,18 +321,21 @@ void st_cinematic_restore(void) {
         vis_records[i].draw_flags = kept.block_flags[i];
     }
     memcpy(game_progress.creature_kind_bits, kept.kind_bits, sizeof kept.kind_bits);
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < CREATURE_ROOM; i++) {
         Creature *e = &vis_table_a.entries[i];
-        GroundItem *g = &vis_table_c.entries[i];
 
         e->player_dist_sq = kept.creature[i].dist_sq;
         e->player_dist_xz = kept.creature[i].dist_xz;
         e->draw_state = kept.creature[i].draw_state;
         e->status.bytes[2] = kept.creature[i].range_bits;
+    }
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
+        GroundItem *g = &vis_table_c.entries[i];
+
         g->player_dist_xz = kept.item[i].dist_xz;
         g->draw_flags = kept.item[i].draw_flags;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         AreaObject *e = &vis_table_b.entries[i];
 
         e->player_dist_sq = kept.object[i].dist_sq;
@@ -438,15 +444,17 @@ int st_cinematic_view_begin(unsigned short *ids) {
     rot = viewer.rotation;
     gfx_set_camera(&at, &rot);
     sound_set_listener(&at, &rot); /* (the next tick's sounds are heard from the camera; every tick sets it) */
-    for (i = 0; i < 64; i++) {
-        u32 sq;
-
+    for (i = 0; i < CREATURE_ROOM; i++) {
         distances(&vis_table_a.entries[i].position, &vis_table_a.entries[i].player_dist_sq,
             &vis_table_a.entries[i].player_dist_xz);
+    }
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
+        u32 sq;
+
         distances(&vis_table_c.entries[i].position, &sq, &vis_table_c.entries[i].player_dist_xz);
         vis_table_c.entries[i].draw_flags &= 0x7f;
     }
-    for (i = 0; i < 240; i++) {
+    for (i = 0; i < OBJECT_ROOM; i++) {
         distances(&vis_table_b.entries[i].position, &vis_table_b.entries[i].player_dist_sq,
             &vis_table_b.entries[i].player_dist_xz);
     }

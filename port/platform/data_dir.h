@@ -2,6 +2,10 @@
 #ifndef PORT_DATA_DIR_H
 #define PORT_DATA_DIR_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stddef.h>
 
 /* <data>/<sub> into out (sub NULL or "": <data> itself), where <data> is $ST_DATA_DIR when set, else
@@ -25,5 +29,9 @@ const char *port_dir_next(PortDirList *list);
 void port_dir_close(PortDirList *list);
 /* an empty folder removed: 1 when gone */
 int port_dir_remove(const char *folder);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

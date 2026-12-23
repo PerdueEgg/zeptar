@@ -26,12 +26,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <port/areas.h>
 #include <port/automap.h>
 #include <port/host.h>
+#include <port/scripts.h>
 #include <port/saves.h>
 #include <port/savestate.h>
 
 #include "data_dir.h"
+#include "mods_part.h"
 #include "quicksave.h"
 #include "save_slots.h"
 #include "../render/render.h"
@@ -112,6 +115,12 @@ static int entry_read(PortSaveEntry *e, int slot, int kind, int number, const ch
     }
     e->time = h.time;
     save_file_facts(image_buf, h.image_size, &e->facts);
+    if (e->facts.area >= PORT_AREAS_FIRST) { /* (its number was given out at the start it was saved in) */
+        char *of_mods = mods_part_read(path);
+
+        e->facts.area = port_area_in_text(of_mods, e->facts.area);
+        free(of_mods);
+    }
     e->max_hp = h.info.max_hp;
     e->max_mp = h.info.max_mp;
     if (kind == SAVE_KIND_QUICK) {
@@ -358,6 +367,7 @@ static int poll_now(void) {
         menu_saves_close();
         port_save_slot_make_current(chosen.slot);
         save_file_sidecar(exact, sizeof exact, chosen.path, "ststate");
+        port_scripts_game_loaded(chosen.path);
         port_automap_quick_loaded(chosen.path); /* (the state's own fog, if it has one, comes after it) */
         port_state_request_quick_load(exact, "");
         state_handed = 1;
@@ -376,6 +386,8 @@ static int poll_now(void) {
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
     char folder[1000], path[1100], side[1100];
     SaveFileHeader h;
+    char *mods;
+    int ok;
 
     int slot = chosen_new ? target_slot : chosen.slot;
 
@@ -386,7 +398,10 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
         snprintf(path, sizeof path, "%s", chosen.path);
     }
     save_file_header(&h, SAVE_KIND_MANUAL, size, info, port_build_id());
-    if (!save_file_write(path, &h, image)) {
+    mods = port_scripts_save();
+    ok = save_file_write(path, &h, image, mods);
+    free(mods);
+    if (!ok) {
         snprintf(message, sizeof message, "Cannot write %s", path);
         port_state_notify("Save: cannot write %s", path);
         choice = PORT_SAVES_WAIT;
@@ -417,6 +432,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
     }
     port_save_slot_make_current(chosen.slot);
     *info = h.info;
+    port_scripts_game_loaded(chosen.path);
     port_automap_quick_loaded(chosen.path); /* the fog beside it, if there is one */
     port_save_slot_played();
     port_log("[saves] loaded: %s (area %d, written by build %016llx)\n", chosen.path, h.info.area,

@@ -43,6 +43,7 @@
 #include <port/cinematic.h>
 #include <port/host.h>
 #include <port/overlays.h>
+#include <port/areas.h>
 #include <port/quicksave.h>
 #include <port/replay.h>
 
@@ -120,7 +121,7 @@ static void quick_save(void) {
     s32 save_id = game_progress.save_id;
     unsigned int seed = port_rand_state();
     int area = area_state.loaded_area;
-    int snapshot = area >= 0 && area < AREAS;
+    int snapshot = area >= 0 && area < AREA_ROOM;
 
     memset(&image, 0, sizeof(image));
     /* The card saves record the area first (the save point, player_examine; the save prompt,
@@ -153,7 +154,7 @@ static void quick_load_image(void) {
     pad_clear_input();
     pad_vibrate(0);
     entry = vis_table_b.entries;
-    for (left = 240; left--; entry++) {
+    for (left = OBJECT_ROOM; left--; entry++) {
         if (entry->kind == OBJECT_KIND_SOUND && entry->kind_data.snd.voice != -1) {
             sound_stop(entry->kind_data.snd.voice, entry->params.snd.sound + 1108);
             entry->kind_data.snd.voice = -1;
@@ -272,6 +273,10 @@ int st_quick_frame(void) {
         port_quick_teleport_target(&area, &place);
         if (!port_quick_teleport_exact(&p) && place >= st_teleport_place(area, place, &p)) {
             port_quick_fail("no such arrival point");
+            return 0;
+        }
+        if (!port_areas_has(p.area)) {
+            port_quick_fail("there is no such area");
             return 0;
         }
         to.area = p.area;

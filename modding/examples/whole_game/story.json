@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "events": [
+    {"when": "game_begun", "do": [
+      {"do": "film", "position": [262144, 255000, 266000], "looks_at": [262155, 261000, 258900]},
+      {"do": "film", "position": [262144, 259500, 261500], "looks_at": [262155, 260500, 258900], "seconds": 5},
+      {"do": "wait", "seconds": 5},
+      {"do": "film_end"},
+      {"do": "say", "title": "The Drowned Bell", "text": "The village went under in one night. They say its bell still knows the hour."}
+    ]},
+    {"when": "creature_used", "creature": "ringer", "if": [{"is": "has", "item": "clapper"}], "do": [
+      {"do": "take", "item": "clapper"},
+      {"do": "quest", "quest": "bell", "stage": "rung"},
+      {"do": "say", "text": "You have it. Then stand back, and let them hear it one more time."},
+      {"do": "play_music", "fade": 1},
+      {"do": "film", "position": [262144, 259500, 261500], "looks_at": [262155, 260500, 258900]},
+      {"do": "play", "file": "sounds/bell.ogg"},
+      {"do": "film", "position": [262144, 250000, 266000], "looks_at": [262155, 261000, 254000], "seconds": 6},
+      {"do": "wait", "seconds": 3},
+      {"do": "play", "file": "sounds/bell.ogg"},
+      {"do": "wait", "seconds": 4},
+      {"do": "film_end"},
+      {"do": "the_end"}
+    ]},
+    {"when": "creature_used", "creature": "ringer", "if": [{"is": "quest", "quest": "bell"}], "do": [
+      {"do": "say", "text": "Up the stairs, and through the door. It cannot have gone far. It is iron."}
+    ]},
+    {"when": "creature_used", "creature": "ringer", "do": [
+      {"do": "ask", "text": "You are dry. Nobody here is dry.\n\nThe bell has lost its tongue, and I cannot leave the rope. Will you fetch it?", "choices": [
+        {"text": "I will", "do": [{"do": "quest", "quest": "bell", "stage": "asked"}, {"do": "say", "text": "Up the stairs. Mind those who went before you."}]},
+        {"text": "Not yet"}
+      ]}
+    ]},
+    {"when": "area_entered", "area": "belfry", "once": true, "do": [{"do": "notice", "text": "The water is warmer here"}]},
+    {"when": "item_picked_up", "item": "clapper", "do": [{"do": "quest", "quest": "bell", "stage": "found"}]},
+    {"when": "key_pressed", "key": "journal", "do": [{"do": "journal"}]}
+  ],
+  "quests": {
+    "bell": {"title": "The Drowned Bell", "stages": [
+      {"stage": "asked", "text": "The ringer cannot ring without the bell's tongue. It is up in the belfry."},
+      {"stage": "found", "text": "It is colder than it should be. The ringer waits below."},
+      {"stage": "rung", "text": "They all heard it.", "ends": true}
+    ]}
+  },
+  "people": [
+    {"creature": "ringer", "does": "stand", "fights": "never", "safe": true}
+  ],
+  "music": [
+    {"file": "music/deep.ogg", "loudness": 80}
+  ]
+}

@@ -45,6 +45,7 @@
 #include <link.h>
 #endif
 
+#include <port/mods.h>
 #include <port/asan.h>
 #include <port/automap.h>
 #include <port/status_hud.h>
@@ -54,6 +55,7 @@
 #include <port/images.h>
 #include <port/platform.h>
 #include <port/savestate.h>
+#include <port/scripts.h>
 #include <port/seam.h>
 #include <port/replay.h>
 #include <audio.h>
@@ -436,6 +438,7 @@ typedef struct {
     char name[1100];
     uint8_t *body;
     size_t size;
+    char *mods; /* what the mods' scripts keep, NULL nothing */
     StateHeader header;
     int ok;
     int done;
@@ -447,7 +450,7 @@ static HANDLE writer;
 static DWORD WINAPI writer_main(LPVOID arg) {
     Write *w = arg;
 
-    w->ok = state_write_file(w->path, &w->header, w->body, w->size);
+    w->ok = state_write_file(w->path, &w->header, w->body, w->size, w->mods);
     __atomic_store_n(&w->done, 1, __ATOMIC_RELEASE);
     return 0;
 }
@@ -456,7 +459,7 @@ static pthread_t writer;
 static void *writer_main(void *arg) {
     Write *w = arg;
 
-    w->ok = state_write_file(w->path, &w->header, w->body, w->size);
+    w->ok = state_write_file(w->path, &w->header, w->body, w->size, w->mods);
     __atomic_store_n(&w->done, 1, __ATOMIC_RELEASE);
     return NULL;
 }
@@ -483,6 +486,7 @@ static void finish_write(int until_written) {
         port_state_notify("Cannot write the state to %s", w->path);
     }
     free(w->body);
+    free(w->mods);
     free(w);
 }
 
@@ -509,11 +513,12 @@ static void start_write(Write *w) {
     started = pthread_create(&writer, NULL, writer_main, w) == 0;
 #endif
     if (!started) {
-        w->ok = state_write_file(w->path, &w->header, w->body, w->size);
+        w->ok = state_write_file(w->path, &w->header, w->body, w->size, w->mods);
         if (!w->ok) {
             port_state_notify("Cannot write the state to %s", w->path);
         }
         free(w->body);
+        free(w->mods);
         free(w);
         return;
     }
@@ -559,6 +564,7 @@ static int save(int slot, const char *file, int quick, int64_t stamp) {
     w->header.version = STATE_VERSION;
     w->header.header_size = sizeof(StateHeader);
     w->header.build_id = port_build_id();
+    w->header.mods = port_mods_fingerprint();
     w->header.time = quick ? stamp : (int64_t)time(NULL);
     w->header.vblank = port_vblank_count;
     w->header.frames = port_frame_hook_calls;
@@ -566,6 +572,7 @@ static int save(int slot, const char *file, int quick, int64_t stamp) {
     w->header.area = port_overlay_area;
     w->body = b.data;
     w->size = b.size;
+    w->mods = port_scripts_save();
     start_write(w);
     if (quick) {
         port_log("[state] the quick save's state: %s\n", name);
@@ -626,6 +633,15 @@ static int load(int slot, const char *file, const char *quick_name) {
                           "them)", name);
         return 0;
     }
+    if (header.mods != port_mods_fingerprint()) {
+        free(body);
+        if (quick_name != NULL) {
+            port_quick_exact_failed("state with other mods");
+        } else {
+            port_state_notify("Cannot load %s: it was saved with other mods on", name);
+        }
+        return 0;
+    }
     memset(&b, 0, sizeof(b));
     b.io.bytes = buffer_bytes;
     b.io.loading = 1;
@@ -640,7 +656,9 @@ static int load(int slot, const char *file, const char *quick_name) {
     while (save_at_next < save_at_count && save_at[save_at_next].vblank <= port_vblank_count) {
         save_at_next++;
     }
-    if (quick_name != NULL) {
+    if (quick_name == NULL) {
+        port_scripts_game_loaded(path);
+    } else {
         port_quick_exact_loaded(); /* (before port_quick_forget: the request it was handed is still known) */
     }
     port_quick_forget();

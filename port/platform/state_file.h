@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 #define STATE_MAGIC "STSTATE"
-#define STATE_VERSION 1
+#define STATE_VERSION 2
 #define STATE_SECTION_NAME 16
 
 typedef struct {
@@ -27,6 +27,7 @@ typedef struct {
     uint32_t frames;       /* main-loop frames so far (port_frame_hook_calls) */
     int32_t program;       /* PSX.EXE's program index running (0 STR .. 3 ST .. 5 VS) */
     int32_t area;          /* the area whose overlay is installed, or -1 */
+    uint64_t mods;         /* port_mods_fingerprint: the mods' files the game may have read */
     uint64_t body_size;
     uint64_t body_hash;    /* state_hash of the body, unpacked */
 } StateHeader;
@@ -37,8 +38,9 @@ uint64_t state_hash(uint64_t hash, const void *data, size_t size);
 /* reads only the header: 1 when it is a save state's (any version) */
 int state_read_header(const char *path, StateHeader *header);
 /* Writes header and body to path (through path.part, replaced at the end, so the old file stays
- * if anything fails); sets header->body_size/body_hash. 1 when written. */
-int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size);
+ * if anything fails); sets header->body_size/body_hash. mods: what the mods keep (mods_part.h), NULL nothing. 1 when
+ * written. */
+int state_write_file(const char *path, StateHeader *header, const uint8_t *body, size_t size, const char *mods);
 /* Reads and unpacks a whole state (any build: the caller checks the build id). NULL, or why it
  * cannot be read; *body is malloc'd. */
 const char *state_read_file(const char *path, StateHeader *header, uint8_t **body);

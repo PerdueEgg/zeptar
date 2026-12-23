@@ -20,6 +20,10 @@
 #define ST_NAMES_SPELLS 18 /* the spells: effect definitions 0..17 (effect_kinds.h) */
 #define ST_NAMES_SPELL_BITS 0x3ffff
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* reads STAT.T off the open disc; 0 on success (also when already loaded) */
 int st_names_load(void);
 /* loads from an image of STAT.T in memory (the tests); 0 on success */
@@ -33,6 +37,13 @@ const char *st_names_area(int area);
 const char *st_names_world(int world);
 /* a creature kind's name as the creature book shows it */
 const char *st_names_creature(int kind);
+/* A kind of item the mods add, numbered from 320 in the order of the calls (port/include/port/items.h): what it is called,
+ * "" as `like`, the disc's item it is a copy of; `spells`: a ring's, -1 as `like`. Kept until the program ends; 0 when there is no room. */
+int st_names_add_item(int like, const char *name, const char *description, int spells);
+/* Magic the mods add, numbered from 256 in the order of the calls (port/include/port/magic.h), as st_names_add_item */
+int st_names_add_spell(int like, const char *name);
+/* The title of an area mods add by name (port/areas.h), before the game starts */
+void st_names_add_area(int area, const char *title);
 /* an item's name as the menus show it */
 const char *st_names_item(int item);
 /*
@@ -41,6 +52,12 @@ const char *st_names_item(int item);
  * that is no real item is the slot's filler: the caller picks the items (stats_item_described)
  */
 const char *st_names_item_description(int item);
+/* the player's magic `spell` (0..17) as the equip screen shows it; NULL for the six that have none */
+const char *st_names_spell(int spell);
+/* where that name is in member 0's messages, -1 for those that have none (magic_name_messages, menu/equip.h) */
+static inline int st_names_spell_message(int spell) {
+    return spell >= 0 && spell < ST_NAMES_SPELLS && spell % 3 != 2 ? 916 + spell / 3 * 2 + spell % 3 : -1; /* (every third has none) */
+}
 /*
  * the spells ring `item` (ST_NAMES_FIRST_RING..+35) lets you equip: bit k = spell k (effect definition k), as the
  * equip screen's magic list and EQUIP INFO's ring grid read them (STAT.T member 1's block after its font picture,
@@ -66,5 +83,9 @@ int st_names_unknown_glyphs(void);
 int st_names_check_tables(char *report, unsigned int report_size);
 /* writes every name to `path` as text; 0 on success */
 int st_names_dump(const char *path);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

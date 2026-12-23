@@ -135,7 +135,7 @@ void render_texanim_verts(const RTexAnimPicture *p, RGpuVertex *v, int n) {
         RGpuVertex *o = &v[i];
         int bx, by, shift, x0, x1, y0, y1;
 
-        if (!(o->flags & RGV_TEXTURED) || o->pad != 0) {
+        if (!(o->flags & RGV_TEXTURED) || o->pad != 0 || (o->tpage & VRAM_ADDED_PAGE)) {
             continue;
         }
         bx = (o->tpage & 15) * 64;

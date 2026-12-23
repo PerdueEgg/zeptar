@@ -26,6 +26,7 @@
 #include <game/creature/creature.h>
 #include <game/area/hooks.h>
 #include <game/world/world_ids.h>
+#include <port/magic.h>
 #include <port/fx_test.h>
 #include <port/host.h>
 #include <port/names.h>
@@ -117,11 +118,11 @@ static Creature *caster(int kind, int *script) {
     long best_d = 0;
     int i;
 
-    for (i = 0; i < 64; i++, e++) {
+    for (i = 0; i < CREATURE_ROOM; i++, e++) {
         int s;
         long dx, dz, d;
 
-        if (e->spawn_chance == 0xff || e->type >= 16 || (s = attack_script(&vis_table_a.types[e->type], kind)) < 0) {
+        if (e->spawn_chance == 0xff || e->type >= CREATURE_TYPE_ROOM || (s = attack_script(&vis_table_a.types[e->type], kind)) < 0) {
             continue;
         }
         dx = (e->position.vx - viewer.position.vx) >> 4;
@@ -297,11 +298,11 @@ static void spawn(const PortFxStep *s) {
 static void magic(const PortFxStep *s) {
     int kind = s->arg[0];
 
-    if (kind < 0 || kind > 17) {
-        port_log("[fx] magic %d: not a magic (0..17)\n", kind);
+    if (port_magic_like(kind) < 0 || port_magic_like(kind) >= PORT_MAGIC_DISC) {
+        port_log("[fx] magic %d: not a magic (0..17, or a mod's)\n", kind);
         return;
     }
-    if (viewer.magic_ids[0] != kind) {
+    if (st_magic_in_hand(0) != kind) {
         player_load_magic((u16)kind, 0); /* (a V:magic:K step earlier, with a vblank 0 .. : loaded then, cast now) */
     }
     if (s->n_args >= 2 && s->arg[1] == 0) {
@@ -310,7 +311,7 @@ static void magic(const PortFxStep *s) {
     }
     viewer.mp = viewer.max_mp > 999 ? viewer.max_mp : 999;
     viewer.shot_magic[0] = 255;
-    player_cast_magic((u8)kind, 0);
+    player_cast_magic((u8)port_magic_like(kind), 0);
     port_log("[fx] magic %d: shots %d every %d\n", kind, viewer.shots_left[0], viewer.shot_interval[0]);
 }
 

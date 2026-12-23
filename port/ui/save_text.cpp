@@ -49,6 +49,9 @@ static std::string words(const char *name) {
 
 // where a save was made: "Human World - Forgotten Region" (the world first; a place of no world, a shop, alone)
 std::string save_place(int area) {
+    if (area < 0) {
+        return "An area of a mod that is not on";
+    }
     std::string out;
     if (const char *world = automap_area_world(area)) {
         out = words(world) + " - ";

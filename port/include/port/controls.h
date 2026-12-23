@@ -95,6 +95,18 @@ enum {
 /* pad 1's buttons as the game may have them: while the cinematic camera flies only SELECT and START, and what was
  * held then nothing until it is let go (platform_sdl.c, last) */
 unsigned int port_controls_flight_pad(unsigned int bits);
+
+/* An action of a mod's (port/mods/mods.cpp), before port_controls_init: `id` as its settings key ("mod.<mod>.<key>": no "=",
+ * "#" or line end), `binds` its default ("B, Pad y"). Its number, PORT_ACT_COUNT and on, or -1. No button of the game's; what
+ * the settings file has of mods that are not here now is kept as it is. */
+#define PORT_CONTROLS_MOST_ADDED 16
+int port_controls_add_action(const char *id, const char *label, const char *binds);
+/* How often the added action was pressed in play since the last call */
+int port_controls_take_presses(int action);
+/* A key or button of the action's is down, and the game has the input */
+int port_controls_action_held(int action);
+
+/* PORT_ACT_COUNT and those added */
 int port_controls_action_count(void);
 /* the action is the cinematic camera's (PORT_ACT_CINEMATIC ..); and it acts only while that flies, so its key may
  * also be another action's */
@@ -119,6 +131,8 @@ int port_controls_scheme(void);
 void port_controls_apply_scheme(int scheme);
 /* the first key or mouse button bound to the action, for a prompt ("E"); "" when it has none */
 const char *port_controls_first_key(int action);
+/* the same, or a controller button when it has only those ("Pad y") */
+const char *port_controls_first_bound(int action);
 
 /* the mouse: sensitivity (1.0 = 0.15 degrees a count, 0.05 .. 20), invert Y, mouse look on, the rendered
  * camera leading with the mouse's movement the game has not taken yet (docs/CONTROLS.md, "Mouse look") */

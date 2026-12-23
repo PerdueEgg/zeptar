@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "new": {
+    "item_types": {
+      "moon_blade": {
+        "copy_of": 3,
+        "name": "Moon Blade",
+        "description": "Forged under a new moon.\nIt gives back a tenth of what it takes.",
+        "weight": 8,
+        "behaviour": "scripts/moon_blade.gd"
+      },
+      "salve": {
+        "copy_of": 284,
+        "name": "Smith's Salve",
+        "description": "Mends whoever has it on.",
+        "behaviour": "scripts/salve.gd"
+      },
+      "pilgrims_ring": {
+        "copy_of": 196,
+        "name": "Pilgrim's Ring",
+        "description": "Worn thin by many hands.",
+        "spells": [0, 3, 6]
+      }
+    }
+  }
+}

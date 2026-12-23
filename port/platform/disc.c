@@ -14,6 +14,15 @@
 static FILE *image;
 static unsigned int sector_bytes; /* 2352 or 2048 */
 static unsigned int sector_count;
+static const PortDiscOver *put_over; /* NULL: the image as it is */
+
+unsigned int port_disc_sectors(void) {
+    return image == NULL ? 0 : sector_count;
+}
+
+void port_disc_put_over(const PortDiscOver *over) {
+    put_over = over;
+}
 
 /* the .bin a .cue's first FILE line names, beside the .cue */
 static int cue_bin_path(const char *cue, char *out, size_t out_size) {
@@ -93,9 +102,31 @@ int port_disc_open(const char *path) {
     return 0;
 }
 
+/* a data sector's 2340 bytes with nothing in it yet: a form 1 header and subheader */
+static void empty_data_sector(unsigned char out[2340]) {
+    memset(out, 0, 2340);
+    out[3] = 2; /* mode */
+    out[6] = out[10] = 0x08; /* submode: data */
+}
+
 int port_disc_read_raw(unsigned int lba, unsigned char out[2340]) {
-    if (image == NULL || lba >= sector_count) {
+    if (image == NULL) {
         return -1;
+    }
+    if (lba >= sector_count) {
+        const unsigned char *data = NULL;
+
+        if (put_over == NULL || !put_over->sector(lba, &data, &lba)) {
+            return -1;
+        }
+        if (data != NULL) {
+            empty_data_sector(out);
+            memcpy(out + 12, data, 2048);
+            return 0;
+        }
+        if (lba >= sector_count) {
+            return -1;
+        }
     }
 #ifdef _WIN32
     _fseeki64(image, (long long)lba * sector_bytes, SEEK_SET);
@@ -111,10 +142,8 @@ int port_disc_read_raw(unsigned int lba, unsigned char out[2340]) {
         memcpy(out, raw + 12, 2340);
         return 0;
     }
-    /* an .iso keeps only the data: make up a form 1 header and subheader around it */
-    memset(out, 0, 2340);
-    out[3] = 2; /* mode */
-    out[6] = out[10] = 0x08; /* submode: data */
+    /* an .iso keeps only the data: the rest is made up around it */
+    empty_data_sector(out);
     return fread(out + 12, 1, 2048, image) == 2048 ? 0 : -1;
 }
 
@@ -157,6 +186,9 @@ int port_disc_find(const char *path, unsigned int *lba_out, unsigned int *size_o
     unsigned int dir_lba;
     unsigned int dir_size;
 
+    if (put_over != NULL && put_over->find(path, lba_out, size_out)) {
+        return 0;
+    }
     if (read_data(16, sector) != 0 || sector[0] != 1 || memcmp(sector + 1, "CD001", 5) != 0) {
         port_log("[disc] no ISO 9660 volume descriptor\n");
         return -1;

@@ -48,6 +48,7 @@
 #include <port/gameplay.h>
 #include <port/host.h>
 #include <port/overlays.h>
+#include <port/script_hooks.h>
 #include <port/names.h>
 #include <port/savestate.h>
 
@@ -95,6 +96,7 @@ void port_hook_examine_object(void *object) {
     s32 saved_result;
     const char *name;
 
+    st_scripts_object_used(index);
     if (!port_auto_key_enabled() || !door_like(b->kind) || b->state != DOOR_STATE_SHUT || lock >= KEYS ||
         inventory.counts[id].count == 0) {
         return;
@@ -143,7 +145,7 @@ static void report(void) {
             port_log("[autokey] report: key %d x%d\n", FIRST_KEY + k, (int)inventory.counts[FIRST_KEY + k].count);
         }
     }
-    for (i = 0; i < 240; i++, e++) {
+    for (i = 0; i < OBJECT_ROOM; i++, e++) {
         if (e->type != 0xffff && key_kind(e->kind) && (e->params.door.lock < KEYS || e->examined)) {
             port_log("[autokey] report: object #%d kind %d lock %d state %d examined %d at %d %d %d\n", i, e->kind,
                 e->params.door.lock, e->state, e->examined, (int)e->position.vx, (int)e->position.vy,

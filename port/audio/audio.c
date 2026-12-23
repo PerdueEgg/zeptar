@@ -78,6 +78,7 @@ static struct {
     SDL_AudioStream *menu; /* the player menu's sounds (port/include/port/menu_sounds.h): a device stream of its
                               own, opened at the first sound, never paused */
 #endif
+    AudioFileMixer mix_files; /* audio_set_file_mixer, NULL: none */
     float gain;           /* audio_set_volume, 0..1 (set before the device opens, applied when it does) */
     int gain_set;
 } au;
@@ -523,6 +524,23 @@ static void beside_mix(audio_s16 *buf, unsigned int n) {
     }
 }
 
+static void dump_frames(const audio_s16 *frames, unsigned int count) {
+    if (au.dump != NULL) {
+        fwrite(frames, 4, count, au.dump);
+        au.dump_frames += count;
+    }
+}
+
+void audio_set_file_mixer(AudioFileMixer mix) {
+    au.mix_files = mix;
+}
+
+static void mix_files(audio_s16 *frames, unsigned int count) {
+    if (au.mix_files != NULL && count > 0) {
+        au.mix_files(frames, (int)count, (float)channel_target[AUDIO_SFX] / SPU_GAIN_ONE, (float)channel_target[AUDIO_MUSIC] / SPU_GAIN_ONE);
+    }
+}
+
 void audio_vblank(void) {
     audio_s16 buf[2 * 800];
     unsigned int n = vblank_samples();
@@ -543,10 +561,9 @@ void audio_vblank(void) {
         au.last[0] = buf[(n - 1) * 2];
         au.last[1] = buf[(n - 1) * 2 + 1];
     }
-    if (au.dump != NULL) {
-        fwrite(buf, 4, n, au.dump);
-        au.dump_frames += n;
-    }
+    if (au.mix_files == NULL) {
+        dump_frames(buf, n);
+    } /* (else audio_device_vblank, with the files' sounds in it) */
     memcpy(au.pending, buf, (size_t)n * 4);
     au.pending_frames = n;
 }
@@ -593,8 +610,12 @@ void audio_device_vblank(int ahead, int speed) {
     unsigned int n = au.pending_frames;
 
     au.pending_frames = 0;
-    (void)n;
-    (void)ahead;
+    if (!ahead) { /* (what runs unseen takes no time: the files' sounds wait) */
+        mix_files(au.pending, spu_overlap_active() ? 0 : n);
+    }
+    if (au.mix_files != NULL) {
+        dump_frames(au.pending, n);
+    }
     (void)speed;
 #ifdef ST_AUDIO_SDL
     if (au.device != NULL) {
@@ -605,6 +626,7 @@ void audio_device_vblank(int ahead, int speed) {
 
         if (spu_overlap_active()) {
             frames = overlap_vblank(queued > 0 ? queued / 4 : 0, speed > 1 || ahead, &n);
+            mix_files(frames, n);
             ahead = 0; /* (never more than the device has played) */
         }
         if (speed > 1 && !spu_overlap_active()) {

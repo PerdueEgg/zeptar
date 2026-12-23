@@ -1,3 +1,6 @@
 [submodule "decomp"]
 	path = decomp
 	url = https://github.com/verdite-project/shadow-tower-decomp.git
+[submodule "third_party/verdot"]
+	path = third_party/verdot
+	url = https://github.com/verdite-project/verdot.git

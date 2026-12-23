@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "new_area": {
+    "name": "BELFRY", "light": "tower", "light_percent": [150, 90, 60], "sounds": 17, "music": 17,
+    "start": {"position": [262155, 262144, 262127], "heading": 2048}
+  },
+  "pieces": [{"files": "areas/drowned_nave", "position": [262144, 262144, 262144]}],
+  "added": {
+    "creatures": [
+      {"type": "drowned", "id": "first_drowned", "position": [263600, 262144, 259300], "facing": 2048, "spawn_chance": 100}
+    ],
+    "items": [
+      {"item": "clapper", "id": "clapper", "position": [264144, 258144, 242600]}
+    ],
+    "objects": [
+      {"type": 1, "id": "way_down", "position": [264144, 258144, 240700], "leads_to": {"area": "drowned_nave", "position": [262144, 262144, 250000], "heading": 2048}}
+    ]
+  }
+}

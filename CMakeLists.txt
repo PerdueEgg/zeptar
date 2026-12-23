@@ -58,6 +58,20 @@ else()
     # the image markers bracket .data and .bss: keep pointer data out of .data.rel*
     list(APPEND ST_GAME_FLAGS -fno-pic -fno-pie)
 endif()
+# The mods' plugins can hook any function of the decomp's (port/plugins/hooks.hpp): each begins with 16 bytes that do nothing,
+# which a hook writes a jump over, and only what is declared `inline` is inlined, so that a hook catches every call.
+set(ST_HOOK_FLAGS)
+set(ST_HOOK_EVERY_CALL_FLAGS)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(ST_HOOK_FLAGS -fpatchable-function-entry=16)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(ST_HOOK_EVERY_CALL_FLAGS -fno-inline-functions -fno-inline-small-functions -fno-inline-functions-called-once
+            -fno-partial-inlining -fno-ipa-cp -fno-ipa-cp-clone -fno-ipa-sra -fno-ipa-icf -fno-ipa-ra -fno-ipa-pure-const
+            -fno-ipa-modref -fno-ipa-reference -fno-ipa-vrp -fno-ipa-bit-cp -fno-ipa-stack-alignment)
+    else()
+        set(ST_HOOK_EVERY_CALL_FLAGS -finline-hint-functions)
+    endif()
+endif()
 # Nothing may squeeze a 64-bit pointer into 32 bits silently or call a function it has not declared.
 # The exceptions still in the game are listed in docs/ARCHITECTURE.md ("Known 64-bit gaps").
 set(ST_GAME_ERRORS
@@ -128,6 +142,8 @@ set(ST_GAME_DEFINES "NULL=((void *)0)")
 # the C GTE's DMPSX packet stores (gte_stsxy3_*) write the port's LIBGPU.H POLY_* members by name
 # and its headers take their fixed-width types from the compiler, not the host's <stdint.h>
 list(APPEND ST_GAME_DEFINES STGTE_HAVE_LIBGPU STGTE_NO_HOST_HEADERS)
+# room for the maps of mods, which the PlayStation had not (port/area_file/new_area.hpp has the same numbers)
+list(APPEND ST_GAME_DEFINES AREA_WORLD_BYTES=0x80000 AREA_COLLISION_BYTES=0x20000)
 # The SDK's and the game's `long` is a 32-bit word (VECTOR, MATRIX.t, player_hit's `long *`), as it
 # is on Windows. On an LP64 host (Linux) the game side is compiled with long as int. Game-side code
 # (the game, port/sdk, and the port/gte headers they include) therefore never includes a host header
@@ -140,6 +156,7 @@ function(st_game_target target)
     target_include_directories(${target} PRIVATE ${ST_GAME_INCLUDES})
     target_compile_definitions(${target} PRIVATE ${ST_GAME_DEFINES})
     target_compile_options(${target} PRIVATE ${ST_GAME_FLAGS} ${ST_GAME_ERRORS} ${ST_GAME_WARNINGS}
+        ${ST_HOOK_FLAGS} ${ST_HOOK_EVERY_CALL_FLAGS}
         # retail's sources call memcpy and memset without a declaration in scope (the PS1 compiler's builtins)
         -include ${CMAKE_SOURCE_DIR}/port/sdk/include/MEMORY.H)
 endfunction()
@@ -444,6 +461,19 @@ add_library(st_sdk STATIC
     game/st_cinematic.c
     game/st_menu_mouse.c
     game/st_auto_key.c
+    game/st_items.c
+    game/st_new_game.c
+    game/st_area_light.c
+    game/st_magic.c
+    game/st_area_room.c
+    game/st_mod_menu.c
+    game/st_shots.c
+    game/st_gear.c
+    game/st_ailments.c
+    game/st_player_moves.c
+    game/st_new_areas.c
+    game/st_mods.c
+    game/st_scripts.c
     game/st_cheats.c
     game/st_use_item.c
     game/st_fx_test.c
@@ -610,6 +640,45 @@ if(ST_VULKAN)
     target_compile_definitions(st_render PUBLIC ST_HAVE_VULKAN=1)
 endif()
 
+# cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice, the mods'
+# mod.json
+add_library(st_cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
+target_compile_options(st_cjson PRIVATE -w -O2)
+# mods (port/mods, docs/MODS.md), C++20: all but mods.cpp need no game
+enable_language(CXX)
+add_library(st_mods_core STATIC port/mods/archive.cpp port/mods/delta.cpp port/mods/disc_files.cpp port/mods/mod_list.cpp port/mods/mod_settings.cpp port/mods/mod_pages.cpp
+    port/mods/added_textures.cpp port/mods/held_weapon.cpp port/mods/message_table.cpp port/mods/model_parts.cpp port/mods/mod_package.cpp port/mods/zip_file.cpp
+    port/mods/new_items.cpp port/mods/kept_items.cpp port/mods/new_areas.cpp port/mods/new_magic.cpp port/mods/tim_colours.cpp port/mods/new_game.cpp
+    port/mods/area_light.cpp
+    port/mods/keys.cpp port/mods/new_creatures.cpp port/mods/book_pages.cpp port/mods/shot_model.cpp port/mods/kept_things.cpp)
+target_include_directories(st_mods_core PUBLIC port/mods port/include)
+target_link_libraries(st_mods_core PUBLIC st_area_core st_cjson)
+set_target_properties(st_mods_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_core PRIVATE -Wall -Wextra -Wshadow)
+# an area's lists (port/area_file, docs/AREA_FILES.md), C++20: the mods' changes to them and the editor's export
+add_library(st_area_core STATIC port/area_file/area_changes.cpp port/area_file/area_file.cpp
+    port/area_file/area_images.cpp port/area_file/area_models.cpp port/area_file/glb_file.cpp
+    port/area_file/new_area.cpp port/area_file/area_map.cpp)
+target_include_directories(st_area_core PUBLIC port/area_file port/include)
+target_link_libraries(st_area_core PUBLIC st_cjson)
+set_target_properties(st_area_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_area_core PRIVATE -Wall -Wextra -Wshadow)
+# mods' native code (port/plugins, docs/MODS.md "Native code"), C++20
+add_library(st_plugins_core STATIC port/plugins/hooks.cpp)
+target_include_directories(st_plugins_core PUBLIC port/plugins port/include)
+set_target_properties(st_plugins_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_plugins_core PRIVATE -Wall -Wextra -Wshadow)
+# mods' scripts (port/scripts, docs/MODS.md "Scripts"), C++20: the project they run in, made of plain files, and Godot run
+# from libverdot, which is loaded only when a mod has scripts
+add_library(st_scripts_core STATIC port/scripts/scripts_project.cpp port/scripts/own_folder.cpp
+    port/scripts/godot_runtime.cpp)
+target_include_directories(st_scripts_core PUBLIC port/scripts port/include)
+target_include_directories(st_scripts_core SYSTEM PRIVATE third_party/libgodot)
+set_target_properties(st_scripts_core PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_scripts_core PRIVATE -Wall -Wextra -Wshadow)
+find_package(Threads REQUIRED)
+target_link_libraries(st_scripts_core PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 add_library(st_platform STATIC
     port/platform/menu_sound.c
     port/platform/menu_sound_finish.c
@@ -631,11 +700,14 @@ add_library(st_platform STATIC
     port/platform/memory.c
     port/platform/names.c
     port/platform/osd.c
+    port/platform/screen_texts.c
     port/platform/keys.c
+    port/platform/areas.c
     port/platform/quicksave.c
     port/platform/sticks.c
     port/platform/save_slots.c
     port/platform/save_file.c
+    port/platform/mods_part.c
     port/platform/saves.c
     port/platform/gameplay.c
     port/platform/cheats.c
@@ -715,7 +787,7 @@ if(ST_SDL3)
     # The player menu (port/ui/player_menu.h): RmlUi drawn through Dear ImGui, in the game's own art and font
     include(cmake/rmlui.cmake)
     st_ui_files(${CMAKE_BINARY_DIR}/gen/ui_files.cpp)
-    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/general_rows.cpp
+    set(ST_PLAYER_MENU_SOURCES port/ui/player_menu.cpp port/ui/player_rows.cpp port/ui/general_rows.cpp port/ui/mod_page.cpp
         port/ui/menu_model.cpp port/ui/save_text.cpp
         port/ui/game_art.cpp port/ui/game_font.cpp port/ui/menu_fonts.cpp port/ui/key_caps.cpp port/ui/rml_imgui.cpp
         port/ui/pad_glyphs.cpp port/ui/pad_glyph_art.cpp port/ui/pad_glyph_fonts.cpp port/ui/setup.cpp port/ui/setup_preview.cpp port/ui/save_screen.cpp
@@ -730,10 +802,6 @@ if(ST_SDL3)
     set_property(SOURCE port/ui/menu_fonts.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_SOURCE_DIR}/third_party/rmlui/Source/Core")
     target_link_libraries(st_platform PUBLIC st_rmlui)
-    # cJSON (MIT, third_party/cjson): the launcher's GitHub answers and update.json, the game's update notice
-    add_library(st_cjson STATIC third_party/cjson/cJSON.c)
-    target_include_directories(st_cjson SYSTEM PUBLIC third_party/cjson)
-    target_compile_options(st_cjson PRIVATE -w -O2)
     # the release check's kept answer (update.json) and the request for an update (update-request.json): the
     # launcher's (launcher/update_check.h, update_request.h), read and written by the game too
     add_library(st_update_core STATIC launcher/update_check.cpp launcher/update_request.cpp)
@@ -766,6 +834,8 @@ if(ST_SDL3)
     if(WIN32)
         # (llvm-mingw: the C++ runtime and its unwinder linked in: no libc++.dll or libunwind.dll beside the program)
         target_link_options(st_platform INTERFACE -static-libstdc++ -static-libgcc)
+        # (and its threads: CMake's -lpthread alone takes libwinpthread-1.dll)
+        target_link_libraries(st_platform PUBLIC -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
     endif()
 else()
     target_sources(st_platform PRIVATE port/platform/platform_none.c)
@@ -782,18 +852,93 @@ if(ST_ASAN)
     set_property(SOURCE port/platform/asan.c APPEND PROPERTY COMPILE_DEFINITIONS
         "ST_UBSAN_SUPPRESSIONS=\"${CMAKE_SOURCE_DIR}/tools/sanitizers/ubsan.supp\"")
 endif()
-target_include_directories(st_platform PRIVATE port/audio)
+target_include_directories(st_platform PRIVATE port/audio port/spu)
+target_sources(st_platform PRIVATE port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp
+        port/scripts/mod_sounds.cpp port/scripts/mod_files.cpp port/scripts/screen_pictures.cpp port/plugins/plugins.cpp
+        game/hook_probe.c)
+set_source_files_properties(game/hook_probe.c PROPERTIES COMPILE_OPTIONS "${ST_HOOK_FLAGS}")
+set_source_files_properties(port/area_file/area_export.cpp port/mods/mods.cpp port/scripts/scripts.cpp port/scripts/mod_sounds.cpp
+    port/scripts/mod_files.cpp port/scripts/screen_pictures.cpp port/plugins/plugins.cpp PROPERTIES COMPILE_OPTIONS "-std=c++20;-Wall;-Wextra;-Wshadow")
+set(ST_VERDOT_SOURCE ${CMAKE_SOURCE_DIR}/third_party/verdot CACHE PATH "Verdot's source")
+# mods' own sounds and music (port/scripts/mod_sounds.hpp): decoded and mixed by what every game Verdot makes mods for shares
+add_subdirectory(${ST_VERDOT_SOURCE}/sound ${CMAKE_BINARY_DIR}/verdot_sound EXCLUDE_FROM_ALL)
+# their title: title.json and its picture (port/mods/mods.cpp)
+add_subdirectory(${ST_VERDOT_SOURCE}/title ${CMAKE_BINARY_DIR}/verdot_title EXCLUDE_FROM_ALL)
+add_subdirectory(${ST_VERDOT_SOURCE}/pictures ${CMAKE_BINARY_DIR}/verdot_pictures EXCLUDE_FROM_ALL)
+target_link_libraries(verdot_title PRIVATE st_cjson)
+target_link_libraries(st_platform PRIVATE verdot_sound verdot_title verdot_pictures)
+target_link_libraries(st_platform PUBLIC st_mods_core st_area_core st_scripts_core st_plugins_core)
 # the save states' writer thread (port/platform/savestate.c)
 find_package(Threads REQUIRED)
 target_link_libraries(st_platform PUBLIC Threads::Threads)
 target_compile_options(st_platform PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-add_executable(zeptar port/platform/main.c ${ST_LINK_OBJECTS})
+# The game's functions and variables by name, for the mods' plugins (port/plugins/game_names.hpp)
+set(ST_GAME_NAMES ${CMAKE_BINARY_DIR}/gen/game_names.cpp)
+set(ST_NAMED_OBJECTS $<TARGET_OBJECTS:st_game>)
+foreach(prg IN LISTS ST_FRONTEND_PROGRAMS)
+    list(APPEND ST_NAMED_OBJECTS ${ST_PROGRAM_${prg}_OBJECTS})
+endforeach()
+foreach(n IN LISTS ST_OVERLAYS)
+    list(APPEND ST_NAMED_OBJECTS ${ST_OVERLAY_${n}_OBJECTS})
+endforeach()
+add_custom_command(OUTPUT ${ST_GAME_NAMES}.stamp BYPRODUCTS ${ST_GAME_NAMES}
+    COMMAND ${CMAKE_COMMAND} -DNM=${ST_NM} "-DOBJECTS=${ST_NAMED_OBJECTS}" -DOUT=${ST_GAME_NAMES}
+        -P ${CMAKE_SOURCE_DIR}/cmake/game_names.cmake
+    DEPENDS ${ST_NAMED_OBJECTS} ${CMAKE_SOURCE_DIR}/cmake/game_names.cmake
+    COMMENT "Listing the game's functions and variables"
+    VERBATIM)
+add_custom_target(st_game_names DEPENDS ${ST_GAME_NAMES}.stamp)
+set_source_files_properties(${ST_GAME_NAMES} PROPERTIES GENERATED TRUE
+    COMPILE_OPTIONS "-std=c++20;-w" INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR})
+add_executable(zeptar port/platform/main.c ${ST_GAME_NAMES} ${ST_LINK_OBJECTS})
+add_dependencies(zeptar st_game_names)
 target_link_libraries(zeptar PRIVATE st_sdk st_gte st_mdec st_movie st_platform st_audio st_spu st_sdk)
 # Two ST.EXE objects each define a variable retail's linker merged as COMMON (cmake/check_duplicates.cmake):
 # the first definition takes every reference. The st_duplicates test allows only those.
 set(ST_ALLOWED_DUPLICATES game_exit_request overlay_area_hooks)
 target_link_options(zeptar PRIVATE -Wl,--allow-multiple-definition)
+# What the mods' scripts need beside the program: the API's GDScript in verdot/, as the editor has it, and libverdot when
+# there is one (third_party/verdot/runtime builds it; without it mods' scripts are off, and the log says so)
+set(ST_VERDOT_API_FOLDER ${ST_VERDOT_SOURCE}/godot/addons/verdot/zeptar/api)
+if(NOT EXISTS ${ST_VERDOT_API_FOLDER}/scripts_main.gd)
+    message(FATAL_ERROR "${ST_VERDOT_SOURCE} has no Zeptar scripts: run git submodule update --init")
+endif()
+file(GLOB ST_VERDOT_API CONFIGURE_DEPENDS ${ST_VERDOT_API_FOLDER}/*.gd)
+file(GLOB ST_VERDOT_STORY CONFIGURE_DEPENDS ${ST_VERDOT_SOURCE}/godot/addons/verdot/story/*.gd) # what every game's stories share
+if(WIN32)
+    set(ST_VERDOT_LIBRARY windows/libverdot.dll)
+else()
+    set(ST_VERDOT_LIBRARY linux/libverdot.so)
+endif()
+set(ST_VERDOT_PREBUILT ${CMAKE_SOURCE_DIR}/out/verdot CACHE PATH "where libverdot is: linux/libverdot.so, windows/libverdot.dll")
+set(ST_VERDOT_OUT ${CMAKE_CURRENT_BINARY_DIR}/verdot)
+set(ST_VERDOT_COPY
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${ST_VERDOT_OUT}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ST_VERDOT_OUT}/addons/verdot/zeptar/api ${ST_VERDOT_OUT}/addons/verdot/story
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_STORY} ${ST_VERDOT_OUT}/addons/verdot/story
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_API} ${ST_VERDOT_OUT}/addons/verdot/zeptar/api)
+if(EXISTS ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY})
+    get_filename_component(ST_VERDOT_LIBRARY_FOLDER ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} DIRECTORY)
+    list(APPEND ST_VERDOT_COPY
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_PREBUILT}/${ST_VERDOT_LIBRARY} ${CMAKE_CURRENT_BINARY_DIR}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_VERDOT_LIBRARY_FOLDER}/GODOT_LICENSE.txt ${ST_VERDOT_OUT})
+    if(WIN32)
+        # libverdot.dll is built with llvm-mingw's C++ library as two libraries of its own, which Windows does not have
+        foreach(name libc++ libunwind)
+            find_file(ST_${name}_DLL ${name}.dll PATHS ${ST_COMPILER_DIR}/../x86_64-w64-mingw32/bin ${ST_COMPILER_DIR}
+                NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+            if(ST_${name}_DLL)
+                list(APPEND ST_VERDOT_COPY
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ST_${name}_DLL} ${CMAKE_CURRENT_BINARY_DIR})
+            else()
+                message(WARNING "${name}.dll is not beside the compiler: mods' scripts will not run without it")
+            endif()
+        endforeach()
+    endif()
+endif()
+add_custom_target(st_verdot_files ALL ${ST_VERDOT_COPY})
+add_dependencies(zeptar st_verdot_files)
 # Fighting through a seamless door (game/st_seam_fight.c): the game's calls to these come by it
 foreach(fn creature_take_damage creatures_update effects_run effect_spawn_attack)
     target_link_options(zeptar PRIVATE -Wl,--wrap=${fn})
@@ -845,7 +990,7 @@ if(ST_SDL3 AND ST_LAUNCHER)
 endif()
 
 # st_state_tool: looks into save state files (tools/state_tool.c, docs/SAVE_STATES.md)
-add_executable(st_state_tool tools/state_tool.c port/platform/state_file.c port/platform/lz4_block.c)
+add_executable(st_state_tool tools/state_tool.c port/platform/state_file.c port/platform/mods_part.c port/platform/lz4_block.c)
 target_include_directories(st_state_tool PRIVATE port/include)
 target_compile_options(st_state_tool PRIVATE -Wall -Wextra)
 # the on-screen line the save states' messages use (port/platform/osd.c)
@@ -861,7 +1006,7 @@ if(NOT WIN32)
     target_link_libraries(st_automap_test PRIVATE m)
 endif()
 add_test(NAME st_automap_test COMMAND st_automap_test)
-add_executable(st_osd_test port/platform/tests/test_osd.c port/platform/osd.c)
+add_executable(st_osd_test port/platform/tests/test_osd.c port/platform/osd.c port/platform/screen_texts.c)
 target_include_directories(st_osd_test PRIVATE port/include)
 add_test(NAME st_osd_test COMMAND st_osd_test)
 # the names decoder (port/platform/names.c, docs/NAMES.md) on a made-up STAT.T; st_names_disc below
@@ -885,6 +1030,129 @@ if(NOT WIN32)
 endif()
 add_test(NAME st_cinematic_test COMMAND st_cinematic_test)
 # the controller's sticks (port/include/port/sticks.h): deadzones, top speeds, the direction walked, easing
+add_executable(st_mods_archive_test port/mods/tests/test_archive.cpp)
+target_link_libraries(st_mods_archive_test PRIVATE st_mods_core)
+set_target_properties(st_mods_archive_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_mods_archive_test COMMAND st_mods_archive_test)
+add_executable(st_mods_list_test port/mods/tests/test_mod_list.cpp)
+target_link_libraries(st_mods_list_test PRIVATE st_mods_core)
+set_target_properties(st_mods_list_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_mods_list_test COMMAND st_mods_list_test)
+add_executable(st_mods_pages_test port/mods/tests/test_mod_pages.cpp)
+target_link_libraries(st_mods_pages_test PRIVATE st_mods_core)
+set_target_properties(st_mods_pages_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_pages_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_pages_test COMMAND st_mods_pages_test)
+add_executable(st_mods_package_test port/mods/tests/test_mod_package.cpp port/report/zip_archive.cpp)
+target_link_libraries(st_mods_package_test PRIVATE st_mods_core)
+set_target_properties(st_mods_package_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_package_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_package_test COMMAND st_mods_package_test)
+add_executable(st_mods_textures_test port/mods/tests/test_added_textures.cpp)
+target_link_libraries(st_mods_textures_test PRIVATE st_mods_core)
+set_target_properties(st_mods_textures_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_textures_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_textures_test COMMAND st_mods_textures_test)
+add_executable(st_mods_weapon_test port/mods/tests/test_held_weapon.cpp)
+target_link_libraries(st_mods_weapon_test PRIVATE st_mods_core)
+set_target_properties(st_mods_weapon_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_weapon_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_weapon_test COMMAND st_mods_weapon_test)
+add_executable(st_mods_shot_test port/mods/tests/test_shot_model.cpp)
+target_link_libraries(st_mods_shot_test PRIVATE st_mods_core)
+set_target_properties(st_mods_shot_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_shot_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_shot_test COMMAND st_mods_shot_test)
+add_executable(st_mods_names_test port/mods/tests/test_message_table.cpp)
+target_link_libraries(st_mods_names_test PRIVATE st_mods_core)
+set_target_properties(st_mods_names_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_names_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_names_test COMMAND st_mods_names_test)
+add_executable(st_mods_items_test port/mods/tests/test_new_items.cpp)
+target_link_libraries(st_mods_items_test PRIVATE st_mods_core)
+set_target_properties(st_mods_items_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_items_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_items_test COMMAND st_mods_items_test)
+add_executable(st_mods_magic_test port/mods/tests/test_new_magic.cpp)
+target_link_libraries(st_mods_magic_test PRIVATE st_mods_core)
+set_target_properties(st_mods_magic_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_magic_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_magic_test COMMAND st_mods_magic_test)
+add_executable(st_mods_new_game_test port/mods/tests/test_new_game.cpp)
+target_link_libraries(st_mods_new_game_test PRIVATE st_mods_core)
+set_target_properties(st_mods_new_game_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_new_game_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_new_game_test COMMAND st_mods_new_game_test)
+add_executable(st_mods_area_light_test port/mods/tests/test_area_light.cpp)
+target_link_libraries(st_mods_area_light_test PRIVATE st_mods_core)
+set_target_properties(st_mods_area_light_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_area_light_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_area_light_test COMMAND st_mods_area_light_test)
+add_executable(st_mods_creatures_test port/mods/tests/test_new_creatures.cpp)
+target_link_libraries(st_mods_creatures_test PRIVATE st_mods_core)
+set_target_properties(st_mods_creatures_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_creatures_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_creatures_test COMMAND st_mods_creatures_test)
+add_executable(st_mods_book_test port/mods/tests/test_book_pages.cpp)
+target_link_libraries(st_mods_book_test PRIVATE st_mods_core)
+set_target_properties(st_mods_book_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_book_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_book_test COMMAND st_mods_book_test)
+add_executable(st_mods_areas_test port/mods/tests/test_new_areas.cpp port/platform/areas.c)
+target_link_libraries(st_mods_areas_test PRIVATE st_mods_core)
+set_target_properties(st_mods_areas_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_mods_areas_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_mods_areas_test COMMAND st_mods_areas_test)
+add_executable(st_mods_part_test port/platform/tests/test_mods_part.c port/platform/mods_part.c)
+target_compile_options(st_mods_part_test PRIVATE -Wall -Wextra)
+add_test(NAME st_mods_part_test COMMAND st_mods_part_test ${CMAKE_CURRENT_BINARY_DIR}/mods_part_test.tmp)
+add_executable(st_plugins_hooks_test port/plugins/tests/test_hooks.cpp port/plugins/tests/hooked.c)
+set_source_files_properties(port/plugins/tests/hooked.c PROPERTIES COMPILE_OPTIONS "${ST_HOOK_FLAGS}")
+target_link_libraries(st_plugins_hooks_test PRIVATE st_plugins_core)
+set_target_properties(st_plugins_hooks_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_plugins_hooks_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_plugins_hooks_test COMMAND st_plugins_hooks_test)
+# the example of a mod with native code, as the mods_scripts test runs it
+if(WIN32)
+    set(ST_MOD_SYSTEM windows-x64)
+else()
+    set(ST_MOD_SYSTEM linux-x64)
+endif()
+set(ST_EXAMPLE_MOD ${CMAKE_BINARY_DIR}/example_mods/hello)
+add_library(st_example_mod MODULE modding/examples/hello/src/hello.c)
+target_include_directories(st_example_mod PRIVATE modding/include)
+target_compile_options(st_example_mod PRIVATE -Wall -Wextra)
+set_target_properties(st_example_mod PROPERTIES PREFIX "" OUTPUT_NAME hello LIBRARY_OUTPUT_DIRECTORY ${ST_EXAMPLE_MOD}/bin/${ST_MOD_SYSTEM})
+add_custom_command(TARGET st_example_mod POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/modding/examples/hello/mod.json ${ST_EXAMPLE_MOD})
+add_executable(st_scripts_project_test port/scripts/tests/test_scripts_project.cpp)
+target_link_libraries(st_scripts_project_test PRIVATE st_scripts_core)
+set_target_properties(st_scripts_project_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_scripts_project_test COMMAND st_scripts_project_test ${CMAKE_CURRENT_BINARY_DIR}/scripts_project_test)
+# mods' files on a made-up disc; with the game's (st_mods_disc below), every archive of it
+add_executable(st_mods_disc_test port/mods/tests/test_disc_files.cpp port/platform/disc.c)
+target_link_libraries(st_mods_disc_test PRIVATE st_mods_core)
+set_target_properties(st_mods_disc_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_mods_disc_test COMMAND st_mods_disc_test)
+# an area's lists, made up; with the game's disc (st_area_disc below), every area's
+add_executable(st_area_test port/area_file/tests/test_area_file.cpp port/platform/disc.c)
+target_link_libraries(st_area_test PRIVATE st_area_core st_mods_core)
+set_target_properties(st_area_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_area_test COMMAND st_area_test)
+add_executable(st_area_new_test port/area_file/tests/test_new_area.cpp)
+target_link_libraries(st_area_new_test PRIVATE st_area_core)
+set_target_properties(st_area_new_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_area_new_test PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME st_area_new_test COMMAND st_area_new_test)
+add_executable(st_area_map_test port/area_file/tests/test_area_map.cpp port/platform/disc.c)
+target_link_libraries(st_area_map_test PRIVATE st_area_core st_mods_core)
+set_target_properties(st_area_map_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(st_area_map_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wshadow>)
+add_test(NAME st_area_map_test COMMAND st_area_map_test)
+add_executable(st_area_models_test port/area_file/tests/test_area_models.cpp)
+target_link_libraries(st_area_models_test PRIVATE st_area_core)
+set_target_properties(st_area_models_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+add_test(NAME st_area_models_test COMMAND st_area_models_test)
 add_executable(st_sticks_test port/platform/tests/test_sticks.c port/platform/sticks.c)
 target_include_directories(st_sticks_test PRIVATE port/include)
 target_compile_options(st_sticks_test PRIVATE -Wall -Wextra)
@@ -1022,6 +1290,22 @@ endfunction()
 # the game's names off the disc (port/platform/names.c): known names, no unknown glyph, the glyph
 # tables line up with the disc's fonts; the list in test_names/names.txt
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_names)
+st_disc_test(st_mods_disc COMMAND st_mods_disc_test ${ST_TEST_DISC})
+st_disc_test(st_area_disc COMMAND st_area_test ${ST_TEST_DISC})
+st_disc_test(st_area_map_disc COMMAND st_area_map_test ${ST_TEST_DISC})
+# the editor's files of an area whose creatures have skeletons, and the areas' list (docs/AREA_FILES.md)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/test_area ${CMAKE_BINARY_DIR}/test_area_new)
+st_disc_test(area_export COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export 17:${CMAKE_BINARY_DIR}/test_area)
+st_disc_test(area_export_new COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export 7:${CMAKE_BINARY_DIR}/test_area_new)
+st_disc_test(area_export_list COMMAND zeptar --disc ${ST_TEST_DISC} --headless --area-export
+    list:${CMAKE_BINARY_DIR}/test_area)
+# the mods' scripts in the game (tools/scripts_test): events, what they ask, saves, an endless one, a reload
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    st_disc_test(mods_scripts COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/scripts_test/run.py
+        --zeptar $<TARGET_FILE:zeptar> --disc ${ST_TEST_DISC} --work ${CMAKE_BINARY_DIR}/test_scripts)
+    set_tests_properties(mods_scripts PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 st_disc_test(st_names_disc COMMAND st_names_test --disc ${ST_TEST_DISC} --dump ${CMAKE_BINARY_DIR}/test_names/names.txt)
 st_disc_test(dump_names COMMAND zeptar --disc ${ST_TEST_DISC} --dump-names ${CMAKE_BINARY_DIR}/test_names/names_cli.txt)
 # the launcher's questions to the game (docs/LAUNCHER.md): the disc check on the retail disc and on a file that is
@@ -1421,6 +1705,18 @@ if(ST_SDL3)
     st_disc_test(setup_presets COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
         -DDIR=${CMAKE_BINARY_DIR}/test_render/setup_presets -DDOC=${CMAKE_SOURCE_DIR}/docs/PRESETS.md
         -P ${CMAKE_SOURCE_DIR}/cmake/setup_presets_check.cmake)
+    # the Mods section, with tools/mods_test's mods: what is said of each, and its picture
+    st_disc_test(player_menu_mods COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --mods ${CMAKE_SOURCE_DIR}/tools/mods_test --max-vblanks 460 --renderer native --window 1280x720
+        --render-settings none --ui-open mods --ui-shot mods@440 --ui-shot-dir ${CMAKE_BINARY_DIR}/test_render)
+    set_tests_properties(player_menu_mods PROPERTIES PASS_REGULAR_EXPRESSION
+        "another-game: This mod is for another game.\n.*needs-another: It needs not-here, which is not on.\n.*plain 1.2\n.*with-code: off\n"
+        FAIL_REGULAR_EXPRESSION "RmlUi:|Sanitizer")
+    # a mod's settings there, changed with the keys and kept (tools/kbm/player_menu_mod_settings.txt)
+    st_disc_test(player_menu_mod_settings COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_render/player_menu_mod_settings -DMODS=${CMAKE_SOURCE_DIR}/tools/mods_test
+        -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mod_settings.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/player_menu_mod_settings_check.cmake)
     # its Lighting page and the preview behind it (docs/PRESETS.md "The lighting preview"): the picture follows the
     # settings, no trace in the game, run again in play and Cancel, Classic without the page
     foreach(what picture state again classic)
@@ -1435,7 +1731,7 @@ if(ST_SDL3)
         --max-vblanks 560 --renderer native --window 1280x720 --render-settings none --ui-open map
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_cheats.txt)
     set_tests_properties(player_menu_cheats PROPERTIES PASS_REGULAR_EXPRESSION
-        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Mechanisms, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
+        "cheat rows shown: none\n.*name clicked .4 of 5.\n.*name clicked .5 of 5.\n.*cheats_shown = 1\n.*cheat rows shown: Invincible, Enemies Ignore You, Reveal Map, Items, Mechanisms, Creatures, Secrets, Hints, Spoilers, Area, Place, Teleport, All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything, Cinematic Camera, Flight Speed, Move Smoothing, Look Smoothing\n.*player menu: general, .*player menu: guide, .*player menu: mods, .*player menu: report, .*player menu: cheats, row [0-9]+ .Invincible."
         FAIL_REGULAR_EXPRESSION "RmlUi:|cheat rows shown: [A-Z][^\n]*\n.*name clicked .1 of 5")
     # the sidebar's hover (cmake/player_menu_hover.cmake)
     st_disc_test(player_menu_hover COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
@@ -1500,6 +1796,12 @@ if(ST_SDL3)
     set_tests_properties(controls_kept PROPERTIES PASS_REGULAR_EXPRESSION
         "stick_controls = tank\n.*layout = classic\n.*mouse_look = 0\n.*scheme = keyboard\n.*turn_right = E, Right, Pad dpright\n.*right_hand = Space\n.*left_hand = Left Ctrl, Pad x\n.*interact = G, Pad y\n.*quick_use = J, Pad lefttrigger\n.*confirm =\n"
         FAIL_REGULAR_EXPRESSION "an older .controls. section")
+    # a mod's key bound in the settings file, and one of a mod that is not here now, which is kept
+    st_disc_test(controls_mods_keys COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
+        --mods ${CMAKE_SOURCE_DIR}/tools/mods_test --max-vblanks 30
+        --render-settings ${CMAKE_SOURCE_DIR}/tools/state_tests/controls_mods.ini --print-settings 1)
+    set_tests_properties(controls_mods_keys PROPERTIES PASS_REGULAR_EXPRESSION
+        "mod.plain.open = J, Pad x\nmod.gone.jump = Space\n")
     # the settings file's format version: an older file's renderer = oracle (its template's) reads as native, a
     # current file's is kept; the menu's save moves an old file to the current format (docs/M2_FEATURES.md)
     st_disc_test(settings_migration

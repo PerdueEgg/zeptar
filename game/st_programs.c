@@ -25,8 +25,11 @@
 #include <port/seam.h>
 #include <port/host.h>
 #include <port/images.h>
+#include <port/load_image.h>
+#include <port/mod_title.h>
 #include <port/programs.h>
 #include <port/replay.h>
+#include <port/scripts.h>
 #include <audio.h>
 
 enum {
@@ -98,12 +101,28 @@ static void run_st(void) {
     port_timing_st_end();
 }
 
+/* what a mod's title.json leaves out */
+static int is_left_out(int program) {
+    const PortModTitle *title = port_mod_title();
+
+    return (program == PROGRAM_STR && title->skips_logos) || (program == PROGRAM_OPTXT && title->skips_opening) ||
+           (program == PROGRAM_END && title->skips_ending);
+}
+
 static void run_frontend(int program, int run) {
     port_log("[programs] running %s\n", program_names[program]);
     port_image_reset(frontend[program].image);
     port_frontend_start(program, run);
     audio_trace_pause(1); /* --spu-trace: ST.EXE's LIBSND only, as tools/state-compare's */
+    if (program == PROGRAM_TITLE) {
+        /* (where TITLE.EXE keeps its picture: decomp src/frontend/title/main.c, load_title_data) */
+        port_load_image_instead(320, 0, PORT_TITLE_WIDTH, PORT_TITLE_HEIGHT, port_mod_title()->picture);
+        port_mod_title_music_begin();
+    }
     frontend[program].main();
+    if (program == PROGRAM_TITLE) {
+        port_mod_title_music_end();
+    }
     audio_trace_pause(0);
     port_frontend_end();
 }
@@ -134,7 +153,12 @@ _Noreturn void port_programs_run(void) {
             port_exit(0, "program reached");
         }
         if (program == PROGRAM_ST) {
+            port_scripts_game_loaded(NULL); /* (a save, if one is chosen, is read after this) */
             run_st();
+        } else if (program < PROGRAM_COUNT && is_left_out(program)) {
+            port_log("[programs] %s left out by a mod: on to %s\n", program_names[program], program_names[program_skip_to[program]]);
+            *MAILBOX_BYTE_1 = 1; /* as they leave it */
+            *NEXT_PROGRAM_BYTE = (u8)program_skip_to[program];
         } else if (program < PROGRAM_COUNT && frontend[program].main != NULL && !port_options.skip_frontend) {
             run_frontend(program, frontend_runs++);
         } else {

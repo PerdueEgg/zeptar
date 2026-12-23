@@ -26,8 +26,11 @@
 #include <windows.h>
 #endif
 
+#include <port/mods.h>
 #include <port/automap.h>
 #include <port/host.h>
+#include <port/scripts.h>
+#include <port/areas.h>
 #include <port/overlays.h>
 #include <port/quicksave.h>
 #include <port/savestate.h>
@@ -58,6 +61,7 @@ typedef struct {
     int slot;              /* that ring's slot (0 the current one); it becomes the current one when it is done */
     char path[1024];       /* the quick save's file ("" a ring's member not chosen yet) */
     int area, place;       /* a teleport */
+    char area_name[104];   /* the area's, "my-mod/sunken_hall", until the mods are in; "" none */
     int exact;             /* a teleport to `to`, not to an arrival point */
     PortTeleportPlace to;
     int patient;           /* the command line's: waits as long as it takes */
@@ -181,8 +185,8 @@ static int target_area = -1, target_place;
 static int area_index(int area) {
     int i;
 
-    for (i = 0; i < port_overlay_count; i++) {
-        if (port_overlays[i].area == area) {
+    for (i = 0; i < port_areas_count(); i++) {
+        if (port_areas_at(i) == area) {
             return i;
         }
     }
@@ -214,11 +218,11 @@ void port_teleport_cycle(int step) {
         return;
     }
     if (target_area < 0 || step == 0) {
-        target_area = port_overlays[0].area;
+        target_area = port_areas_at(0);
         target_place = -1;
         step = 1;
     }
-    for (tries = 0; tries < 4 * 48 * 24; tries++) {
+    for (tries = 0; tries < 4 * PORT_AREAS_ROOM * 24; tries++) {
         int n = st_teleport_place(target_area, 0, NULL);
         int i;
 
@@ -226,8 +230,8 @@ void port_teleport_cycle(int step) {
         if (target_place >= 0 && target_place < n) {
             break;
         }
-        i = (area_index(target_area) + (step < 0 ? port_overlay_count - 1 : 1)) % port_overlay_count;
-        target_area = port_overlays[i].area;
+        i = (area_index(target_area) + (step < 0 ? port_areas_count() - 1 : 1)) % port_areas_count();
+        target_area = port_areas_at(i);
         target_place = step < 0 ? st_teleport_place(target_area, 0, NULL) : -1;
     }
     describe_place(text, sizeof(text), target_area, target_place);
@@ -263,17 +267,12 @@ void port_teleport_go(void) {
     active.place = target_place;
 }
 
-int port_teleport_exact(int area, const int position[3], int heading) {
+/* fills `out` with an exact position's teleport; 0 with a message when it is outside the world. Whether there is such an
+ * area is known once the mods are in, after the command line is read */
+static int exact_target(int area, const int position[3], int heading, Request *out) {
     PortTeleportPlace p;
-    int i, known = 0;
+    int i;
 
-    for (i = 0; i < port_overlay_count; i++) {
-        known |= port_overlays[i].area == area;
-    }
-    if (!known) {
-        port_state_notify("Teleport: there is no area %d", area);
-        return 0;
-    }
     for (i = 0; i < 3; i++) {
         if (position[i] < 0 || position[i] >= 256 << 12) {
             port_state_notify("Teleport: %d is outside the world (0..%d)", position[i], (256 << 12) - 1);
@@ -291,11 +290,28 @@ int port_teleport_exact(int area, const int position[3], int heading) {
     p.dz = (short)(position[2] & 0xfff);
     p.yaw = (unsigned short)(heading & 0xfff);
     p.from_area = -3;
+    out->area = area;
+    out->place = -1;
+    out->exact = 1;
+    out->to = p;
+    return 1;
+}
+
+int port_teleport_exact(int area, const int position[3], int heading) {
+    Request target = { 0 };
+
+    if (!port_areas_has(area)) {
+        port_state_notify("Teleport: there is no area %d", area);
+        return 0;
+    }
+    if (!exact_target(area, position, heading, &target)) {
+        return 0;
+    }
     start(PORT_QUICK_TELEPORT, 0, NULL);
-    active.area = area;
-    active.place = -1;
-    active.exact = 1;
-    active.to = p;
+    active.area = target.area;
+    active.place = target.place;
+    active.exact = target.exact;
+    active.to = target.to;
     return 1;
 }
 
@@ -409,6 +425,7 @@ static int slot_free(int slot) {
 static int write_now(const void *image, int size, const PortQuickInfo *info) {
     char path[1024], exact[1100], name[1100], thumb[1100];
     QuickHeader h;
+    char *mods;
     int ok;
 
     describe(name, sizeof(name), &active);
@@ -429,7 +446,9 @@ static int write_now(const void *image, int size, const PortQuickInfo *info) {
     /* port_vblank counts this vblank before its safe point saves (from st_quick_vblank: counted) */
     h.vblank = port_vblank_count + (port_quick_vblank_end ? 0 : 1);
     save_thumb_capture(); /* (the last picture presented: this play frame's) */
-    ok = save_file_write(path, &h, image);
+    mods = port_scripts_save();
+    ok = save_file_write(path, &h, image, mods);
+    free(mods);
     active.kind = PORT_QUICK_NONE;
     if (!ok) {
         port_state_notify("Save: cannot write %s", path);
@@ -477,6 +496,8 @@ int port_quick_exact_check(const char *quick, char *why, int size) {
             }
         } else if (s.version != STATE_VERSION || s.header_size != sizeof(s) || s.build_id != port_build_id()) {
             reason = "state from another build";
+        } else if (s.mods != port_mods_fingerprint()) {
+            reason = "state with other mods";
         } else if (s.time != h.time || s.vblank != h.vblank) {
             /* not this quick save's: an earlier F2's left beside it (or a later one's, its quick save not written) */
             reason = s.time < h.time || (s.time == h.time && s.vblank < h.vblank) ? "state from an earlier save"
@@ -509,6 +530,7 @@ static int load_exact_now(void) {
         return no_exact(why);
     }
     port_log("[quick] %s: this build's exact state is beside it: loading %s\n", path, exact);
+    port_scripts_game_loaded(path);
     port_automap_quick_loaded(path); /* (the state's own fog, if it has one, comes after it) */
     port_state_request_quick_load(exact, name);
     handed = active;
@@ -552,6 +574,7 @@ static const void *read_now(int size, PortQuickInfo *info) {
         return NULL;
     }
     *info = h.info;
+    port_scripts_game_loaded(path);
     port_automap_quick_loaded(path); /* the fog beside it, if there is one */
     asked = h.info;
     asked_known = 1;
@@ -750,6 +773,10 @@ void port_quick_vblank(void) {
             }
             break; /* the frame hook in play, else the game's vblank (a menu: game/st_quicksave.c) */
         case PORT_QUICK_TELEPORT:
+            if (active.area_name[0] != 0) {
+                active.area = port_area_number(active.area_name);
+                active.to.area = (unsigned char)active.area;
+            }
             /* the command line's from the front end: into ST.EXE first */
             if (port_program_current != 3 && !active.booted) {
                 if (!port_state_boot_into_game()) {
@@ -809,6 +836,25 @@ static const char *split_vblank(const char *text, unsigned int *vblank, int requ
     return text;
 }
 
+/* `text` with an area's name in it, "300:my-mod/hall:1": the name (made "" when there is none), and in `numbers` the same
+ * with 0 in its place. 0: it is too long */
+static int take_area_name(const char *text, char *name, char *numbers, size_t numbers_size) {
+    const size_t name_size = sizeof((Request *)0)->area_name;
+    const char *slash = strchr(text, '/');
+    const char *start = slash, *end;
+
+    name[0] = 0;
+    if (slash == NULL) {
+        return (size_t)snprintf(numbers, numbers_size, "%s", text) < numbers_size;
+    }
+    while (start > text && start[-1] != ':') {
+        start--;
+    }
+    end = strchr(slash, ':') != NULL ? strchr(slash, ':') : slash + strlen(slash);
+    return (size_t)snprintf(name, name_size, "%.*s", (int)(end - start), start) < name_size &&
+           (size_t)snprintf(numbers, numbers_size, "%.*s0%s", (int)(start - text), text, end) < numbers_size;
+}
+
 int port_quick_parse_option(int argc, char **argv, int *i) {
     const char *arg = argv[*i];
 
@@ -836,17 +882,24 @@ int port_quick_parse_option(int argc, char **argv, int *i) {
     if (strcmp(arg, "--teleport") == 0) {
         /* [VBLANK:]AREA[:PLACE]: a vblank only with three numbers; PLACE counts from 1 */
         const char *text = argv[++*i];
+        char name[sizeof((Request *)0)->area_name] = "";
+        char numbers[64];
         unsigned int n[3] = { 0, 0, 0 };
-        int count = sscanf(text, "%u:%u:%u", &n[0], &n[1], &n[2]);
+        int count;
         AtRequest *a;
         int place;
 
+        if (!take_area_name(text, name, numbers, sizeof(numbers))) {
+            fprintf(stderr, "--teleport: %s is too long\n", text);
+            exit(1);
+        }
+        count = sscanf(numbers, "%u:%u:%u", &n[0], &n[1], &n[2]);
         if (count < 1) {
             fprintf(stderr, "--teleport wants [VBLANK:]AREA[:PLACE], not %s\n", text);
             exit(1);
         }
-        if ((count == 3 ? n[1] : n[0]) >= 48) {
-            fprintf(stderr, "--teleport: there is no area %u (0..47; VBLANK:AREA:PLACE with a vblank)\n",
+        if ((count == 3 ? n[1] : n[0]) >= PORT_AREAS_ROOM) {
+            fprintf(stderr, "--teleport: there is no area %u (VBLANK:AREA:PLACE with a vblank)\n",
                 count == 3 ? n[1] : n[0]);
             exit(1);
         }
@@ -854,6 +907,21 @@ int port_quick_parse_option(int argc, char **argv, int *i) {
         a->request.area = (int)(count == 3 ? n[1] : n[0]);
         place = (int)(count == 3 ? n[2] : count == 2 ? n[1] : 1);
         a->request.place = place > 0 ? place - 1 : 0;
+        snprintf(a->request.area_name, sizeof(a->request.area_name), "%s", name);
+        return 1;
+    }
+    if (strcmp(arg, "--teleport-to") == 0) {
+        const char *text = argv[++*i];
+        Request *request = &add_at(PORT_QUICK_TELEPORT, 0)->request;
+        char numbers[128];
+        int area, position[3], heading, end = 0;
+
+        if (!take_area_name(text, request->area_name, numbers, sizeof(numbers)) ||
+            sscanf(numbers, "%d:%d:%d:%d:%d%n", &area, &position[0], &position[1], &position[2], &heading, &end) != 5 ||
+            numbers[end] != '\0' || !exact_target(area, position, heading, request)) {
+            fprintf(stderr, "--teleport-to wants AREA:X:Y:Z:HEADING, not %s\n", text);
+            exit(1);
+        }
         return 1;
     }
     return 0;
@@ -868,5 +936,7 @@ const char *port_quick_usage(void) {
            "                    save image)\n"
            "  --quick-image-only  quick loads load the save image even when the exact state would do\n"
            "  --teleport [VBLANK:]AREA[:PLACE]  warp to arrival point PLACE (from 1) of AREA once in play\n"
-           "                    (F9/Shift+F9 pick one, F10 goes)\n";
+           "                    (AREA here and below: a number, or a mod's by name, my-mod/sunken_hall)\n"
+           "                    (F9/Shift+F9 pick one, F10 goes)\n"
+           "  --teleport-to AREA:X:Y:Z:HEADING  warp to that place once in play (4096 a cell, y down; 4096 a turn)\n";
 }

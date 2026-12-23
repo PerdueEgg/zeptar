@@ -30,7 +30,7 @@
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/names.h>
-#include <port/overlays.h>
+#include <port/areas.h>
 
 #include <port/savestate.h>
 #include <port/status_hud.h>
@@ -88,24 +88,12 @@ static int markers_log;            /* --automap-markers-log: every marker's labe
 static char census_last[256];
 static unsigned int census_vblank;
 static unsigned int labels_last;   /* --automap-markers-log: the labels' and flags' hash last logged */
-/* an area of the game (one of the overlays' areas: 39 and the other gaps have none, their name slots hold a
- * neighbour's) */
-static int real_area(int area) {
-    int i;
-
-    for (i = 0; i < port_overlay_count; i++) {
-        if (port_overlays[i].area == area) {
-            return 1;
-        }
-    }
-    return 0;
-}
 
 /* a way out's area as the markers name it: "FIRE WORLD - BURNING CAVERN", the world first as the full map's title has
  * it; the area's name alone when it is in no world */
 static const char *marker_area_name(int area) {
     static char name[160];
-    const char *s = real_area(area) ? st_names_area(area) : NULL; /* (NULL: "Area N") */
+    const char *s = port_areas_has(area) ? st_names_area(area) : NULL; /* (NULL: "Area N") */
     const char *world = automap_area_world(area);
 
     if (s == NULL || s[0] == 0 || world == NULL) {
@@ -575,7 +563,7 @@ static void update_markers(const PortAutomapGame *g) {
         PORT_AUTOMAP_THINGS - marker_count);
     for (int i = 0; i < marker_count; i++) { /* (a way into another area: the full map can show it, M5) */
         if (markers[i].kind == PORT_AUTOMAP_MARK_EXIT && markers[i].area != g->area && markers[i].area >= 0 &&
-            markers[i].area < 48 && real_area(markers[i].area)) {
+            port_areas_has(markers[i].area)) {
             markers[i].flags |= PORT_AUTOMAP_MARK_BROWSE;
         }
     }
@@ -711,7 +699,7 @@ static const char *first_text_line(const char *text) {
  * listed */
 static int door_audit(int area, const PortAutomapThing *list, PortAutomapMarker *marks, int count,
     PortAutomapPlan *plan) {
-    static PortAutomapThing unmarked[240];
+    static PortAutomapThing unmarked[PORT_OBJECTS_ROOM];
     static PortAutomapMarker before[PORT_AUTOMAP_THINGS], shown[PORT_AUTOMAP_THINGS];
     int i, k, doors = 0, turned, scenery = 0, others = 0, u, bad = 0, kept, leaves = 0, paired = 0, mechanisms = 0;
     int secrets = 0, candidates = 0;
@@ -833,7 +821,7 @@ static int door_audit(int area, const PortAutomapThing *list, PortAutomapMarker 
                                          list[marks[i].thing].kind <= 1);
     }
     memset(plan->seen, 0, (size_t)plan->width * (size_t)plan->height);
-    u = st_automap_disc_unmarked(area, unmarked, 240);
+    u = st_automap_disc_unmarked(area, unmarked, PORT_OBJECTS_ROOM);
     for (i = 0; i < u; i++) {
         const PortAutomapThing *t = &unmarked[i];
 
@@ -955,7 +943,7 @@ static int disc_census(int area, char *line, size_t size, PortAutomapPlan *plan)
         if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && marks[i].area == area) {
             continue; /* (a passage within the area) */
         }
-        if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && !real_area(marks[i].area)) {
+        if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT && !port_areas_has(marks[i].area)) {
             port_log("[automap] area %02d: a way out to area %d, which the game does not have (labelled \"%s\")\n",
                 area, marks[i].area, first_text_line(marks[i].text));
         } else if (marks[i].kind == PORT_AUTOMAP_MARK_EXIT) {
@@ -1225,8 +1213,8 @@ static void run_dump(const PortAutomapGame *g) {
     if (records == NULL || collision == NULL) {
         port_exit(1, "--automap-dump: out of memory");
     }
-    for (i = 0; i < port_overlay_count; i++) {
-        if (dump_area(port_overlays[i].area, records, collision, g) == 0) {
+    for (i = 0; i < port_areas_count(); i++) {
+        if (dump_area(port_areas_at(i), records, collision, g) == 0) {
             done++;
         } else {
             failed++;
@@ -1245,7 +1233,7 @@ static void run_dump(const PortAutomapGame *g) {
         for (a = 0; a < 48; a++) {
             for (b = 0; b < 48; b++) {
                 /* (the shops 44-47 are left by their menu, not a way) */
-                if (disc_links[a][b] && !disc_links[b][a] && a != b && b < 44 && real_area(b)) {
+                if (disc_links[a][b] && !disc_links[b][a] && a != b && b < 44 && port_areas_has(b)) {
                     port_log("[automap] a way from area %d to %d has no way back\n", a, b);
                     one_way++;
                 }
@@ -1295,9 +1283,11 @@ static void quick_sidecar(char *out, size_t size, const char *quick_path) {
     }
 }
 
+static const AmapAreaNames area_names = { port_area_key, port_area_number };
+
 static int fog_write(const char *path) {
     unsigned char *data;
-    size_t size = amap_fog_serialize(&fog, &data);
+    size_t size = amap_fog_serialize(&fog, &area_names, &data);
     char tmp[1100];
     FILE *f;
     int ok;
@@ -1337,7 +1327,7 @@ static int fog_read(const char *path) {
     if (fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 &&
         (data = malloc((size_t)size)) != NULL) {
         if (fread(data, 1, (size_t)size, f) == (size_t)size) {
-            rc = amap_fog_deserialize(&fog, data, (size_t)size);
+            rc = amap_fog_deserialize(&fog, &area_names, data, (size_t)size);
         }
         free(data);
     }
@@ -1438,7 +1428,7 @@ void port_automap_state(PortStateIo *io) {
 
     if (!io->loading && port_automap.enabled) {
         live_start();
-        size = (unsigned int)amap_fog_serialize(&fog, &data);
+        size = (unsigned int)amap_fog_serialize(&fog, &area_names, &data);
         port_log("[automap] fog into the save state (%d cells seen)\n", fog_cells());
     }
     PORT_STATE(io, size);
@@ -1456,7 +1446,7 @@ void port_automap_state(PortStateIo *io) {
         new_game_pending = 0;
         if (size > 0 && port_automap.enabled) {
             live_start();
-            if (amap_fog_deserialize(&fog, data, size) == 0) {
+            if (amap_fog_deserialize(&fog, &area_names, data, size) == 0) {
                 fog_replaced("from the save state");
             }
         }
@@ -1607,8 +1597,7 @@ static int browse_build(const BrowseStop *s) {
     for (i = 0; i < browse_mark_count; i++) {
         PortAutomapMarker *m = &browse_marks[i];
 
-        if (m->kind == PORT_AUTOMAP_MARK_EXIT && m->area != s->area && m->area >= 0 && m->area < 48 &&
-            real_area(m->area)) {
+        if (m->kind == PORT_AUTOMAP_MARK_EXIT && m->area != s->area && port_areas_has(m->area)) {
             m->flags |= PORT_AUTOMAP_MARK_BROWSE;
         }
     }
@@ -1694,7 +1683,7 @@ static int browse_build(const BrowseStop *s) {
 int port_automap_browse(int area, int from) {
     BrowseStop stop;
 
-    if (!port_automap.enabled || area < 0 || area >= 48 || !real_area(area)) {
+    if (!port_automap.enabled || !port_areas_has(area)) {
         return 0;
     }
     if (area == player.area) { /* (the way back into the player's own area: home) */

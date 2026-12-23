@@ -1425,3 +1425,8 @@ tag.slot {
 row.slot.current tag.slot {
 	color: #ffd8a8;
 }
+
+/* ---- A mod's page (body.mod-page: port/ui/mod_page.h) ----------------------------------------------------------------- */
+body.mod-page note {
+	color: #c8c8c8;
+}

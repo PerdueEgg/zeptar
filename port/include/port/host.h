@@ -6,6 +6,11 @@
 #ifndef PORT_HOST_H
 #define PORT_HOST_H
 
+#ifdef __cplusplus
+extern "C" {
+#define _Noreturn [[noreturn]]
+#endif
+
 /* printf-style; to stderr, one line per call is the caller's business */
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void port_vlog(const char *format, __builtin_va_list args);
@@ -99,5 +104,10 @@ double port_tick_fraction(void);
  * second, as the pointer moves. The game's speed is unchanged: play never marks a frame. The cursor's blink, which
  * the menu loops advance once a frame, is held to the tick rate. port/sdk/etc.c */
 void port_menu_frame(void);
+
+#ifdef __cplusplus
+#undef _Noreturn
+}
+#endif
 
 #endif

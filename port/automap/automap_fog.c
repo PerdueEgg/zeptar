@@ -24,6 +24,7 @@
 #define START_NEAR 400 /* the player's floor: within this of his feet, else the nearest within START_FAR */
 #define START_FAR 2400
 #define WALK_NEAR 300
+#define AMAP_NO_AREA 255 /* a trail point's: in no area there is */
 
 /* ---- The store ------------------------------------------------------------------------------------------------ */
 
@@ -636,8 +637,107 @@ static int unpack(const unsigned char *in, size_t n, unsigned char *out, size_t 
     return o == want ? 0 : -1;
 }
 
-size_t amap_fog_serialize(const AmapFog *fog, unsigned char **out) {
-    size_t room = 16, o;
+/* ---- The names of areas, at the file's end ---- */
+
+static const char *name_of(const AmapFog *fog, const AmapAreaNames *names, int area) {
+    const char *key = names != NULL && fog->area[area] != NULL ? names->key(area) : "";
+
+    return strlen(key) < AMAP_AREA_KEY_MAX ? key : "";
+}
+
+/* how many areas seen have one, and the bytes that all take */
+static unsigned int count_names(const AmapFog *fog, const AmapAreaNames *names, size_t *bytes) {
+    unsigned int count = 0;
+    int a;
+
+    *bytes = 0;
+    for (a = 0; a < AMAP_FOG_AREAS; a++) {
+        const size_t length = strlen(name_of(fog, names, a));
+
+        count += length != 0;
+        *bytes += length != 0 ? 8 + length : 0;
+    }
+    return count;
+}
+
+static size_t write_names(const AmapFog *fog, const AmapAreaNames *names, unsigned int count, unsigned char *out) {
+    size_t o = 4;
+    int a;
+
+    put32(out, count);
+    for (a = 0; a < AMAP_FOG_AREAS; a++) {
+        const char *key = name_of(fog, names, a);
+        const size_t length = strlen(key);
+
+        if (length != 0) {
+            put32(out + o, (unsigned int)a);
+            put32(out + o + 4, (unsigned int)length);
+            memcpy(out + o + 8, key, length);
+            o += 8 + length;
+        }
+    }
+    return o;
+}
+
+/* fills `to`, by the area's number in the file, with its number now (-1 not there): 0, or -1 when these are no names */
+static int read_names(const AmapAreaNames *names, const unsigned char *data, size_t size, int *to) {
+    size_t at = 4;
+    unsigned int count, k;
+
+    if (size < 4) {
+        return -1;
+    }
+    count = get32(data);
+    for (k = 0; k < count; k++) {
+        char key[AMAP_AREA_KEY_MAX];
+        unsigned int area, length;
+
+        if (size - at < 8) {
+            return -1;
+        }
+        area = get32(data + at);
+        length = get32(data + at + 4);
+        at += 8;
+        if (area >= AMAP_FOG_AREAS || length >= AMAP_AREA_KEY_MAX || length > size - at) {
+            return -1;
+        }
+        memcpy(key, data + at, length);
+        key[length] = 0;
+        at += length;
+        to[area] = names != NULL ? names->number(key) : -1;
+        if (to[area] >= AMAP_FOG_AREAS) {
+            to[area] = -1;
+        }
+    }
+    return at == size ? 0 : -1;
+}
+
+/* gives the areas of a file their numbers of now; those of an area that is not there are let go */
+static void renumber(AmapFog *fog, const int *to) {
+    unsigned char *old[AMAP_FOG_AREAS];
+    unsigned int k;
+    int a;
+
+    memcpy(old, fog->area, sizeof old);
+    memset(fog->area, 0, sizeof fog->area);
+    for (a = 0; a < AMAP_FOG_AREAS; a++) {
+        if (to[a] >= 0 && fog->area[to[a]] == NULL) {
+            fog->area[to[a]] = old[a];
+        } else {
+            free(old[a]);
+        }
+    }
+    for (k = 0; k < fog->trail_count; k++) {
+        AmapTrailPoint *t = &fog->trail[k];
+
+        t->area = t->area < AMAP_FOG_AREAS && to[t->area] >= 0 ? (unsigned char)to[t->area] : AMAP_NO_AREA;
+    }
+}
+
+size_t amap_fog_serialize(const AmapFog *fog, const AmapAreaNames *names, unsigned char **out) {
+    size_t names_bytes;
+    const unsigned int named = count_names(fog, names, &names_bytes);
+    size_t room = 16 + 4 + names_bytes, o;
     unsigned int count = 0;
     unsigned char *buf;
     int a;
@@ -662,7 +762,7 @@ size_t amap_fog_serialize(const AmapFog *fog, unsigned char **out) {
         return 0;
     }
     memcpy(buf, AMAP_FOG_MAGIC, 8);
-    put32(buf + 8, AMAP_FOG_VERSION);
+    put32(buf + 8, named != 0 ? AMAP_FOG_NAMED_VERSION : AMAP_FOG_VERSION);
     o = 16;
     for (a = 0; a < AMAP_FOG_AREAS; a++) {
         size_t n;
@@ -690,6 +790,9 @@ size_t amap_fog_serialize(const AmapFog *fog, unsigned char **out) {
         put32(buf + o + 4, t->distance);
         o += 8;
     }
+    if (named != 0) {
+        o += write_names(fog, names, named, buf + o);
+    }
     return o;
 }
 
@@ -715,14 +818,15 @@ static int unpack_old(const unsigned char *in, size_t n, unsigned char *out) {
     return 0;
 }
 
-int amap_fog_deserialize(AmapFog *fog, const unsigned char *data, size_t size) {
+int amap_fog_deserialize(AmapFog *fog, const AmapAreaNames *names, const unsigned char *data, size_t size) {
+    int to[AMAP_FOG_AREAS];
     AmapFog got;
     unsigned int count, k, version;
     size_t at = 16;
 
     memset(&got, 0, sizeof got);
     if (size < 16 || memcmp(data, AMAP_FOG_MAGIC, 8) != 0 || (version = get32(data + 8)) < 1 ||
-        version > AMAP_FOG_VERSION) {
+        version > AMAP_FOG_NAMED_VERSION) {
         return -1;
     }
     count = get32(data + 12);
@@ -768,10 +872,14 @@ int amap_fog_deserialize(AmapFog *fog, const unsigned char *data, size_t size) {
         }
         got.trail_count = points;
     }
-    if (at != size) {
+    for (k = 0; k < AMAP_FOG_AREAS; k++) {
+        to[k] = (int)k;
+    }
+    if (version < AMAP_FOG_NAMED_VERSION ? at != size : read_names(names, data + at, size - at, to) != 0) {
         amap_fog_clear(&got);
         return -1;
     }
+    renumber(&got, to);
     amap_fog_clear(fog);
     *fog = got;
     return 0;

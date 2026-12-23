@@ -1,0 +1,5 @@
+{"game": "zeptar", "name": "Settings", "script": "main.gd",
+ "settings": [{"key": "loud", "label": "Loud", "type": "toggle", "default": 1},
+              {"key": "size", "label": "Size", "type": "choice", "choices": ["Small", "Middle", "Large"]},
+              {"key": "speed", "label": "Speed", "type": "number", "min": 1, "max": 8, "default": 2}],
+ "keys": [{"key": "open", "label": "Open", "default": "K"}, {"key": "shut", "label": "Shut", "default": "Pad y"}]}

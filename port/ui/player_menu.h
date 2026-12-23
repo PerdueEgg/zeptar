@@ -46,6 +46,10 @@ bool in_setup();
 bool open_saves(int screen); // PORT_SAVES_SCREEN_ (port/platform/saves.h)
 // a Load or Save screen shows (F1 and Start do not close it; the game holds still, waiting for its choice)
 bool in_saves();
+// The first of the mods' pages that wait (mod_page.h) in the menu's window; it closes as the player chooses, and its answer is
+// left for the mod. false: no menu
+bool open_mod_page();
+bool in_mod_page();
 // "welcome", "lighting", "controls", "display", "ready": a page of the setup (--ui-open setup-PAGE, --ui-shot setup-PAGE@V)
 bool has_setup_page(const char *page);
 const char *setup_page_ids();

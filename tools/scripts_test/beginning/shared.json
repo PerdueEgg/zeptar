@@ -1,0 +1,4 @@
+{"format": 1,
+ "new": {
+   "magic": {"spark": {"copy_of": 0}},
+   "item_types": {"blade": {"copy_of": 3}, "band": {"copy_of": 196, "spells": ["spark"]}, "herb": {"copy_of": 268}}}}

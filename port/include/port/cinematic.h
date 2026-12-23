@@ -5,6 +5,8 @@
  *
  * The host side (port/platform/cinematic.c) holds the flight: the camera in doubles, stepped once a tick, eased, and
  * the motion between the ticks (PortCinematicMotion), which the renderer draws at any rate (render_interp_flight).
+ * A mod's film (docs/MODS.md) is a flight too, that its shots move and not the keys, and that needs no cheat.
+ *
  * The game side (game/st_cinematic.c) puts the camera into the game's viewer for the drawing alone, takes it out
  * before the vblank ends, and keeps harm off the player. Safe to include from game code.
  */
@@ -35,6 +37,18 @@ int port_cinematic_flying(void);
 void port_cinematic_toggle(void);
 /* a save state or quick save was loaded: the camera is the player's again */
 void port_cinematic_reset(const char *why);
+
+/* ---- a film (game/st_scripts.c): the camera where a mod puts it, the player held where they are and unhurt ---- */
+typedef struct {
+    double eye[3];     /* world units, y down */
+    double yaw, pitch; /* 4096 a turn; the pitch signed, + down */
+} PortCinematicPose;
+/* The camera goes from where it is to `to` in `seconds`, starting and stopping softly and turning the short way; 0: it is there at
+ * once. The first shot of a film goes from the player's own eyes. A flight of the cheat's becomes the film. It begins at the next
+ * tick in play, and goes on until port_cinematic_film_end or whatever ends a flight. */
+void port_cinematic_shot(const PortCinematicPose *to, double seconds);
+void port_cinematic_film_end(void);
+int port_cinematic_filming(void); /* also before its first tick */
 
 /* ---- the controls (port/platform/controls.c; platform_none.c) ---- */
 typedef struct {
@@ -93,6 +107,9 @@ typedef struct {
 } PortCinematicAim;
 void port_cinematic_step(PortCinematicMotion *m, PortCinematicAim *aim, const PortFlyInput *in, double speed,
     double move_tau, double look_tau, double seconds);
+/* the camera of a shot from `from` to `to` that is `at` seconds in, of `seconds`, into m with its speeds; `to`'s yaw is within half a turn
+ * of `from`'s */
+void port_cinematic_shot_at(PortCinematicMotion *m, const PortCinematicPose *from, const PortCinematicPose *to, double at, double seconds);
 /* the camera between two ticks of one flight: s 0 at `a`, 1 at `b`, past 1 straight on. Position and view run
  * through both ticks with their own speeds (cubic Hermite), so neither jerks at a tick */
 void port_cinematic_between(const PortCinematicMotion *a, const PortCinematicMotion *b, double s, double eye[3],

@@ -235,10 +235,10 @@ static void test_walk_and_file(void) {
     }
     amap_fog_reveal(&fog, &p, records, wx(10), FLOOR_Y, wz(5), 2 * 4096.0f, 2 * 4096.0f);
 
-    size =amap_fog_serialize(&fog, &data);
+    size =amap_fog_serialize(&fog, NULL, &data);
     CHECK(size > 16 && size < 4000, "the file form is small (%u bytes)", (unsigned)size);
-    CHECK(amap_fog_deserialize(&back, data, size) == 0, "it reads back");
-    size2 = amap_fog_serialize(&back, &again);
+    CHECK(amap_fog_deserialize(&back, NULL, data, size) == 0, "it reads back");
+    size2 = amap_fog_serialize(&back, NULL, &again);
     CHECK(size2 == size && memcmp(data, again, size) == 0, "the same bytes again");
 
     /* a plan of other bounds (8 more cells around) gets the same cells from it */
@@ -255,16 +255,16 @@ static void test_walk_and_file(void) {
 
     /* bad files leave the fog as it is */
     data[8] = 99;
-    CHECK(amap_fog_deserialize(&back, data, size) != 0 && amap_fog_count(&back, 5, 1) == 1, "another version");
+    CHECK(amap_fog_deserialize(&back, NULL, data, size) != 0 && amap_fog_count(&back, 5, 1) == 1, "another version");
     data[8] = AMAP_FOG_VERSION;
-    CHECK(amap_fog_deserialize(&back, data, size - 1) != 0 && amap_fog_count(&back, 5, 1) == 1, "a short file");
-    CHECK(amap_fog_deserialize(&back, (const unsigned char *)"nonsense nonsense", 17) != 0, "not a fog file");
+    CHECK(amap_fog_deserialize(&back, NULL, data, size - 1) != 0 && amap_fog_count(&back, 5, 1) == 1, "a short file");
+    CHECK(amap_fog_deserialize(&back, NULL, (const unsigned char *)"nonsense nonsense", 17) != 0, "not a fog file");
     amap_fog_clear(&back);
     CHECK(amap_fog_empty(&back), "cleared");
     size2 = 0;
     free(again);
-    size2 = amap_fog_serialize(&back, &again);
-    CHECK(size2 == 24 && amap_fog_deserialize(&fog, again, size2) == 0 && amap_fog_empty(&fog), "an empty fog");
+    size2 = amap_fog_serialize(&back, NULL, &again);
+    CHECK(size2 == 24 && amap_fog_deserialize(&fog, NULL, again, size2) == 0 && amap_fog_empty(&fog), "an empty fog");
     CHECK(amap_fog_hash((const unsigned char *)"a", 1) == 0xaf63dc4c8601ec8cull, "FNV-1a 64");
     free(data);
     free(again);
@@ -401,8 +401,8 @@ static void test_vertical(void) {
     amap_fog_reveal(&fog, &p, records, wx(8), FLOOR_Y, wz(24), 3 * 4096.0f, 3 * 4096.0f);
     amap_fog_walk(&fog, &p, records, wx(8), FLOOR_Y, wz(24));
     CHECK(seen_at(&p, 0, 8, 24, FLOOR_Y) == 1 && seen_at(&p, 0, 8, 24, FLOOR_Y + 6000) == 0, "the upper floor only");
-    size = amap_fog_serialize(&fog, &data);
-    CHECK(data[8] == 3 && amap_fog_deserialize(&back, data, size) == 0, "version 3 reads back");
+    size = amap_fog_serialize(&fog, NULL, &data);
+    CHECK(data[8] == 3 && amap_fog_deserialize(&back, NULL, data, size) == 0, "version 3 reads back");
     make_plan(&q, 0, -1);
     for (j = 16; j < BZ * 16; j++) {
         for (i = 0; i < 16; i++) {
@@ -420,7 +420,7 @@ static void test_vertical(void) {
     /* the same fog as an old file (a bit per cell): both floors seen and walked, nothing lost */
     old_size = old_file(&fog, 2, data + size - 8 - (size_t)amap_fog_trail_count(&fog, -1) * 8,
         8 + (size_t)amap_fog_trail_count(&fog, -1) * 8, &old);
-    CHECK(amap_fog_deserialize(&back, old, old_size) == 0 && amap_fog_count(&back, 5, 0) == amap_fog_count(&fog, 5, 0) &&
+    CHECK(amap_fog_deserialize(&back, NULL, old, old_size) == 0 && amap_fog_count(&back, 5, 0) == amap_fog_count(&fog, 5, 0) &&
               amap_fog_count(&back, 5, 1) == 1 && amap_fog_trail_count(&back, 5) == 1,
         "version 2 reads, the same cells (%d, %d)", amap_fog_count(&back, 5, 0), amap_fog_count(&fog, 5, 0));
     amap_fog_apply(&back, &q, records);
@@ -503,17 +503,17 @@ static void test_trail(void) {
     amap_plan_free(&q);
 
     /* the file form keeps the trail and the odometer */
-    size = amap_fog_serialize(&fog, &data);
-    CHECK(amap_fog_deserialize(&back, data, size) == 0 && back.distance == fog.distance &&
+    size = amap_fog_serialize(&fog, NULL, &data);
+    CHECK(amap_fog_deserialize(&back, NULL, data, size) == 0 && back.distance == fog.distance &&
               amap_fog_trail_count(&back, 5) == amap_fog_trail_count(&fog, 5) &&
               amap_fog_trail_cells(&back, &p, records, 2, cells, AMAP_TRAIL_MAX) == n,
         "version 2 reads back with its trail");
     /* a version 1 file (the areas only, a bit per cell): read, the walked bits kept, no trail */
     v1_size = old_file(&fog, 1, NULL, 0, &v1);
-    CHECK(amap_fog_deserialize(&back, v1, v1_size) == 0 && amap_fog_count(&back, 5, 1) == 99 + 21 &&
+    CHECK(amap_fog_deserialize(&back, NULL, v1, v1_size) == 0 && amap_fog_count(&back, 5, 1) == 99 + 21 &&
               amap_fog_trail_count(&back, -1) == 0 && back.distance == 0,
         "version 1 still reads (no trail)");
-    CHECK(amap_fog_deserialize(&back, data, size - 8 - (size_t)amap_fog_trail_count(&fog, -1) * 8) != 0,
+    CHECK(amap_fog_deserialize(&back, NULL, data, size - 8 - (size_t)amap_fog_trail_count(&fog, -1) * 8) != 0,
         "version 3 without its trail is not a file");
     free(data);
     free(v1);
@@ -521,6 +521,51 @@ static void test_trail(void) {
     amap_fog_clear(&fog);
     CHECK(fog.trail == NULL && fog.distance == 0, "cleared: the trail too");
     amap_plan_free(&p);
+}
+
+/* ---- Areas by name ---- */
+
+static int now_is; /* the number "a/one" has now, -1: there is none */
+
+static const char *key_of(int area) { return area == now_is ? "a/one" : ""; }
+static int number_of(const char *key) { return strcmp(key, "a/one") == 0 ? now_is : -1; }
+
+static void test_named_areas(void) {
+    static const AmapAreaNames names = { key_of, number_of };
+    AmapFog fog, back;
+    unsigned char *data, *plain;
+    size_t size;
+
+    memset(&fog, 0, sizeof fog);
+    memset(&back, 0, sizeof back);
+    fog.area[5] = calloc(1, AMAP_FOG_AREA_BYTES);
+    fog.area[100] = calloc(1, AMAP_FOG_AREA_BYTES);
+    if (fog.area[5] == NULL || fog.area[100] == NULL) {
+        CHECK(0, "memory");
+        return;
+    }
+    fog.area[5][0] = 1;
+    memset(fog.area[100], 1, 3);
+    now_is = 7;
+    size = amap_fog_serialize(&fog, &names, &plain);
+    CHECK(size != 0 && plain[8] == AMAP_FOG_VERSION, "no area seen has a name: a file as ever");
+    free(plain);
+    now_is = 100;
+    size = amap_fog_serialize(&fog, &names, &data);
+    CHECK(size != 0 && data[8] == AMAP_FOG_NAMED_VERSION, "a file with a name");
+    now_is = 103;
+    CHECK(amap_fog_deserialize(&back, &names, data, size) == 0 && amap_fog_count(&back, 103, 0) == 3 && back.area[100] == NULL &&
+              amap_fog_count(&back, 5, 0) == 1, "its number is another now");
+    now_is = -1;
+    CHECK(amap_fog_deserialize(&back, &names, data, size) == 0 && back.area[100] == NULL && back.area[103] == NULL &&
+              amap_fog_count(&back, 5, 0) == 1, "it is not there now");
+    CHECK(amap_fog_deserialize(&back, NULL, data, size) == 0 && back.area[100] == NULL, "nobody knows names");
+    CHECK(amap_fog_deserialize(&back, &names, data, size - 1) != 0, "a name cut short");
+    data[size - 9] = 0xff; /* (its length: 5) */
+    CHECK(amap_fog_deserialize(&back, &names, data, size) != 0, "a name too long");
+    free(data);
+    amap_fog_clear(&fog);
+    amap_fog_clear(&back);
 }
 
 int test_fog_run(void) {
@@ -531,6 +576,7 @@ int test_fog_run(void) {
     test_walked_across();
     test_vertical();
     test_trail();
+    test_named_areas();
     if (failures == 0) {
         printf("automap fog: all tests passed\n");
     }

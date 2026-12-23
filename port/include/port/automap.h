@@ -18,6 +18,8 @@
 #ifndef PORT_AUTOMAP_H
 #define PORT_AUTOMAP_H
 
+#include <port/area_room.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -104,7 +106,7 @@ void st_automap_read(PortAutomapGame *out);
 enum { PORT_AUTOMAP_THING_OBJECT, PORT_AUTOMAP_THING_ITEM, PORT_AUTOMAP_THING_CREATURE };
 typedef struct {
     unsigned char source;   /* PORT_AUTOMAP_THING_* */
-    unsigned char index;    /* its entry in its table */
+    unsigned short index;   /* its entry in its table */
     unsigned short kind;    /* an object's AreaObject.kind; an item's id; a creature's CreatureType.kind (0xffff none) */
     int x, y, z;            /* its position (y grows downward) */
     int yaw;                /* rotation.vy, 4096 a turn */
@@ -141,7 +143,7 @@ typedef struct {
                                textures (st_automap_door_wall_share; a secret door at AMAP_SECRET_WALL_SHARE); -1 not
                                known. (memset 0 elsewhere: tests set it) */
 } PortAutomapThing;
-#define PORT_AUTOMAP_THINGS (240 + 64 + 64)
+#define PORT_AUTOMAP_THINGS (PORT_OBJECTS_ROOM + PORT_CREATURES_ROOM + PORT_GROUND_ITEMS_ROOM)
 /* (game side, host stack) the tables' live entries into out (at most max): their count. Call only when
  * st_automap_read found the game ready */
 int st_automap_read_things(PortAutomapThing *out, int max);

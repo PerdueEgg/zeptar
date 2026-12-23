@@ -6,7 +6,8 @@
 
 #include "gpu.h"
 
-#define VRAM(x, y) gpu_vram[((y) & (GPU_VRAM_H - 1)) * GPU_VRAM_W + ((x) & (GPU_VRAM_W - 1))]
+#define VRAM_AT(half, x, y) (half)[((y) & (GPU_VRAM_H - 1)) * GPU_VRAM_W + ((x) & (GPU_VRAM_W - 1))]
+#define VRAM(x, y) VRAM_AT(gpu_vram, x, y)
 
 /* the drawing state the GP0(E1h)..(E6h) commands set */
 typedef struct {
@@ -30,6 +31,7 @@ typedef struct {
     int base_x, base_y; /* the page, in VRAM pixels */
     int depth; /* 0: 4-bit CLUT, 1: 8-bit CLUT, 2 (or 3): 15-bit direct */
     int clut_x, clut_y;
+    const uint16_t *page_half, *clut_half; /* gpu_vram, or the mods' vram_added */
     unsigned int u_and, u_or, v_and, v_or; /* the window: (u & u_and) | u_or */
 } GpuTexture;
 

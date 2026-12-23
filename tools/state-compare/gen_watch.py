@@ -158,10 +158,15 @@ def leaves(node, path, out, skipped):
         out.append((p, c.off, size, t))
 
 
+RETAIL, PORT = "i686-w64-mingw32", "x86_64-w64-mingw32"
+
+
 def clang_flags(target):
     src = ROOT / "decomp"
+    # (the port's versions of the decomp's headers give its tables more room than the retail game's have)
+    override = [] if target == RETAIL else [f"-I{ROOT/'port/override'}"]
     flags = [f"--target={target}", "-mno-ms-bitfields", "-fsigned-char", "-fno-common",
-             f"-I{ROOT/'port/override'}", f"-I{src/'include'}", f"-I{ROOT/'port/sdk/include'}",
+             *override, f"-I{src/'include'}", f"-I{ROOT/'port/sdk/include'}",
              f"-I{ROOT/'port/include'}", "-include", str(ROOT / "port/sdk/include/MEMORY.H"),
              "-DNULL=((void *)0)", "-DSTGTE_HAVE_LIBGPU", "-DSTGTE_NO_HOST_HEADERS"]
     return flags
@@ -232,7 +237,7 @@ def collect(groups):
     for _pass in range(5):
         src = probe_source(groups, arrays)
         res = {}
-        for tgt in ("i686-w64-mingw32", "x86_64-w64-mingw32"):
+        for tgt in (RETAIL, PORT):
             dump, _ = run_clang(tgt, src, ["-fsyntax-only", "-Xclang", "-fdump-record-layouts-complete"])
             _, asm = run_clang(tgt, src, ["-S", "-O0"])
             res[tgt] = (dump, asm_values(asm))
@@ -282,12 +287,12 @@ def collect(groups):
         if not new_arrays:
             break
         arrays += new_arrays
-    vals32 = res["i686-w64-mingw32"][1]
-    vals64 = res["x86_64-w64-mingw32"][1]
+    vals32 = res[RETAIL][1]
+    vals64 = res[PORT][1]
     result = []
     for i, g in enumerate(groups):
-        l32, sk32 = out[i]["i686-w64-mingw32"]
-        l64, _ = out[i]["x86_64-w64-mingw32"]
+        l32, sk32 = out[i][RETAIL]
+        l64, _ = out[i][PORT]
         m64 = {p: (o, s, t) for p, o, s, t in l64}
         paired, skipped = [], list(sk32)
         for p, o, s, t in l32:

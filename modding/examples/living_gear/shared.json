@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "new": {
+    "item_types": {
+      "swift_boots": {
+        "copy_of": 141,
+        "name": "Swift Boots",
+        "description": "They would rather be elsewhere.",
+        "behaviour": "scripts/swift_boots.gd"
+      },
+      "thirsty_lamp": {
+        "copy_of": 251,
+        "name": "Thirsty Lamp",
+        "description": "It lights the way,\nand burns what magic you have.",
+        "behaviour": "scripts/thirsty_lamp.gd"
+      },
+      "grudge": {
+        "copy_of": 3,
+        "name": "Grudge",
+        "description": "Once drawn, it wants three lives.",
+        "behaviour": "scripts/grudge.gd"
+      }
+    }
+  }
+}

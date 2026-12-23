@@ -25,6 +25,10 @@ typedef int16_t audio_s16;
 typedef uint64_t audio_u64;
 #endif
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* ---- the clocks ---- */
 
 /* The PS1's NTSC vertical blank, 263 lines of 3,413 video clocks at 53.693175 MHz (59.826 Hz), in
@@ -88,6 +92,12 @@ void audio_stream_set_channel(int handle, int channel);
  * state (port/spu's spu_set_voice_gain, the CD input's heard samples), so --dump-audio has it too */
 void audio_set_channel_volume(int channel, int percent);
 
+/* (host) sounds that are not the game's, mods' own files (port/scripts/mod_sounds.cpp): `mix` adds its next `frames`, left and right
+ * in turn, to what the output is about to get, at the sliders' volumes for sounds and music, 0 to 1. Called once a vblank by
+ * audio_device_vblank, on its thread and stack, also without a device; --dump-audio has them. They are the host's: no part of a save state */
+typedef void (*AudioFileMixer)(audio_s16 *samples, int frames, float sounds_volume, float music_volume);
+void audio_set_file_mixer(AudioFileMixer mix);
+
 /* ---- the port's side ---- */
 
 /* the command line: consumes argv[*i] (and its value) if it is an audio option and returns 1:
@@ -134,5 +144,9 @@ void audio_trace(const char *format, ...) __attribute__((format(printf, 1, 2)));
 /* flushes the WAV file and closes the device; port_exit runs it before the platform quits SDL
  * (also run at exit) */
 void audio_shutdown(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

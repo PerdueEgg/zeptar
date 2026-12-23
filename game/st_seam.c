@@ -41,8 +41,10 @@
 #include <game/world/world_ids.h>
 #include <game/collision/collision.h>
 #include <port/host.h>
+#include <port/magic.h>
 #include <port/render_model.h>
 #include <port/seam.h>
+#include "st_magic.h"
 #include "st_seam.h"
 
 static const SeamDoor doors[] = {
@@ -82,7 +84,7 @@ typedef struct {
     Inventory inventory;
     u32 collected[COLLECTED_WORDS], placed[PLACED_WORDS];
     u8 durability[(ITEM_TYPES_N + 3) & ~3];
-    s16 light_mode[48];
+    s16 light_mode[AREA_ROOM];
     u8 settings[(sizeof(game_settings) + 3) & ~3u];
     /* the things dropped in any area (table C, 32..63) */
     u8 drop_counts[8];
@@ -119,6 +121,7 @@ static struct {
 static struct {
     Viewer viewer;    /* as he stands in the other area */
     __typeof__(pad_state) pad;
+    int magic[2];     /* in his hands: its models are loaded, and viewer.magic_ids does not tell the mods' apart */
     Common common;
     /* the open door's leaf. Each area has one of its own make, light and fog, in its own game. Both are in
      * one place (leaf_place); which is seen: leaf_change */
@@ -608,10 +611,10 @@ static void common_write(const Common *c, int drops) {
         e->bounces = (s8)c->drops[i].bounces;
         e->depth_bias = (s8)c->drops[i].bias;
         if (e->item < ITEM_TYPES_N && e->area == area_state.area && e->state != GROUND_ITEM_NONE) {
-            u8 *slot = &vis_table_c.model_slots[vis_table_c.types[e->item].model];
+            u8 *slot = &vis_table_c.model_slots[ITEM_MODEL(&vis_table_c.types[e->item])];
 
             if (*slot == 0xff) { /* (as it is dropped: a place for its picture) */
-                *slot = vis_table_c.next_model_slot++;
+                *slot = ITEM_PICTURE_SLOT(ITEM_MODEL(&vis_table_c.types[e->item]));
             }
         }
     }
@@ -721,14 +724,14 @@ static void hands_load(void) {
         }
     }
     for (i = 0; i < 2; i++) {
-        if (viewer.magic_ids[i] != carry.viewer.magic_ids[i]) {
+        if (st_magic_in_hand(i) != carry.magic[i]) {
             player_load_magic(viewer.equipment[magic[i]], (u8)i);
         }
     }
 }
 
 static int hands_differ(void) {
-    return viewer.magic_ids[0] != carry.viewer.magic_ids[0] || viewer.magic_ids[1] != carry.viewer.magic_ids[1];
+    return st_magic_in_hand(0) != carry.magic[0] || st_magic_in_hand(1) != carry.magic[1];
 }
 
 /* ---- the other area's game ------------------------------------------------------------------------ */
@@ -904,6 +907,8 @@ static void other_tick(int cross) {
         common_read(&carry.common);
     }
     carry.viewer = viewer;
+    carry.magic[0] = st_magic_in_hand(0);
+    carry.magic[1] = st_magic_in_hand(1);
     viewer_through(seam.door, &carry.viewer);
     carry.pad = pad_state;
     port_seam_tick(cross);

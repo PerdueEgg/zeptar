@@ -25,6 +25,10 @@ typedef struct {
     stats_s16 attributes[STATS_ATTRIBUTES];
 } Rec;
 
+static stats_u16 element_of_spell(const StatsInput *in, stats_u16 spell) {
+    return (stats_u16)((spell < STATS_SPELLS ? spell : in->spell_like[spell]) / 3);
+}
+
 void stats_derive(const StatsInput *in, StatsDerived *out) {
     const StatsItem *items = in->items;
     StatsRetail *v = &out->retail;
@@ -169,15 +173,15 @@ void stats_derive(const StatsInput *in, StatsDerived *out) {
             equip_weight = (stats_s16)(equip_weight + rec->weight); /* (slots 4 and 17 are never among the 11) */
         }
     }
-    if (in->equipment[STATS_SLOT_RIGHT_MAGIC] != STATS_NONE) {
-        right_attr = (stats_u16)(in->equipment[STATS_SLOT_RIGHT_MAGIC] / 3);
+    if (in->equipment[STATS_SLOT_RIGHT_MAGIC] < STATS_SPELL_ROOM) {
+        right_attr = element_of_spell(in, in->equipment[STATS_SLOT_RIGHT_MAGIC]);
         right_bonus = in->spell_element_damage[in->equipment[STATS_SLOT_RIGHT_MAGIC]][right_attr];
     } else {
         right_attr = 0xffff;
         right_bonus = 0;
     }
-    if (in->equipment[STATS_SLOT_LEFT_MAGIC] != STATS_NONE) {
-        left_attr = (stats_u16)(in->equipment[STATS_SLOT_LEFT_MAGIC] / 3);
+    if (in->equipment[STATS_SLOT_LEFT_MAGIC] < STATS_SPELL_ROOM) {
+        left_attr = element_of_spell(in, in->equipment[STATS_SLOT_LEFT_MAGIC]);
         left_bonus = in->spell_element_damage[in->equipment[STATS_SLOT_LEFT_MAGIC]][left_attr];
     } else {
         left_attr = 0xffff;

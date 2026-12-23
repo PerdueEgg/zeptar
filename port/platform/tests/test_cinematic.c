@@ -123,6 +123,21 @@ int main(void) {
         CHECK(near_to(at[0], m.eye[0], 1e-9) && near_to(yaw, m.yaw, 1e-9));
     }
     CHECK(biggest < 0.15); /* (2000 units a second: 8.3 a picture) */
+    /* a film's shot: it starts and ends standing, is halfway in the middle, and is there at once without a time */
+    {
+        const PortCinematicPose from = { { 1000.0, 2000.0, 3000.0 }, 100.0, 0.0 }, to = { { 2000.0, 1000.0, 3000.0 }, 1100.0, -200.0 };
+
+        memset(&m, 0, sizeof m);
+        port_cinematic_shot_at(&m, &from, &to, 0.0, 2.0);
+        CHECK(m.eye[0] == 1000.0 && m.velocity[0] == 0.0 && m.yaw == 100.0);
+        port_cinematic_shot_at(&m, &from, &to, 1.0, 2.0);
+        CHECK(near_to(m.eye[0], 1500.0, 1e-9) && near_to(m.eye[1], 1500.0, 1e-9) && near_to(m.yaw, 600.0, 1e-9));
+        CHECK(near_to(m.velocity[0], 750.0, 1e-9) && near_to(m.pitch, -100.0, 1e-9) && m.whole_yaw == 600);
+        port_cinematic_shot_at(&m, &from, &to, 9.0, 2.0);
+        CHECK(m.eye[0] == 2000.0 && m.velocity[0] == 0.0 && m.pitch == -200.0);
+        port_cinematic_shot_at(&m, &from, &to, 0.0, 0.0);
+        CHECK(m.eye[1] == 1000.0 && m.velocity[1] == 0.0 && m.yaw_rate == 0.0);
+    }
     if (failures) {
         fprintf(stderr, "%d failure(s), the biggest change %.3f\n", failures, biggest);
         return 1;

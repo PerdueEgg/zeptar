@@ -17,11 +17,14 @@
 #include <game/area/area.h>
 #include <game/area/hooks.h>
 #include <game/core/data.h>
+#include <game/world/lighting.h>
 #include <maps/fdat_header.h>
 #include <MEMORY.H>
 #include <port/host.h>
 #include <port/images.h>
 #include <port/overlays.h>
+#include <port/areas.h>
+#include <port/script_hooks.h>
 #include <port/gameplay.h>
 #include <port/cheats.h>
 #include <port/cinematic.h>
@@ -30,6 +33,9 @@
 #include <port/replay.h>
 #include <port/seam.h>
 #include <port/savestate.h>
+#include "st_area_light.h"
+#include "st_magic.h"
+#include "st_shots.h"
 
 unsigned int port_frame_hook_calls;
 unsigned int port_frame_hook_vblank;
@@ -47,12 +53,13 @@ int st_quick_frame(void); /* game/st_quicksave.c */
 void st_render_fix_floors(void); /* game/render/st_render_fix.c */
 
 static void counted_frame_hook(void) {
-    int flying, put_back;
+    int flying, put_back, warped;
 
 #ifndef PORT_STATE_COMPARE
     port_frame_hook_calls++;
 #endif
     port_frame_hook_vblank = port_vblank_count;
+    st_area_light_frame(port_overlay_area);
     /* a quick save, quick load or teleport asked for (game/st_quicksave.c): the frame's point in
      * play where the game's own doors and loads run; after an area change the hook of the area
      * left is not called */
@@ -72,14 +79,54 @@ static void counted_frame_hook(void) {
     }
     /* the cheats (game/st_cheats.c); none on or asked for: nothing */
     put_back = st_cheats_frame();
+    /* the mods' scripts (game/st_scripts.c); a warp of theirs changed the area */
+    warped = !put_back && st_scripts_frame();
     st_cinematic_harm_resume(flying);
-    if (put_back) {
-        return; /* (the player was put back on firm ground) */
+    if (put_back || warped) { /* (put back: on firm ground) */
+        return;
     }
     st_auto_key_frame(); /* --auto-key-test's steps (game/st_auto_key.c); none: nothing */
     st_stats_frame();    /* --stats-test's steps and durations (game/st_stats.c); none: nothing */
     st_fx_test_frame();  /* --fx-test's steps (game/st_fx_test.c); none: nothing */
     frame_hook();
+}
+
+static const FdatHeader *plain_area(void) { /* one whose code only moves its creatures, as most areas' does */
+    enum { PLAIN_AREA = 5 };
+    int i = 0;
+
+    while (port_overlays[i].area != PLAIN_AREA) {
+        i++;
+    }
+    return (const FdatHeader *)port_overlays[i].header;
+}
+
+/* What the mods switch off of the area's own code does nothing, or for creatures what it does in any area */
+static void switch_off(AreaHooks *hooks, unsigned parts) {
+    const AreaHooks *plain = &plain_area()->hooks;
+    const struct {
+        unsigned part;
+        AreaHook *hook;
+        AreaHook instead;
+    } all[] = {
+        { PORT_AREA_ARRIVAL, &hooks->loaded, area_hook_none },
+        { PORT_AREA_FRAME, &hooks->frame, area_hook_none },
+        { PORT_AREA_EXAMINE, &hooks->examine, area_hook_none },
+        { PORT_AREA_ITEMS, &hooks->item_added, area_hook_none },
+        { PORT_AREA_ITEMS, &hooks->item_used, area_hook_none },
+        { PORT_AREA_OBJECTS, &hooks->load_object, area_hook_none },
+        { PORT_AREA_OBJECTS, &hooks->update_object, area_hook_none },
+        { PORT_AREA_DEATH, &hooks->player_died, area_hook_none },
+        { PORT_AREA_CREATURES, &hooks->creature_pick_move, plain->creature_pick_move },
+        { PORT_AREA_CREATURES, &hooks->creature_step_script, plain->creature_step_script },
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof all / sizeof all[0]; i++) {
+        if (parts & all[i].part) {
+            *all[i].hook = all[i].instead;
+        }
+    }
 }
 
 static void cheats_pick_move(void) {
@@ -93,6 +140,7 @@ static void cheats_step_script(void) {
 void port_overlay_copied(void *dest, unsigned int bytes) {
     const PortOverlay *overlay = NULL;
     const FdatHeader *header;
+    const PortAddedArea *added;
     s32 id;
     int i;
 
@@ -113,8 +161,16 @@ void port_overlay_copied(void *dest, unsigned int bytes) {
     port_log("[overlay] %s (area %d) loaded at vblank %u\n", overlay->file, overlay->area, port_vblank_count);
     port_image_reset(overlay->image);
     port_overlay_area = overlay->area;
+    /* a mod's area runs a disc area's code (port/mods/mods.cpp) and brings its own light */
+    added = port_areas_added(area_state.request_area);
+    if (added != NULL) {
+        port_overlay_area = added->area;
+        lighting.area_mode[added->area] = (s16)added->light;
+    }
+    st_area_light_frame(port_overlay_area);
     header = (const FdatHeader *)overlay->header;
     overlay_hooks = header->hooks;
+    switch_off(&overlay_hooks, port_areas_switched_off(overlay->area));
     frame_hook = overlay_hooks.frame;
     overlay_hooks.frame = counted_frame_hook;
     pick_move_hook = overlay_hooks.creature_pick_move;
@@ -142,6 +198,9 @@ void port_overlay_state(PortStateIo *io) {
     PORT_STATE(io, step_script_hook);
     PORT_STATE(io, overlay_hooks);
     PORT_STATE(io, port_overlay_area);
+    st_area_light_state(io);
     PORT_STATE(io, port_program_current);
     st_seam_state(io);
+    st_magic_state(io);
+    st_shots_state(io);
 }

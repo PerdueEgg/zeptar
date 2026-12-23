@@ -36,14 +36,15 @@
 #include <port/cinematic.h>
 #include <port/host.h>
 #include <port/seam.h>
+#include "st_magic.h"
 #include "st_seam.h"
 
 void st_seam_hand_action(int hand); /* (port/include/port/seam_player.h) */
 void st_seam_walk(void);
 void st_seam_motion(void);
 
-#define CREATURES 56 /* table A's, without the doors' leaves */
-#define TYPES 16
+#define CREATURES CREATURE_ROOM /* table A's; the doors' leaves are passed over */
+#define TYPES CREATURE_TYPE_ROOM
 #define QUEUE 32
 #define GHOSTS 8
 #define NEAR 6144       /* a creature this near may be struck or bumped into */
@@ -69,6 +70,7 @@ static struct {
     } hits[QUEUE];
     StEffect sent[QUEUE];
     u8 sent_slot[QUEUE];
+    u16 sent_magic[QUEUE]; /* st_magic_came_of */
     struct {
         u8 slot, kind;
     } stopped[QUEUE];
@@ -218,7 +220,7 @@ static struct {
 static int type_used(int type) {
     int i;
 
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < CREATURE_ROOM; i++) {
         const Creature *e = &vis_table_a.entries[i];
 
         if (e->spawn_chance != 255 && e->type == type &&
@@ -289,11 +291,11 @@ static void ghosts_in(void) {
             continue;
         }
         /* a slot nobody is in (the dead ones' are kept: what the area remembers of them is there) */
-        while (slot < 64 && !(vis_table_a.entries[slot].spawn_chance == 255 ||
+        while (slot < CREATURE_ROOM && !(vis_table_a.entries[slot].spawn_chance == 255 ||
                                 vis_table_a.entries[slot].state == CREATURE_STATE_WAITING)) {
             slot++;
         }
-        if (slot == 64 || (type = ghost_type(g->type)) < 0) {
+        if (slot == CREATURE_ROOM || (type = ghost_type(g->type)) < 0) {
             break;
         }
         e = &vis_table_a.entries[slot];
@@ -475,6 +477,7 @@ static void shots_send(void) {
         to->rotation.vy = (to->rotation.vy + turn * 1024) & 0xfff;
         to->anim_slot.slot = NULL; /* (found again when it is drawn) */
         to->hit_target = NULL;
+        fight.sent_magic[fight.sent_n] = (u16)st_magic_came_of(e);
         fight.sent_slot[fight.sent_n++] = (u8)i;
     }
     for (i = 0; i < fight.sent_n; i++) {
@@ -490,6 +493,7 @@ static void shots_take(void) {
         now[i] = effect_alloc();
         if (now[i] != NULL) {
             *now[i] = fight.sent[i];
+            st_magic_set_came_of(now[i], fight.sent_magic[i]);
         }
     }
     for (i = 0; i < fight.sent_n; i++) {
@@ -666,7 +670,7 @@ void __wrap_creatures_update(void) {
         int slot = vis_table_a.entries[d->leaf].model_slot;
 
         at[0] = &world_state.model_files[slot + MODEL_SLOT_CREATURES];
-        at[1] = &world_state.model_files[slot + MODEL_SLOT_CREATURES - 16];
+        at[1] = &world_state.model_files[CREATURE_SECOND_SLOT(slot + MODEL_SLOT_CREATURES)];
         for (i = 0; i < 2; i++) {
             kept[i] = *at[i];
             *at[i] = NULL;
@@ -794,8 +798,10 @@ void st_seam_fight_behind(void) {
     int i;
 
     for (i = 0; i < CREATURES; i++) {
+        const int is_door_leaf = i >= 56 && i < PORT_CREATURES_DISC;
+
         fight.creatures[i] = vis_table_a.entries[i];
-        if (fight.creatures[i].spawn_chance == 255) {
+        if (fight.creatures[i].spawn_chance == 255 || is_door_leaf) {
             fight.creatures[i].state = CREATURE_STATE_WAITING;
         }
     }

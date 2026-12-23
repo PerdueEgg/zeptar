@@ -984,6 +984,8 @@ The map shows only what the player has seen (`port/automap/automap_fog.c`, after
   count, then per area its number, its packed size and its 128 KB run-length packed. Then the trail ("The trail"):
   the odometer, the point count and the points, oldest first, 8 bytes each (block, cell, area, odometer), only those
   within 400 steps. A new game is 24 bytes. A walk through a room is about 2-4 KB.
+  - Version 4 is written when a mod's area with a name was seen: version 3 with those areas' names after the trail, as
+    their numbers are others at the next start (`AmapAreaNames`). What is of an area no longer there is let go.
   - Version 2 files (a bit per cell, 32 KB an area) still load: a cell seen (walked) there has every floor of its
     block seen (walked), as they showed before, so an existing player loses nothing. What the old reveal showed
     past the vertical reach stays seen (a file cannot tell it from the rest); new floors follow the new rule.

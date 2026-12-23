@@ -99,6 +99,13 @@ void gpu_texture_setup(GpuTexture *t, uint32_t tpage, uint32_t clut) {
     t->depth = (int)((tpage >> 7) & 3);
     t->clut_x = (int)(clut & 0x3f) * 16;
     t->clut_y = (int)((clut >> 6) & 0x1ff);
+    t->page_half = t->clut_half = gpu_vram;
+    if (vram_added != NULL && (tpage & VRAM_ADDED_PAGE)) {
+        t->page_half = vram_added + (tpage >> VRAM_ADDED_BANK_SHIFT & 7) * VRAM_STORE_W * VRAM_STORE_H;
+    }
+    if (vram_added != NULL && (clut & VRAM_ADDED_CLUT)) {
+        t->clut_half = vram_added;
+    }
     t->u_and = ~mask_x & 0xff;
     t->u_or = off_x & mask_x;
     t->v_and = ~mask_y & 0xff;
@@ -110,15 +117,15 @@ static inline uint16_t texel(const GpuTexture *t, unsigned int u, unsigned int v
     v = ((v & t->v_and) | t->v_or) & 0xff;
     switch (t->depth) {
     case 0: {
-        uint16_t word = VRAM(t->base_x + (int)(u >> 2), t->base_y + (int)v);
-        return VRAM(t->clut_x + ((word >> ((u & 3) * 4)) & 15), t->clut_y);
+        uint16_t word = VRAM_AT(t->page_half, t->base_x + (int)(u >> 2), t->base_y + (int)v);
+        return VRAM_AT(t->clut_half, t->clut_x + ((word >> ((u & 3) * 4)) & 15), t->clut_y);
     }
     case 1: {
-        uint16_t word = VRAM(t->base_x + (int)(u >> 1), t->base_y + (int)v);
-        return VRAM(t->clut_x + ((word >> ((u & 1) * 8)) & 255), t->clut_y);
+        uint16_t word = VRAM_AT(t->page_half, t->base_x + (int)(u >> 1), t->base_y + (int)v);
+        return VRAM_AT(t->clut_half, t->clut_x + ((word >> ((u & 1) * 8)) & 255), t->clut_y);
     }
     default:
-        return VRAM(t->base_x + (int)u, t->base_y + (int)v);
+        return VRAM_AT(t->page_half, t->base_x + (int)u, t->base_y + (int)v);
     }
 }
 

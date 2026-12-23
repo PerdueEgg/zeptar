@@ -71,7 +71,7 @@ void port_hook_menu_focus(int screen, int id) {
 void port_hook_ground_item_held(void *ground_item) {
     const GroundItem *c = (const GroundItem *)ground_item;
 
-    held_item = c->item < ITEM_TYPES ? c->item : -1;
+    held_item = c->item < ITEM_LIMIT ? c->item : -1;
     LOG("[stats] holding item %d at vblank %u\n", held_item, port_vblank_count);
 }
 
@@ -83,7 +83,7 @@ void port_hook_ground_item_released(int take) {
 static void copy_items(PortStatsGame *out) {
     int i, j;
 
-    for (i = 0; i < ITEM_TYPES; i++) {
+    for (i = 0; i < ITEM_LIMIT; i++) {
         const ItemType *r = &vis_table_c.types[i];
 
         for (j = 0; j < 14; j++) {
@@ -129,7 +129,9 @@ void st_stats_read(PortStatsGame *out) {
         if (focus_screen == PORT_FOCUS_RING_MAGIC) {
             /* the equip info's grid cursor: 6 the right ring, 13 the left */
             out->slot = MENU_SCRATCH->cursor == 13 ? 12 : 6;
-            if (MENU_SCRATCH->ring_magic != NULL && focus_id >= 0 && focus_id < 18) {
+            if (port_magic_is_new(focus_id)) {
+                out->spell_known = 1; /* (the grid shows those of the ring alone) */
+            } else if (MENU_SCRATCH->ring_magic != NULL && focus_id >= 0 && focus_id < PORT_MAGIC_DISC) {
                 out->spell_known = (*MENU_SCRATCH->ring_magic >> focus_id) & 1;
             }
         }
@@ -154,7 +156,7 @@ void st_stats_read(PortStatsGame *out) {
                 for (i = 0; i < rows; i++) {
                     int id = sp->state.list.ids[sp->scroll + i];
 
-                    out->shop_row_item[i] = (short)(id >= 0 && id < ITEM_TYPES ? id : -1);
+                    out->shop_row_item[i] = (short)(id >= 0 && id < ITEM_LIMIT ? id : -1);
                 }
                 out->shop_rows = rows > 0 ? rows : 0;
             }
@@ -171,6 +173,9 @@ void st_stats_read(PortStatsGame *out) {
     if (out->screen == PORT_FOCUS_BOOK_ENTRY && MENU_SCRATCH->state.book.entries != NULL && focus_id >= 0 &&
             focus_id < 151) {
         out->book_hp = MENU_SCRATCH->state.book.entries[focus_id].hp;
+    }
+    if (out->screen == PORT_FOCUS_BOOK_ENTRY && port_book_page_of_kind(focus_id) != NULL) {
+        out->book_hp = ((const CreatureBookEntry *)port_book_page_of_kind(focus_id)->figures)->hp;
     }
     for (i = 0; i < 21; i++) {
         out->equipment[i] = viewer.equipment[i];
@@ -195,7 +200,7 @@ void st_stats_read(PortStatsGame *out) {
     }
     out->cunes = inventory.counts[ITEM_CUNES].count;
     copy_items(out);
-    for (i = 0; i < 18; i++) {
+    for (i = 0; i < port_magic_limit(); i++) {
         int k;
 
         out->spell_mp[i] = effects.defs[i].mp_cost;
@@ -218,11 +223,12 @@ static void copy_creatures(PortStatsGame *out) {
         out->weapon_attack[i] = viewer.weapon_attack[i];
     }
     out->area = port_overlay_area;
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < CREATURE_TYPE_ROOM; i++) {
         const CreatureType *t = &vis_table_a.types[i];
 
-        if (t->unk00 == 0xff) {
-            break;
+        if (t->unk00 == 0xff) { /* (not used, and none of the disc's after it: the mods' are) */
+            i = i < PORT_CREATURE_TYPES_DISC ? PORT_CREATURE_TYPES_DISC - 1 : i;
+            continue;
         }
         out->types[i].kind = t->kind;
         out->types[i].max_hp = t->max_hp;
@@ -231,7 +237,7 @@ static void copy_creatures(PortStatsGame *out) {
         }
         out->type_count = i + 1;
     }
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < CREATURE_ROOM; i++) {
         const Creature *e = &vis_table_a.entries[i];
         int n = out->creature_count;
 
@@ -250,7 +256,7 @@ static void copy_creatures(PortStatsGame *out) {
         for (k = 0; k < 3; k++) {
             int id = out->creatures[n].drop[k];
 
-            out->creatures[n].open[k] = id < ITEM_TYPES && out->creatures[n].chance[k] != 0 && item_is_uncollected(id);
+            out->creatures[n].open[k] = id < ITEM_LIMIT && out->creatures[n].chance[k] != 0 && item_is_uncollected(id);
         }
         out->creature_count = n + 1;
     }
@@ -290,7 +296,8 @@ static void model_input_from_viewer(StatsInput *in) {
         in->base_attributes[i] = viewer.base_attributes[i];
     }
     in->status_flags = viewer.status_flags;
-    for (i = 0; i < 18; i++) {
+    for (i = 0; i < port_magic_limit(); i++) {
+        in->spell_like[i] = (u16)port_magic_like(i);
         for (k = 0; k < 6; k++) {
             in->spell_element_damage[i][k] = effects.defs[i].element_damage[k];
         }
@@ -497,10 +504,10 @@ static void report(void) {
     port_log("[stats] report: viewer at %d %d %d facing %d\n", (int)viewer.position.vx, (int)viewer.position.vy,
         (int)viewer.position.vz, (int)viewer.rotation.vy);
     /* the area's items on the ground (the pick-up tests warp beside one) */
-    for (i = 0; i < 64; i++) {
+    for (i = 0; i < GROUND_ITEM_ROOM; i++) {
         const GroundItem *c = &vis_table_c.entries[i];
 
-        if (c->state != 0 && c->state != 4 && c->item < ITEM_TYPES) {
+        if (c->state != 0 && c->state != 4 && c->item < ITEM_LIMIT) {
             port_log("[stats] report: ground %d item %d category %d at %d %d %d area %d\n", i, c->item,
                 vis_table_c.types[c->item].category, (int)c->position.vx, (int)c->position.vy,
                 (int)c->position.vz, c->area);
@@ -570,12 +577,13 @@ void port_hook_fix_weapon_element(void) {
 /* the stats page's magic attacks: the level a hit carries (effect_emit: the spell's own attribute, SPELL / 6), x3 */
 static u16 true_magic_attack(int spell) {
     MenuAttrScratch *at = MENU_ATTR;
+    const int like = port_magic_like(spell);
     int v;
 
-    if (spell == EQUIP_NONE || spell >= 18) {
+    if (like >= PORT_MAGIC_DISC) {
         return 0;
     }
-    v = (viewer.magic_base + effects.defs[spell].element_damage[spell / 3] + at->attributes_clamped[spell / 6 + 11] / 6) *
+    v = (viewer.magic_base + effects.defs[spell].element_damage[like / 3] + at->attributes_clamped[like / 6 + 11] / 6) *
         3;
     return (u16)(v > 999 ? 999 : v);
 }

@@ -1,0 +1,4 @@
+{"format": 1, "area": 17, "added": {"creatures": [
+  {"type": "maid", "id": "guard", "position": [318870, 262144, 260623], "spawn_chance": 100},
+  {"type": "tall_maid", "id": "friend", "position": [320443, 262144, 259050], "spawn_chance": 100}
+]}}

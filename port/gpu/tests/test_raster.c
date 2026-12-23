@@ -168,6 +168,40 @@ static void test_texture(void) {
 }
 
 /* blending: texel * colour / 128, saturating */
+/* a face that asks for the mods' half (vram_store.h) is drawn from it, page and palette each on its own */
+static void test_added_half(void) {
+    /* (the page is in its third bank; not static memory, whose links are told apart by 24 bits) */
+    unsigned short *added = calloc(VRAM_ADDED_H, VRAM_STORE_W * sizeof *added);
+    enum { CLUT_X = 512, PAGE_X = 640 };
+    const unsigned int clut = CLUT_X / 16, page = PAGE_X / 64;
+
+    CHECK(added != NULL, "memory for it");
+    if (added == NULL) {
+        return;
+    }
+    vram_added = added;
+    for (int halves = 0; halves < 4; halves++) {
+        const unsigned int page_bit = (halves & 1) ? VRAM_ADDED_PAGE | 2 << VRAM_ADDED_BANK_SHIFT : 0, clut_bit = (halves & 2) ? VRAM_ADDED_CLUT : 0;
+        const int index = (halves & 1) ? 2 : 1;
+        unsigned int quad[] = { 0x2d808080, xy(0, 0), (clut | clut_bit) << 16, xy(4, 0), (page | page_bit) << 16 | 4, xy(0, 4),
+            4 << 8, xy(4, 4), 4 << 8 | 4 };
+
+        reset();
+        for (int y = 0; y < 4; y++) {
+            gpu_vram[y * GPU_VRAM_W + PAGE_X] = 0x1111;
+            added[(2 * VRAM_STORE_H + y) * GPU_VRAM_W + PAGE_X] = 0x2222;
+        }
+        for (int i = 1; i < 3; i++) {
+            gpu_vram[CLUT_X + i] = (uint16_t)(0x100 + i);
+            added[CLUT_X + i] = (uint16_t)(0x200 + i);
+        }
+        gpu_gp0(quad, 9);
+        CHECK(PX(1, 1) == ((halves & 2) ? 0x200 : 0x100) + index, "halves %d draw %04x", halves, PX(1, 1));
+    }
+    vram_added = NULL;
+    free(added);
+}
+
 static void test_modulation(void) {
     uint16_t texel = 0x4210; /* 16,16,16 */
     unsigned int rect_half[] = { 0x64404040, xy(0, 0), 0 | (unsigned int)(512 / 16) << 16, xy(1, 1) };
@@ -286,6 +320,7 @@ int main(void) {
     test_size_limit();
     test_area_and_offset();
     test_texture();
+    test_added_half();
     test_modulation();
     test_semi_transparency();
     test_mask();

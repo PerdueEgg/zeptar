@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <port/items.h>
 #include <port/stats.h>
 
 /* ---- the settings --------------------------------------------------------------------------------------------- */
@@ -135,12 +136,12 @@ static int parse_step(const char *text, PortStatsStep *s) {
     if (strcmp(op, "give") == 0 || strcmp(op, "own") == 0 || strcmp(op, "use") == 0) {
         s->op = op[0] == 'u' ? PORT_STATS_USE : PORT_STATS_GIVE;
         s->arg[1] = op[0] == 'o';
-        return sscanf(text, ":%d", &s->arg[0]) == 1 && s->arg[0] >= 0 && s->arg[0] < 314 ? 0 : -1;
+        return sscanf(text, ":%d", &s->arg[0]) == 1 && s->arg[0] >= 0 && s->arg[0] < PORT_ITEMS_ROOM ? 0 : -1;
     }
     if (strcmp(op, "equip") == 0) {
         s->op = PORT_STATS_EQUIP;
         return sscanf(text, ":%d:%d", &s->arg[0], &s->arg[1]) == 2 && s->arg[0] >= 0 && s->arg[0] < 21 &&
-                (s->arg[1] == 0xffff || (s->arg[1] >= 0 && s->arg[1] < 314)) ? 0 : -1;
+                (s->arg[1] == 0xffff || (s->arg[1] >= 0 && s->arg[1] < PORT_ITEMS_ROOM)) ? 0 : -1;
     }
     if (strcmp(op, "seen") == 0 || strcmp(op, "killed") == 0) {
         s->op = PORT_STATS_SEEN;

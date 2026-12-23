@@ -10,7 +10,10 @@ disc is built in.
 - clang (Windows: an llvm-mingw toolchain, which brings `llvm-nm` and
   `llvm-objcopy`; Linux: clang or gcc with `nm`/`objcopy` or their LLVM
   versions).
-- git, for the submodule.
+- git, for the submodules: the decomp, and Verdot (`third_party/verdot`), whose Zeptar classes mods' scripts use. Scripts
+  also need Verdot's `libverdot` (`third_party/verdot/runtime` builds it), looked for in `out/verdot/linux` or
+  `out/verdot/windows` (`ST_VERDOT_PREBUILT` names another folder); without it the game builds, with scripts off.
+  The packages carry what the build found (`packaging/mods.sh`).
 - SDL3 (the window, OpenGL, input, sound). An installed SDL3 is used when CMake finds
   it; otherwise the build fetches the pinned release (3.2.30, checked by
   SHA-256): on Windows SDL's MinGW development package, whose `SDL3.dll` is
@@ -45,6 +48,24 @@ port never edits it and carries no patches to it. A change the port needs in
 the decomp source (one that keeps the retail build byte-identical) is made in
 shadow-tower-decomp first, then the submodule is moved to it. After moving it,
 rerun `tools/state-compare/gen_watch.py` (`tools/state-compare/README.md`).
+
+## Building for Windows on Linux
+
+With llvm-mingw's Linux release in `$LM` (its compilers are in `$LM/bin`):
+
+```
+cmake -G Ninja -S . -B out/windows-cross -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_SYSTEM_NAME=Windows \
+  -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_C_COMPILER=$LM/bin/x86_64-w64-mingw32-clang \
+  -DCMAKE_CXX_COMPILER=$LM/bin/x86_64-w64-mingw32-clang++ -DCMAKE_RC_COMPILER=$LM/bin/x86_64-w64-mingw32-windres \
+  -DCMAKE_FIND_ROOT_PATH=$LM/x86_64-w64-mingw32 -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY -DVulkanHeaders_DIR=<Vulkan-Headers' own folder>/share/cmake/VulkanHeaders \
+  -DSDL3_DIR=<SDL's MinGW package>/x86_64-w64-mingw32/lib/cmake/SDL3
+```
+
+Vulkan-Headers is installed in a folder of its own for this: from `/usr`, Linux's own headers would come with it. Without
+`VulkanHeaders_DIR` the program is built with OpenGL only.
+
+Wine runs the result, and `tools/scripts_test/run.py` with a small script that starts it.
 
 ## Running
 
@@ -86,6 +107,8 @@ and the state comparison name.
 | `--saves-pick VBLANK:WHAT[,...]` | a choice on the Load or Save screen at that vblank: `new`, `back`, `quick`, `newest`, `qN`, `sN` (tests) |
 | `--quick-image-only` | quick loads use the save image even when this build's exact state is beside it |
 | `--teleport [VBLANK:]AREA[:PLACE]` | warp to arrival point PLACE (from 1) of AREA once in play |
+| `--teleport-to AREA:X:Y:Z:HEADING` | warp to an exact place once in play (4096 a cell, y down; 4096 a turn) |
+| `--area-export AREA\|list:DIR` | write an area's lists and models for the editor, then exit ([AREA_FILES.md](AREA_FILES.md)) |
 | `--invincible` | no HP lost and no death, this run only ([GAMEPLAY.md](GAMEPLAY.md), "Cheats") |
 | `--enemies-ignore` | creatures never notice the player, this run only |
 | `--give LIST` | once in play: `equipment`, `items`, `stats`, `repair`, `restore` or `all`, comma separated |

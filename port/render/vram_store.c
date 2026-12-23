@@ -6,6 +6,7 @@
 #include "vram_store.h"
 
 unsigned short vram_store[VRAM_STORE_W * VRAM_STORE_H];
+const unsigned short *vram_added;
 unsigned int vram_store_generation;
 
 /* one bit per tile, a 16-bit word per tile row */

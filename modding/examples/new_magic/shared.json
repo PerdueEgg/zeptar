@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "new": {
+    "magic": {
+      "blue_flame": {
+        "copy_of": 1,
+        "name": "Blue Flame",
+        "description": "Colder than it looks.\nIt burns hotter the less life is left in who casts it.",
+        "tint": "#4090ff",
+        "mp_cost": 6,
+        "behaviour": "scripts/blue_flame.gd"
+      },
+      "embers": {
+        "copy_of": "blue_flame",
+        "name": "Embers",
+        "description": "All that is left of the Blue Flame.",
+        "tint": "#ff5010",
+        "mp_cost": 1,
+        "element_damage": [4, 0, 0, 0, 0, 0]
+      },
+      "life_drops": {
+        "copy_of": 9,
+        "name": "Life Drops",
+        "description": "Each drop that strikes gives a little life back.",
+        "tint": "#ff2040",
+        "behaviour": "scripts/life_drops.gd"
+      }
+    },
+    "item_types": {
+      "ring_of_embers": {
+        "copy_of": 196,
+        "name": "Ring of Embers",
+        "description": "Warm to the touch.",
+        "spells": [0, "blue_flame", "embers", "life_drops"]
+      }
+    }
+  }
+}

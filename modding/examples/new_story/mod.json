@@ -1,0 +1,10 @@
+{
+  "game": "zeptar",
+  "name": "New Story",
+  "version": "1.0",
+  "author": "Verdite Project",
+  "description": "An example of a story without code: an old smith by the beginning of the game asks for something, thanks for it, and trades.",
+  "keys": [
+    {"key": "journal", "label": "Journal", "default": "J"}
+  ]
+}

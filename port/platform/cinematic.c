@@ -3,6 +3,7 @@
  * stepped once a tick by the vblanks that passed (never the clock: a run repeats exactly), and what ends a flight.
  * Nothing here is game state: no save state holds it, and the settings last for the run only.
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 
 #define MAX_STEP_VBLANKS 6     /* a longer gap (a menu, a hitch) moves the camera as this much */
 #define REQUEST_VBLANKS 12     /* the key waits this long for a tick in play */
+#define FILM_LEFT_S 60.0       /* a mod that forgot its film: this long after the last shot the player goes on */
 #define PLAYER_JUMP 3000       /* the player moved this far in a tick: a warp */
 
 static int enabled, log_on;
@@ -27,6 +29,15 @@ static double last_fraction; /* (port_tick_fraction: the camera moves by the tic
 static PortCinematicMotion motion;
 static PortCinematicAim aim;
 static PortCinematicPlayer home; /* the player at the last tick */
+
+/* a mod's film: the shot under way */
+static struct {
+    int on;       /* from its first shot to its end */
+    int is_new;   /* the shot has not had a tick */
+    int is_from_cut; /* nor had the one before it, without a time: `from` is where that one was */
+    PortCinematicPose from, to;
+    double at, seconds;
+} film;
 
 /* --cinematic-test */
 enum { TEST_FLY, TEST_AT, TEST_END, TEST_OFF };
@@ -81,7 +92,7 @@ int port_cinematic_flying(void) {
 }
 
 void port_cinematic_toggle(void) {
-    if (!enabled) {
+    if (!enabled || film.on) {
         return;
     }
     if (flying) {
@@ -99,10 +110,35 @@ static void end(const char *why) {
     }
     flying = 0;
     end_asked = 0;
+    film.on = 0;
+}
+
+void port_cinematic_shot(const PortCinematicPose *to, double seconds) {
+    const int follows_cut = film.on && film.is_new && (film.is_from_cut || film.seconds <= 0.0);
+
+    if (follows_cut && film.seconds <= 0.0) {
+        film.from = film.to;
+    }
+    film.is_from_cut = follows_cut && seconds > 0.0;
+    film.on = film.is_new = 1;
+    film.to = *to;
+    film.at = 0.0;
+    film.seconds = seconds;
+}
+
+void port_cinematic_film_end(void) {
+    if (film.on) {
+        end("the film is over");
+    }
+}
+
+int port_cinematic_filming(void) {
+    return film.on;
 }
 
 void port_cinematic_reset(const char *why) {
     end(why);
+    film.on = 0;
     start_asked = 0;
     while (test_next < test_count && test[test_next].vblank <= port_vblank_count) {
         test_next++; /* (the steps before a loaded state's vblank are the run's that saved it) */
@@ -152,7 +188,7 @@ static void check(const PortCinematicPlayer *p) {
     if (!flying) {
         return;
     }
-    if (!enabled) {
+    if (!enabled && !film.on) {
         end("the cheat is off");
     } else if (p->busy != NULL) {
         end(p->busy);
@@ -190,6 +226,37 @@ static void test_steps(const PortCinematicPlayer *p) {
     }
 }
 
+/* the film's camera, `passed` seconds after the last tick's */
+static void film_step(double passed) {
+    double turns;
+
+    if (film.is_new) {
+        film.is_new = 0;
+        if (film.seconds <= 0.0 || film.is_from_cut) {
+            static const int none[3];
+
+            place(none, 0, 0); /* (another flight: nothing is drawn between the two) */
+        }
+        if (!film.is_from_cut) {
+            for (int i = 0; i < 3; i++) {
+                film.from.eye[i] = motion.eye[i];
+            }
+            film.from.yaw = motion.yaw;
+            film.from.pitch = motion.pitch;
+        }
+        turns = (film.to.yaw - film.from.yaw) / 4096.0;
+        film.to.yaw -= 4096.0 * floor(turns + 0.5);
+    }
+    film.at += passed;
+    if (film.at > film.seconds + FILM_LEFT_S) {
+        end("the film was left at its last shot");
+        return;
+    }
+    port_cinematic_shot_at(&motion, &film.from, &film.to, film.at, film.seconds);
+    aim.target_yaw = motion.yaw; /* (should a flight of the cheat's go on from here) */
+    aim.target_pitch = motion.pitch;
+}
+
 int port_cinematic_tick(const PortCinematicPlayer *p) {
     PortFlyInput in;
     double passed, fraction = port_tick_fraction();
@@ -209,6 +276,9 @@ int port_cinematic_tick(const PortCinematicPlayer *p) {
             port_log("[cinematic] vblank %u no flight: %s\n", port_vblank_count, p->busy != NULL ? p->busy : "off");
         }
     }
+    if (film.on && !flying && p->busy == NULL) {
+        start(p);
+    }
     home = *p;
     test_steps(p);
     if (!flying) {
@@ -219,7 +289,14 @@ int port_cinematic_tick(const PortCinematicPlayer *p) {
     last_fraction = fraction;
     passed = passed > MAX_STEP_VBLANKS ? MAX_STEP_VBLANKS : passed;
     port_controls_take_fly(&in);
-    port_cinematic_step(&motion, &aim, &in, speed, move_smoothing / 100.0, look_smoothing / 100.0, passed / 60.0);
+    if (film.on) {
+        film_step(passed / 60.0);
+        if (!flying) {
+            return 0;
+        }
+    } else {
+        port_cinematic_step(&motion, &aim, &in, speed, move_smoothing / 100.0, look_smoothing / 100.0, passed / 60.0);
+    }
     if (log_on) {
         port_log("[cinematic] vblank %u eye %.2f %.2f %.2f yaw %.2f pitch %.2f player %d %d %d\n", port_vblank_count,
             motion.eye[0], motion.eye[1], motion.eye[2], motion.yaw, motion.pitch, p->eye[0], p->eye[1], p->eye[2]);

@@ -9,6 +9,8 @@
 
 #include "own_row.h"
 
+#include <string>
+
 namespace player_menu {
 
 // headless: no folder is opened, and Quit's two presses are timed by the game's vblanks
@@ -17,6 +19,8 @@ void general_rows_start(bool headless);
 void general_rows_opened();
 // another section than Quit shows, or the menu closed: Quit to Desktop wants its two presses again
 void quit_let_go();
+// a folder in the file manager; `what` names it in the log ("saves"). Headless: only named there
+void open_folder(const char *what, const std::string &folder);
 
 extern const OwnRow save_slot, save_slot_newest, quick_save, quick_load, earlier_save, load_earlier_save,
     open_saves_folder;

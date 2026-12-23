@@ -3,7 +3,7 @@
  * render_gl.c does, with the same shaders (port/render/vk/shaders: GL's, their uniforms push constants). Host code,
  * main thread.
  *
- * - VRAM: one 1024x512 R16_UINT image, the VRAM store's mirror, updated by dirty rectangles.
+ * - VRAM: one R16_UINT image, 1024 wide: the VRAM store's mirror, updated by dirty rectangles, and under it vram_added.
  * - Targets: RENDER_TARGETS of RGBA8 colour and depth, top row first (GL's are bottom-up; nothing here is flipped).
  *   Depth is 24-bit where the GPU has it (GL's), else 32-bit float; its values are GL's window depth.
  * - The 3D's multisampled target (ms_*) and the lighting look pass's 10-bit target (look_*), shared by the targets.
@@ -577,11 +577,13 @@ static int make_sampler(VkFilter filter, VkSampler *out) {
 }
 
 static void vk_shutdown(void);
-static void vk_upload_vram(const unsigned short *v, const VramRect *rects, int n);
+static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *rects, int n, int down);
 
 static int vk_init(int es) {
     static const unsigned char black[4] = { 0, 0, 0, 255 };
     VramRect all = { 0, 0, VRAM_STORE_W, VRAM_STORE_H };
+    const int rows = VRAM_STORE_H + (vram_added != NULL ? VRAM_ADDED_H : 0);
+    int bank;
 
     (void)es;
     if (vkd.device == VK_NULL_HANDLE) {
@@ -590,16 +592,22 @@ static int vk_init(int es) {
     }
     if (make_layouts() != 0 || make_modules() != 0 || make_sampler(VK_FILTER_NEAREST, &nearest) != 0 ||
             make_sampler(VK_FILTER_LINEAR, &linear) != 0 ||
-            vkd_image_create(&vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H, 1,
+            vkd_image_create(&vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, rows, 1,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
-            vkd_image_create(&scene_vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, VRAM_STORE_H, 1,
+            vkd_image_create(&scene_vram, VK_FORMAT_R16_UINT, VRAM_STORE_W, rows, 1,
                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0 ||
             upload_rgba(&dummy, black, 1, 1) != 0) {
         vk_shutdown();
         return -1;
     }
     ready = 1;
-    vk_upload_vram(vram_store, &all, 1);
+    upload_words(&vram, vram_store, &all, 1, 0);
+    for (bank = 0; vram_added != NULL && bank < VRAM_ADDED_BANKS; bank++) {
+        const unsigned short *words = vram_added + (size_t)bank * VRAM_STORE_W * VRAM_STORE_H;
+
+        upload_words(&vram, words, &all, 1, VRAM_STORE_H * (1 + bank));
+        upload_words(&scene_vram, words, &all, 1, VRAM_STORE_H * (1 + bank));
+    }
     sampled(&dummy);
     vkd_finish();
     return 0;
@@ -705,7 +713,8 @@ static void vk_shutdown(void) {
 
 /* ---- the VRAM ------------------------------------------------------------------------------------------------- */
 
-static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *rects, int n) {
+/* `down`: rows from the image's top to the half `v` is */
+static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *rects, int n, int down) {
     VkBufferImageCopy regions[64];
     size_t bytes = 0;
     int i, k = 0;
@@ -724,6 +733,7 @@ static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *
         return;
     }
     vkd_image_layout(im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    vkd_pass_end(); /* (an image already there needs no change of layout, which would have ended it) */
     bytes = 0;
     for (i = 0; i < n; i++) {
         const VramRect *r = &rects[i];
@@ -741,7 +751,7 @@ static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *
         regions[k].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         regions[k].imageSubresource.layerCount = 1;
         regions[k].imageOffset.x = r->x;
-        regions[k].imageOffset.y = r->y;
+        regions[k].imageOffset.y = r->y + down;
         regions[k].imageExtent.width = (uint32_t)r->w;
         regions[k].imageExtent.height = (uint32_t)r->h;
         regions[k].imageExtent.depth = 1;
@@ -759,13 +769,13 @@ static void upload_words(VkdImage *im, const unsigned short *v, const VramRect *
 }
 
 static void vk_upload_vram(const unsigned short *v, const VramRect *rects, int n) {
-    upload_words(&vram, v, rects, n);
+    upload_words(&vram, v, rects, n, 0);
 }
 
 static void vk_scene_vram(const unsigned short *v) {
     VramRect all = { 0, 0, VRAM_STORE_W, VRAM_STORE_H };
 
-    upload_words(&scene_vram, v, &all, 1);
+    upload_words(&scene_vram, v, &all, 1, 0);
 }
 
 /* ---- targets -------------------------------------------------------------------------------------------------- */

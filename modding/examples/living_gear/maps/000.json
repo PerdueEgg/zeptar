@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "items": [
+      {"item": "swift_boots", "position": [263400, 269312, 257500]},
+      {"item": "thirsty_lamp", "position": [263400, 269312, 258048]},
+      {"item": "grudge", "position": [263400, 269312, 258600]}
+    ]
+  }
+}

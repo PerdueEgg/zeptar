@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "area": 0,
+  "added": {
+    "creatures": [
+      {"type": "old_smith", "id": "smith", "position": [270600, 270852, 258048], "facing": 1024, "spawn_chance": 100}
+    ],
+    "items": [
+      {"item": "hammer", "id": "lost_hammer", "position": [263100, 269312, 258048]}
+    ]
+  }
+}

@@ -8,6 +8,10 @@
 #include <string.h>
 
 #include <port/savestate.h>
+#include <port/screen_pictures.h>
+#include <port/screen_texts.h>
+
+extern unsigned int port_vblank_count;
 
 /* 5x7 glyphs, a row per byte (bit 4 the left column), for ' ' .. 'Z'; lower case is drawn as upper */
 static const unsigned char font[59][7] = {
@@ -98,11 +102,52 @@ static void glyph(unsigned char *rgba, int w, int h, int x, int y, char c, unsig
     }
 }
 
+/* white, with a black shadow */
+static void letter(unsigned char *rgba, int w, int h, int x, int y, char c) {
+    glyph(rgba, w, h, x + 1, y + 1, c, 0);
+    glyph(rgba, w, h, x, y, c, 255);
+}
+
+/* the mods' texts: one line each, inside the message's margins */
+static void draw_texts(unsigned char *rgba, int w, int h) {
+    int count, i, at;
+    const PortScreenText *texts = port_screen_texts_shown(port_vblank_count, &count);
+
+    for (i = 0; i < count; i++) {
+        int length = (int)strlen(texts[i].text);
+        int x = 4 + (w - 8 - length * 6) * texts[i].across / PORT_SCREEN_TEXT_WHOLE;
+        int y = 6 + (h - 12 - 8) * texts[i].down / PORT_SCREEN_TEXT_WHOLE;
+
+        for (at = 0; at < length; at++) {
+            letter(rgba, w, h, x + at * 6, y, texts[i].text[at]);
+        }
+    }
+}
+
+int port_osd_wanted(void) {
+    int count;
+
+    port_screen_texts_shown(port_vblank_count, &count);
+    return count > 0 || port_state_osd_text() != NULL || port_osd_has_pictures();
+}
+
+int port_osd_has_pictures(void) {
+    return port_screen_texts_in_view(port_vblank_count) && port_screen_pictures_count() > 0;
+}
+
 void port_osd_draw(unsigned char *rgba, int w, int h) {
+    if (port_osd_has_pictures()) {
+        port_screen_pictures_draw(rgba, w, h);
+    }
+    port_osd_draw_texts(rgba, w, h);
+}
+
+void port_osd_draw_texts(unsigned char *rgba, int w, int h) {
     const char *text = port_state_osd_text();
     int per_line = (w - 8) / 6;
     int lines, line, len;
 
+    draw_texts(rgba, w, h);
     if (text == NULL || per_line < 8) {
         return;
     }
@@ -118,8 +163,7 @@ void port_osd_draw(unsigned char *rgba, int w, int h) {
             char c = text[line * per_line + i];
             int x = 4 + i * 6;
 
-            glyph(rgba, w, h, x + 1, y + 1, c, 0);   /* the shadow */
-            glyph(rgba, w, h, x, y, c, 255);
+            letter(rgba, w, h, x, y, c);
         }
     }
 }

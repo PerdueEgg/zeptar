@@ -7,6 +7,10 @@
 
 #include <port/quicksave.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define SAVE_FILE_MAGIC "STQUICK"
 #define SAVE_FILE_VERSION 2 /* 1: the header without kind (every version 1 file is a quick save) */
 #define SAVE_FILE_IMAGE_MAX 0x4000
@@ -33,8 +37,9 @@ typedef struct {
 int save_file_read(const char *path, SaveFileHeader *h, void *image, size_t max);
 /* a new header of this kind and build for an image of `size` bytes (time now, vblank 0) */
 void save_file_header(SaveFileHeader *h, int kind, int size, const PortQuickInfo *info, uint64_t build_id);
-/* the header and image into path (through path.part, then renamed); 1 when written */
-int save_file_write(const char *path, const SaveFileHeader *h, const void *image);
+/* the header and image, then what the mods keep (mods_part.h; NULL: nothing), into path (through path.part, then
+ * renamed); 1 when written */
+int save_file_write(const char *path, const SaveFileHeader *h, const void *image, const char *mods);
 /* <path without its .stquick or .stsave>.<ext> (ext without the dot: "ststate", "stamap", "stthumb") */
 void save_file_sidecar(char *out, size_t size, const char *path, const char *ext);
 
@@ -60,5 +65,9 @@ int save_thumb_write(const char *path);
 void save_thumb_forget(void);
 /* a thumbnail file's pixels (malloc'd, rows top first) and size; NULL when it does not read */
 unsigned char *save_thumb_read(const char *path, int *w, int *h);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

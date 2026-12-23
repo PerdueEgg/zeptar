@@ -150,6 +150,18 @@ std::string update_note() {
 
 } // namespace
 
+void open_folder(const char *what, const std::string &folder) {
+    port_log("[menu] the %s folder: %s%s\n", what, folder.c_str(), headless ? " (headless: not opened)" : "");
+    if (headless) {
+        return;
+    }
+    std::string url = "file:///" + folder;
+    for (char &c : url) {
+        c = c == '\\' ? '/' : c;
+    }
+    SDL_OpenURL(url.c_str());
+}
+
 void general_rows_start(bool is_headless) {
     headless = is_headless;
 }
@@ -255,7 +267,7 @@ const OwnRow load_earlier_save = {
                                   : "No older quick save in this slot.";
     },
 };
-// the save slots' folder (<data>/saves) in the file manager (headless: only named in the log)
+// the save slots' folder (<data>/saves)
 const OwnRow open_saves_folder = {
     "Open Saves Folder", "Opens the save slot folders in your file manager.", RowKind::action, nullptr, nullptr, 0, 1, 1,
     nullptr,
@@ -265,14 +277,7 @@ const OwnRow open_saves_folder = {
         std::string root = folder;
         size_t cut = root.find_last_of("/\\");
         root = cut == std::string::npos ? root : root.substr(0, cut); // (slotNN's parent)
-        port_log("[menu] the saves folder: %s%s\n", root.c_str(), headless ? " (headless: not opened)" : "");
-        if (!headless) {
-            std::string url = "file:///" + root;
-            for (char &c : url) {
-                c = c == '\\' ? '/' : c;
-            }
-            SDL_OpenURL(url.c_str());
-        }
+        open_folder("saves", root);
     },
     nullptr, nullptr, nullptr, nullptr,
     [] {

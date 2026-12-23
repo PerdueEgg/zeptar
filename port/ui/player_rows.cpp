@@ -2,6 +2,7 @@
 #include "player_rows.h"
 
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +22,8 @@ extern "C" {
 #include <port/control_schemes.h>
 #include <port/cinematic.h>
 #include <port/controls.h>
+#include <port/mods.h>
+#include <port/mod_settings.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
 #include <port/overlays.h>
@@ -42,6 +45,7 @@ enum class Source {
     controls, // the mouse and the controller
     bindings, // the keys and buttons of each action
     guide,    // the Guide's topics (port/ui/guide.h), each page beside the list
+    mods,     // the mods found, each on or off (port/include/port/mods.h)
     general,  // the save slot, the updates, this menu's own setting (port/ui/general_rows.h)
     report,   // Create Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
@@ -60,8 +64,9 @@ const SectionSpec section_specs[] = {
     {"audio", "Audio", Source::tab},                {"controls", "Controls", Source::controls},
     {"bindings", "Key Bindings", Source::bindings}, {"gameplay", "Gameplay", Source::tab},
     {"interface", "Interface", Source::tab},        {"general", "General", Source::general},
-    {"guide", "Guide", Source::guide},              {"report", "Report a Problem", Source::report},
-    {"cheats", "Cheats", Source::cheats},           {"quit", "Quit", Source::quit},
+    {"guide", "Guide", Source::guide},              {"mods", "Mods", Source::mods},
+    {"report", "Report a Problem", Source::report}, {"cheats", "Cheats", Source::cheats},
+    {"quit", "Quit", Source::quit},
 };
 
 // the Cheats section's headings, each over the shared tables' cheat rows whose keys start so
@@ -131,6 +136,10 @@ void apply_int(const menu::Row &row, int value) {
     char text[16];
     std::snprintf(text, sizeof text, "%d", value);
     menu::menu_apply(row.key, text);
+}
+
+RowKind kind_of(PortModSettingKind kind) {
+    return kind == PORT_MOD_TOGGLE ? RowKind::toggle : kind == PORT_MOD_CHOICE ? RowKind::choice : RowKind::number;
 }
 
 RowKind kind_of(menu::RowKind kind) {
@@ -260,6 +269,44 @@ const OwnRow include_quick = {
     "Adds the current slot's latest quick save to the report, posted with the issue. Turns off at the next start.",
     RowKind::toggle, [] { return port_report_include_quick(); }, [](int v) { port_report_set_include_quick(v); },
 };
+
+// ---- Mods ---------------------------------------------------------------------------------------------------------
+const OwnRow mods_now = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, []() -> std::string {
+        if (port_mods_count() == 0) {
+            return port_mods_restart_needed() ? "Restart Zeptar to install the mod."
+                                              : "No mods installed. Drop a mod's .stmod file on this window, then restart Zeptar.";
+        }
+        return port_mods_restart_needed() ? "Restart Zeptar to apply your changes."
+                                          : "Drop a mod's .stmod file on this window to install it. Turning mods on or off takes effect after a restart.";
+    },
+};
+
+const OwnRow open_mods_folder = {
+    "Open Mods Folder",
+    "Opens the mods folder in your file manager.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { open_folder("mods", port_mods_folder()); }, nullptr,
+    [] { return port_mods_folder()[0] != 0; },
+};
+
+// "Version 1.2 by Someone", then its own words
+std::string mod_about(const PortMod &mod) {
+    std::string out = mod.version[0] != 0 ? std::string("Version ") + mod.version : "";
+    if (mod.author[0] != 0) {
+        out += (out.empty() ? "By " : " by ") + std::string(mod.author);
+    }
+    return out + (out.empty() ? "" : ". ") + mod.description;
+}
+
+std::string mod_note(const PortMod &mod) {
+    if (mod.problem[0] != 0) {
+        return mod.problem;
+    }
+    if (mod.can_use && mod.on != mod.used) {
+        return "Requires restart.";
+    }
+    return mod.replaced_by[0] != 0 ? std::string(mod.replaced_by) + " replaces some of its files." : "";
+}
 
 // ---- Cheats (port/include/port/cheats.h), and the teleport (port/include/port/quicksave.h) ----
 bool game_has_run() {
@@ -529,15 +576,40 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             for (const OwnRow *row : {&scheme_keyboard_mouse, &scheme_keyboard, &scheme_controller}) {
                 own(*row);
             }
-            for (const auto &group : binding_groups) {
-                words(RowKind::heading, group.heading);
-                for (int a = group.first; a <= group.last; a++) {
+            auto actions = [&](const char *heading, int first, int last) {
+                if (first <= last) {
+                    words(RowKind::heading, heading);
+                }
+                for (int a = first; a <= last; a++) {
                     section.lines.push_back(
                         Line{RowKind::binding, port_controls_action_label(a), "", nullptr, nullptr, a});
                 }
+            };
+            for (const auto &group : binding_groups) {
+                if (group.first == PORT_ACT_CINEMATIC) { // (the camera's stay last: row_count)
+                    actions("Mods", PORT_ACT_COUNT, port_controls_action_count() - 1);
+                }
+                actions(group.heading, group.first, group.last);
             }
             break;
         }
+        case Source::mods:
+            own(mods_now);
+            for (int i = 0; i < port_mods_count(); i++) {
+                section.lines.push_back(Line{RowKind::toggle, "", port_mods_get(i).name, nullptr, nullptr, -1, i});
+            }
+            for (int i = 0; i < port_mods_count(); i++) {
+                if (port_mods_setting_count(i) > 0) {
+                    words(RowKind::heading, port_mods_get(i).name);
+                }
+                for (int s = 0; s < port_mods_setting_count(i); s++) {
+                    const PortModSetting its = port_mods_setting_get(i, s);
+                    section.lines.push_back(Line{kind_of(its.kind), "", its.label, nullptr, nullptr, -1, i, s});
+                }
+            }
+            words(RowKind::heading, "Folder");
+            own(open_mods_folder);
+            break;
         case Source::report:
             words(RowKind::note, "Something wrong? A report helps us find and fix it.");
             own(make_report);
@@ -572,7 +644,66 @@ const PlayerRows::Line &PlayerRows::line(int section, int row) const {
     return s != nullptr && row >= 0 && size_t(row) < s->lines.size() ? s->lines[size_t(row)] : none;
 }
 
+PlayerRows::Range PlayerRows::range_of(const Line &l) {
+    if (l.mod_setting >= 0) {
+        const PortModSetting its = port_mods_setting_get(l.mod, l.mod_setting);
+        return {its.least, its.most, its.step};
+    }
+    return l.setting != nullptr ? Range{l.setting->min, l.setting->max, l.setting->step}
+                                : Range{l.own->min, l.own->max, l.own->step};
+}
+
+int PlayerRows::number_of(const Line &l) {
+    if (l.mod_setting >= 0) {
+        return port_mods_setting_get(l.mod, l.mod_setting).value;
+    }
+    if (l.setting != nullptr) {
+        return int_of(l.setting->key);
+    }
+    return l.own != nullptr && l.own->get != nullptr ? l.own->get() : 0;
+}
+
+void PlayerRows::set_number(const Line &l, int value) {
+    if (l.mod_setting >= 0) {
+        port_mods_set_setting(port_mods_get(l.mod).id, port_mods_setting_get(l.mod, l.mod_setting).key, value);
+    } else if (l.setting != nullptr) {
+        apply_int(*l.setting, value);
+    } else {
+        l.own->set(value);
+    }
+}
+
+bool PlayerRows::toggle_on(const Line &l) {
+    if (l.mod_setting >= 0) {
+        return number_of(l) != 0;
+    }
+    if (l.mod >= 0) {
+        return port_mods_get(l.mod).on != 0;
+    }
+    return (l.setting != nullptr ? int_of(l.setting->key) : l.own->get()) != 0;
+}
+
+void PlayerRows::set_toggle(const Line &l, bool on) {
+    if (l.mod_setting >= 0) {
+        set_number(l, on ? 1 : 0);
+    } else if (l.mod >= 0) {
+        const int written = port_mods_set_on(l.mod, on ? 1 : 0);
+        port_log("[mods] %s: %s at the next start%s\n", port_mods_get(l.mod).id, on ? "on" : "off",
+            written == 0 ? "" : " (mods.json could not be written)");
+    } else if (l.setting != nullptr) {
+        menu::menu_apply(l.setting->key, on ? "1" : "0");
+    } else {
+        l.own->set(on ? 1 : 0);
+    }
+}
+
 bool PlayerRows::blocked(const Line &l) const {
+    if (l.mod_setting >= 0) {
+        return false;
+    }
+    if (l.mod >= 0) {
+        return !port_mods_get(l.mod).can_use;
+    }
     if (l.own != nullptr && l.own->enabled != nullptr) {
         return !l.own->enabled();
     }
@@ -663,11 +794,14 @@ RowShape PlayerRows::shape(int section, int row) const {
     if (l.kind == RowKind::choice && l.setting != nullptr) {
         s.choice_count = l.setting->choice_count;
         s.current = choice_index(*l.setting);
+    } else if (l.kind == RowKind::choice && l.mod_setting >= 0) {
+        s.choice_count = range_of(l).most + 1;
+        s.current = number_of(l);
     } else if (l.kind == RowKind::choice) {
         s.choice_count = l.own->choice_count();
         s.current = l.own->get();
     } else if (l.kind == RowKind::toggle) {
-        s.current = l.setting != nullptr ? (int_of(l.setting->key) != 0 ? 1 : 0) : (l.own->get() != 0 ? 1 : 0);
+        s.current = toggle_on(l) ? 1 : 0;
     } else if (l.kind == RowKind::binding) {
         s.choice_count = binding_slots;
     }
@@ -681,12 +815,12 @@ void PlayerRows::choose(int section, int row, int choice) {
     }
     if (l.kind == RowKind::choice && l.setting != nullptr && choice >= 0 && choice < l.setting->choice_count) {
         menu::menu_apply(l.setting->key, l.setting->choices[choice].value);
+    } else if (l.kind == RowKind::choice && l.mod_setting >= 0) {
+        set_number(l, choice);
     } else if (l.kind == RowKind::choice && l.own != nullptr && choice >= 0 && choice < l.own->choice_count()) {
         l.own->set(choice);
-    } else if (l.kind == RowKind::toggle && l.setting != nullptr) {
-        menu::menu_apply(l.setting->key, choice ? "1" : "0");
-    } else if (l.kind == RowKind::toggle && l.own != nullptr) {
-        l.own->set(choice ? 1 : 0);
+    } else if (l.kind == RowKind::toggle) {
+        set_toggle(l, choice != 0);
     }
 }
 
@@ -695,19 +829,13 @@ void PlayerRows::step(int section, int row, int delta) {
     if (l.kind != RowKind::number || blocked(l)) {
         return;
     }
-    int lo = l.setting != nullptr ? l.setting->min : l.own->min;
-    int hi = l.setting != nullptr ? l.setting->max : l.own->max;
-    int by = l.setting != nullptr ? l.setting->step : l.own->step;
-    int now = l.setting != nullptr ? int_of(l.setting->key) : l.own->get();
-    int next = l.setting != nullptr ? number_step(lo, hi, by, l.setting->stops, l.setting->stop_count, now, delta)
-                                    : number_step(lo, hi, by, nullptr, 0, now, delta);
-    if (next == now) {
-        return;
-    }
-    if (l.setting != nullptr) {
-        apply_int(*l.setting, next);
-    } else {
-        l.own->set(next);
+    const auto [lo, hi, by] = range_of(l);
+    const int now = number_of(l);
+    const int next = l.setting != nullptr
+                         ? number_step(lo, hi, by, l.setting->stops, l.setting->stop_count, now, delta)
+                         : number_step(lo, hi, by, nullptr, 0, now, delta);
+    if (next != now) {
+        set_number(l, next);
     }
 }
 
@@ -715,7 +843,7 @@ int PlayerRows::number_now(int section, int row, const Line &l) const {
     if (section == drag_section_ && row == drag_row_) {
         return drag_value_;
     }
-    return l.setting != nullptr ? int_of(l.setting->key) : l.own->get();
+    return number_of(l);
 }
 
 bool PlayerRows::drag(int section, int row, float fraction) {
@@ -723,8 +851,7 @@ bool PlayerRows::drag(int section, int row, float fraction) {
     if (l.kind != RowKind::number || blocked(l)) {
         return false;
     }
-    int lo = l.setting != nullptr ? l.setting->min : l.own->min;
-    int hi = l.setting != nullptr ? l.setting->max : l.own->max;
+    const auto [lo, hi, step] = range_of(l);
     int now = number_now(section, row, l);
     if (section != drag_section_ || row != drag_row_) {
         drag_section_ = section;
@@ -733,6 +860,9 @@ bool PlayerRows::drag(int section, int row, float fraction) {
         drag_applied_ = false;
     }
     int next = number_at(lo, hi, fraction);
+    if (l.mod_setting >= 0) { // (on the steps its mod names)
+        next = std::min(hi, lo + (next - lo + step / 2) / step * step);
+    }
     drag_value_ = next;
     if (next == now) {
         return false;
@@ -761,11 +891,7 @@ void PlayerRows::drag_end(int section, int row) {
         }
         return;
     }
-    if (l.setting != nullptr) {
-        apply_int(*l.setting, value); // applied and saved once
-    } else {
-        l.own->set(value);
-    }
+    set_number(l, value); // applied and saved once
 }
 
 void PlayerRows::activate(int section, int row) {
@@ -852,6 +978,9 @@ std::string PlayerRows::value_text(int section, int row) const {
     case RowKind::toggle:
         return shape(section, row).current ? "On" : "Off";
     case RowKind::choice: {
+        if (l.mod_setting >= 0) {
+            return port_mods_setting_choice(l.mod, l.mod_setting, number_of(l));
+        }
         if (l.own != nullptr) {
             return l.own->choice_text(l.own->get());
         }
@@ -861,7 +990,7 @@ std::string PlayerRows::value_text(int section, int row) const {
     case RowKind::number:
         if (l.setting != nullptr) {
             std::snprintf(text, sizeof text, l.setting->format, number_now(section, row, l));
-        } else if (l.own->describe != nullptr) {
+        } else if (l.own != nullptr && l.own->describe != nullptr) {
             l.own->describe(number_now(section, row, l), text, sizeof text);
         } else {
             std::snprintf(text, sizeof text, "%d", number_now(section, row, l));
@@ -884,6 +1013,9 @@ int PlayerRows::guide_topic(int section, int row) const {
 
 std::string PlayerRows::choice_label(int section, int row, int choice) const {
     const Line &l = line(section, row);
+    if (l.kind == RowKind::choice && l.mod_setting >= 0) {
+        return choice >= 0 && choice <= range_of(l).most ? port_mods_setting_choice(l.mod, l.mod_setting, choice) : "";
+    }
     if (l.kind == RowKind::choice && l.own != nullptr) {
         return l.own->choice_text(choice);
     }
@@ -897,6 +1029,12 @@ std::string PlayerRows::help(int section, int row) const {
     const Line &l = line(section, row);
     if (l.setting != nullptr) {
         return l.setting->help != nullptr ? l.setting->help : "";
+    }
+    if (l.mod_setting >= 0) {
+        return port_mods_setting_get(l.mod, l.mod_setting).help;
+    }
+    if (l.mod >= 0) {
+        return mod_about(port_mods_get(l.mod));
     }
     if (l.own == &update_now && !port_update_by_launcher()) {
         return "Opens the release page in your browser. Start Zeptar from the launcher to update automatically.";
@@ -919,6 +1057,9 @@ std::string PlayerRows::help_note(int section, int row) const {
         if (l.setting->needs & menu::NEEDS_RESTART) {
             return "Requires restart.";
         }
+    }
+    if (l.mod >= 0 && l.mod_setting < 0) {
+        return mod_note(port_mods_get(l.mod));
     }
     if (l.own != nullptr && l.own->note != nullptr) {
         return l.own->note();
@@ -968,8 +1109,7 @@ float PlayerRows::number_fraction(int section, int row) const {
     if (l.kind != RowKind::number) {
         return 0.0f;
     }
-    int lo = l.setting != nullptr ? l.setting->min : l.own->min;
-    int hi = l.setting != nullptr ? l.setting->max : l.own->max;
+    const auto [lo, hi, step] = range_of(l);
     int now = number_now(section, row, l);
     float f = hi > lo ? float(now - lo) / float(hi - lo) : 0.0f;
     return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;

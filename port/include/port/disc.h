@@ -6,6 +6,10 @@
 #ifndef PORT_DISC_H
 #define PORT_DISC_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* opens the image; 0 on success */
 int port_disc_open(const char *path);
 /* reads sector `lba` (counted from the start of the data track, no 150 lead-in):
@@ -14,5 +18,22 @@ int port_disc_open(const char *path);
 int port_disc_read_raw(unsigned int lba, unsigned char out[2340]);
 /* finds a file by its ISO 9660 path ("\ST\COM\FDAT.T;1"): its first sector and size; 0 on success */
 int port_disc_find(const char *path, unsigned int *lba, unsigned int *size);
+
+/* How many sectors the image has (0: none is open) */
+unsigned int port_disc_sectors(void);
+
+/* What is put over the disc (port/mods/disc_files.cpp): asked before the image is. NULL: nothing. */
+typedef struct {
+    /* the file at `path` (as port_disc_find has it) is elsewhere: 1 with its first sector and size, 0: the image's */
+    int (*find)(const char *path, unsigned int *lba, unsigned int *size);
+    /* sector `lba`, one past the image's last: 1 with *data its 2048 bytes, or *data NULL and *disc_lba the image's
+     * sector that is there; 0: there is none */
+    int (*sector)(unsigned int lba, const unsigned char **data, unsigned int *disc_lba);
+} PortDiscOver;
+void port_disc_put_over(const PortDiscOver *over);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
