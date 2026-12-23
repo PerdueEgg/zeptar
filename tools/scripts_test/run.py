@@ -52,7 +52,7 @@ class Runs:
         self.zeptar_folder = program.parent
         self.problems: list[str] = []
 
-    def run(self, name: str, mods: Path | str, on: list[str], *options: str, chosen: dict | None = None) -> str:
+    def run(self, name: str, mods: Path | str, on: list[str], *options: str, chosen: dict | None = None, ends_with: int = 2) -> str:
         data = self.work / name
         data.mkdir(parents=True)
         (data / "mods.json").write_text(json.dumps(chosen or {mod: {"on": True} for mod in on}))
@@ -61,7 +61,7 @@ class Runs:
             env=os.environ | {"ST_DATA_DIR": str(data)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
             timeout=300)
         (self.work / f"{name}.log").write_text(done.stdout)
-        if done.returncode != 2:  # (2: --max-vblanks was reached)
+        if done.returncode != ends_with:  # (2: --max-vblanks was reached)
             self.problems.append(f"{name}: it ended with {done.returncode}")
         return done.stdout
 
@@ -97,6 +97,7 @@ class Runs:
         """Area 17's own code keeps AURIEL (creature 48) away until event flag 14 is set: without the code that is not so"""
         warp = ["--auto-key-test", "60:warp:17:316720:260544:256900:1156", "--max-vblanks", "600"]
         mods = self.work / "switched_off_mods"
+        state = self.work / "switched_off.state"
         for name, off in (("as_it_is", []), ("switched_off", ["arrival", "frame", "creatures"])):
             mod = mods / name
             (mod / "maps").mkdir(parents=True)
@@ -105,7 +106,14 @@ class Runs:
             (mod / "maps/017.json").write_text(json.dumps(
                 {"format": 1, "area": 17, "events_off": off, "changed": {"creatures": {"48": {"behaviour": "auriel.gd"}}}}))
         self.look("as_it_is", self.run("as_it_is", mods, ["as_it_is"], *warp), [r"1 mods' scripts run"], [r"AURIEL came"])
-        self.look("switched_off", self.run("switched_off", mods, ["switched_off"], *warp), [r"test: AURIEL came"])
+        self.look("switched_off", self.run("switched_off", mods, ["switched_off"], *warp, "--save-state-at", f"590:{state}"), [r"test: AURIEL came"])
+        self.look("same_events", self.run("same_events", mods, ["switched_off"], "--load-state", str(state), "--max-vblanks", "620"), [r"State loaded"])
+        self.look("other_events", self.run("other_events", mods, ["as_it_is"], "--load-state", str(state), "--max-vblanks", "620", ends_with=1), [r"saved with other mods on"])
+
+    def orders(self) -> None:
+        """A creature sent away from the player and then at the player with walk_to, run_to_player and attack"""
+        log = self.run("orders", HERE, ["orders"], "--auto-key-test", WARP, "--max-vblanks", "1000", "--invincible")
+        self.look("orders", log, [r"test: it walks true, runs true, stands true", r"test: went there", r"test: came to the player", r"test: attacks true"], [r"\[mods\]   "])
 
     def magic(self) -> None:
         """EXPLOSIVE renamed, given to a ring and scripted: its cost is what the script says"""
@@ -144,7 +152,7 @@ class Runs:
         presses = self.work / "native_presses.txt"
         presses.write_text("400 key down K\n410 key up K\n")
         log = self.run("native", mods, ["hello", "spells"], "--auto-key-test", WARP, *CAST, "--quick-save-at", f"640:{save}", "--kbm-events", str(presses), "--max-vblanks", "700")
-        self.look("native", log, [r"hello: its plugin runs", r"\[hello\] 0 killed before", r"\[hello\] the right hand casts", r"\[hello\] 0 killed, says K",
+        self.look("native", log, [r"hello: its plugin runs", r"\[hello\] Zeptar \"\", its own files in .*mod-data.hello", r"\[hello\] 0 killed before", r"\[hello\] the right hand casts", r"\[hello\] 0 killed, says K",
                                   r"\[hello\] magic 0 costs 4, not 9", r"test: SPARK costs 4", r"test: 2 taken", r"\[hello\] OBLID was killed"])
         log = self.run("native_loaded", mods, ["hello"], "--quick-image-only", "--quick-load", str(save), "--max-vblanks", "450")
         self.look("native_loaded", log, [r"\[hello\] 1 killed before"], [r"\[scripts\]"])
@@ -172,7 +180,7 @@ def main() -> int:
     shutil.rmtree(work, ignore_errors=True)
     runs = Runs(given.zeptar.resolve(), given.disc, work)
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.settings, runs.pages, runs.native, runs.reload)]:
+        for done in [pool.submit(part) for part in (runs.events_and_saves, runs.endless, runs.additions, runs.switched_off, runs.magic, runs.settings, runs.orders, runs.pages, runs.native, runs.reload)]:
             done.result()
     print("\n".join(runs.problems) or "scripts: ok")
     return 1 if runs.problems else 0

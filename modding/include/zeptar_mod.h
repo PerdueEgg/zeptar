@@ -107,6 +107,10 @@ typedef struct ZtApi {
     int (*key_held)(int key);
     /* What it is bound to now, for a message: "B"; "" nothing */
     const char *(*key_bound)(int key);
+    /* A folder of the player's for files this mod writes, made: what it keeps from one save to all others, or can make again.
+     * What belongs to a game played goes in the save (`keep`). "" when it cannot be made */
+    const char *(*data_folder)(ZtMod *mod);
+    const char *(*zeptar_version)(void); /* "0.2.0"; "" for a developer's build */
 } ZtApi;
 
 #define ZT_MOD_INIT_NAME "zt_mod_init"

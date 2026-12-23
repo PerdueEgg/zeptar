@@ -281,6 +281,11 @@ void apply_list_changes(std::size_t mod, const fs::path &path, int number, Owner
         say(mod, start + problem);
     }
     port_areas_switch_off(number, changed.events_off);
+    if (changed.events_off != 0) { // (an exact state is of a game that ran without them)
+        const std::string what = "events_off " + std::to_string(number) + " " + std::to_string(changed.events_off);
+        std::uint64_t &all = loaded().fingerprint;
+        all = hash_of({reinterpret_cast<const std::uint8_t *>(what.data()), what.size()}, all);
+    }
     keep_behaviours(mod, number, changed.behaviours);
     for (const auto &one : changed.borrowed) {
         borrow_creature(mod, number, one, owners);

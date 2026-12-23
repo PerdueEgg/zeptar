@@ -240,6 +240,22 @@ How it works: `port/include/port/scripts.h` is the interface, `port/scripts/` ru
 game waits, and `game/st_scripts.c` tells what happens and has the functions scripts call. `tools/scripts_test/run.py`
 (the `mods_scripts` test) runs mods that use them.
 
+### Orders to creatures
+
+`creature.walk_to(place)`, `run_to`, `walk_to_player`, `run_to_player`, `stand`, `attack(which)` and `shoot(which)` begin one action
+of its kind's that does it, and give false when its kind has none. Give the order again in `on_choose` until it is done:
+
+```gdscript
+extends ZeptarCreatureBehavior # keeps to its gate until it notices the player
+
+func on_choose() -> void:
+	if not creature.noticed and creature.position.distance_to(GATE) > 1.0:
+		creature.walk_to(GATE)
+```
+
+The game's own creatures stand still outside the region of the map they live in; one sent somewhere or moved by a script goes
+anywhere. None moves while it is over 28 metres from the player.
+
 ### Pages and texts on the screen
 
 - `var taken: int = await game.choose("The Smith", "What will it be?", ["A sword", "Nothing"])` shows a page in the menu's window
@@ -262,6 +278,8 @@ It builds against one header, `modding/include/zeptar_mod.h`, which says what th
 - **Events**: what the scripts are told, before they are, and answers can be changed in the same places.
 - **`ask`**: every function the scripts' classes have, by its name.
 - **`kept` and `keep`**: a text in the player's save.
+- **`data_folder`**: a folder for files the mod writes that belong to no save, `mod-data/<mod>` in Zeptar's data folder.
+  **`zeptar_version`**: `"0.2.0"`, or `""` for a developer's build.
 - **`symbol`**: any function or variable of the game by its name in the decompilation (`viewer`, `vis_table_a`). Their types are in
   `decomp/include`; the game's `long` is 32 bits, so build with `-Dlong=int` on Linux when you include those headers.
 - **`hook`**: a function of the game replaced by yours, which may call the one it was. Every one of the game's functions can be,

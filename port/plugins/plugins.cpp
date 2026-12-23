@@ -21,9 +21,11 @@
 #include <port/host.h>
 #include <port/mod_settings.h>
 #include <port/savestate.h>
+#include <port/update_notice.h>
 
 #include "../../modding/include/zeptar_mod.h"
 #include "../mods/used_mods.hpp"
+#include "../platform/data_dir.h"
 #include "cJSON.h"
 #include "game_names.hpp"
 #include "hooks.hpp"
@@ -37,7 +39,7 @@ struct Handler {
 };
 
 struct ZtMod {
-    std::string id, folder, kept;
+    std::string id, folder, kept, data;
     std::vector<Handler> handlers;
 };
 
@@ -166,8 +168,21 @@ int action_of(int key) { return key >= 0 && key < port_mods_key_count() ? port_m
 int key_held(int key) { return port_controls_action_held(action_of(key)); }
 const char *key_bound(int key) { return port_controls_first_bound(action_of(key)); }
 
+const char *data_folder(ZtMod *mod) {
+    if (mod->data.empty()) {
+        std::array<char, 1100> path{};
+        port_data_folder(path.data(), path.size(), "mod-data", 1); // (it makes one folder at a time)
+        port_data_folder(path.data(), path.size(), ("mod-data/" + mod->id).c_str(), 1);
+        std::error_code failed;
+        if (fs::is_directory(path.data(), failed)) {
+            mod->data = path.data();
+        }
+    }
+    return mod->data.c_str();
+}
+
 constexpr ZtApi kApi = {sizeof(ZtApi), ZT_API_MAJOR, ZT_API_MINOR, log_line, mod_id, mod_folder, mod_used, on, ask, kept, keep, symbol, hook,
-                        setting, set_setting, key, key_held, key_bound};
+                        setting, set_setting, key, key_held, key_bound, data_folder, port_update_version};
 
 // ---- Loading ------------------------------------------------------------------------------------------------------
 
@@ -216,7 +231,7 @@ void load(const port::mods::Mod &mod) {
         return;
     }
     Plugins &state = plugins();
-    ZtMod &made = state.loaded.emplace_back(ZtMod{mod.id, text_of(fs::absolute(mod.folder, error)), "", {}});
+    ZtMod &made = state.loaded.emplace_back(ZtMod{mod.id, text_of(fs::absolute(mod.folder, error)), "", "", {}});
     state.may_hook = true;
     const int answer = init(&kApi, &made);
     state.may_hook = false;

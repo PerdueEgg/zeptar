@@ -57,6 +57,10 @@ static struct {
     int life; /* which creature of this place: in its handle, so an old handle is not the new creature's */
     int told;          /* the scripts know it */
     int told_dying;
+    int roams;       /* a script moved it or sends it somewhere: the game's own creatures stand still outside their region */
+    int home_region; /* while it roams: the region it had */
+    int turned;      /* a script turned it since it last chose: to `heading`, over what the game's choice turns it to */
+    s16 heading;
 } places[CREATURES];
 static int told_area = -1;
 static unsigned int told_vblank;
@@ -92,7 +96,33 @@ static void see_dying(int place) {
     }
 }
 
+static void roam(int place) {
+    if (!places[place].roams) {
+        places[place].roams = 1;
+        places[place].home_region = vis_table_a.entries[place].region;
+    }
+}
+
+static void keep_orders(int place) {
+    Creature *e = &vis_table_a.entries[place];
+
+    if (places[place].roams) {
+        e->region = vis_records[e->block].region;
+    }
+    if (places[place].turned) {
+        e->target_heading = e->unk5A = places[place].heading;
+    }
+}
+
+static void forget_orders(int place) {
+    if (places[place].roams) {
+        vis_table_a.entries[place].region = places[place].home_region;
+    }
+    places[place].roams = places[place].turned = 0;
+}
+
 static void forget(int place) {
+    forget_orders(place);
     if (places[place].told) {
         places[place].told = 0;
         tell(PORT_SCRIPTS_CREATURE_GONE, handle_of(place), 0, 0, 1, 0);
@@ -119,6 +149,7 @@ static void compare_creatures(void) {
         if (in_play(&vis_table_a.entries[i])) {
             meet(i);
             see_dying(i);
+            keep_orders(i);
         } else {
             forget(i);
         }
@@ -131,7 +162,7 @@ int st_scripts_frame(void) {
 
     if (port_scripts_take_game()) {
         for (i = 0; i < CREATURES; i++) {
-            places[i].told = 0; /* (the scripts have dropped them) */
+            places[i].told = places[i].roams = places[i].turned = 0; /* (the scripts have dropped them) */
         }
         told_area = -1;
         since = 0;
@@ -210,6 +241,7 @@ int port_take_over_creature_choice(int *result, Creature *e) {
         return 0;
     }
     meet(place_of(e));
+    places[place_of(e)].turned = 0;
     if (places[place_of(e)].told) {
         tell(PORT_SCRIPTS_CREATURE_CHOOSING, handle_of(place_of(e)), 0, 0, 1, 0);
     }
@@ -678,6 +710,7 @@ static PortScriptsInt number_action(const Creature *e) {
     return e->script != NULL && (e->script_state == 0 || e->script_state == SCRIPT_KEPT) ? e->command : -1;
 }
 static PortScriptsInt number_type(const Creature *e) { return e->type; }
+static PortScriptsInt number_noticed(const Creature *e) { return e->status.bytes[1] == 1; }
 
 static const struct {
     const char *name;
@@ -685,6 +718,7 @@ static const struct {
 } creature_numbers[] = {
     {"hp", number_hp}, {"max_hp", number_max_hp}, {"kind", number_kind}, {"place", number_place}, {"type", number_type},
     {"facing", number_facing}, {"player_distance", number_distance}, {"action", number_action},
+    {"noticed", number_noticed},
 };
 
 static const char *creature_get(const Value *args, int count, Value *result) {
@@ -782,6 +816,7 @@ static const char *creature_move_to(const Value *args, int count, Value *result)
     e->position.vy = to.vy;
     e->position.vz = to.vz;
     e->vertical_speed = 0;
+    roam(place_of(e));
     return NULL;
 }
 
@@ -798,6 +833,8 @@ static const char *creature_turn(const Value *args, int count, Value *result) {
         return "it takes a heading and whether at once";
     }
     e->target_heading = e->unk5A = (s16)heading;
+    places[place_of(e)].turned = 1;
+    places[place_of(e)].heading = (s16)heading;
     if (args[2].number) {
         e->rotation.vy = (s16)heading;
     }
@@ -851,8 +888,87 @@ static const char *creature_act(const Value *args, int count, Value *result) {
     e->command = scripts[n]->command;
     e->anim = scripts[n]->anim;
     e->anim_step = scripts[n]->anim_step;
-    e->anim_frame = 0;
+    e->anim_frame = e->anim_step >= 0 ? 0 : 4096; /* (one that plays backwards ends at 0) */
     e->script_state = SCRIPT_BEGUN;
+    return NULL;
+}
+
+/* How far an action goes forward in 4096 of its steps a frame, 0 when it does not: by its command, where in its arguments the
+ * direction is (creature_run_script_command) */
+static int forward_speed(const CreatureScript *s) {
+    int turned = s->command == 22 || (s->command >= 16 && s->command <= 18) ? s->arg.s[2]
+        : s->command >= 19 && s->command <= 21 ? s->arg.s[3] : TURN / 2;
+    int from_front = (turned + TURN / 2) & (TURN - 1);
+
+    if (from_front < TURN * 3 / 8 || from_front > TURN * 5 / 8 || s->arg.s[0] <= 0) {
+        return 0;
+    }
+    return s->arg.s[0] * (s->anim_step < 0 ? -s->anim_step : s->anim_step);
+}
+
+typedef enum { ORDER_WALK, ORDER_RUN, ORDER_STAND, ORDER_ATTACK, ORDER_SHOOT, ORDERS } Order;
+
+static int does(const CreatureScript *s, Order order) {
+    switch (order) {
+    case ORDER_WALK:
+    case ORDER_RUN:
+        return forward_speed(s) > 0;
+    case ORDER_STAND:
+        return s->command <= 2;
+    case ORDER_ATTACK:
+        return s->command == 32;
+    default:
+        return s->command == 48;
+    }
+}
+
+/* (creature, "walk", "run", "stand", "attack" or "shoot", which of those it has) -> the action's place for creature_act, -1
+ * none. Its slowest way forward is its walk, its fastest its run. */
+static const char *creature_find_action(const Value *args, int count, Value *result) {
+    static const char *const names[ORDERS] = {"walk", "run", "stand", "attack", "shoot"};
+    const Creature *e = take_creature(args, count);
+    CreatureScript *const *scripts;
+    PortScriptsInt which;
+    int order = 0, found = -1, i;
+
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    while (count == 3 && args[1].type == PORT_SCRIPTS_TEXT && order < ORDERS && __builtin_strcmp(args[1].text, names[order]) != 0) {
+        order++;
+    }
+    if (order == ORDERS || !take_int(args, count, 2, 0, 23, &which)) {
+        return "it takes walk, run, stand, attack or shoot, and which of them";
+    }
+    scripts = vis_table_a.types[e->type].scripts;
+    for (i = 0; i < 24 && scripts[i] != NULL; i++) {
+        if (!does(scripts[i], (Order)order)) {
+            continue;
+        }
+        if (order == ORDER_WALK || order == ORDER_RUN) {
+            int faster = found < 0 ? 0 : forward_speed(scripts[i]) - forward_speed(scripts[found]);
+
+            if (found < 0 || (order == ORDER_RUN ? faster > 0 : faster < 0)) {
+                found = i;
+            }
+        } else if (which-- == 0) {
+            found = i;
+            break;
+        }
+    }
+    give_int(result, found);
+    return NULL;
+}
+
+/* It may leave the region it lives in, until it is gone */
+static const char *creature_roam(const Value *args, int count, Value *result) {
+    const Creature *e = take_creature(args, count);
+
+    (void)result;
+    if (e == NULL) {
+        return kNoCreature;
+    }
+    roam(place_of(e));
     return NULL;
 }
 
@@ -1056,7 +1172,8 @@ const PortScriptsEntry st_scripts_functions[] = {
     {"creatures", creatures}, {"creature_alive", creature_alive}, {"creature_get", creature_get},
     {"creature_name", creature_name}, {"creature_position", creature_position}, {"creature_set_hp", creature_set_hp},
     {"creature_hurt", creature_hurt}, {"creature_move_to", creature_move_to}, {"creature_turn", creature_turn},
-    {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_drop", creature_drop},
+    {"creature_actions", creature_actions}, {"creature_act", creature_act}, {"creature_find_action", creature_find_action},
+    {"creature_roam", creature_roam}, {"creature_drop", creature_drop},
     {"object_here", object_here}, {"object_position", object_position}, {"object_move_to", object_move_to},
     {"object_get", object_get}, {"object_open", object_open}, {"object_locked", object_locked},
     {NULL, NULL},

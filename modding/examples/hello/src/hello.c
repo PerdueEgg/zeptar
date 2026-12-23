@@ -69,6 +69,7 @@ ZT_EXPORT int zt_mod_init(const ZtApi *api, ZtMod *mod) {
         return 0; /* (settings and keys came with it) */
     }
     zeptar = api;
+    api->log(mod, "Zeptar \"%s\", its own files in %s", api->zeptar_version(), api->data_folder(mod));
     this_mod = mod;
     api->on(mod, ZT_EVENT_LOADED, on_loaded, NULL);
     api->on(mod, ZT_EVENT_CREATURE_KILLED, on_killed, NULL);
