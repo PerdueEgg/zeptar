@@ -43,7 +43,9 @@ On the PS1, START cannot skip AGETEC.STR and the FromSoftware logo reads no
 input. The port lets a new START or CROSS press (Enter on the keyboard) while
 STR.EXE runs skip the piece on screen, without changing the decomp
 (`port/sdk/intro_skip.c`): in a movie, the next frame StGetNext hands out says
-it is past the end frame, so the game's own end-of-movie path stops it; on the
+it is past the end frame, so the game's own end-of-movie path stops it, and its
+picture is cleared (the logo shows the movie's 24-bit buffer for a frame as
+15-bit: black when the movie has run out, garbage when it was cut off); on the
 logo, VSync returns at once until the next movie starts. The press is kept from
 the game until it is released, so one press skips one piece (the logo's press
 does not also end OPEN.STR). Replays (`--input`) are not affected.

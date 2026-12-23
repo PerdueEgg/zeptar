@@ -29,6 +29,8 @@
 #include <port/render_model.h>
 #include <port/render_hooks.h>
 #include "st_render_mesh.h"
+#include "st_render_fix.h"
+#include "../st_seam.h"
 
 typedef char model_vertex_size[sizeof(RModelVertex) == sizeof(MeshVertex) ? 1 : -1];
 
@@ -96,7 +98,8 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     ScratchPad *sp = SCRATCHPAD;
     const MeshHeader *h = sp->header;
     const u8 *faces;
-    r_u32 nv, nb, fb, size, at;
+    const StFix *fix = NULL;
+    r_u32 nv, nb, nbf, fb, size, at;
     u8 *base;
     RModelPart *m;
     int k;
@@ -107,10 +110,14 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     }
     faces = sp->model + MODEL_HEADER_SIZE + h->faces;
     nv = h->n_vertices;
+    if (owner_kind == R_KIND_OBJECT) {
+        fix = st_render_fix_object(vis_table_b.entries[owner_slot].type, (int)part, h);
+    }
     nb = st_render_normal_bytes(h, faces);
-    fb = st_render_face_bytes(h);
+    nbf = st_render_fix_normal_bytes(fix, nb);
+    fb = st_render_fix_face_bytes(fix, st_render_face_bytes(h));
     size = st_render_align8(sizeof(RModelPart)) + st_render_align8(nv * sizeof(SVECTOR)) +
-           st_render_align8(nv * sizeof(MeshVertex)) + st_render_align8(nb) + st_render_align8(fb);
+           st_render_align8(nv * sizeof(MeshVertex)) + st_render_align8(nbf) + st_render_align8(fb);
     base = render_rec_alloc(R_EMIT_MODEL, R_ID(owner_kind, owner_slot, owner_model, part), size);
     if (base == NULL) {
         return;
@@ -125,7 +132,7 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     m->rgb[0] = sp->rgb.r;
     m->rgb[1] = sp->rgb.g;
     m->rgb[2] = sp->rgb.b;
-    m->pad0 = 0;
+    m->fade = (r_u8)(owner_kind == R_KIND_CREATURE ? st_seam_leaf_fade(owner_slot) : 0);
     m->part = (r_u16)part;
     m->model = (r_u16)owner_model;
     m->ot_base = (int)(sp->ot - (owner_layer == R_LAYER_HANDS ? world_state.ot2_cur : world_state.ot_cur));
@@ -148,9 +155,9 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     m->depth_cue_near = sp->depth_cue_near;
     m->depth_cue_far = sp->depth_cue_far;
     m->n_vertices = (r_u16)nv;
-    m->n_normals = (r_u16)(nb / 8u);
+    m->n_normals = (r_u16)(nbf / 8u);
     m->n_ft3 = h->n_ft3;
-    m->n_ft4 = h->n_ft4;
+    m->n_ft4 = (r_u16)(h->n_ft4 + (fix != NULL ? fix->n_faces : 0));
     m->n_gt3 = h->n_gt3;
     m->n_gt4 = h->n_gt4;
     m->size = size;
@@ -162,10 +169,9 @@ static void model_part(int drawer, unsigned part, unsigned flags) {
     st_render_copy(base + at, sp->vertices, nv * sizeof(MeshVertex));
     at += st_render_align8(nv * sizeof(MeshVertex));
     m->normals = at;
-    st_render_copy(base + at, sp->normals, nb);
-    at += st_render_align8(nb);
+    at += st_render_align8(nbf);
     m->faces = at;
-    st_render_copy(base + at, faces, fb);
+    st_render_fix_copy(fix, h, base + m->normals, (const u8 *)sp->normals, nb, base + at, faces);
 }
 
 void port_hook_mesh_draw_part(unsigned part, unsigned flags) {

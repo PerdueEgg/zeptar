@@ -17,6 +17,8 @@
  * what paces the movies.
  */
 #include <kf/lib/null.h>
+#include <sys/types.h>
+#include <LIBGPU.H>
 #include <LIBCD.H>
 #include <MEMORY.H>
 #include <psyq/cdstream.h>
@@ -93,7 +95,20 @@ void StUnSetRing(void) {
     }
     StClearRing();
     ring = NULL;
-    intro_skip_stream_unset();
+    if (intro_skip_stream_unset()) {
+        /* Both of the movie's 24-bit buffers cleared (strNext's clear): the logo after it shows one of them as 15-bit
+         * ones. And the lower one shown, as play_movie shows it: the logo's picture is loaded beside the upper one,
+         * partly in what its 24-bit display covers */
+        RECT both = { 0, 0, 480, 480 };
+        DISPENV lower;
+
+        DrawSync(0);
+        ClearImage(&both, 0, 0, 0);
+        DrawSync(0);
+        SetDefDispEnv(&lower, 0, 240, 320, 240);
+        lower.isrgb24 = 1;
+        PutDispEnv(&lower);
+    }
 }
 
 /* mode: 24-bit (1) or 16-bit (0) playback, which on the PS1 decides whether the CD's

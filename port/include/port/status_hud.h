@@ -94,7 +94,7 @@ typedef struct {
 typedef struct {
     PortStatusIcon icon;
     float fraction;       /* of the ticks its timer lasts in all (full_frames), left; 0 .. 1 */
-    int seconds;          /* left, rounded up, at the tick rate; -1 no timer */
+    int seconds;          /* left, rounded up (port_status_seconds); -1 no timer */
 } PortStatusRow;
 
 /* layout sizes (logical pixels) */
@@ -106,6 +106,11 @@ typedef struct {
 #define PORT_STATUS_ROW_GAP (3.0f * PORT_STATUS_SCALE)
 #define PORT_STATUS_ROW_W (54.0f * PORT_STATUS_SCALE)   /* icon 16, gap 4, then 4 digits of 8 over the bar, 2 */
 #define PORT_STATUS_PAD 5.0f         /* the timers' box, inside its frame */
+
+/* a timer's game ticks as seconds, rounded up, at a game speed in percent (100: 20 ticks a second) */
+static inline int port_status_seconds(int ticks, int speed) {
+    return (ticks * 5 + speed - 1) / speed;
+}
 
 extern PortStatusHud port_status_hud;     /* the last poll's */
 extern PortStatusLayout port_status_layout; /* the minimap's and the timers' place, stepped a vblank at a time */

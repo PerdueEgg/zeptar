@@ -5,7 +5,7 @@
 // The settings tabs are tables of Rows (menu_rows.h): each row is a settings-file key, changed live through
 // render_set_option and written into settings.ini at once. The Tools tab has the save states, the quick saves,
 // the teleport, the pictures-a-second readout and the renderer's debug view. The Controls tab is
-// menu_controls.cpp's. The Map tab has the automap's settings; the automap itself (port/ui/automap_view.cpp,
+// menu_controls.cpp's. The Interface tab has the automap's settings; the automap itself (port/ui/automap_view.cpp,
 // docs/AUTOMAP.md) is drawn in this menu's ImGui frame, under its windows, and its full map holds the input and the
 // game as the menu does.
 //
@@ -34,10 +34,12 @@
 #include "menu_rows.h"
 #include "pad_glyph_fonts.h"
 #include "player_menu.h"
+#include "setup_preview.h"
 #include "stats_view.h"
 
 #include <port/mod_pages.h>
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/menu.h>
 #include <port/platform.h>
 #include <port/quicksave.h>
@@ -53,7 +55,7 @@ void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 extern unsigned int port_vblank_count;
 #include <port/areas.h>
 #include <port/overlays.h>
-int port_controls_synthetic(void); // (port/include/port/controls.h)
+#include <port/controls.h>
 // port/render/render.h's settings side (render.h itself is C only)
 int render_set_option(const char *key, const char *value);
 int render_get_option(const char *key, char *out, int size);
@@ -107,7 +109,7 @@ struct Shot {
     char tab[32];
     unsigned int vblank;
     ShotKind kind;
-    bool end; // --ui-shot TAB:end@VBLANK: the tab scrolled to its end (the Map tab's cheats)
+    bool end; // --ui-shot TAB:end@VBLANK: the tab scrolled to its end (the Interface tab's cheats)
     char row[24]; // --ui-shot TAB:ROW@VBLANK: the focus on that row (a number; on the Guide a topic's id), or ""
 };
 const int MAX_SHOTS = 16;
@@ -178,7 +180,7 @@ int tab_index(const char *id) {
 // --ui-open's and --ui-shot's names: a player menu section ("display"), else a developers' menu tab ("tools", or
 // "dev-display" for the developers' tab of a name the player menu also has)
 int dev_tab_of(const char *id) {
-    return tab_index(std::strncmp(id, "dev-", 4) == 0 ? id + 4 : id);
+    return tab_index(player_menu::section_now(std::strncmp(id, "dev-", 4) == 0 ? id + 4 : id));
 }
 
 bool is_player_section(const char *id) {
@@ -940,7 +942,7 @@ void draw_menu(int w, int h) {
     if (status[0] != 0 && now_s() < status_until) {
         ImGui::TextColored(std::strncmp(status, "Saved", 5) == 0 ? colour_good : colour_bad, "%s", status);
     } else {
-        ImGui::TextColored(colour_dim, "F1 / Esc / Start: close    L1 / R1, Ctrl+Tab: tabs");
+        ImGui::TextColored(colour_dim, "F1 / Esc / Start: close    LB / RB, Ctrl+Tab: tabs");
     }
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     ImGui::End();
@@ -1056,6 +1058,10 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
     if (next == nullptr) {
         return 0;
     }
+    if (std::strcmp(arg, "--setup-preview-test") == 0 && player_menu::preview_test(next)) {
+        ++*i;
+        return 1;
+    }
     if (stats_view_parse_option(argc, argv, i)) {
         return 1; // (--stats-shot: port/ui/stats_view.cpp)
     }
@@ -1154,10 +1160,10 @@ extern "C" int menu_parse_option(int argc, char **argv, int *i) {
 extern "C" const char *menu_usage(void) {
     return "the menus (docs/F1_MENU.md): F1 the player menu, Shift+F1 the developers' menu\n"
            "  --ui-open TAB     open a menu at the start on TAB: a player menu section (display, graphics,\n"
-           "                    framerate, audio, controls, bindings, gameplay, map, guide, mods, updates, report,\n"
-           "                    cheats), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
+           "                    audio, controls, bindings, gameplay, interface, general, guide, mods, report, cheats,\n"
+           "                    quit; the older framerate, map, updates and menu open where their rows are now), or a developers' menu tab (tools, or dev-TAB for one the player menu also\n"
            "                    has: dev-display), or the first-start setup (setup, or setup-PAGE: welcome,\n"
-           "                    controls, display, ready)\n"
+           "                    lighting, controls, display, ready)\n"
            "  --ui-shot TAB@VBLANK[,...]  open a menu on TAB at that vblank and write the window's picture, the menu\n"
            "                    over the game, as DIR/ui_TAB_VBLANK.png a few pictures later (headless too;\n"
            "                    TAB:end@VBLANK: the page scrolled to its end, DIR/ui_TAB_end_VBLANK.png;\n"
@@ -1169,6 +1175,7 @@ extern "C" const char *menu_usage(void) {
            "  --ui-shot-dir DIR where --ui-shot writes (default .)\n"
            "  --menu-pause-headless  a menu that holds the game holds it headless too, as with a window (the save\n"
            "                    screens' test); --kbm-events' clock goes on through the pause\n"
+           "  --setup-preview-test loading|fail  the setup's lighting preview never comes, or cannot be made (tests)\n"
            "  --ui-set VBLANK:KEY=VALUE[,...]  change a setting at that vblank as the menu does (tests);\n"
            "                    controls.KEY: a [controls] key as the F1 menu changes it\n"
            "  --automap-shot full@VBLANK|mini@VBLANK|tower@VBLANK[,...]  with --automap: open the full map (or wait\n"
@@ -1306,12 +1313,15 @@ extern "C" int menu_event(const void *sdl_event) {
             return 1;
         }
     }
+    // (the Full Screen key, where it types nothing a menu could want: the function keys; and Alt+Enter)
     bool fullscreen_key = (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) &&
-                          (e->key.scancode == SDL_SCANCODE_F11 ||
+                          ((((e->key.scancode >= SDL_SCANCODE_F1 && e->key.scancode <= SDL_SCANCODE_F12) ||
+                             (e->key.scancode >= SDL_SCANCODE_F13 && e->key.scancode <= SDL_SCANCODE_F24)) &&
+                            port_controls_key_is(e->key.scancode, PORT_ACT_FULLSCREEN)) ||
                            (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)));
     if (player_menu::is_open()) {
         if (fullscreen_key) {
-            return 0; // (F11 / Alt+Enter still switch fullscreen: platform_sdl.c's)
+            return 0; // (full screen still switches: port/platform/controls.c, platform_sdl.c)
         }
         bool taken = player_menu::event(*e);
         sync_input(); // (Back may have closed it)
@@ -1335,7 +1345,7 @@ extern "C" int menu_event(const void *sdl_event) {
         return taken ? 1 : 0;
     }
     if (fullscreen_key) {
-        return 0; // (F11 / Alt+Enter still switch fullscreen: platform_sdl.c's)
+        return 0; // (full screen still switches: port/platform/controls.c, platform_sdl.c)
     }
     ImGui_ImplSDL3_ProcessEvent(e);
     return is_input_event(e->type) ? 1 : 0;
@@ -1511,10 +1521,13 @@ extern "C" void menu_draw(unsigned int fbo, int w, int h) {
         automap_view_draw((float)w, (float)h); // (under the menu's windows)
     }
     if (status) {
-        status_view_draw((float)w, (float)h);
+        if (!port_cinematic_flying()) {
+            status_view_draw((float)w, (float)h);
+        }
     }
     if (stats) {
-        stats_view_draw(w, h, scale); // (under the menu's windows)
+        if (!port_cinematic_flying())
+            stats_view_draw(w, h, scale); // (under the menu's windows)
     }
     if (is_open) {
         draw_menu(w, h);

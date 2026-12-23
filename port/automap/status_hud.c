@@ -55,7 +55,6 @@ int port_status_display_on(void) {
 /* ---- the rows ------------------------------------------------------------------------------------------------ */
 static void rows_step(const PortStatusHud *h, int on) {
     int i, n = 0;
-    int tick_vblanks = render_settings.tick_rate > 0 ? 60 / render_settings.tick_rate : PORT_TICK_VBLANKS_RETAIL;
     int active = on && h->ready && h->hud && h->count > 0;
 
     for (i = 0; i < h->count && active; i++) {
@@ -69,7 +68,7 @@ static void rows_step(const PortStatusHud *h, int on) {
         }
         /* of the whole time, from game memory (not what this view saw: a load or an area change keeps the bar) */
         r->fraction = ic->full_frames > 0 ? fminf(1.0f, (float)ic->frames / (float)ic->full_frames) : 0.0f;
-        r->seconds = (ic->frames * tick_vblanks + 59) / 60;
+        r->seconds = port_status_seconds(ic->frames, render_settings.game_speed);
     }
     if (active) {
         port_status_row_count = n;

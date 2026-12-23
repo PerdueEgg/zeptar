@@ -55,6 +55,8 @@ void vram_store_fill(int x, int y, int w, int h, unsigned int rgb24, unsigned ch
  * rasteriser, a save state load) */
 void vram_store_touch(int x, int y, int w, int h);
 void vram_store_touch_all(void);
+/* (port/platform/seam.c) the map kept (0) while another game's VRAM is in the store, and put back (1) */
+void vram_store_dirty_keep(int back);
 /* the changed areas since the last call, as up to `max` rectangles (whole tile runs, merged; when
  * there are more, the rest is merged into the last); clears the map. Returns the count. */
 int vram_store_take_dirty(VramRect *out, int max);

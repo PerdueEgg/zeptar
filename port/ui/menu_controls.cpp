@@ -56,7 +56,7 @@ void mouse_settings() {
         save();
     }
     ImGui::TextColored(colour_dim, "Mouse lead: the picture turns with the mouse at once, before the game's next tick.");
-    ImGui::TextColored(colour_dim, "F8 lets the mouse go; a click takes it back.");
+    ImGui::TextColored(colour_dim, "%s lets the mouse go; a click takes it back.", port_controls_first_key(PORT_ACT_RELEASE_MOUSE));
     bool menus = port_controls_menu_mouse() != 0;
     if (ImGui::Checkbox("Mouse in menus", &menus)) {
         port_controls_set_menu_mouse(menus);
@@ -66,11 +66,11 @@ void mouse_settings() {
     ImGui::TextColored(colour_dim, "entry under it, the wheel scrolls, right-click goes back. Off: clicks confirm, back.");
 }
 
-// the other actions `name` is also bound to (in any of their slots, the settings file's too), comma-separated
+// the other actions `name` would also do at the same press (port_actions_clash), comma-separated
 std::string also_bound(int action, const char *name) {
     std::string out;
     for (int b = 0; b < port_controls_action_count(); b++) {
-        if (b == action) {
+        if (!port_actions_clash(action, b)) {
             continue;
         }
         for (int s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
@@ -139,7 +139,7 @@ void bindings() {
         ImGui::TextColored(colour_warn, "Highlighted keys are bound to more than one action: each press does both.");
     }
     ImGui::TextColored(colour_dim, "Click a binding, then press the key, mouse button or controller button within 5 s (Escape or F1 cancels, Delete empties it). Right-click clears.");
-    ImGui::TextColored(colour_dim, "A controller button bound here (the Map's, say) is no longer the game's own.");
+    ImGui::TextColored(colour_dim, "A key can have one action in play and another in menus.");
     ImGui::TextUnformatted("Defaults:");
     for (int s = 0; s < PORT_SCHEME_COUNT; s++) {
         ImGui::SameLine();
@@ -155,12 +155,10 @@ void bindings() {
     }
     ImGui::TextColored(colour_dim, "Picked last: %s.", port_scheme_title(port_controls_scheme()));
     ImGui::Spacing();
-    ImGui::TextColored(colour_dim, "A controller's buttons are the PS1 pad's; out of play the left stick is the d-pad.");
+    ImGui::TextColored(colour_dim, "Out of play a controller's left stick is the d-pad.");
     ImGui::TextColored(colour_dim, "Fast forward runs the game at 5x speed while it is held.");
-    ImGui::TextColored(colour_dim, "In menus: the walk and step keys and the arrows are the d-pad, %s or a click confirms, %s or %s goes back, %s is TRIANGLE.",
-        port_controls_first_key(PORT_ACT_INTERACT), port_controls_first_key(PORT_ACT_MENU),
-        port_controls_first_key(PORT_ACT_CANCEL), port_controls_first_key(PORT_ACT_RIGHT_HAND));
-    ImGui::TextColored(colour_dim, "On two-page screens (TRIANGLE in the main menu, a creature's entry) the step keys flip the pages.");
+    ImGui::TextColored(colour_dim, "In menus Enter or a click always confirms, Escape or a right-click always goes back.");
+    ImGui::TextColored(colour_dim, "On two-page screens (the area list, a creature's entry) left and right flip the pages.");
 }
 
 } // namespace

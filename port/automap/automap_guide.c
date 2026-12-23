@@ -5,7 +5,7 @@
  * is played through.
  *
  * The owner writes these himself, as he finds them out: nothing here comes from a walkthrough. To add one:
- *   1. turn on the ids and hints cheats (the F1 menu's Map tab, or --automap-cheat ids,hints);
+ *   1. turn on the ids and hints cheats (the Shift+F1 menu's Interface tab, or --automap-cheat ids,hints);
  *   2. open the full map and point at the door, item or creature: its label ends "(object #N in area A)" (or
  *      "item #N", "creature #N");
  *   3. add a line below: { A, AMAP_OBJECT, N, "What to do here" } (AMAP_ITEM, AMAP_CREATURE), and build.

@@ -23,7 +23,7 @@ picture in both renderers.
 | mouse | click, scroll; the cursor is shown while the menu is open |
 | arrows / d-pad, Enter / A, Escape / B | move, change, back (Dear ImGui's navigation) |
 | Ctrl+Tab / Ctrl+Shift+Tab, L1 / R1 | next / previous tab |
-| F11, Alt+Enter | fullscreen, as always |
+| F11 (the Full Screen key), Alt+Enter | fullscreen, as always |
 
 While the menu is open the game sees no input (`menu_pad_filter`: no buttons; a button still held when it closes is
 the game's again only once let go), fast forward does nothing, and the F2..F10 keys are the menu's (its Tools tab has
@@ -32,7 +32,7 @@ cannot apply now is greyed with the reason in its help.
 
 ### Pausing
 
-By default the game **holds still while the menu is open** (`menu_pause = 1`, Gameplay > Interface > Pause While Open).
+By default the game **holds still while the menu is open** (`menu_pause = 1`, General > Menu > Pause While Open).
 KF4's menu has the same switch, off by default there; here it is on, because the game is hard and the menu takes its
 input away (a creature would hit a player who cannot move). The pause is outside the game: `platform_vblank` (on the
 host's stack, at the end of a vblank) loops presenting pictures with the menu until it closes, then starts the
@@ -50,58 +50,64 @@ live; none needs a restart.
 | Tab | Row | Key | Values | Live |
 | --- | --- | --- | --- | --- |
 | Display | Renderer | `renderer` | native, oracle | yes: the next picture; switching to the oracle shows one black picture (it had not drawn the frame on screen) |
-| | Graphics API | `gpu` | gl, vulkan | yes: the window opens again on the other API before the next picture ([VULKAN.md](VULKAN.md)) |
-| | PS1 Look | `ps1_look` | 0, 1 | yes (native; the picture only: the Frame Rate rows stay usable, [M2_HIGHFPS.md](M2_HIGHFPS.md) section 10) |
+| | Graphics API | `gpu` | gl, vulkan | yes: the window opens again on the other API before the next picture ([VULKAN.md](VULKAN.md)). Greyed out in a build without Vulkan |
+| | PS1 Look | `ps1_look` | 0, 1 | yes (native; the picture only: the rows under Frame Rate stay usable, [M2_HIGHFPS.md](M2_HIGHFPS.md) section 10) |
 | | Fullscreen | `fullscreen` | 0, 1 | yes (window) |
 | | Window Size | `window` | maximized, 960x720 .. 3840x2160 | yes: the window is maximized or resized (and shown as a window) |
 | | Aspect Ratio | `aspect` | auto, 4:3, 16:10, 16:9, 21:9, 32:9 | yes (native, modern) |
 | | Internal Resolution | `scale` | the window's, 1x..9x 240 lines | yes (native, modern) |
-| | CRT Filter | `crt` | off, subtle, strong, custom ([M2_FEATURES.md](M2_FEATURES.md) section 12) | yes (native, the PS1 look too) |
-| | Scanlines, Phosphor Mask, Curvature, Glow | `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | 0..100 | yes (native, CRT Filter Custom) |
-| | Mask Type | `crt_mask_kind` | aperture, slot, shadow | yes (native, CRT Filter Custom) |
-| Graphics | MSAA | `msaa` | off, 2x, 4x, 8x | yes (native, modern) |
-| | Supersampling | `supersample` | off, 2x, 3x, 4x | yes (native, modern) |
-| | 3D Textures | `filter` | nearest, bilinear, 3point | yes (native, modern) |
-| | 2D Graphics | `filter_2d` | nearest, bilinear | yes (native, modern) |
-| | Movies | `filter_picture` | nearest, bilinear, sharp | yes (native, modern) |
-| | Draw Distance | `draw_distance` | 1x .. 16x (the fog moves out with it) | yes (native, modern) |
-| | Field of View | `fov` (new) | 40 .. 110 degrees, measured at 4:3; 56 is the PS1's | yes: while dragging (native, modern) |
-| | Status Timers (HUD) | `status_display` (new) | 0, 1 | yes (native, modern; display only; [AUTOMAP.md](AUTOMAP.md) "The minimap and the status icons") |
-| | Inscription Dimming (PS1 Quirks) | `message_dim` | 0, 1 | yes (native, modern; [M2_2D.md](M2_2D.md) section 4a) |
-| Frame Rate | Interpolate | `interpolate` | 0, 1 | yes (native; also in the PS1 look) |
+| | Interpolate | `interpolate` | 0, 1 | yes (native; also in the PS1 look) |
 | | V-Sync | `vsync` | 0, 1 | yes (window) |
 | | Frame Cap | `frame_cap` | none, 20 .. 360 | yes (native, interpolating) |
 | | Extrapolate Camera | `extrapolate_camera` | 0, 1 | yes (native, interpolating) |
 | | Smooth Texture Animation | `smooth_texture_anim` (new) | 0, 1 | yes (native, interpolating; display only; [M2_HIGHFPS.md](M2_HIGHFPS.md) section 9) |
 | | FPS Counter | `show_fps` (new) | 0, 1 | yes: top right, also with the menu closed |
+| | CRT Filter | `crt` | off, subtle, strong, custom ([M2_FEATURES.md](M2_FEATURES.md) section 12) | yes (native, the PS1 look too) |
+| | Scanlines, Phosphor Mask, Curvature, Glow | `crt_scanlines`, `crt_mask`, `crt_curvature`, `crt_glow` | 0..100 | yes (native, CRT Filter Custom) |
+| | Mask Type | `crt_mask_kind` | aperture, slot, shadow | yes (native, CRT Filter Custom) |
+| Graphics | MSAA | `msaa` | off, 2x, 4x, 8x | yes (native, modern) |
+| | Supersampling | `supersample` | off, 2x, 3x, 4x | yes (native, modern) |
+| | 3D Textures | `filter` | nearest, bilinear, 3point, sharp, bicubic | yes (native, modern) |
+| | 2D Graphics | `filter_2d` | nearest, bilinear | yes (native, modern) |
+| | Movies | `filter_picture` | nearest, bilinear, sharp | yes (native, modern) |
+| | Draw Distance | `draw_distance` | 1x .. 16x (the fog moves out with it) | yes (native, modern) |
+| | Reduce Pop-In | `draw_to_fog` (new) | 0, 1 | yes (native, modern; the world drawn until the fog hides it: [M2_2D.md](M2_2D.md) section 4) |
+| | Field of View | `fov` (new) | 40 .. 110 degrees, measured at 4:3; 56 is the PS1's | yes: while dragging (native, modern) |
+| | Inscription Dimming (PS1 Quirks) | `message_dim` | 0, 1 | yes (native, modern; [M2_2D.md](M2_2D.md) section 4a) |
 | Audio | Master Volume | `volume` (new) | 0..100 % | yes: heard while dragging (on the device's samples; `--dump-audio` keeps the full level) |
 | | Music | `music_volume` (new) | 0..100 % | yes: heard while dragging (in the mix: [AUDIO.md](AUDIO.md) "Volume") |
 | | Sound Effects | `sfx_volume` (new) | 0..100 % | yes: heard while dragging (in the mix) |
 | | Video and Voices | `video_volume` (new) | 0..100 % | yes: heard while dragging (in the mix) |
 | | Mute Footsteps | `mute_footsteps` (new) | 0, 1 | yes: the player's own steps from the next one on ([AUDIO.md](AUDIO.md) "Mute Footsteps") |
-| Gameplay | Skip Blackout | `skip_area_blackout` (new) | 0, 1 | yes (native, modern; display only; [GAMEPLAY.md](GAMEPLAY.md)) |
-| Gameplay | Auto Unlock | `auto_key` | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md)) |
-| Gameplay | Potions First | `potions_first` | 0, 1 | yes, either renderer, not part of the PS1 look |
-| Gameplay | Two-Handed Note | `two_handed_note` | 0, 1 | yes, either renderer, not part of the PS1 look ([STATS.md](STATS.md)) |
-| Gameplay | Instant Menus | `fast_menu_loads` (new) | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md) "No loading screens in the pause menu") |
-| Gameplay | Shield Size | `shield_size` (new) | 60..100 % | yes: while dragging (native, modern; display only; [M2_FEATURES.md](M2_FEATURES.md)) |
-| Gameplay | Transparent Shield | `shield_ghost` (new) | 0, 1 | yes (native, modern; display only) |
+| Gameplay | Game Speed | `game_speed` | 60..150 %; 100 is the PS1's limit and the default | yes ([GAMEPLAY.md](GAMEPLAY.md)) |
+| | Seamless Doors | `seamless_doors` (new) | 0, 1 | yes (native, modern; [SEAMLESS.md](SEAMLESS.md)) |
+| | Graphics: Geometry Fixes | `geometry_fixes` (new) | 0, 1 | yes (native, modern; the picture, and a stair it evens out; [GEOMETRY_FIXES.md](GEOMETRY_FIXES.md)) |
+| | Skip Blackout | `skip_area_blackout` (new) | 0, 1 | yes (native, modern; display only; [GAMEPLAY.md](GAMEPLAY.md)) |
+| | Auto Unlock | `auto_key` | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md)) |
+| | Shield Size | `shield_size` (new) | 60..100 % | yes: while dragging (native, modern; display only; [M2_FEATURES.md](M2_FEATURES.md)) |
+| | Transparent Shield | `shield_ghost` (new) | 0, 1 | yes (native, modern; display only) |
+| | Gameplay Fixes: Weapon Elements, Focus and Speed Gauges, Magic Attack Display | `fix_weapon_element`, `fix_focus_speed`, `fix_magic_attack_display` | 0, 1 | yes ([STATS.md](STATS.md)) |
+| Interface | Menu Size | `ui_scale` (new) | 50..200 % (the developers' menu: over the display's scaling; the player menu: its rows' and help's text) | yes |
+| | Two-Handed Note | `two_handed_note` | 0, 1 | yes, either renderer, not part of the PS1 look ([STATS.md](STATS.md)) |
+| | Potions First | `potions_first` | 0, 1 | yes, either renderer, not part of the PS1 look |
+| | Instant Menus | `fast_menu_loads` (new) | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md) "No loading screens in the pause menu") |
+| | Status Timers | `status_display` (new) | 0, 1 | yes (native, modern; display only; [AUTOMAP.md](AUTOMAP.md) "The minimap and the status icons") |
+| | Automap, Pause While Open, Full Map Opacity, Fog Reach, Trail, Recent Trail Length, Minimap, Position, Size, Range, Opacity, Area Name (new: the area's name above the minimap) | `automap`, `automap_*` | see [AUTOMAP.md](AUTOMAP.md) | yes |
 | | Extended Stats: Stats Panels | `stats_overlay` (new) | 0, 1 | yes, either renderer ([STATS.md](STATS.md)) |
 | | Compare | `stats_compare` (new) | 0, 1 | yes |
 | | Special | `stats_special` (new) | 0, 1 | yes |
 | | Spoilers | `stats_spoilers` (new) | 0, 1, 2 | yes |
 | | Panel Position | `stats_side` (new) | auto, left, right | yes |
 | | Panel Text Size | `stats_scale` (new) | 50..200 % | yes |
+| Controls | Controller Layout | `controller_layout` | modern, classic | yes: the next vblank; the controller slots of Key Bindings and Stick Controls become the layout's ([CONTROLS.md](CONTROLS.md) sections 1 and 5) |
 | Controls | Stick Controls, Stick Turn Speed, Invert Right Stick X, Invert Right Stick Y (new) | `stick_controls`, `stick_turn_speed`, `stick_invert_x`, `stick_invert_y` | tank, twin; 100..300 %; 0, 1 | yes: the next tick ([CONTROLS.md](CONTROLS.md) section 5) |
 | | Button Prompts (new) | `pad_glyphs` | auto, game, playstation, xbox, switch | yes: the next picture (see "Controller pictures") |
-| Map | Automap, Pause While Open, Full Map Opacity, Fog Reach, Trail, Recent Trail Length, Minimap, Position, Size, Range, Opacity, Area Name (new: the area's name above the minimap) | `automap`, `automap_*` | see [AUTOMAP.md](AUTOMAP.md) | yes |
 | Tools | Save / Load (F2 / F4) | | the save slot's number and its newest quick save's time | the keys' own functions (`port_quick_request_save` / `_load`) |
 | | Teleport: Area, Place, Teleport (F9 / F10) | | every area's arrival points | `port_teleport_select` + `port_teleport_go` |
 | | Copy Position, Paste Position | | where you stand, to and from the clipboard (one line: `area 0 pos 250160 263616 258048 heading 3072  # SHADOW TOWER (load: Shift+F1 > Tools > Paste Position)`) | `port_teleport_exact` |
 | | Performance | | pictures a second, mean and worst frame time, a graph of the last 240 pictures | |
 | | Debug View | `debug` | none, vram | yes (native) |
-| | Pause While Open | `menu_pause` (new) | 0, 1 | yes |
-| | Menu Size | `ui_scale` (new) | 50..200 % (the developers' menu: over the display's scaling; the player menu: its rows' and help's text) | yes |
+| General | Pause While Open | `menu_pause` (new) | 0, 1 | yes |
 
 Load State, Quick Load, Teleport and Paste Position close the menu (the player then sees where they went); the saves leave it open.
 A change is written into the settings file at once (`render_settings_save`): only the keys the menu changed, each on
@@ -131,19 +137,60 @@ at 1440 on a wide picture; a 4:3 picture fits by its width (1440x1080: 2.4), the
 below, the same layout and help column as on a wide one. Only a window under 600 x 360 pixels gets a smaller window. Changes apply and save at once (`menu_apply`, `port_controls_save`); nothing is
 said when a change is saved, only when it could not be (right of the section's name, in the warning colour).
 
-The sections: **Display, Graphics, Frame Rate, Audio, Controls, Key Bindings, Gameplay, Map, Guide, Updates, Report a
-Problem**, and **Cheats** once unlocked (below). They are the
-same settings tables as the developers' menu (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY` (the
-renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab: Display ends with
-Run Setup (the first-start setup, [PRESETS.md](PRESETS.md)); Controls has the mouse settings and notes on the controller and
-the keys in the game's menus (named from the bindings as they are now); Gameplay ends with the Interface rows (Pause While Open, on by default; Menu Size); the Guide is how the
-game works, with the true numbers (`port/ui/guide.h`, "The Guide" below); Updates is the version, a newer release and Update / Skip This Version
-([LAUNCHER.md](LAUNCHER.md), "Updates": `port/include/port/update_notice.h`), and the sidebar's foot says "NEW: V0.2.0"
-under the build while one is known; Mods lists the mods found, each on or off ([MODS.md](MODS.md)); Report a Problem is Create Report and Include Quick Save
-([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line. The section ids for
-`--ui-open` / `--ui-shot` are `display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, mods,
-updates, report`, and `cheats` while it is shown; the older `menu` opens
-Gameplay. `setup` and `setup-PAGE` (welcome, controls, display, ready) open the first-start setup's pages.
+The sections, in the order the other ports have them where they share one: **Display, Graphics, Audio, Controls, Key
+Bindings, Gameplay, Interface, General, Guide, Mods, Report a Problem**, **Cheats** once unlocked (below), and **Quit**. The
+settings are the same tables as the developers' menu's (`port/ui/menu_tables.cpp`), less the rows marked `DEV_ONLY`
+(the renderer, the automap cheats' ids), the rows marked `CHEAT` (in Cheats only) and the Tools tab.
+
+| Section | Headings and rows |
+| --- | --- |
+| Display | Window; Picture; Frame Rate; CRT Filter; Setup (Run Setup, [PRESETS.md](PRESETS.md)) |
+| Controls | the mouse settings, the stick settings, notes on the controller and the keys in the game's menus (named from the bindings as they are now) |
+| Gameplay | World (Game Speed); Quality of Life (Skip Blackout, Auto Unlock); Shield; Gameplay Fixes |
+| Interface | Menus (Menu Size, Two-Handed Note, Potions First, Instant Menus); HUD (Status Timers); Map; Minimap; Extended Stats |
+| General | Save Slot; Updates; Menu (Pause While Open): "General", below |
+| Guide | how the game works, with the true numbers (`port/ui/guide.h`, "The Guide" below) |
+| Mods | the mods found, each on or off, their settings, and the mods folder ([MODS.md](MODS.md)) |
+| Report a Problem | Create Report and Include Quick Save ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)), its title smaller in the sidebar to fit one line |
+| Quit | Quit to Desktop, below |
+
+While a newer release is known the sidebar's foot says "NEW: V0.2.0" under the build.
+
+The section ids for `--ui-open` / `--ui-shot` are `display, graphics, audio, controls, bindings, gameplay, interface,
+general, guide, mods, report, quit`, and `cheats` while it is shown. The sections that were folded into others on 2026-12-19
+keep their ids: `framerate` opens Display at Frame Rate, `map` Interface at Map, `updates` General at Updates and
+`menu` General at Menu (`section_aliases`, `port/ui/player_rows.cpp`). `setup` and `setup-PAGE` (welcome, lighting,
+controls, display, ready) open the first-start setup's pages.
+
+### General
+
+The rows are the player menu's own (`port/ui/general_rows.cpp`); the developers' menu has the slot's keys and Pause
+While Open in its Tools tab.
+
+**Save Slot** (the slots of [SAVE_STATES.md](SAVE_STATES.md)):
+
+- **Save Slot** lists every slot by name, the current one marked, and a New Slot after them; the help and the note
+  under it give the slot's newest save, its place and time. It is a choice for the rows below it, not a switch: the
+  game, the map, F2, F4 and the save points go on with the current slot, and the menu opens on the current slot again.
+- **Quick Save** saves as F2 does, in the chosen slot. It is greyed for another slot that holds saves (that
+  playthrough's ring would lose its oldest), and before a game is started. In New Slot it makes the slot, which becomes
+  the current one.
+- **Quick Load** loads the chosen slot's newest quick save as F4 does, and makes that slot the current one, as the Load
+  screen does. Greyed without a quick save.
+- **Earlier Save** and **Load Earlier Save** do the same for the ring's two older quick saves.
+- **Open Saves Folder** opens `<data>/saves` in the file manager.
+
+A quick save or load closes the menu: the game must run on to its frame hook.
+
+**Updates** ([LAUNCHER.md](LAUNCHER.md), "Updates"): what is known, **Check for Updates**, **Update** and **Skip This
+Version**. The last two are greyed, with the reason in the help, unless a newer release is known. Check for Updates is
+greyed in a developer's build, without the launcher, while it checks and for a minute after.
+
+### Quit
+
+Quit to Desktop ends the game as closing the window does. It takes two presses: the first turns the row into "Press
+Again to Quit" for 5 seconds, and the second counts from 0.4 seconds after it, so neither a double click nor a held key quits.
+Moving to another section or closing the menu takes the question back. Holyland's quits at once.
 
 ### The Guide
 
@@ -163,7 +210,7 @@ A reference page, not settings: what the stats panels show and how the game work
 - **Moving**: Up and Down move through the topics, the page following at once (the pointer too). On a page longer
   than its column, Confirm (or Right) gives the page the keys: its rule turns orange, the prompts say SCROLL / BACK,
   Up and Down scroll it three lines at a time; Back, Left or Confirm gives the keys back. The mouse wheel over the
-  page and the controller's right stick scroll it at any time. Q / E and L1 / R1 change section as anywhere.
+  page and the controller's right stick scroll it at any time. Z / C and LB / RB change section as anywhere.
 - **The words** follow the UI copy rules (short sentences, standard terms, no colon-then-list). The markup each topic
   is written in (summary, subheading, bullet, table row, `{A0}` names, `{K:stats}` keys, `*marks*`) is described in
   `port/ui/guide.h`; `st_guide_test` checks every topic against it.
@@ -176,17 +223,76 @@ hidden until the player clicks the Holyland logo five times"). The same rules he
 the sidebar:
 
 - **Five clicks in a row**, each within 1.5 s of the last (a later click starts the count again), show the
-  **Cheats** section, last in the list. Five more hide it again.
+  **Cheats** section, before Quit. Five more hide it again.
 - **Feedback**: each click lights the name toward white for 250 ms and makes the menu's cursor sound; the fifth
   lights it for 700 ms with the confirm sound.
 - **Kept** in settings.ini (`cheats_shown = 1`), so it stays shown at the next start.
 - **The mouse only**: holyland has no key or button for it, nor does this.
 - **Unlocking turns nothing on**: Cheats holds the rows as they were (all off by default). Hiding it again leaves
   them as they are.
-- **What it holds** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Creatures, Secrets and Hints
-  (the guide's hand-written hints), and the extended stats' Spoilers (its last level names creatures' weaknesses
-  before you meet them). No other section shows them. The developers' menu (Shift+F1) shows them where they always
-  were (Map, Gameplay), with its Tools tab (teleport, save states), which the player menu never had.
+- **What it holds**, in order ([GAMEPLAY.md](GAMEPLAY.md), "Cheats", says what each does in the game):
+  - **Player**: Invincible and Enemies Ignore You, off at every start, never saved.
+  - **Automap** and **Extended Stats** (the shared rows marked `CHEAT`): the automap's Reveal Map, Items, Mechanisms, Creatures,
+    Secrets and Hints (the guide's hand-written hints), and the extended stats' Spoilers (its last level names
+    creatures' weaknesses before you meet them). No other section shows them. The developers' menu (Shift+F1) shows
+    them in its Interface tab.
+  - **Teleport**: Area (every area with an overlay, by its name on the disc, with its number where several share one),
+    Place (its arrival points: from which area, the start, or by an exit) and Teleport, which closes the menu and goes
+    there: the Tools tab's and F10's teleport (`port/include/port/quicksave.h`), with a list of its own. Dimmed until a
+    game has been started or loaded.
+  - **Give**: All Equipment, All Items, Max Stats, Repair Equipment, Restore HP and MP, Give Everything. They are
+    applied when play resumes; the help column says so, then what was done.
+
+  Then the Cinematic Camera, below.
+
+#### Cinematic Camera
+
+KF4 Holyland's cheat (its `port/platform/cinematic.c`, `game/cinematic.c`): a free camera that flies through walls,
+with the HUD and the hands hidden. Four rows of the player menu's own (`port/ui/player_rows.cpp`), off at each start
+and never saved, the settings neither:
+
+| Row | Range | Default |
+| --- | --- | --- |
+| Cinematic Camera | Off, On | Off |
+| Flight Speed | 100 to 6000 units a second (a map cell is 4096) | 2000 |
+| Move Smoothing | 0.05 s to 2.00 s | 0.35 s |
+| Look Smoothing | 0.05 s to 2.00 s | 0.25 s |
+
+The last three are dimmed while the cheat is off. The keys are bindings ([CONTROLS.md](CONTROLS.md)), in a group at
+the end of Key Bindings that is listed only while the cheat is on: V starts and ends the flight (a controller's mute
+or share button), the walking keys move where the camera looks, the mouse or the right stick looks, X and Left Ctrl
+(RB and LB; Y and X in the Classic layout) rise and sink, Left Shift (A) is four times as fast.
+The controller's sticks are the camera's in flight, in both stick layouts, with the player's inverted axes; a stick still
+pushed as the flight ends walks the player only once it is let go and pushed again (test `cinematic_sticks`).
+
+**The player stays.** Holyland moves its player along and lets them land where the flight ends. Shadow Tower ties
+floors, falls, warps, scripts and the creatures' spawn zones to where the player stands, so here the player never
+moves: the game's viewer holds the camera only while the picture is drawn (`game/st_cinematic.c`), and everything the
+drawing changed goes back at the next vertical blank. The flight's end is a cut back to the player's own eyes.
+A save, quick save or save state made in flight holds the player where they stand. The creatures still act towards
+the player, who takes no damage meanwhile (`harm_off_begin`, `harm_off_end`). The guard ends with the flight: a
+creature beside the player can hit them the moment it is over.
+
+**What ends a flight**: the key, the cheat turned off, an area change or teleport, a loaded save or state, a lift or
+door scene, a shop or dialogue, a fall, a death. The menus and the pause do not; the camera waits where it is. With
+the player out of NORMAL play a flight does not start.
+
+**What is drawn**: every room of the area the player is in, at any distance from them, by the fog around the camera.
+A wall has only its room side, so from outside a room the near walls are open; outside the map it is black. Not drawn:
+
+- other areas (not in memory);
+- creatures of other spawn zones than the player's (the game keeps them asleep and unloaded), so far rooms may be empty;
+- past the retail limits, 12 creatures and 96 objects at once.
+
+The light is the player's place's (the game keeps one for the whole picture). Sounds are heard from the camera.
+Models the flight makes the game load stay loaded, so a creature seen from the air may have faded in already.
+Motion is smooth at any frame rate: the camera is stepped once a tick and drawn along a curve through the ticks'
+places and speeds ([M2_HIGHFPS.md](M2_HIGHFPS.md)), at most one tick behind the keys. The oracle renderer still
+shows the HUD and the hands.
+
+Tests: `st_cinematic_test` (the easing and the in-between pictures), `cinematic_keys`, `cinematic_wall`,
+`cinematic_quick_save`, and in the comparison build `cinematic_state` (`cmake/cinematic_check.cmake`: each says what
+it checks).
 
 The help column shows the focused row's label, its whole help from the shared tables (what the developers' menu
 shows; a row of the player menu's own has its own), and a note: why the row is dimmed now, that it takes effect at the
@@ -200,7 +306,7 @@ already fills the picture; the game font's title, sections, headings and keys ke
 Every key picture (the key bar, the hint, the binding slots) sits on its line's top (`vertical-align: top` on `kc`),
 and the words beside it are on a 14dp line, so they are centred on the key's face above its base. (With the default
 baseline alignment a key with a letter on it sat on its letter's baseline and an arrow key, which has no text, on its
-bottom edge, so Q, E, Enter and Esc sat a few pixels below the arrows.)
+bottom edge, so Z, C, Enter and Esc sat a few pixels below the arrows.)
 
 ### Controller pictures
 
@@ -234,11 +340,21 @@ nintendo`, `[automap] prompts: xbox`).
 | --- | --- |
 | Up / Down, W / S, d-pad, left stick | the row before / after (headings and notes are skipped, as are dimmed rows); held: again after 350 ms, then every 85 ms |
 | Left / Right, A / D | a choice's previous / next, On / Off, a number's step, a binding's slot |
-| Enter, keypad Enter, Space, F / A (cross) | a choice: opens its list; On / Off: turns it over; an action: does it; a binding: waits for its key |
-| Delete / X (square), a right click on a slot | empties a binding's slot |
-| Q / E, Page Up / Down, Tab / Shift+Tab, L1 / R1 | the previous / next section |
-| Escape, Backspace / B (circle), a right click | closes the open list, else the menu; Start closes it |
+| Enter, keypad Enter, Space, E / A | a choice: opens its list; On / Off: turns it over; an action: does it; a binding: waits for its key |
+| Delete / X, a right click on a slot | empties a binding's slot |
+| Z / C, Page Up / Down / LB / RB | the previous / next section |
+| Escape, Backspace, Tab / B, a right click | closes the open list, else the menu; Start closes it |
 | the mouse | moving it onto a row moves the focus there (a pointer at rest does not, whatever scrolls under it), a click confirms (on a row's arrow: steps), the wheel scrolls; on a number's bar, see below |
+
+W A S D, E, Z / C and Back's keys are the Menus group of Key Bindings, so they follow what the player binds there
+(`key_input`); Enter, Escape, the arrows, Delete, Page Up / Down and the controller's D-pad, A, B and Start are fixed.
+
+### What the mouse is over
+
+Everything that can be clicked lights a little while the pointer is on it, as holyland's menu does (`:hover` in
+`port/ui/res/menu.rcss`): a section's text (the open one keeps its lit lens), a row's arrows, a slider's bar and knob, a key
+binding's slots, a list's choices, a scrollbar's thumb, and the save screens' slots, prompts and dialog buttons. The rows, the Guide's topics and the setup's cards take the focus
+when pointed at, which lights them. The key bar of the F1 menu only names keys and cannot be clicked, so it has none. Test: `player_menu_hover` (the picture with the pointer on a section differs, and only there).
 
 ### The mouse on a slider
 
@@ -246,7 +362,7 @@ Every number row's bar takes the mouse (`MenuModel::press_number`, `drag_number`
 `PlayerRows::drag`, `drag_end`): a press on the bar gives the row the focus and sets the value under the pointer (one
 cursor sound when it changed); while the button is held the value follows the pointer's x wherever it goes, off the
 bar and over other rows (the focus stays, the bar's ends hold beyond them); the release, anywhere, keeps it. A live
-row (the volumes, and every slider the picture shows, `PREVIEW`: the CRT filter's, Sharpness, Field of View, Ambient
+row (the volumes, Game Speed, and every slider the picture shows, `PREVIEW`: the CRT filter's, Sharpness, Field of View, Ambient
 Occlusion, Deeper Shadows, Vignette, Film Grain, Shield Size, Recent Trail Length and the minimap's Size, Range and
 Opacity; st_menu_rows_test holds every `PREVIEW` slider to it) applies at each move without saving (`render_set_option`);
 every row is applied and saved once, on the release (`menu_apply`), and a drag that ends where it started saves
@@ -262,6 +378,7 @@ The mouse's steps (`number_at`): whole units on a range of 100 or less, else hun
 | Sharpness | 0..100 | 1 | 1 |
 | Field of View | 40..110 degrees | 1 degree (coarser than 1% of 70 by nature) | 1 |
 | Shield Size | 60..100% | 1 | 5 |
+| Game Speed | 60..150% | 1 | between its presets 60, 75, 100, 125, 150 (a row's `stops`) |
 | Map: Full Map Opacity, Opacity (minimap) | 40..100, 20..100% | 1 | 5 |
 | Map: Size (minimap) | 10..45% | 1 | 1 |
 | Map: Fog Reach, Range (minimap) | 1..6, 1..8 blocks | 1 block | 1 |
@@ -282,7 +399,7 @@ once a controller was used, its buttons.
 
 A row marked `PREVIEW` in the shared tables (`menu_rows.h`) is a setting the picture behind the menu shows: every
 Display row, the Graphics rows but Inscription Dimming, the FPS Counter, Shield Size and Transparent Shield, and the
-Map's Automap, Trail, Recent Trail Length and Minimap rows. When an input changes one of them (a key, a button, a
+Interface section's Automap, Trail, Recent Trail Length and Minimap rows. When an input changes one of them (a key, a button, a
 click on its arrow or list, a press or drag on its bar), the menu and the shade behind it fade out (150 ms, to
 `preview_opacity`, 0), so the change can be seen, all but the row being changed: its whole row, label and value,
 stays, its glow giving way to the spot (`#spot`, `place_spot`): a backing as dark as the window was and the glow's
@@ -305,15 +422,16 @@ section's `PREVIEW` values and the focus before and after each input; the log sa
 Each action has four slots: two keys or mouse buttons, then two controller buttons (the settings file's
 `PORT_CONTROLS_MAX_BINDS` slots, in that order). Left / Right choose the slot; Enter (or a click) waits 5 seconds
 for the press, the slot counting down (`port_controls_listen_kind`): a key slot takes a key, a mouse button or the
-wheel, a controller slot a controller button, and a press of the other kind does nothing (a controller's B / Circle
+wheel, a controller slot a controller button or trigger, and a press of the other kind does nothing (a controller's B
 gives up a key slot's wait). F1 or Escape gives up, Delete empties the slot, and the wait ends by itself after
 5 s (`PORT_CONTROLS_LISTEN_MS`; in `--kbm-events` runs 300 vblanks). Delete (Square) on a slot empties it. Above the
 actions, under Defaults, the three control schemes ([CONTROLS.md](CONTROLS.md) section 1): Keyboard and Mouse Defaults
 and Keyboard Only Defaults put that scheme's keys back (the key slots; mouse look on, or off for Keyboard Only),
-Controller Defaults the controller's buttons (the controller slots); the other slots are kept, and a note names the
-scheme picked last. A key that another action also has is drawn red, and its row's
-note says which. A controller button bound here keeps its own PS1 button too (`platform_sdl.c`'s pad map), except for
-an action of the port's own (the map, the stats, letting the mouse go), as in the developers' menu; the game's own
+Controller Defaults the selected Controller Layout's buttons (the controller slots); the other slots are kept, and a note names the
+scheme picked last. The actions are the game's features by name, in groups: Movement, Hands,
+Items, View, System, Menus and, with its cheat on, Cinematic Camera. A key may have one action in play and another in
+menus; one whose two actions work at the same time is drawn red, and its row's note says which (`port_actions_clash`). The
+port's fixed ways out (Enter, Escape, the mouse's two buttons in menus) are named above the groups. The game's own
 BUTTON option is taken over: it opens Key Bindings here, on the first action's first controller slot ([CONTROLS.md](CONTROLS.md),
 "The game's BUTTON page").
 
@@ -411,6 +529,8 @@ controls, so a key let go in a menu is not left held for the game.
 | `port/ui/menu_rows.h` | `Row`, `Choice`, `Tab`, `menu_draw_rows`, `menu_apply`, `settings_tabs`: how a tab is described |
 | `port/ui/player_menu.h`, `.cpp` | The player menu: RmlUi's set-up, the page written as RML from the rows, keys, pad and mouse |
 | `port/ui/player_rows.h`, `.cpp` | Its sections and rows over the shared tables, the controls, the key bindings and the Guide's topics; its one-sentence help |
+| `port/ui/general_rows.h`, `.cpp`, `own_row.h` | The General and Quit sections' rows: the save slot, the updates, Quit to Desktop |
+| `port/ui/save_text.h`, `.cpp` | A save's place and time in words, for General and the save screens |
 | `port/ui/guide.h`, `.cpp` | The Guide's topics in their markup, and their page as RML (the player menu) or blocks (the developers' tab) |
 | `port/ui/key_caps.h`, `.cpp` | How a key, mouse button or controller button is drawn: which picture, its label, its width |
 | `port/ui/pad_glyphs.h`, `.cpp` | The controller's looks: the setting, Auto's choice by controller type, each Kenney family's code points |
@@ -456,7 +576,7 @@ shows the cursor while open (hiding it again on close if it was hidden).
 
 | Option | Does |
 | --- | --- |
-| `--ui-open TAB` | a menu open at the start on TAB: a player menu section (display, graphics, framerate, audio, controls, bindings, gameplay, map, guide; menu opens gameplay), else a developers' menu tab (`tools`, or `dev-TAB` for one both have: `dev-display`) |
+| `--ui-open TAB` | a menu open at the start on TAB: a player menu section, or an older id ("The sections" in section 2a), else a developers' menu tab (`tools`, or `dev-TAB` for one both have: `dev-display`) |
 | `--ui-shot TAB@VBLANK[,...]` | (`hint@VBLANK`: the player menu's hint shown, its picture once it has faded in) the menu opened on TAB at that vblank; the window's picture (the menu over the game, at the window's resolution) written 4 pictures later as `DIR/ui_TAB_VBLANK.png`; closed after the last. `TAB:end@VBLANK`: the tab scrolled to its end (`DIR/ui_TAB_end_VBLANK.png`); `TAB:ROW@VBLANK`: the focus on that row, a number or on the Guide a topic's id (`guide:weight`, `DIR/ui_guide_weight_VBLANK.png`; `guide:weight:end`: that topic's page at its end) |
 | `--ui-shot-dir DIR` | where (default `.`) |
 | `--automap-shot full@VBLANK\|mini@VBLANK[,...]` | the automap's full map or minimap, written as `DIR/amap_KIND_VBLANK.png` ([AUTOMAP.md](AUTOMAP.md)) |
@@ -488,8 +608,13 @@ the bar and over other rows, let go away from it at 31%; Music's bar clicked at 
 exactly one save for each slider, the file holding both values, the focus on Sound Effects through the drag),
 `vulkan_gpu_switch` (the player menu open across API switches),
 `menu_shot_native` (two tabs over play at 1280x720, native), `menu_shot_oracle` (800x600, the oracle),
+`player_menu_hover` (`cmake/player_menu_hover.cmake`), `player_menu_quit` (`tools/kbm/player_menu_quit.txt`: one press
+asks, a quick second one and a key's auto-repeat do nothing, a later one quits), `menu_save_slots`
+(`cmake/menu_save_slots.cmake`: General's quick save and load in the current slot, another slot and a new one; the
+other slots' files unchanged, another playthrough's slot refused),
 `player_menu_cheats` (`tools/kbm/player_menu_cheats.txt`: no cheat row in any section, five clicks on the name, then
-every cheat row in Cheats), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
+every cheat row in Cheats), `player_menu_cheats_use` (`tools/kbm/player_menu_cheats_use.txt`: Invincible turned on, a
+teleport to another area, All Equipment given once the menu closes), `setup_presets` (the first-start setup, [PRESETS.md](PRESETS.md) "Tests"),
 `menu_settings` (`cmake/menu_settings.cmake`: a copy of `tools/state_tests/menu_settings.ini`, which has general keys
 after its `[controls]` section as earlier builds wrote them, read as it is (`--print-settings 1`), then `--ui-set` over it
 (each family of general keys, then `controls.forward` and `controls.mouse_sensitivity` as the Controls tab sets them):

@@ -8,6 +8,8 @@
 //   The Welcome     a card sets its preset and goes on; Current Settings (offered when there was a settings file)
 //                   goes on with nothing changed; Skip (the first start) changes nothing and closes; Cancel (run
 //                   again from F1) puts back what the setup changed and closes
+//   Lighting        the lighting rows in a narrow panel beside the game's view (its own, or the preview:
+//                   setup_preview.h), and Compare; passed over while the PS1 look (Classic) has no use for them
 //   Other pages     the rows move as the player menu's; Next, Q / E, L1 / R1, Start go on and back; Back (Esc,
 //                   Circle) goes back a page
 //   Ready           Finish
@@ -42,6 +44,7 @@ enum class SetupOwn {
     card_keep, // the settings as they are, then the next page (only offered when there were some)
     skip,      // the first start: nothing changed, done
     cancel,    // run again: everything put back, done
+    compare,   // Lighting: the view with the page's settings off, for as long as it is on
     device,    // Controls: what the player plays with: the control scheme (its default keys or buttons, which rows show)
     pad_note,  // Controls, with a controller: what the controller does
     keys_note, // Controls, keyboard only: the keys that turn, look and examine
@@ -51,6 +54,9 @@ enum class SetupOwn {
 
 // the Controls page's choice (port/include/port/control_schemes.h): keyboard and mouse, keyboard only, controller
 enum class SetupDevice { any, keyboard, keys_only, pad };
+
+// what the Lighting page has behind it (player_menu.cpp tells it)
+enum class SetupView { none, loading, shown };
 
 struct SetupRowRef {
     const char *section_id; // a player menu row: its section and label
@@ -91,10 +97,20 @@ public:
     int pages_reached() const {
         return reached_;
     }
+    // the sidebar may go there: reached already, and of use with the settings as they are
+    bool page_open(int page) const;
+    bool on_lighting() const;
+    // the Lighting page's view, and Compare: the view is to be drawn with the page's settings off
+    void set_view(SetupView view) {
+        view_ = view;
+    }
+    bool comparing() const {
+        return compare_ && on_lighting();
+    }
     bool again() const {
         return start_ == SetupStart::again;
     }
-    // the page of that id ("welcome", "controls", "display", "ready"), or -1
+    // the page of that id ("welcome", "lighting", "controls", "display", "ready"), or -1
     static int page_of(const char *id);
     static const char *page_ids();
 
@@ -132,6 +148,8 @@ private:
     bool found(const SetupRowRef *ref, int &section, int &row) const;
     SetupResult take(SetupOwn own);
     void go_to(int page);
+    // the next page that way that is of use, or the same page at the end
+    int page_beside(int page, int direction) const;
     void apply(int preset);
     void remember();
     void put_back();
@@ -144,6 +162,8 @@ private:
     bool had_settings_ = false;
     SetupDevice device_ = SetupDevice::keyboard;
     int reached_ = 0;
+    SetupView view_ = SetupView::none;
+    bool compare_ = false;
     SetupOwn pending_ = SetupOwn::none; // an own row activated, for press / click_row to take
     MenuCue cue_ = MenuCue::none;
     // what the setup can change, as it was when it opened (Cancel): settings keys, and the pages' rows

@@ -1,0 +1,50 @@
+# Back and Confirm in each situation (CMakeLists.txt, back_and_confirm; docs/CONTROLS.md, "One press does one thing"):
+# from area 0's start (--skip-frontend, --automap 1), every press held 30 vblanks, longer than the screens take to change.
+# Escape opens the menu; Enter opens USE ITEM (a nested page); Escape goes back one page; Escape closes the menu and
+# does not open it again; Tab does the same
+300 key down Escape
+330 key up Escape
+420 key down Return
+450 key up Return
+540 key down Escape
+570 key up Escape
+640 key down Escape
+680 key up Escape
+# Enter confirms, Backspace and Tab go back
+760 key down Tab
+790 key up Tab
+860 key down Return
+890 key up Return
+960 key down Backspace
+990 key up Backspace
+1060 key down Tab
+1090 key up Tab
+# P pauses: Escape, Enter, P and B each leave the pause screen, and open or do nothing more
+1160 key down P
+1190 key up P
+1230 key down Escape
+1260 key up Escape
+1320 key down P
+1350 key up P
+1390 key down Return
+1420 key up Return
+1480 key down P
+1510 key up P
+1550 key down P
+1580 key up P
+1640 key down P
+1670 key up P
+1710 pad down Pad b
+1740 pad up Pad b
+# the map: M opens it, Escape closes it and does not open the menu
+1800 key down M
+1804 key up M
+1850 key down Escape
+1880 key up Escape
+# Interact in play is Confirm's key in menus: E held as the menu opens confirms nothing
+1940 key down E
+1944 key down Escape
+1948 key up Escape
+2010 key up E
+2040 key down Escape
+2044 key up Escape

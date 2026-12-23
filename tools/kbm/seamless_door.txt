@@ -1,0 +1,9 @@
+# A seamless door (seamless_door, docs/SEAMLESS.md): E opens it, W through it, S back again, W through once more.
+560 key down E
+568 key up E
+680 key down W
+750 key up W
+760 key down S
+850 key up S
+860 key down W
+950 key up W

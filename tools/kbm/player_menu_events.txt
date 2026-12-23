@@ -2,10 +2,12 @@
 # section and open and close a list; the mouse picks a section, opens a row's list and goes back. Nothing is changed.
 420 key down S
 422 key up S
-440 key down E
-442 key up E
-460 key down E
-462 key up E
+440 key down C
+442 key up C
+450 key down C
+452 key up C
+460 key down Z
+462 key up Z
 480 key down S
 482 key up S
 500 key down Return

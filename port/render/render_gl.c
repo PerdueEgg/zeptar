@@ -264,6 +264,9 @@ static const char *scene_fs =
     "uniform int u_view;    /* lighting debug: 1 light and depth cue only, 2 textures only */\n"
     "uniform int u_deband;  /* lighting: filters sharp and nearest blend dark low-contrast texel steps smoothly */\n"
     "uniform int u_fog_radial; /* lighting: the depth cue from the distance to the eye, not camera z */\n"
+    "uniform int u_cut;     /* a seamless door (RSeamCut): 0 none, 1 the near scene, 2 the far one */\n"
+    "uniform vec4 u_cut_out, u_cut_across, u_cut_up;\n"
+    "uniform vec2 u_cut_size; /* the doorway's half width, its height */\n"
     "out vec4 o_color;\n"
     "/* `half_y`: 0 the PlayStation's memory, 512 the mods' textures under it (vram_store.h, vram_added) */\n"
     "uint vram(int x, int y, int half_y) { return texelFetch(u_vram, ivec2(x & 1023, (y & 511) + half_y), 0).r; }\n"
@@ -423,6 +426,18 @@ static const char *scene_fs =
     "     * flow (before any discard), for sharp bilinear and texture AA */\n"
     "    vec2 uv0 = v_uvq.xy / v_uvq.z;\n"
     "    vec2 ddx = dFdx(uv0), ddy = dFdy(uv0);\n"
+    "    if (u_cut != 0 && (flags & 8193u) == 1u) {\n"
+    "        /* where the ray from the eye to this point passes the doorway's plane */\n"
+    "        float past = dot(u_cut_out.xyz, v_pos) - u_cut_out.w, along = dot(u_cut_out.xyz, v_pos);\n"
+    "        bool beyond = u_cut == 1 ? past > 1.0 : past < 1.0, through = false;\n"
+    "        if (beyond) {\n"
+    "            vec3 hit = v_pos * (abs(along) > 1e-6 ? clamp(u_cut_out.w / along, 0.0, 1.0) : 0.0);\n"
+    "            float a = dot(u_cut_across.xyz, hit) - u_cut_across.w, h = dot(u_cut_up.xyz, hit) - u_cut_up.w;\n"
+    "            float more = u_cut == 2 ? 2.0 : 0.0; /* (the near scene, drawn over it, ends exactly there) */\n"
+    "            through = abs(a) < u_cut_size.x + more && h < 64.0 && h > -u_cut_size.y - more;\n"
+    "        }\n"
+    "        if (u_cut == 1 ? through : !through) discard;\n"
+    "    }\n"
     "    vec3 colour = v_color.rgb / v_uvq.z;\n"
     "    if (u_view == 2 && (flags & 128u) != 0u) colour = vec3(128.0 / 255.0);\n"
     "    if ((flags & 128u) != 0u && u_fog.z != 0.0 && u_view != 2) {\n"
@@ -452,7 +467,7 @@ static const char *scene_fs =
     "             * their texels instead of shimmering; their coverage averaged as one tap's */\n"
     "            vec2 major = lx >= ly ? ddx : ddy, minor = lx >= ly ? ddy : ddx;\n"
     "            int na = min(int(ceil(max(lx, ly))), u_aniso);\n"
-    "            int nb = min(int(ceil(min(lx, ly))), max(u_aniso / na, 1));\n"
+    "            int nb = clamp(int(ceil(min(lx, ly))), 1, max(u_aniso / na, 1)); /* (0: the same all along a row) */\n"
     "            vec4 acc = vec4(0.0);\n"
     "            uint stp_any = 0u;\n"
     "            for (int j = 0; j < nb; j++) {\n"
@@ -502,6 +517,7 @@ static const char *scene_fs =
     "    } else if (semi && stp && abr == 3) {\n"
     "        rgb *= 0.25;\n"
     "    }\n"
+    "    if ((flags & 8192u) != 0u && v_color.a > 0.0) alpha = v_color.a / v_uvq.z; /* a door's leaf coming in (RModelPart.fade) */\n"
     "    o_color = vec4(rgb, alpha);\n"
     "}\n";
 
@@ -737,6 +753,7 @@ static int ready;
 static GLuint scene_prog, quad_prog, vram_prog;
 static GLuint vao, vbo, empty_vao;
 static GLuint vram_tex, overlay_tex;
+static GLuint scene_tex; /* seamless doors: the kept scene's VRAM */
 static int overlay_w, overlay_h;
 static Target targets[RENDER_TARGETS];
 static int bound = -1;
@@ -789,7 +806,8 @@ static struct {
 } ul;
 static GLint max_samples;
 static struct {
-    GLint screen, proj, depth, ps1, vram, filter, aniso, soft, pass, target_h, fog, fog_rgb, wide, view, deband, fog_radial;
+    GLint screen, proj, depth, ps1, vram, filter, aniso, soft, pass, target_h, fog, fog_rgb, wide, view, deband, fog_radial, cut,
+        cut_out, cut_across, cut_up, cut_size;
 } us;
 static GLint uq_rect, uq_image, uq_flip, uq_box, uq_origin, uv_rect, uv_vram, uv_src, uv_mode, uv_scale;
 
@@ -942,6 +960,11 @@ static int gl_init(int es) {
     us.view = glGetUniformLocation(scene_prog, "u_view");
     us.deband = glGetUniformLocation(scene_prog, "u_deband");
     us.fog_radial = glGetUniformLocation(scene_prog, "u_fog_radial");
+    us.cut = glGetUniformLocation(scene_prog, "u_cut");
+    us.cut_out = glGetUniformLocation(scene_prog, "u_cut_out");
+    us.cut_across = glGetUniformLocation(scene_prog, "u_cut_across");
+    us.cut_up = glGetUniformLocation(scene_prog, "u_cut_up");
+    us.cut_size = glGetUniformLocation(scene_prog, "u_cut_size");
     uq_rect = glGetUniformLocation(quad_prog, "u_rect");
     uq_image = glGetUniformLocation(quad_prog, "u_image");
     uq_flip = glGetUniformLocation(quad_prog, "u_flip");
@@ -980,6 +1003,12 @@ static int gl_init(int es) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H * 2, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram_store);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
+        vram_added);
+    glGenTextures(1, &scene_tex);
+    glBindTexture(GL_TEXTURE_2D, scene_tex);
+    tex_params(GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, VRAM_STORE_W, VRAM_STORE_H * 2, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_STORE_H, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT,
         vram_added);
     glActiveTexture(GL_TEXTURE0);
@@ -1037,6 +1066,18 @@ static void gl_upload_vram(const unsigned short *vram, const VramRect *rects, in
             vram + (size_t)r->y * VRAM_STORE_W + (size_t)r->x);
     }
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+static void gl_scene_vram(const unsigned short *vram) {
+    if (!ready) {
+        return;
+    }
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, scene_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, VRAM_STORE_W, VRAM_STORE_H, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glActiveTexture(GL_TEXTURE0);
 }
@@ -1491,8 +1532,15 @@ static void gl_draw(const RGpuVertex *v, int nverts, const RBatch *batches, int 
     glUniform1i(us.deband, u->ps1_look ? 0 : u->deband);
     glUniform1i(us.fog_radial, u->ps1_look ? 0 : u->fog_radial);
     glUniform1i(us.vram, 1);
+    glUniform1i(us.cut, u->ps1_look ? R_SEAM_OFF : u->seam.cut);
+    if (u->seam.cut != R_SEAM_OFF) {
+        glUniform4f(us.cut_out, u->seam.out[0], u->seam.out[1], u->seam.out[2], u->seam.out[3]);
+        glUniform4f(us.cut_across, u->seam.across[0], u->seam.across[1], u->seam.across[2], u->seam.across[3]);
+        glUniform4f(us.cut_up, u->seam.up[0], u->seam.up[1], u->seam.up[2], u->seam.up[3]);
+        glUniform2f(us.cut_size, u->seam.half, u->seam.top);
+    }
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, vram_tex);
+    glBindTexture(GL_TEXTURE_2D, u->seam.scene ? scene_tex : vram_tex);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
@@ -1736,4 +1784,5 @@ const RenderBackend render_backend_gl = {
     gl_read_rgba,
     gl_present,
     gl_finish,
+    gl_scene_vram,
 };

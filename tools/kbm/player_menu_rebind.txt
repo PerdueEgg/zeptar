@@ -1,0 +1,37 @@
+# Key Bindings takes each kind of input (CMakeLists.txt, player_menu_rebind; --ui-open bindings, nothing saved). Down to
+# Right Hand: the wheel on its first key slot, a side button on its second, the left trigger on its first controller
+# slot (at 9000 it is not pressed yet)
+410 key down Down
+412 key up Down
+416 key down Down
+418 key up Down
+422 key down Down
+424 key up Down
+428 key down Down
+430 key up Down
+434 key down Down
+436 key up Down
+440 key down Down
+442 key up Down
+446 key down Down
+448 key up Down
+452 key down Down
+454 key up Down
+458 key down Down
+460 key up Down
+480 key down Return
+482 key up Return
+490 wheel up
+500 key down Right
+502 key up Right
+510 key down Return
+512 key up Return
+520 button down Mouse X2
+522 button up Mouse X2
+530 key down Right
+532 key up Right
+540 key down Return
+542 key up Return
+550 axis lefttrigger 9000
+556 axis lefttrigger 30000
+560 axis lefttrigger 0

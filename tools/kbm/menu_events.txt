@@ -1,11 +1,11 @@
 # The headless menu test (CMakeLists.txt, kbm_menus; docs/CONTROLS.md, "Menus"): from area 0's start
-# (--skip-frontend), Tab opens the main menu, Space (TRIANGLE) its area list page; there D and A flip the page
+# (--skip-frontend), Tab opens the main menu, F (Details: TRIANGLE) its area list page; there D and A flip the page
 # (R1, L1: menu_page_flip) and S scrolls the list; Escape (CIRCLE) goes back to the main menu, where D is RIGHT
 # again, and Tab (CIRCLE) closes it.
 300 key down Tab
 304 key up Tab
-400 key down Space
-404 key up Space
+400 key down F
+404 key up F
 500 key down D
 504 key up D
 540 key down S

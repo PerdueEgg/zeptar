@@ -6,8 +6,10 @@
 #ifndef PORT_RENDER_H
 #define PORT_RENDER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include <port/cinematic.h>
 #include <port/render_record.h>
 #include "render_backend.h"
 
@@ -38,9 +40,9 @@ typedef struct {
     int scale;            /* internal resolution: 0 the output's size, N: N x 240 (4:3) */
     int ps1_look;         /* the PS1-look switch (docs/M2_RENDERER_PLAN.md 3): 1x, snapped, affine, OT order,
                              15-bit with dither, nearest */
-    int filter_3d, filter_2d; /* RF_*: bilinear and nearest by default */
+    int filter_3d, filter_2d; /* RF_*: sharp and nearest by default */
     int filter_picture;   /* M2f, RF_*: pictures shown from VRAM (movies, the front end's pictures, the loading
-                             picture) scaled to the output; bilinear by default (the PS1 look: nearest) */
+                             picture) scaled to the output; sharp by default (the PS1 look: nearest) */
     int debug;            /* RENDER_DEBUG_* */
     unsigned int draw_only; /* R_PATH_BIT mask of the paths drawn (both renderers in compare mode) */
     const char *compare_dir; /* --render-compare: oracle vs native at 1x PS1 look, per picture */
@@ -64,6 +66,7 @@ typedef struct {
     int extrapolate_camera; /* the camera is extrapolated one tick ahead (no latency on turns; 0, default) */
     int display_hz;       /* headless (tests): pictures at this fixed simulated display rate (0: one per frame
                              shown, as before) */
+    int slow_picture_ms;  /* tests (--slow-picture): every picture takes this much longer, as on a slow GPU */
     int realtime;         /* headless (timing harness): paced at real time like a window, pictures capped by
                              frame_cap (no vsync offscreen), each finished on the GPU */
     /* the F1 menu's own keys (port/ui/menu.cpp, docs/F1_MENU.md), kept in the same settings file */
@@ -105,14 +108,20 @@ typedef struct {
     int fast_menu_loads;  /* a pause-menu page's load is hidden and not paced to real time (1 with a window, 0
                              headless, as retail, unless given; -1 until the options are read; port/sdk/menu_load.c);
                              the game runs every vblank either way */
+    int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
+                             default: the Remake preset turns it on) */
+    int draw_to_fog;      /* native, modern: the world drawn until the fog covers it, no pop-in through the fog
+                             (docs/M2_2D.md section 4; 0, default: the Remake preset turns it on); 0: retail's range
+                             (but through an open seamless door and down the tower's shaft) */
+    int geometry_fixes;   /* native, modern: faces the models lack are added, textures and a stairway mended
+                             (docs/GEOMETRY_FIXES.md; 0, default: the Remake preset turns it on) */
     int skip_area_blackout; /* native, modern: the world shows through the 2 seconds of black the area entry fade
                              draws before an area's title (1, default; display only); 0 or the PS1 look: retail's */
     int status_display;   /* native, modern: the game's status icons (ailments right, timed effects left) replaced by
                              the status timers by the minimap: icon, bar and seconds left (1, default; display only;
                              port/include/port/status_hud.h); 0 or the PS1 look: retail's icons */
-    int tick_rate;        /* the game's ticks a second: 12, 15, 20 (retail's limit) or 30; 0 until the options are
-                             read: then 15 (a typical rate on the console) with a window, 20 headless (the tests,
-                             timed as retail) */
+    int game_speed;       /* the game's speed in percent of the PS1's 20 ticks a second (100, default):
+                             PORT_GAME_SPEED_MIN .. MAX */
     int gpu;              /* RENDER_GPU_*: read once, when the window opens */
     int smooth_texture_anim; /* native, modern, interpolating: the game's scrolling textures (the lava) move between the
                              ticks (1, default; display only); 0: in the ticks' steps */
@@ -129,8 +138,9 @@ typedef struct {
     int crt_curvature;    /* custom: 0..100, the tube's curve */
     int crt_glow;         /* custom: 0..100, bright parts bleeding around */
     int pad_glyphs;       /* the controller's button pictures in the prompts (port/ui/pad_glyphs.h): PAD_GLYPHS_* */
+    int controller_layout; /* PORT_LAYOUT_* (port/include/port/control_schemes.h): modern (default) or classic */
     /* the controller's analog sticks in play (port/include/port/sticks.h) */
-    int stick_controls;   /* PORT_STICKS_*: tank (default) or twin */
+    int stick_controls;   /* PORT_STICKS_*: tank or twin (the Modern layout's default) */
     int stick_turn_speed; /* twin: the right stick's top speeds, percent of the game's */
     int stick_invert_x;   /* twin: the right stick's left and right swapped */
     int stick_invert_y;   /* the right stick's up and down swapped */
@@ -218,10 +228,31 @@ typedef struct {
 } RTexAnim;
 #define R_TEXANIM_MAX 4
 
+/* ---- seamless doors (docs/SEAMLESS.md) ----------------------------------------------------------
+ * A doorway joins two areas at a plane. The picture's own record (`here`) is drawn up to it and the scene kept of
+ * the other area (`there`) beyond it, each through its own camera (the same eye, carried over by the door's turn),
+ * and each pixel decided by where its ray passes: through the doorway or not. One side of it: */
+typedef struct {
+    int area, leaf;           /* the area, its door's leaf (a creature slot: drawn whole, on either side) */
+    int axis[2];              /* the way out, x and z: a unit axis */
+    int at[3];                /* the middle of the plane, on the floor */
+    int height;
+    int cut;                  /* the areas are seen to change this far past the plane */
+} RSeamSide;
+typedef struct {
+    int on;
+    r_u32 scene;              /* the other area's scene (render_seam_scene's number) */
+    r_u32 own_before;         /* the tick the player came through in: this area's scene at the tick before (else 0) */
+    r_u32 guests[4];          /* the other area's effects (by slot) that came through: drawn whole, on this side too */
+    RSeamSide here, there;
+} RSeam;
+
 typedef struct {
     r_u32 index;          /* records closed before this one (0, 1, ...) */
     r_u32 vblank_open, vblank_close; /* the simulated vblanks it was opened and closed in */
-    uint64_t tick_ns;     /* the host time of the vblank that closed it (0 until stamped) */
+    uint64_t tick_ns;     /* its even time: the host time of the vblank that closed it, and `late` (0 until stamped) */
+    double late;          /* how long after that vblank its even time lies, in vblanks (port_tick_fraction): 0 .. under 1,
+                             0 at the game speeds whose ticks are whole vblanks */
     int screen_w, screen_h;
     RProjection proj;
     RFog fog;             /* the depth cue of R_PRIM_FOG primitives (render_rec_fog) */
@@ -264,10 +295,16 @@ typedef struct {
     /* smooth texture animation: the texture animation slots active in the tick (render_rec_texanim) */
     RTexAnim texanim[R_TEXANIM_MAX];
     int texanim_count;
+    /* the cinematic camera (render_rec_flight): flight.flight 0 when the tick is the player's own view */
+    PortCinematicMotion flight;
+    /* seamless doors: the doorway its picture shows (render_seam_show) */
+    RSeam seam;
 } RFrame;
 
 /* (render.c sets it) called as a record closes: fills its mouse fields */
 extern void (*render_frame_close_hook)(RFrame *f);
+/* called as the game opens a record (gfx_begin_frame) */
+extern void (*render_frame_open_hook)(void);
 
 static inline const RChunk *render_chunk(const RFrame *f, r_u32 i) {
     return (const RChunk *)(const void *)(f->arena + f->offsets[i]);
@@ -281,9 +318,18 @@ void render_records_init(void);
 /* the newest closed record and the one before (NULL when there is none) */
 const RFrame *render_latest(void);
 const RFrame *render_previous(void);
+/* the two records a picture at `now_ns` between the ticks lies between (*prev NULL: none): the two newest, or, while the
+ * newest one's even time is still to come (RFrame.late), the two before it */
+void render_records_at(uint64_t now_ns, const RFrame **cur, const RFrame **prev);
 /* the record LIBGPU's display shows (the comparison draws it): the latest closed when PutDispEnv was last
  * called, if still in the ring, else the latest */
 const RFrame *render_displayed(void);
+/* A record on its own, for the first-start setup's preview (port/ui/setup_preview.h): the scene of f (no creatures,
+ * hands or 2D) and its VRAM packed into malloc'd bytes, to be sent to another process of this same program, and a
+ * record made of such bytes (NULL: not one, or out of memory) */
+void *render_record_pack(const RFrame *f, size_t *size);
+RFrame *render_record_unpack(const void *data, size_t size);
+void render_record_free(RFrame *f);
 /* M2e: the saved screen (gfx_store_screen's StoreImage of the picture): a copy of the record that was
  * the newest then (with its VRAM), NULL before the first. Its number is RFrame.saved_id of the
  * records whose base is R_BASE_SNAPSHOT. */
@@ -310,12 +356,39 @@ const RChunk *render_find_pair_nth(const RFrame *f, int emitter, RId id, int nth
 int render_chunk_rank(const RFrame *f, r_u32 i);
 /* forget every record (a save state was loaded, the program changed): the next picture snaps */
 void render_records_reset(void);
-/* (host, every vblank) stamps the records closed since the last call with `now_ns` */
+/* a vblank of the simulated 59.826 Hz clock in nanoseconds, rounded */
+#define RENDER_VBLANK_NS 16717572ull
+/* (host, every vblank) stamps the records closed since the last call with their even time: `now_ns`, this vblank's
+ * time, and the record's `late` */
 void render_records_stamp(uint64_t now_ns);
+/* ---- seamless doors (docs/SEAMLESS.md, port/platform/seam.c) ----
+ * Two games run, the player's area's and the other's, each with its records and its recording's state: one is "this",
+ * the other is kept beside it. */
+/* the doorway of the records closed from now on (NULL: none), and the scenes it shows (RSeam's) */
+void render_seam_show(const RSeamSide *here, const RSeamSide *there);
+void render_seam_scenes(r_u32 scene, r_u32 own_before);
+void render_seam_guests(const r_u32 *slots); /* RSeam.guests (NULL: none), from render_seam_scenes on */
+/* keeps the latest record and VRAM as a scene: its number (0: there is none) */
+r_u32 render_seam_keep(void);
+/* a scene by its number (NULL: dropped; the last few are kept) */
+const struct RFrameTag *render_seam_scene_(r_u32 scene);
+#define render_seam_scene(n) ((const RFrame *)(const void *)render_seam_scene_(n))
+/* the other game starts as a copy of this one, and is now this one */
+void render_records_fork(void);
+/* the two change places */
+void render_records_swap(void);
+/* what this one is recording kept (0), and put back (1: a tick taken back) */
+void render_records_backup(int back);
+/* before this one's VRAM goes: its last records keep a copy */
+void render_records_hold(void);
+/* the last pictures shown were the other's: they are this one's last records now */
+void render_records_take(void);
+/* whether the renderer can draw a doorway now (native, not the PS1 look, a backend that can) */
+int render_seam_ready(void);
 /* records closed so far */
 r_u32 render_records_closed(void);
 
-/* Interpolation factor between render_previous() and render_latest() for a picture at `now_ns`,
+/* Interpolation factor between two records (render_records_at) for a picture at `now_ns`,
  * from their own timestamps: 0 shows the previous tick, 1 the latest. Never assumes a tick rate:
  * t = (now - latest) / (latest - previous), clamped to 0..1; 1 when there is no previous record,
  * when the interval is not positive or longer than `max_gap_ns` (a hitch, a load: snap). */
@@ -373,6 +446,10 @@ extern RPs1Interp render_ps1_interp;
 
 /* the camera a record's world chunk holds (0: none) */
 int render_camera_of(const RFrame *f, RCamera *c);
+/* seamless doors: a camera of the seam's `here` as `there` has it; and whether the player went through the doorway
+ * between the two records (then `prev` is of the other area: its camera is carried over, its things are not paired) */
+void render_seam_camera(const RSeam *s, const RCamera *in, RCamera *out);
+int render_seam_crossed(const RFrame *cur, const RFrame *prev);
 /* the picture's interpolation from the two records' cameras: snaps by the rules above */
 void render_interp_setup(RInterp *ip, const RFrame *cur, const RFrame *prev, float t, float tcam);
 /* the camera between a (s = 0) and b (s = 1), extrapolated past b for s > 1: the eye and translation
@@ -388,6 +465,9 @@ void render_camera_turn(RCamera *c, double yaw, double pitch);
  * exact). Without it a picture at t = 1 showed the game's camera, behind the mouse by up to a tick of its
  * movement, and the next picture turned forward again: a picture lagging back, seen with a frame cap */
 void render_interp_lead(RInterp *ip, double yaw, double pitch);
+/* the cinematic camera's flight (port/include/port/cinematic.h), after render_interp_setup: the picture's camera from
+ * the flight's own positions and speeds at the two ticks; a cut where the flight ends */
+void render_interp_flight(RInterp *ip, const RFrame *cur, const RFrame *prev);
 /* a pose between two (s 0..1): translation lerped, rotation slerped with its column scales lerped
  * (elementwise when the matrix is not a rotation times a scale) */
 void render_pose_lerp(const RPose *a, const RPose *b, double s, RPose *out);
@@ -408,6 +488,13 @@ typedef struct {
                                  wider view sees); 1: 4:3 */
     const RInterp *ip;        /* M2h: the picture's interpolation (NULL: none: the comparison, the saved screen,
                                  interpolation off) */
+    int seam_leaf;            /* seamless doors: the leaf's creature slot, not cut at the doorway (0: none) */
+    const r_u32 *seam_guests; /* (a kept scene) RSeam.guests */
+    const void *seam_cut;     /* a seamless door's plane (RSeamCut) in the picture's camera; NULL: none */
+    int seam_crossed;         /* the last tick was the other area's: he has just come through a seamless door */
+    int seam_scene;           /* the record is a kept scene: its 3D scene alone, no hands, no 2D, and without the
+                               * guests (1), or they alone (R_SEAM_SHOTS) */
+#define R_SEAM_SHOTS 2
 } RDrawCtx;
 
 /* M2h: a model part's pose for a picture (render_model.c): camera space as it is drawn, and world space
@@ -495,8 +582,9 @@ int render_order(const RDrawList *list, int ps1_look, int *order, int *layer_fir
 void render_draw_out(const RenderBackend *b, const RDrawOut *out, const RUniforms *u);
 /* M2g: the same with the 3D layers (scene, under the hands, hands) drawn multisampled (`samples` > 1) and
  * resolved before the 2D; the multisampled colour starts as clear_rgb, or (NULL) as the target's picture */
+/* (beyond, shots, bu: a seamless door's other side, drawn first, and its shots, drawn after the scene; NULL: none) */
 void render_draw_out_ms(const RenderBackend *b, const RDrawOut *out, const RUniforms *u, int samples,
-    const float clear_rgb[3]);
+    const float clear_rgb[3], const RDrawOut *beyond, const RDrawOut *shots, const RUniforms *bu);
 
 /* ---- smooth texture animation (render_texanim.c; docs/M2_HIGHFPS.md section 9) ------------------------------- */
 
@@ -551,6 +639,13 @@ void render_map_point(double aspect, int win_w, int win_h, double x, double y, i
 int render_init(const RenderBackend *backend, int es);
 void render_shutdown(void);
 int render_ready(void);
+/* The setup's Lighting page (port/ui/setup.h). render_view_has_world: the game's newest picture shows the 3D world.
+ * render_preview_show: pictures are drawn from that record in place of the game's newest (NULL: the game's again); it
+ * is the caller's and must outlive its use. render_lighting_bypass: pictures are drawn with the Lighting page's
+ * settings off, the settings themselves unchanged */
+int render_view_has_world(void);
+void render_preview_show(const RFrame *f);
+void render_lighting_bypass(int on);
 /* draws the picture into framebuffer `fbo` (0: the window) of target_w x target_h, with the OSD;
  * now_ns is the picture's time (real, or simulated when headless) */
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns);

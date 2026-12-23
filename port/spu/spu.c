@@ -88,9 +88,11 @@ unsigned char *spu_ram(void) {
 }
 
 /* save states (port/include/port/savestate.h): all of the SPU, its sound RAM included */
+int port_state_swapping; /* (port/platform/savestate.c, sync_live) */
+
 void port_spu_state(PortStateIo *io) {
     PORT_STATE(io, spu);
-    if (io->loading) {
+    if (io->loading && !port_state_swapping) {
         spu_heard_reverb_stop(); /* (its work area was the SPU's before the load) */
         overlap_state_lost();
     }

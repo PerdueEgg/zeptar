@@ -23,35 +23,19 @@
 #include <SDL3/SDL.h>
 
 #include <port/automap.h>
+#include <port/cinematic.h>
 #include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/host.h>
 #include <port/menu.h>
+#include <port/platform.h>
 #include <port/replay.h>
 #include <port/stats.h>
 
 #include "../render/render.h"
 #include "../sdk/menu_load.h"
-
-extern int port_program_current; /* game/st_overlay.c: the running program (3 = ST.EXE) */
-
-/* LIBPAD's bits */
-enum {
-    PAD_SELECT = 1 << 0,
-    PAD_START = 1 << 3,
-    PAD_UP = 1 << 4,
-    PAD_RIGHT = 1 << 5,
-    PAD_DOWN = 1 << 6,
-    PAD_LEFT = 1 << 7,
-    PAD_L2 = 1 << 8,
-    PAD_R2 = 1 << 9,
-    PAD_L1 = 1 << 10,
-    PAD_R1 = 1 << 11,
-    PAD_TRIANGLE = 1 << 12,
-    PAD_CIRCLE = 1 << 13,
-    PAD_CROSS = 1 << 14,
-    PAD_SQUARE = 1 << 15,
-};
+#include "controls_int.h"
+#include "keys.h"
 
 /* the game's PAD_ACTION_* (src/game/input/pad.c, pad_set_default_buttons) */
 enum {
@@ -70,17 +54,14 @@ enum {
     GAME_NONE = -1,
 };
 
-/* inputs: a key's scancode, a mouse button, the wheel */
-#define CODE_MOUSE 1000 /* + SDL_BUTTON_LEFT .. SDL_BUTTON_X2 (1 .. 5) */
-#define CODE_WHEEL_UP 1100
-#define CODE_WHEEL_DOWN 1101
-#define CODE_PAD 1200 /* + SDL_GamepadButton */
-#define CODE_COUNT (CODE_PAD + SDL_GAMEPAD_BUTTON_COUNT)
-#define CODE_NONE (-1)
-
 #define WHEEL_VBLANKS 6      /* a wheel notch is a press this long (two ticks: the game's read sees it) */
 #define PLAY_VBLANKS 9       /* in play while player_update_look ran in the last 9 vblanks (3 ticks) */
 #define PAGES_VBLANKS 6      /* on a two-page screen while its loop passed menu_page_flip in the last 6 vblanks */
+#define TRIGGER_PRESS 12000  /* a controller's trigger is a button: pressed from here (of 32767), */
+#define TRIGGER_RELEASE 8000 /* let go below here */
+#define QUICK_MENU_VBLANKS 40 /* the PS1's quick items key: the game may read its press this long after */
+#define PAUSE_VBLANKS 30     /* paused this long with no menu screen drawn: the pause screen */
+#define CONTROLS_VERSION 2   /* [controls]'s `version`: the bindings of an older section are not read */
 #define MAX_PENDING 1000.0   /* movement waiting for the game, at most (units; a quarter turn is 1024) */
 /* the mouse in menus */
 #define MENU_VBLANKS 10      /* a menu screen is up while its draw function ran in the last 10 vblanks */
@@ -95,43 +76,63 @@ enum {
 #define MM_CLICK_VBLANKS 240 /* a click waits for the cursor to reach its entry at most this long */
 #define MM_IGNORE_VBLANKS 3  /* motion just after the pointer was freed is SDL's, not the player's */
 #define MM_WHEEL_RUN_MAX 400 /* wheel steps waiting, at most (the longest list, the arrange list's 304 rows) */
-#define MM_SYNTH_ID 0x4d4d4d4du /* --kbm-events' `move` lines: an absolute pointer position (motion.which) */
 /* 1.0: 0.15 degrees a count (KF4 holyland's RADIANS_PER_PIXEL), in the game's 4096ths of a turn */
 #define UNITS_PER_COUNT (4096.0 / 360.0 * 0.15)
 
 static const struct {
     const char *id;
     const char *label;
-    int game;           /* in play: the game's button of this PAD_ACTION_* (GAME_NONE: `play` below) */
-    unsigned int play;  /* in play, when not the game's (the pad's own buttons) */
-    unsigned int menu;  /* out of play */
+    int game;          /* in play: the game's button of this PAD_ACTION_* (GAME_NONE: `play` below) */
+    unsigned int play; /* in play, when not the game's (the pad's own buttons) */
 } actions[PORT_ACT_COUNT] = {
-    [PORT_ACT_FORWARD] = { "forward", "Walk forward", GAME_FORWARD, 0, PAD_UP },
-    [PORT_ACT_BACK] = { "back", "Walk back", GAME_BACK, 0, PAD_DOWN },
-    [PORT_ACT_STRAFE_LEFT] = { "strafe_left", "Step left", GAME_MOVE_LEFT, 0, PAD_LEFT },
-    [PORT_ACT_STRAFE_RIGHT] = { "strafe_right", "Step right", GAME_MOVE_RIGHT, 0, PAD_RIGHT },
-    [PORT_ACT_TURN_LEFT] = { "turn_left", "Turn left", GAME_TURN_LEFT, 0, PAD_LEFT },
-    [PORT_ACT_TURN_RIGHT] = { "turn_right", "Turn right", GAME_TURN_RIGHT, 0, PAD_RIGHT },
-    [PORT_ACT_LOOK_UP] = { "look_up", "Look up", GAME_LOOK_UP, 0, PAD_L2 },
-    [PORT_ACT_LOOK_DOWN] = { "look_down", "Look down", GAME_LOOK_DOWN, 0, PAD_R2 },
-    [PORT_ACT_LOOK_CENTER] = { "look_center", "Level the view", GAME_NONE, 0, 0 },
-    [PORT_ACT_RIGHT_HAND] = { "right_hand", "Right hand (attack)", GAME_RIGHT_HAND, 0, PAD_TRIANGLE },
-    [PORT_ACT_LEFT_HAND] = { "left_hand", "Left hand", GAME_LEFT_HAND, 0, PAD_SQUARE },
-    [PORT_ACT_CAST_RIGHT] = { "cast_right", "Right hand's magic", GAME_NONE, 0, 0 },
-    [PORT_ACT_CAST_LEFT] = { "cast_left", "Left hand's magic", GAME_NONE, 0, 0 },
-    [PORT_ACT_SWAP_RIGHT] = { "swap_right", "Swap right hand with reserve", GAME_NONE, 0, 0 },
-    [PORT_ACT_SWAP_LEFT] = { "swap_left", "Swap left hand with reserve", GAME_NONE, 0, 0 },
-    [PORT_ACT_INTERACT] = { "interact", "Examine, take, use; confirm", GAME_EVENT, 0, PAD_CROSS },
-    [PORT_ACT_QUICK_ITEMS] = { "quick_items", "Quick items; cancel", GAME_MAGIC_MENU, 0, PAD_CIRCLE },
-    [PORT_ACT_MENU] = { "menu", "Menu (in menus: back)", GAME_NONE, PAD_SELECT, PAD_CIRCLE },
-    [PORT_ACT_PAUSE] = { "pause", "Pause (START)", GAME_NONE, PAD_START, PAD_START },
-    [PORT_ACT_PAD_L1] = { "pad_l1", "L1 (a menu's previous page)", GAME_NONE, PAD_L1, PAD_L1 },
-    [PORT_ACT_PAD_R1] = { "pad_r1", "R1 (a menu's next page)", GAME_NONE, PAD_R1, PAD_R1 },
-    [PORT_ACT_CANCEL] = { "cancel", "CIRCLE (cancel)", GAME_NONE, PAD_CIRCLE, PAD_CIRCLE },
-    [PORT_ACT_RELEASE_MOUSE] = { "release_mouse", "Let the mouse go / take it back", GAME_NONE, 0, 0 },
-    [PORT_ACT_STATS] = { "stats", "Stats panels in 4:3 (show / hide)", GAME_NONE, 0, 0 },
-    [PORT_ACT_MAP] = { "map", "Map (the automap; on in the Map tab)", GAME_NONE, 0, 0 },
-    [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast forward (held)", GAME_NONE, 0, 0 },
+    [PORT_ACT_FORWARD] = { "forward", "Walk Forward", GAME_FORWARD, 0 },
+    [PORT_ACT_BACK] = { "back", "Walk Back", GAME_BACK, 0 },
+    [PORT_ACT_STRAFE_LEFT] = { "strafe_left", "Step Left", GAME_MOVE_LEFT, 0 },
+    [PORT_ACT_STRAFE_RIGHT] = { "strafe_right", "Step Right", GAME_MOVE_RIGHT, 0 },
+    [PORT_ACT_TURN_LEFT] = { "turn_left", "Turn Left", GAME_TURN_LEFT, 0 },
+    [PORT_ACT_TURN_RIGHT] = { "turn_right", "Turn Right", GAME_TURN_RIGHT, 0 },
+    [PORT_ACT_LOOK_UP] = { "look_up", "Look Up", GAME_LOOK_UP, 0 },
+    [PORT_ACT_LOOK_DOWN] = { "look_down", "Look Down", GAME_LOOK_DOWN, 0 },
+    [PORT_ACT_LOOK_CENTER] = { "look_center", "Level View", GAME_NONE, 0 },
+    [PORT_ACT_MAP] = { "map", "Map", GAME_NONE, 0 },
+    [PORT_ACT_RIGHT_HAND] = { "right_hand", "Right Hand", GAME_RIGHT_HAND, 0 },
+    [PORT_ACT_LEFT_HAND] = { "left_hand", "Left Hand", GAME_LEFT_HAND, 0 },
+    [PORT_ACT_CAST_RIGHT] = { "cast_right", "Right-Hand Magic", GAME_NONE, 0 },
+    [PORT_ACT_CAST_LEFT] = { "cast_left", "Left-Hand Magic", GAME_NONE, 0 },
+    [PORT_ACT_SWAP_RIGHT] = { "swap_right", "Swap Right Hand", GAME_NONE, 0 },
+    [PORT_ACT_SWAP_LEFT] = { "swap_left", "Swap Left Hand", GAME_NONE, 0 },
+    [PORT_ACT_INTERACT] = { "interact", "Interact", GAME_EVENT, 0 },
+    [PORT_ACT_QUICK_NEXT] = { "quick_next", "Next Quick Item", GAME_NONE, 0 },
+    [PORT_ACT_QUICK_PREV] = { "quick_previous", "Previous Quick Item", GAME_NONE, 0 },
+    [PORT_ACT_QUICK_USE] = { "quick_use", "Use Quick Item", GAME_NONE, 0 },
+    [PORT_ACT_QUICK_ITEMS] = { "quick_items", "Magic / Quick Items (Classic)", GAME_MAGIC_MENU, 0 },
+    [PORT_ACT_MENU] = { "menu", "Game Menu", GAME_NONE, PAD_SELECT },
+    [PORT_ACT_PAUSE] = { "pause", "Pause", GAME_NONE, PAD_START },
+    [PORT_ACT_FAST_FORWARD] = { "fast_forward", "Fast Forward (Hold)", GAME_NONE, 0 },
+    [PORT_ACT_SAVE] = { "quick_save", "Quick Save", GAME_NONE, 0 },
+    [PORT_ACT_LOAD] = { "quick_load", "Quick Load", GAME_NONE, 0 },
+    [PORT_ACT_TELEPORT_NEXT] = { "teleport_next", "Teleport Target", GAME_NONE, 0 },
+    [PORT_ACT_TELEPORT] = { "teleport", "Teleport", GAME_NONE, 0 },
+    [PORT_ACT_FULLSCREEN] = { "fullscreen", "Full Screen", GAME_NONE, 0 },
+    [PORT_ACT_STATS] = { "stats", "Stats Panels", GAME_NONE, 0 },
+    [PORT_ACT_RELEASE_MOUSE] = { "release_mouse", "Release Mouse", GAME_NONE, 0 },
+    [PORT_ACT_MENU_UP] = { "menu_up", "Up", GAME_NONE, 0 },
+    [PORT_ACT_MENU_DOWN] = { "menu_down", "Down", GAME_NONE, 0 },
+    [PORT_ACT_MENU_LEFT] = { "menu_left", "Left", GAME_NONE, 0 },
+    [PORT_ACT_MENU_RIGHT] = { "menu_right", "Right", GAME_NONE, 0 },
+    [PORT_ACT_CONFIRM] = { "confirm", "Confirm", GAME_NONE, 0 },
+    [PORT_ACT_CANCEL] = { "cancel", "Back", GAME_NONE, 0 },
+    [PORT_ACT_PAGE_PREV] = { "page_previous", "Previous Page", GAME_NONE, 0 },
+    [PORT_ACT_PAGE_NEXT] = { "page_next", "Next Page", GAME_NONE, 0 },
+    [PORT_ACT_SCROLL_UP] = { "scroll_up", "Scroll Page Up", GAME_NONE, 0 },
+    [PORT_ACT_SCROLL_DOWN] = { "scroll_down", "Scroll Page Down", GAME_NONE, 0 },
+    [PORT_ACT_DETAILS] = { "details", "Details / Switch View", GAME_NONE, 0 },
+    [PORT_ACT_SELECT_RANGE] = { "select_range", "Select Range", GAME_NONE, 0 },
+    [PORT_ACT_TIDY] = { "tidy", "Tidy List", GAME_NONE, 0 },
+    [PORT_ACT_CINEMATIC] = { "cinematic_camera", "Cinematic Camera", GAME_NONE, 0 },
+    [PORT_ACT_FLY_UP] = { "fly_up", "Fly Up", GAME_NONE, 0 },
+    [PORT_ACT_FLY_DOWN] = { "fly_down", "Fly Down", GAME_NONE, 0 },
+    [PORT_ACT_FLY_FAST] = { "fly_fast", "Fly Faster (Hold)", GAME_NONE, 0 },
 };
 
 /* the mods' (port_controls_add_action): their numbers follow the table's */
@@ -147,9 +148,8 @@ static char *others_lines; /* the settings file's lines for mods that are not he
 
 static int binds[MOST_ACTIONS][PORT_CONTROLS_MAX_BINDS];
 static int scheme = PORT_SCHEME_KEYBOARD_MOUSE; /* the scheme picked last (port/include/port/control_schemes.h) */
-static int scheme_seen;                          /* the settings file has `scheme` (written since the standard) */
-static unsigned char old_default[PORT_ACT_COUNT]; /* the file's line for the action is its default from before the
-                                                     standard (port_scheme_old_binds) */
+static int pad_layout = PORT_LAYOUT_MODERN; /* the controller layout the controller slots were filled for */
+static int file_version, file_layout = -1;  /* [controls] as read: its `version` (0: none), its `layout` */
 static double sensitivity = DEFAULT_SENSITIVITY;
 static int invert_y;
 static int mouse_look = 1;
@@ -171,6 +171,7 @@ static int wants_capture = 1; /* the player has not let the mouse go (release_mo
 static int captured;          /* SDL's relative mouse mode is on */
 static int freed;             /* the pointer is free in a menu (it would be held otherwise) */
 static int blocked;           /* the F1 menu is open */
+static int menu_button; /* a controller button of the Game Menu's was pressed since the last vblank */
 static int listen_action = -1, listen_slot, listen_kind;
 static uint64_t listen_since_ms;
 static unsigned int listen_since_vblank;
@@ -185,6 +186,15 @@ static int look_seen;
 static unsigned int last_pages_vblank; /* KF_PORT_HOOK(menu_page_flip) */
 static int pages_seen;
 static int was_in_play = -1;
+static int was_paused;                /* a menu or the pause screen was open at the last vblank, */
+static unsigned int paused_vblank;    /* since this one */
+static int paused_by_start;           /* play's last menu button given was START: what opened is the pause screen */
+
+/* the quick item selector (port_hook_player_update_look takes them, game/st_quick_items.c) */
+static int quick_steps, quick_use;
+static float play_wheel;              /* the wheel's movement in play not yet a whole notch */
+static unsigned int quick_menu_vblank;
+static int quick_menu_seen;
 
 /* the mouse in menus (docs/CONTROLS.md, "Mouse in menus"): KF_PORT_HOOK(menu_screen), the pointer, the presses */
 static int menu_screen;                /* PORT_MENU_*: the screen drawn last */
@@ -245,35 +255,22 @@ static const struct {
  * combination window to close and the hands to rest, 2 CROSS given, 3 the hand too, 4 done (until let go) */
 static int combo_stage[COMBOS];
 static unsigned int combo_since[COMBOS]; /* the swap's vblank of its press */
-
-/* --kbm-events */
-typedef struct {
-    unsigned int vblank;
-    SDL_Event e;
-    int lead; /* `padlead`: a controller as SDL has one, the button's state ahead of its event (below) */
-} SynthEvent;
-
-/* `padlead down|up BUTTON`: a real controller's order. SDL updates a gamepad's state as it reads the device, before
- * the button's event is taken from the queue, so what polls the state (the game's pad, platform_pad_buttons) can
- * see a press a vblank before the menus get its event. Down: the state at once, the event at the next vblank; up:
- * both at once. (The owner's 12-13 report: the title opened the slot picker on CROSS's state, then the picker took
- * the same press's event as its own.) */
-static unsigned int lead_buttons;
-static int synth_axes[SDL_GAMEPAD_AXIS_COUNT]; /* `axis` lines: where they left each axis */
-static SDL_Event lead_pending[8];
-static int lead_pending_count;
-
-static const char *synth_path;
-static SynthEvent *synth;
-static int synth_count, synth_next;
+/* the combinations typed by hand are the Classic controller's alone (close_combo_window) */
+static unsigned int combo_last;          /* the hands', Interact's and the magic button as last given, */
+static int combo_ps1;                    /* the last of them pressed on a Classic controller */
 
 /* ---- names ------------------------------------------------------------------------------------- */
 
 static const char *const mouse_names[] = { NULL, "Mouse Left", "Mouse Middle", "Mouse Right", "Mouse X1",
     "Mouse X2" };
 
+static const char *const trigger_names[] = { "Pad lefttrigger", "Pad righttrigger" };
+
 static const char *code_name(int code) {
-    if (code >= CODE_PAD && code < CODE_COUNT) {
+    if (code >= CODE_TRIGGER && code < CODE_COUNT) {
+        return trigger_names[code - CODE_TRIGGER];
+    }
+    if (code >= CODE_PAD && code < CODE_TRIGGER) {
         static char names[SDL_GAMEPAD_BUTTON_COUNT][40];
         const char *s = SDL_GetGamepadStringForButton((SDL_GamepadButton)(code - CODE_PAD));
 
@@ -298,7 +295,7 @@ static const char *code_name(int code) {
     return "";
 }
 
-static int code_of(const char *name) {
+int controls_code_of(const char *name) {
     int i;
 
     if (name == NULL || *name == 0) {
@@ -314,6 +311,11 @@ static int code_of(const char *name) {
     }
     if (SDL_strcasecmp(name, "Wheel Down") == 0) {
         return CODE_WHEEL_DOWN;
+    }
+    for (i = 0; i < 2; i++) {
+        if (SDL_strcasecmp(name, trigger_names[i]) == 0) {
+            return CODE_TRIGGER + i;
+        }
     }
     if (SDL_strncasecmp(name, "Pad ", 4) == 0) {
         SDL_GamepadButton b = SDL_GetGamepadButtonFromString(name + 4);
@@ -367,7 +369,7 @@ static int parse_binds(int action, const char *text) {
         if (*item == 0) {
             continue;
         }
-        code = code_of(item);
+        code = controls_code_of(item);
         if (code == CODE_NONE) {
             port_log("[controls] %s: no key or button named \"%s\"\n", port_controls_action_id(action), item);
             bad = 1;
@@ -414,6 +416,14 @@ int port_controls_action_count(void) {
     return action_total;
 }
 
+int port_controls_action_cinematic(int action) {
+    return port_action_cinematic(action);
+}
+
+int port_controls_action_flight_only(int action) {
+    return port_action_flight_only(action);
+}
+
 const char *port_controls_action_id(int action) {
     return is_added(action) ? added[action - PORT_ACT_COUNT].id : action >= 0 && action < PORT_ACT_COUNT ? actions[action].id : "";
 }
@@ -423,15 +433,18 @@ const char *port_controls_action_label(int action) {
                             : action >= 0 && action < PORT_ACT_COUNT ? actions[action].label : "";
 }
 
+static void follow_layout(void);
+
 const char *port_controls_binding(int action, int slot) {
     if (action < 0 || action >= action_total || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
         return "";
     }
+    follow_layout();
     return binds[action][slot] == CODE_NONE ? "" : code_name(binds[action][slot]);
 }
 
 int port_controls_set_binding(int action, int slot, const char *name) {
-    int code = code_of(name);
+    int code = controls_code_of(name);
 
     if (action < 0 || action >= action_total || slot < 0 || slot >= PORT_CONTROLS_MAX_BINDS) {
         return -1;
@@ -439,21 +452,56 @@ int port_controls_set_binding(int action, int slot, const char *name) {
     if (code == CODE_NONE && name != NULL && *name != 0) {
         return -1;
     }
+    follow_layout();
     binds[action][slot] = code;
     return 0;
 }
 
-/* the action's defaults: the Keyboard and Mouse scheme's keys, the Controller scheme's buttons */
-static void default_binds(int action) {
-    char text[256];
+/* the scheme's own slots of `action` from `text`: the key slots, or the controller's; the others as they were */
+static void fill_slots(int action, const char *text, int pad) {
+    int kept[PORT_CONTROLS_MAX_BINDS], slot;
 
-    if (is_added(action)) {
-        parse_binds(action, added[action - PORT_ACT_COUNT].binds);
-        return;
-    }
-    snprintf(text, sizeof text, "%s, %s", port_scheme_binds(PORT_SCHEME_KEYBOARD_MOUSE, action),
-        port_scheme_binds(PORT_SCHEME_CONTROLLER, action));
+    memcpy(kept, binds[action], sizeof kept);
     parse_binds(action, text);
+    for (slot = 0; slot < PORT_CONTROLS_MAX_BINDS; slot++) {
+        if ((slot >= PORT_CONTROLS_KEY_BINDS) != pad) {
+            binds[action][slot] = kept[slot];
+        }
+    }
+}
+
+static void fill_pad_slots(int layout) {
+    int a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        fill_slots(a, port_layout_binds(layout, a), 1);
+    }
+    pad_layout = layout;
+}
+
+static void fill_key_slots(int s) {
+    int a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        fill_slots(a, port_scheme_binds(s, a), 0);
+    }
+}
+
+/* the mods' actions: what their mods bind them to */
+static void fill_added(void) {
+    int a;
+
+    for (a = PORT_ACT_COUNT; a < action_total; a++) {
+        parse_binds(a, added[a - PORT_ACT_COUNT].binds);
+    }
+}
+
+/* the controller_layout setting changed (the F1 menu, the setup, a preset): the controller slots are the new one's */
+static void follow_layout(void) {
+    if (render_settings.controller_layout != pad_layout) {
+        fill_pad_slots(render_settings.controller_layout);
+        port_log("[controls] controller layout %s\n", port_layout_id(pad_layout));
+    }
 }
 
 int port_controls_scheme(void) {
@@ -461,28 +509,14 @@ int port_controls_scheme(void) {
 }
 
 void port_controls_apply_scheme(int s) {
-    int a, slot;
-
     if (s < 0 || s >= PORT_SCHEME_COUNT) {
         return;
     }
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
-        int kept[PORT_CONTROLS_MAX_BINDS];
-
-        memcpy(kept, binds[a], sizeof kept);
-        parse_binds(a, port_scheme_binds(s, a));
-        for (slot = 0; slot < PORT_CONTROLS_MAX_BINDS; slot++) {
-            /* the scheme's own slots from it: the key slots for the keyboard's, the controller slots for the
-             * controller's; the others as they were */
-            if ((slot >= PORT_CONTROLS_KEY_BINDS) != (s == PORT_SCHEME_CONTROLLER)) {
-                binds[a][slot] = kept[slot];
-            }
-        }
-    }
-    if (s == PORT_SCHEME_KEYBOARD_MOUSE) {
-        mouse_look = 1;
-    } else if (s == PORT_SCHEME_KEYBOARD) {
-        mouse_look = 0; /* (no mouse: a touchpad brushed does not turn the view) */
+    if (s == PORT_SCHEME_CONTROLLER) {
+        fill_pad_slots(render_settings.controller_layout);
+    } else {
+        fill_key_slots(s);
+        mouse_look = s == PORT_SCHEME_KEYBOARD_MOUSE; /* (no mouse: a touchpad brushed does not turn the view) */
     }
     scheme = s;
     port_log("[controls] scheme %s\n", port_scheme_id(s));
@@ -512,11 +546,9 @@ const char *port_controls_first_bound(int action) {
 }
 
 void port_controls_reset_defaults(void) {
-    int a;
-
-    for (a = 0; a < action_total; a++) {
-        default_binds(a);
-    }
+    fill_key_slots(PORT_SCHEME_KEYBOARD_MOUSE);
+    fill_pad_slots(render_settings.controller_layout);
+    fill_added();
     scheme = PORT_SCHEME_KEYBOARD_MOUSE;
     sensitivity = DEFAULT_SENSITIVITY;
     invert_y = 0;
@@ -538,7 +570,7 @@ int port_controls_mouse_invert_y(void) {
 }
 
 int port_controls_name_is_pad(const char *name) {
-    int code = code_of(name);
+    int code = controls_code_of(name);
 
     return code >= CODE_PAD && code < CODE_COUNT;
 }
@@ -599,7 +631,7 @@ int port_controls_listen_left_ms(void) {
     if (listen_action < 0) {
         return 0;
     }
-    if (synth_path != NULL) {
+    if (port_controls_synthetic()) {
         left = (listen_vblanks() - (int)(port_vblank_count - listen_since_vblank)) * 1000 / 60;
     } else {
         left = PORT_CONTROLS_LISTEN_MS - (int)(SDL_GetTicks() - listen_since_ms);
@@ -632,7 +664,7 @@ static int menu_wants_pointer(void) {
 }
 
 static void update_capture(void) {
-    int hold = window != NULL && focused && wants_capture && !blocked && synth_path == NULL;
+    int hold = window != NULL && focused && wants_capture && !blocked && !port_controls_synthetic();
     int want = hold && !menu_wants_pointer();
 
     if (want != captured && window != NULL) {
@@ -687,7 +719,7 @@ void port_controls_set_blocked(int b) {
 
 /* the mouse can play: held, free in a menu (or synthetic), not blocked */
 static int mouse_live(void) {
-    return (captured || freed || synth_path != NULL) && !blocked;
+    return (captured || freed || port_controls_synthetic()) && !blocked;
 }
 
 /* in play: player_update_look ran in the last few vblanks (the player walks) and no menu is open */
@@ -767,8 +799,6 @@ static int listen_take(int code) {
     return 1;
 }
 
-static int is_combo(int a);
-
 static int bound_to(int code, int action) {
     int s;
 
@@ -780,33 +810,83 @@ static int bound_to(int code, int action) {
     return 0;
 }
 
-/* the mods' actions the press is of (only in play, with the game's input) */
-static void count_presses(int code) {
-    int a;
+/* what the port itself does at a press of the action (the rest are buttons of the game's: play_bits, menu_bits) */
+static void host_action(int action, int shift) {
+    switch (action) {
+    case PORT_ACT_MAP:
+        port_automap_set_full_open(1); /* (only in play, with the automap on; it closes in its own view) */
+        break;
+    case PORT_ACT_QUICK_NEXT:
+        quick_steps++;
+        break;
+    case PORT_ACT_QUICK_PREV:
+        quick_steps--;
+        break;
+    case PORT_ACT_QUICK_USE:
+        quick_use = 1;
+        break;
+    case PORT_ACT_CINEMATIC:
+        port_cinematic_toggle(); /* (nothing with the cheat off) */
+        break;
+    case PORT_ACT_SAVE:
+        port_key(PORT_KEY_F2, shift);
+        break;
+    case PORT_ACT_LOAD:
+        port_key(PORT_KEY_F4, shift);
+        break;
+    case PORT_ACT_TELEPORT_NEXT:
+        port_key(PORT_KEY_F9, shift);
+        break;
+    case PORT_ACT_TELEPORT:
+        port_key(PORT_KEY_F10, shift);
+        break;
+    case PORT_ACT_FULLSCREEN:
+        platform_toggle_fullscreen();
+        break;
+    case PORT_ACT_STATS:
+        port_stats_toggle(); /* (the panels where the picture has no side margins: port/ui/stats_view.cpp) */
+        break;
+    case PORT_ACT_RELEASE_MOUSE:
+        wants_capture = !wants_capture;
+        update_capture();
+        port_log("[controls] mouse %s\n", wants_capture ? "taken back" : "let go");
+        break;
+    default:
+        break;
+    }
+}
 
-    for (a = PORT_ACT_COUNT; a < action_total && !blocked && !swallowed[code] && port_controls_in_play(); a++) {
-        added[a - PORT_ACT_COUNT].presses += bound_to(code, a);
+/* the port's own actions the code is bound to: the system's anywhere, play's in play */
+static void host_press(int code) {
+    int shift = held[SDL_SCANCODE_LSHIFT] || held[SDL_SCANCODE_RSHIFT], a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (bound_to(code, a) &&
+                (a == PORT_ACT_FULLSCREEN || (!blocked && port_action_context(a) == PORT_CONTEXT_SYSTEM) ||
+                    (!blocked && port_action_context(a) == PORT_CONTEXT_PLAY && in_play()))) {
+            host_action(a, shift);
+        }
+    }
+    for (a = PORT_ACT_COUNT; a < action_total && !blocked && port_controls_in_play(); a++) {
+        added[a - PORT_ACT_COUNT].presses += bound_to(code, a); /* (a mod's: it asks for them) */
     }
 }
 
 static void press(int code) {
     held[code] = 1;
-    count_presses(code);
-    if (bound_to(code, PORT_ACT_RELEASE_MOUSE) && !swallowed[code]) {
-        wants_capture = !wants_capture;
-        update_capture();
-        port_log("[controls] mouse %s\n", wants_capture ? "taken back" : "let go");
+    if (!swallowed[code]) {
+        host_press(code);
+        menu_button |= code >= CODE_PAD && bound_to(code, PORT_ACT_MENU);
     }
-    if (bound_to(code, PORT_ACT_STATS) && !swallowed[code]) {
-        port_stats_toggle(); /* (the panels where the picture has no side margins: port/ui/stats_view.cpp) */
-    }
-    if (bound_to(code, PORT_ACT_MAP) && !swallowed[code] && !blocked) {
-        port_automap_set_full_open(1); /* (only in play, with the automap on; it closes in its own view) */
+    if (blocked) {
+        swallowed[code] = 1; /* (pressed in a menu of the port's as it closes: nothing until let go) */
     }
 }
 
 /* the code of a press event (a key, a mouse button, a controller button down); CODE_NONE for anything else */
 static int press_code(const SDL_Event *e) {
+    int i;
+
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
         return !e->key.repeat && e->key.scancode > 0 && e->key.scancode < SDL_SCANCODE_COUNT ? (int)e->key.scancode
@@ -815,6 +895,14 @@ static int press_code(const SDL_Event *e) {
         return e->button.button >= 1 && e->button.button <= 5 ? CODE_MOUSE + e->button.button : CODE_NONE;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         return e->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT ? CODE_PAD + e->gbutton.button : CODE_NONE;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        for (i = 0; i < 2; i++) { /* (a trigger past its press, not yet held: port_controls_event) */
+            if (e->gaxis.axis == (i ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER) &&
+                    e->gaxis.value >= TRIGGER_PRESS && !held[CODE_TRIGGER + i]) {
+                return CODE_TRIGGER + i;
+            }
+        }
+        return CODE_NONE;
     default:
         return CODE_NONE;
     }
@@ -826,24 +914,14 @@ int port_controls_event_is(const void *sdl_event, int action) {
     return code != CODE_NONE && action >= 0 && action < action_total && bound_to(code, action);
 }
 
-int port_controls_pad_reserved(int sdl_button) {
-    int code = CODE_PAD + sdl_button, a;
+int port_controls_key_is(int scancode, int action) {
+    return scancode > 0 && scancode < SDL_SCANCODE_COUNT && action >= 0 && action < PORT_ACT_COUNT &&
+           bound_to(scancode, action);
+}
 
-    if (sdl_button < 0 || sdl_button >= SDL_GAMEPAD_BUTTON_COUNT) {
-        return 0;
-    }
-    for (a = 0; a < PORT_ACT_COUNT; a++) {
-        if (actions[a].game == GAME_NONE && actions[a].play == 0 && actions[a].menu == 0 && !is_combo(a) &&
-            a != PORT_ACT_LOOK_CENTER && bound_to(code, a)) {
-            return 1;
-        }
-    }
-    for (a = PORT_ACT_COUNT; a < action_total; a++) {
-        if (bound_to(code, a)) {
-            return 1;
-        }
-    }
-    return 0;
+int port_controls_button_is(int button, int action) {
+    return button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT && action >= 0 && action < PORT_ACT_COUNT &&
+           bound_to(CODE_PAD + button, action);
 }
 
 static void release(int code) {
@@ -944,8 +1022,29 @@ int port_controls_event(const void *sdl_event) {
                 wheel_notches += n;
             }
         } else if (mouse_live()) {
-            wheel_until[code - CODE_WHEEL_UP] = port_vblank_count + WHEEL_VBLANKS;
-            count_presses(code);
+            /* a press a notch, however fast they come (a smooth wheel's small moves add up to one) */
+            if ((play_wheel > 0.0f) != (e->wheel.y > 0.0f)) {
+                play_wheel = 0.0f;
+            }
+            for (play_wheel += e->wheel.y; play_wheel >= 1.0f || play_wheel <= -1.0f;
+                    play_wheel -= play_wheel > 0.0f ? 1.0f : -1.0f) {
+                wheel_until[code - CODE_WHEEL_UP] = port_vblank_count + WHEEL_VBLANKS;
+                host_press(code);
+            }
+        }
+        return 0;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if (e->gaxis.axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && e->gaxis.axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+            return 0;
+        }
+        code = CODE_TRIGGER + (e->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+        if (!held[code] && e->gaxis.value >= TRIGGER_PRESS) {
+            if (listen_action >= 0) {
+                return listen_take(code);
+            }
+            press(code);
+        } else if (held[code] && e->gaxis.value <= TRIGGER_RELEASE) {
+            release(code);
         }
         return 0;
     case SDL_EVENT_MOUSE_MOTION:
@@ -976,7 +1075,7 @@ int port_controls_event(const void *sdl_event) {
         }
         return 0;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        if (synth_path == NULL || e->window.windowID == 0) {
+        if (!port_controls_synthetic() || e->window.windowID == 0) {
             focused = 0;
             release_all();
             update_capture();
@@ -988,6 +1087,36 @@ int port_controls_event(const void *sdl_event) {
         return 0;
     default:
         return 0;
+    }
+}
+
+void port_controls_event_taken(const void *sdl_event) {
+    const SDL_Event *e = sdl_event;
+
+    switch (e->type) {
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        (void)port_controls_event(e);
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        int was = blocked;
+
+        blocked = 1; /* (a trigger pressed in the menu: held, and nothing until it is let go) */
+        (void)port_controls_event(e);
+        blocked = was;
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void port_controls_pad_gone(void) {
+    int c;
+
+    for (c = CODE_PAD; c < CODE_COUNT; c++) {
+        release(c);
     }
 }
 
@@ -1019,66 +1148,106 @@ static int code_live(int code) {
     return held[code] && !swallowed[code];
 }
 
-/* the buttons action `a` presses (not the magic keys) in play or out of it */
-static unsigned int action_bits(int a, int play) {
-    if (is_added(a)) {
-        return 0;
-    }
-    if (!play) {
-        return actions[a].menu;
-    }
-    if (a == PORT_ACT_LOOK_CENTER) {
-        return st_controls_game_button(GAME_LOOK_UP) | st_controls_game_button(GAME_LOOK_DOWN);
-    }
-    return actions[a].game != GAME_NONE ? st_controls_game_button(actions[a].game) : actions[a].play;
-}
-
 /* a combination key (magic, swap): its buttons come from combo() */
 static int is_combo(int a) {
     return a == PORT_ACT_CAST_RIGHT || a == PORT_ACT_CAST_LEFT || a == PORT_ACT_SWAP_RIGHT ||
            a == PORT_ACT_SWAP_LEFT;
 }
 
-/* the buttons input `code` presses in play or out of it (out of play the mouse's left and right buttons are
- * CROSS and CIRCLE, whatever they are bound to); with `casts`, a combination key's too (as a value to compare:
- * CIRCLE in play, nothing out of it) */
-static unsigned int code_bits(int code, int play, int casts) {
-    unsigned int bits = 0;
-    int a, s;
+/* the game's menu screen on show now (PORT_MENU_*), PORT_MENU_NONE for none (the mouse's setting aside) */
+static int screen_now(void) {
+    return menu_screen_seen && port_program_current == 3 && port_vblank_count - menu_screen_vblank <= MENU_VBLANKS &&
+                   !in_play()
+               ? menu_screen
+               : PORT_MENU_NONE;
+}
 
-    if (!play && code >= CODE_MOUSE + 1 && code <= CODE_MOUSE + 5 && menu_blocked_now) {
+/* the pause screen: the game is paused, START opened it (or, after a load, no menu screen comes) and none has drawn */
+static int pause_screen(void) {
+    return port_program_current == 3 && st_controls_menu_open() &&
+           !(menu_screen_seen && (int)(menu_screen_vblank - paused_vblank) >= 0) &&
+           (paused_by_start || port_vblank_count - paused_vblank > PAUSE_VBLANKS);
+}
+
+/* a screen whose only sideways input is its two pages (the area list, a creature's entry) is up: left and right flip
+ * them, as the arrow it draws suggests */
+static int pages_screen(void) {
+    return pages_seen && port_vblank_count - last_pages_vblank <= PAGES_VBLANKS;
+}
+
+/* the buttons a play action presses (not the magic and swap keys) */
+static unsigned int play_bits(int a) {
+    if (a == PORT_ACT_LOOK_CENTER) {
+        return st_controls_game_button(GAME_LOOK_UP) | st_controls_game_button(GAME_LOOK_DOWN);
+    }
+    return actions[a].game != GAME_NONE ? st_controls_game_button(actions[a].game) : actions[a].play;
+}
+
+/* the buttons `code` presses out of play */
+static unsigned int menu_bits(int code) {
+    int screen = screen_now(), pause = pause_screen(), flips = pages_screen(), found = 0, a;
+    int fixed = controls_fixed_menu_action(code);
+    int ps1 = code >= CODE_PAD && pad_layout == PORT_LAYOUT_CLASSIC; /* (the buttons as they are on the PS1's pad) */
+    unsigned int bits = 0;
+
+    if (code >= CODE_MOUSE + 1 && code <= CODE_MOUSE + 5 && menu_blocked_now) {
         return 0; /* (the button configuration waits for a button: the mouse presses nothing) */
     }
-    if (!play && code == CODE_MOUSE + SDL_BUTTON_LEFT) {
+    if (code == CODE_MOUSE + SDL_BUTTON_LEFT && menu_screen_up(MENU_VBLANKS)) {
         /* in a menu with the mouse's entries a click confirms only the entry under the pointer (menu_mouse_bits) */
-        return menu_screen_up(MENU_VBLANKS) ? 0 : PAD_CROSS;
+        return 0;
     }
-    if (!play && code == CODE_MOUSE + SDL_BUTTON_RIGHT) {
-        return PAD_CIRCLE;
+    for (a = 0; a < PORT_ACT_COUNT && !controls_fixed_always(code); a++) {
+        if (port_action_context(a) == PORT_CONTEXT_MENU && bound_to(code, a)) {
+            bits |= ps1 ? controls_menu_ps1_bits(a, pause) : controls_menu_bits(a, screen, pause, flips);
+            found = 1;
+        }
     }
-    for (a = 0; a < action_total; a++) {
-        for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
-            if (binds[a][s] == code) {
-                bits |= is_combo(a) ? (casts && play ? PAD_CIRCLE : 0) : action_bits(a, play);
-            }
+    if (!found && fixed >= 0) {
+        bits |= controls_menu_bits(fixed, screen, pause, flips && !ps1);
+    }
+    if (pause && bound_to(code, PORT_ACT_PAUSE)) {
+        bits |= PAD_START;
+    }
+    if (!found && code == CODE_PAD + SDL_GAMEPAD_BUTTON_START && (ps1 || pause || port_program_current != 3)) {
+        bits |= PAD_START; /* (movies, the title; not in a scene of play's, where it would open the pause after it) */
+    }
+    return bits;
+}
+
+/* the buttons input `code` presses in play or out of it; with `casts`, a combination key's too (as a value to
+ * compare: CIRCLE in play) */
+static unsigned int code_bits(int code, int play, int casts) {
+    unsigned int bits = 0;
+    int a;
+
+    if (!play) {
+        return menu_bits(code);
+    }
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_action_context(a) == PORT_CONTEXT_PLAY && bound_to(code, a)) {
+            bits |= is_combo(a) ? (casts ? PAD_CIRCLE : 0) : play_bits(a);
         }
     }
     return bits;
 }
 
-/* a movement key: bound to walking, strafing, turning or looking and to nothing else (such a key held as play
+/* a movement key: bound to walking, stepping, turning or looking and to nothing else in play (such a key held as play
  * starts, say through the pick-up view, should carry on into play and move the player) */
 static int code_is_movement(int code) {
-    int a, s, found = 0;
+    int a, found = 0;
 
-    for (a = 0; a < action_total; a++) {
-        for (s = 0; s < PORT_CONTROLS_MAX_BINDS; s++) {
-            if (binds[a][s] == code) {
-                if (a > PORT_ACT_LOOK_DOWN) {
-                    return 0;
-                }
-                found = 1;
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_action_context(a) == PORT_CONTEXT_PLAY && !port_action_flight_only(a) && bound_to(code, a)) {
+            if (!port_action_moves(a)) {
+                return 0;
             }
+            found = 1;
+        }
+    }
+    for (a = PORT_ACT_COUNT; a < action_total; a++) {
+        if (bound_to(code, a)) {
+            return 0;
         }
     }
     return found;
@@ -1113,20 +1282,14 @@ int port_controls_fast_forward(void) {
  *   pressed it runs to its end (a wheel notch is 6 vblanks) unless play ends.
  * A key's first press waits while the game's combination window is open (an attack, an examine or the quick
  * items pressed in the last 20 vblanks): pressed then, it would end that window instead of starting its own, and
- * CROSS would examine, CIRCLE open the quick items. A swap also waits while a hand's action is under way, when
- * player_update_hands swaps nothing, and while the game holds CROSS or the hand already (F or Space held: no
+ * CROSS would examine. A swap also waits while a hand's action is under way, when
+ * player_update_hands swaps nothing, and while the game holds CROSS or the hand already (E or the mouse's button held: no
  * press could be seen); it gives up after COMBO_GIVE_UP_VBLANKS. */
 static unsigned int combo(int which, int play, int down) {
     unsigned int first = st_controls_game_button(combos[which].first);
     unsigned int hand = st_controls_game_button(combos[which].hand);
     int *stage = &combo_stage[which];
 
-    if (play && combos[which].swap && st_controls_quick_items_open()) {
-        /* the quick items: the swap keys (the wheel) choose with the hand's button, as the hands do there (CROSS
-         * would use the item) */
-        *stage = 0;
-        return down ? hand : 0;
-    }
     if (!play || (!combos[which].swap && !down)) {
         *stage = 0;
         return 0;
@@ -1166,6 +1329,41 @@ static unsigned int combo(int which, int play, int down) {
         return 0;
     }
     return *stage == 3 ? first | hand : *stage == 2 ? first : 0;
+}
+
+/* a magic or swap key is in the middle of its two presses */
+static int combo_under_way(void) {
+    unsigned int held_now = st_controls_game_held();
+    int i, both;
+
+    for (i = 0; i < COMBOS; i++) {
+        both = (held_now & st_controls_game_button(combos[i].hand)) != 0 &&
+               (held_now & st_controls_game_button(combos[i].first)) != 0;
+        if (combos[i].swap ? combo_stage[i] == 2 || combo_stage[i] == 3
+                           : combo_stage[i] == 1 || (combo_stage[i] == 2 && !both)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* each vblank, before the game reads `bits`: its combination window is closed unless both presses are a Classic
+ * controller's (`ps1`: what that gives) or a magic or swap key's. So Interact then a hand examines and attacks */
+static void close_combo_window(unsigned int bits, unsigned int ps1) {
+    unsigned int mask = st_controls_game_button(GAME_RIGHT_HAND) | st_controls_game_button(GAME_LEFT_HAND) |
+                        st_controls_game_button(GAME_EVENT) | st_controls_game_button(GAME_MAGIC_MENU);
+    unsigned int risen = bits & mask & ~combo_last;
+
+    if (port_options.input != NULL || port_program_current != 3) {
+        return; /* (a replay: the game's own) */
+    }
+    if (!combo_under_way() && st_controls_combo_open() && (!combo_ps1 || (risen & ~ps1) != 0)) {
+        st_controls_combo_close();
+    }
+    if (risen != 0) {
+        combo_ps1 = (risen & ~ps1) == 0;
+    }
+    combo_last = bits & mask;
 }
 
 /* ---- the mouse in menus ------------------------------------------------------------------------------ */
@@ -1257,7 +1455,7 @@ static void mm_point(int screen, int *x, int *y) {
     double sx = -10000.0, sy = -10000.0;
     int w = virt_w, h = virt_h;
 
-    if (window != NULL && synth_path == NULL) {
+    if (window != NULL && !port_controls_synthetic()) {
         SDL_GetWindowSize(window, &w, &h);
     }
     if (ptr_valid) {
@@ -1437,30 +1635,84 @@ static unsigned int menu_mouse_bits(unsigned int keys) {
 static unsigned int last_logged_bits;
 static int last_logged_play = -1;
 
-unsigned int port_controls_pad_buttons(void) {
-    unsigned int bits = 0;
-    int play = in_play(), c;
+/* a press does one thing: what is held as play and the menus change places */
+static void mode_changed(int play, int paused) {
+    int c;
 
-    if (play != was_in_play) {
-        /* a key or button held as play starts or stops whose buttons differ between the two (A: L1 in play,
-         * LEFT in a menu; Tab: SELECT, CIRCLE; the mouse's left button: attack, confirm) does nothing until
-         * let go: the key that closed a menu does not act in play, a click in play does not confirm in the
-         * menu that opened. W held across a load or a door keeps walking (UP either way). */
-        if (was_in_play != -1) {
-            for (c = 0; c < CODE_COUNT; c++) {
-                if (held[c] && !(play && code_is_movement(c)) &&
-                    code_bits(c, play, 1) != code_bits(c, !play, 1)) {
-                    swallowed[c] = 1;
-                }
-            }
-            memset(combo_stage, 0, sizeof combo_stage);
+    if (paused != was_paused) {
+        /* a menu or the pause screen opens or closes: the press that did it, and anything else held, does nothing
+         * more until it is let go; but a movement key still held as play goes on walks on (below) */
+        for (c = 0; c < CODE_COUNT; c++) {
+            swallowed[c] = held[c];
         }
-        was_in_play = play;
-        pending_yaw = pending_pitch = 0.0;
+        wheel_until[0] = wheel_until[1] = 0;
+        was_paused = paused;
+        paused_vblank = port_vblank_count;
     }
+    if (play == was_in_play) {
+        return;
+    }
+    if (was_in_play != -1) {
+        /* play stops or starts, a menu or not (a door, a message, a scene): a key or button held whose buttons differ
+         * between the two (A: L1 in play, LEFT in a menu; the mouse's left button: attack, confirm) does nothing until
+         * let go. W held across a load or a door keeps walking (UP either way), and Interact held through a scene is
+         * still held */
+        for (c = 0; c < CODE_COUNT; c++) {
+            if (held[c] && play && code_is_movement(c)) {
+                swallowed[c] = 0;
+            } else if (held[c] && code_bits(c, play, 1) != code_bits(c, !play, 1)) {
+                swallowed[c] = 1;
+            }
+        }
+        memset(combo_stage, 0, sizeof combo_stage);
+    }
+    was_in_play = play;
+    pending_yaw = pending_pitch = 0.0;
+    quick_steps = quick_use = 0;
+}
+
+unsigned int port_controls_stick_bits(unsigned int dpad) {
+    return pages_screen() && pad_layout != PORT_LAYOUT_CLASSIC ? controls_flip_bits(dpad) : dpad;
+}
+
+/* the game's menu is open and has drawn a screen since it opened (not the pause screen, a save point or a shop) */
+static int game_menu_open(void) {
+    return port_program_current == 3 && st_controls_menu_open() && menu_screen_seen &&
+           (int)(menu_screen_vblank - paused_vblank) >= 0;
+}
+
+/* a controller's Game Menu button closes the menu too, on Modern (on Classic it is the PS1's SELECT), unless it is bound to
+ * something in menus */
+static int closes_menu(int code) {
+    int a;
+
+    for (a = 0; a < PORT_ACT_COUNT; a++) {
+        if (port_action_context(a) == PORT_CONTEXT_MENU && bound_to(code, a)) {
+            return 0;
+        }
+    }
+    return pad_layout == PORT_LAYOUT_MODERN && code >= CODE_PAD && bound_to(code, PORT_ACT_MENU);
+}
+
+int port_controls_leave_menu(int button) {
+    if (!game_menu_open() || menu_screen != PORT_MENU_MAIN || !closes_menu(CODE_PAD + button)) {
+        return 0;
+    }
+    controls_leave_start(1);
+    return 1;
+}
+
+unsigned int port_controls_pad_buttons(void) {
+    unsigned int bits = 0, ps1 = 0;
+    int play = in_play(), leave = 0, c;
+
+    follow_layout();
+    mode_changed(play, port_program_current == 3 && st_controls_menu_open());
     update_capture(); /* (the pointer goes free as a menu opens, and is held again in play) */
     if (blocked || listen_action >= 0) {
         mm_drop();
+        controls_leave_held();
+        menu_button = 0;
         return 0;
     }
     menu_blocked_now = 0;
@@ -1471,22 +1723,36 @@ unsigned int port_controls_pad_buttons(void) {
         menu_blocked_now = q.blocked;
     }
     for (c = 0; c < CODE_COUNT; c++) {
-        if ((held[c] || c >= CODE_WHEEL_UP) && code_live(c)) {
-            bits |= code_bits(c, play, 0);
+        if ((held[c] || c == CODE_WHEEL_UP || c == CODE_WHEEL_DOWN) && code_live(c)) {
+            unsigned int b = code_bits(c, play, 0);
+
+            bits |= b;
+            ps1 |= c >= CODE_PAD && pad_layout == PORT_LAYOUT_CLASSIC ? b : 0;
+            leave |= menu_button && closes_menu(c);
         }
     }
-    if (!play && pages_seen && port_vblank_count - last_pages_vblank <= PAGES_VBLANKS) {
-        /* a screen whose only sideways input is its two pages, L1 and R1 (the area list, a creature's entry):
-         * the left and right keys (A, D, Q, E, the arrows) flip them, as the arrow it draws suggests */
-        bits = (bits & ~(PAD_LEFT | PAD_RIGHT)) | ((bits & PAD_LEFT) ? PAD_L1 : 0) | ((bits & PAD_RIGHT) ? PAD_R1 : 0);
+    menu_button = 0;
+    if (leave && game_menu_open()) {
+        controls_leave_start(0);
+    }
+    if (controls_leaving()) {
+        bits |= controls_leave_bits(game_menu_open(), screen_now(), menu_screen_vblank, (bits & 0xffff) != 0);
     }
     if (!play) {
-        bits |= menu_mouse_bits(bits & 0xffff);
+        bits |= menu_mouse_bits(controls_leaving() ? PAD_CIRCLE : bits & 0xffff);
     } else {
         mm_drop();
     }
     for (c = 0; c < COMBOS; c++) {
         bits |= combo(c, play, action_held(combos[c].action));
+    }
+    close_combo_window(bits, ps1);
+    if (play && action_held(PORT_ACT_QUICK_ITEMS)) {
+        quick_menu_vblank = port_vblank_count;
+        quick_menu_seen = 1;
+    }
+    if (play && (bits & (PAD_SELECT | PAD_START)) != 0) {
+        paused_by_start = (bits & PAD_SELECT) == 0;
     }
     if (port_controls_log && ((bits & 0xffff) != last_logged_bits || play != last_logged_play)) {
         last_logged_bits = bits & 0xffff;
@@ -1494,6 +1760,26 @@ unsigned int port_controls_pad_buttons(void) {
         port_log("[kbm] vblank %u pad %04x %s\n", port_vblank_count, last_logged_bits, play ? "play" : "menu");
     }
     return bits & 0xffff;
+}
+
+/* ---- the quick items (game/st_quick_items.c) ------------------------------------------------------- */
+
+int port_controls_take_quick_steps(void) {
+    int n = port_cinematic_flying() ? 0 : quick_steps;
+
+    quick_steps = 0;
+    return n;
+}
+
+int port_controls_take_quick_use(void) {
+    int use = quick_use && !port_cinematic_flying();
+
+    quick_use = 0;
+    return use;
+}
+
+int port_controls_quick_menu_asked(void) {
+    return quick_menu_seen && port_vblank_count - quick_menu_vblank <= QUICK_MENU_VBLANKS;
 }
 
 /* ---- mouse look ------------------------------------------------------------------------------------ */
@@ -1557,6 +1843,67 @@ void port_controls_take_look(int *yaw, int *pitch) {
     pending_pitch -= *pitch;
 }
 
+/* ---- the cinematic camera (port/include/port/cinematic.h) ---- */
+
+static double key_axis(int plus, int minus) {
+    return (double)(action_held(plus) - action_held(minus));
+}
+
+static double axis_sum(double a, double b) {
+    double v = a + b;
+
+    return v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
+}
+
+void port_controls_take_fly(PortFlyInput *in) {
+    float stick[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    int dpad_x = 0, dpad_y = 0;
+    PortStickOptions sticks;
+
+    memset(in, 0, sizeof *in);
+    last_look_vblank = port_vblank_count; /* (still in play) */
+    look_seen = 1;
+    if (port_options.input != NULL) {
+        int yaw = 0, pitch = 0;
+
+        port_input_take_look(port_vblank_count, &yaw, &pitch);
+        in->look_yaw = yaw;
+        in->look_pitch = pitch;
+        return;
+    }
+    in->look_yaw = blocked || !mouse_look ? 0.0 : pending_yaw;
+    in->look_pitch = blocked || !mouse_look ? 0.0 : pending_pitch;
+    pending_yaw = pending_pitch = 0.0;
+    if (blocked || listen_action >= 0) {
+        return;
+    }
+    platform_fly_sticks(stick, &dpad_x, &dpad_y);
+    sticks = port_stick_options(); /* (the player's inverted axes, as on foot) */
+    if (sticks.invert_x && sticks.layout == PORT_STICKS_TWIN) {
+        stick[2] = -stick[2];
+    }
+    if (sticks.invert_y) {
+        stick[3] = -stick[3];
+    }
+    in->forward = axis_sum(key_axis(PORT_ACT_FORWARD, PORT_ACT_BACK), -stick[1] - dpad_y);
+    in->right = axis_sum(key_axis(PORT_ACT_STRAFE_RIGHT, PORT_ACT_STRAFE_LEFT), stick[0]);
+    in->up = key_axis(PORT_ACT_FLY_UP, PORT_ACT_FLY_DOWN);
+    in->turn = axis_sum(key_axis(PORT_ACT_TURN_LEFT, PORT_ACT_TURN_RIGHT), -stick[2] - dpad_x);
+    in->tilt = axis_sum(key_axis(PORT_ACT_LOOK_DOWN, PORT_ACT_LOOK_UP), stick[3]);
+    in->fast = action_held(PORT_ACT_FLY_FAST);
+}
+
+unsigned int port_controls_flight_pad(unsigned int bits) {
+    static unsigned int waiting; /* held as the flight goes: the player does nothing with it until it is let go */
+
+    if (port_cinematic_flying() && in_play()) {
+        waiting = bits & ~(unsigned int)(PAD_SELECT | PAD_START);
+        return bits & (PAD_SELECT | PAD_START); /* the menu and the pause still open */
+    }
+    waiting &= bits;
+    return bits & ~waiting;
+}
+
 void port_controls_applied(int yaw, int pitch, int view_yaw, int vpitch) {
     (void)view_yaw;
     turned_yaw += yaw;
@@ -1584,7 +1931,7 @@ int port_controls_lead(double *yaw, double *pitch) {
     double p;
 
     *yaw = *pitch = 0.0;
-    if (!mouse_lead || !mouse_look || port_options.input != NULL || !mouse_live() || !in_play()) {
+    if (port_cinematic_flying() || !mouse_lead || !mouse_look || port_options.input != NULL || !mouse_live() || !in_play()) {
         return 0;
     }
     p = (double)view_pitch + pending_pitch;
@@ -1606,12 +1953,19 @@ void port_controls_state_loaded(void) {
     pages_seen = 0;
     menu_screen_seen = 0;
     mm_drop();
+    controls_leave_stop();
+    menu_button = 0;
+    combo_last = 0;
+    combo_ps1 = pad_layout == PORT_LAYOUT_CLASSIC; /* (a window open in the state: whose press it was is not known) */
     left_down = 0;
-    /* --kbm-events: the events before the state's vblank belong to the run that saved it */
-    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count) {
-        synth_next++;
-    }
+    controls_synth_skip(); /* (--kbm-events: the events before the state's vblank belong to the run that saved it) */
     was_in_play = -1;
+    was_paused = port_program_current == 3 && st_controls_menu_open();
+    paused_vblank = port_vblank_count;
+    paused_by_start = 0;
+    quick_steps = quick_use = 0;
+    quick_menu_seen = 0;
+    st_quick_items_state_loaded();
     st_controls_forget_sticks();
 }
 
@@ -1641,7 +1995,8 @@ int port_controls_is_key(const char *key) {
     int a;
 
     if (strcmp(key, "mouse_sensitivity") == 0 || strcmp(key, "mouse_invert_y") == 0 || strcmp(key, "mouse_look") == 0
-        || strcmp(key, "mouse_lead") == 0 || strcmp(key, "menu_mouse") == 0 || strcmp(key, "scheme") == 0) {
+        || strcmp(key, "mouse_lead") == 0 || strcmp(key, "menu_mouse") == 0 || strcmp(key, "scheme") == 0
+        || strcmp(key, "version") == 0 || strcmp(key, "layout") == 0) {
         return 1;
     }
     for (a = 0; a < action_total; a++) {
@@ -1680,18 +2035,22 @@ static void set_key(const char *path, const char *key, const char *value) {
         int s = port_scheme_of(value);
 
         scheme = s >= 0 ? s : PORT_SCHEME_KEYBOARD_MOUSE;
-        scheme_seen = 1;
+        fill_key_slots(scheme == PORT_SCHEME_KEYBOARD ? scheme : PORT_SCHEME_KEYBOARD_MOUSE); /* (the lines below win) */
+        return;
+    }
+    if (strcmp(key, "version") == 0) {
+        file_version = atoi(value);
+        return;
+    }
+    if (strcmp(key, "layout") == 0) {
+        file_layout = port_layout_of(value);
         return;
     }
     for (a = 0; a < PORT_ACT_COUNT; a++) {
         if (strcmp(key, actions[a].id) == 0) {
-            int read[PORT_CONTROLS_MAX_BINDS];
-
-            parse_binds(a, value);
-            memcpy(read, binds[a], sizeof read);
-            parse_binds(a, port_scheme_old_binds(a)); /* (the old default, to compare) */
-            old_default[a] = memcmp(read, binds[a], sizeof read) == 0;
-            memcpy(binds[a], read, sizeof read);
+            if (file_version >= CONTROLS_VERSION) {
+                parse_binds(a, value);
+            } /* (else a section from before the actions were the game's features: the defaults, port_controls_init) */
             return;
         }
     }
@@ -1705,7 +2064,9 @@ static void set_key(const char *path, const char *key, const char *value) {
         keep_line(key, value);
         return;
     }
-    port_log("[controls] %s: ignoring %s = %s\n", path, key, value);
+    if (file_version >= CONTROLS_VERSION) {
+        port_log("[controls] %s: ignoring %s = %s\n", path, key, value);
+    }
 }
 
 /* the [controls] section of the file; 1 when it has one */
@@ -1757,12 +2118,17 @@ void port_controls_write_section(void *file) {
     FILE *f = file;
     int a, s;
 
+    follow_layout();
     fprintf(f, "[controls]\n"
-               "# The keyboard and mouse (docs/CONTROLS.md). Each action takes up to %d keys or mouse buttons,\n"
-               "# comma-separated: SDL's key names (W, Up, Space, Left Ctrl, PageUp, Return, Escape, F8, ...),\n"
-               "# Mouse Left, Mouse Right, Mouse Middle, Mouse X1, Mouse X2, Wheel Up, Wheel Down, a controller's\n"
-               "# Pad a, Pad b, Pad x, Pad y, Pad back, Pad start, Pad leftshoulder, Pad rightstick, ...; empty: none.\n"
-               "# The game's own button configuration stays at its defaults: its BUTTON option opens Key Bindings.\n"
+               "# What each key and button does (docs/CONTROLS.md). Each action takes up to %d keys, mouse buttons or\n"
+               "# controller buttons, comma-separated: SDL's key names (W, Up, Space, Left Ctrl, PageUp, Return, Escape,\n"
+               "# F8, ...), Mouse Left, Mouse Right, Mouse Middle, Mouse X1, Mouse X2, Wheel Up, Wheel Down, Pad a, Pad b,\n"
+               "# Pad x, Pad y, Pad back, Pad start, Pad leftshoulder, Pad righttrigger, Pad rightstick, ...; empty: none.\n"
+               "# In menus Enter always confirms and Escape always goes back.\n"
+               "# version: of this section; the keys and buttons of an older one are replaced by the defaults, once\n"
+               "version = %d\n"
+               "# the controller layout the controller's buttons below are for (controller_layout above)\n"
+               "layout = %s\n"
                "# mouse_sensitivity: 1.0 turns 0.15 degrees a mouse count (0.05 .. 20)\n"
                "mouse_sensitivity = %.3f\n"
                "mouse_invert_y = %d\n"
@@ -1776,7 +2142,8 @@ void port_controls_write_section(void *file) {
                "# the control scheme picked last (keyboard_mouse, keyboard, controller): picking one again in the\n"
                "# setup or Key Bindings puts its default keys or buttons back; the lines below are what is bound now\n"
                "scheme = %s\n",
-        PORT_CONTROLS_MAX_BINDS, sensitivity, invert_y, mouse_look, mouse_lead, menu_mouse, port_scheme_id(scheme));
+        PORT_CONTROLS_MAX_BINDS, CONTROLS_VERSION, port_layout_id(pad_layout), sensitivity, invert_y, mouse_look,
+        mouse_lead, menu_mouse, port_scheme_id(scheme));
     for (a = 0; a < action_total; a++) {
         int n = 0;
 
@@ -1800,164 +2167,13 @@ int port_controls_save(void) {
     return render_settings_write_controls(); /* (the whole file, [controls] afresh, in the file's layout) */
 }
 
-/* ---- --kbm-events ------------------------------------------------------------------------------------ */
-
-static int load_synthetic(const char *path) {
-    FILE *f = fopen(path, "r");
-    char line[256];
-
-    if (f == NULL) {
-        port_log("[controls] cannot open %s\n", path);
-        return -1;
-    }
-    while (fgets(line, sizeof line, f)) {
-        SynthEvent s;
-        unsigned int vblank;
-        char kind[16], a1[64], rest[128];
-        float x, y;
-        int n;
-
-        memset(&s, 0, sizeof s);
-        rest[0] = 0;
-        n = sscanf(line, " %u %15s %63s %127[^\r\n]", &vblank, kind, a1, rest);
-        if (n < 3 || line[0] == '#') {
-            continue;
-        }
-        s.vblank = vblank;
-        if (strcmp(kind, "key") == 0 && n == 4) {
-            int code = code_of(rest);
-
-            if (code == CODE_NONE || code >= SDL_SCANCODE_COUNT) {
-                port_log("[controls] %s: no key %s\n", path, rest);
-                fclose(f);
-                return -1;
-            }
-            s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            s.e.key.scancode = (SDL_Scancode)code;
-            s.e.key.key = SDL_GetKeyFromScancode((SDL_Scancode)code, SDL_KMOD_NONE, false); /* (typing: a name) */
-            s.e.key.down = s.e.type == SDL_EVENT_KEY_DOWN;
-        } else if (strcmp(kind, "button") == 0 && n == 4) {
-            int code = code_of(rest);
-
-            if (code < CODE_MOUSE + 1 || code > CODE_MOUSE + 5) {
-                port_log("[controls] %s: no mouse button %s\n", path, rest);
-                fclose(f);
-                return -1;
-            }
-            s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-            s.e.button.button = (Uint8)(code - CODE_MOUSE);
-            s.e.button.down = s.e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        } else if ((strcmp(kind, "pad") == 0 || strcmp(kind, "padlead") == 0) && n == 4) {
-            int code = code_of(rest);
-
-            if (code < CODE_PAD || code >= CODE_COUNT) {
-                port_log("[controls] %s: no controller button %s\n", path, rest);
-                fclose(f);
-                return -1;
-            }
-            s.e.type = strcmp(a1, "down") == 0 ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
-            s.e.gbutton.button = (Uint8)(code - CODE_PAD);
-            s.e.gbutton.down = s.e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
-            s.lead = strcmp(kind, "padlead") == 0;
-        } else if (strcmp(kind, "axis") == 0 && n == 4) {
-            SDL_GamepadAxis axis = SDL_GetGamepadAxisFromString(a1);
-            char *end = NULL;
-            long value = strtol(rest, &end, 10);
-
-            if (axis == SDL_GAMEPAD_AXIS_INVALID || end == rest) {
-                port_log("[controls] %s: no controller axis %s %s\n", path, a1, rest);
-                fclose(f);
-                return -1;
-            }
-            s.e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
-            s.e.gaxis.axis = (Uint8)axis;
-            s.e.gaxis.value = (Sint16)SDL_clamp(value, SDL_JOYSTICK_AXIS_MIN, SDL_JOYSTICK_AXIS_MAX);
-        } else if (strcmp(kind, "motion") == 0 && sscanf(line, " %*u %*s %f %f", &x, &y) == 2) {
-            s.e.type = SDL_EVENT_MOUSE_MOTION;
-            s.e.motion.xrel = x;
-            s.e.motion.yrel = y;
-        } else if (strcmp(kind, "move") == 0 && sscanf(line, " %*u %*s %f %f", &x, &y) == 2) {
-            /* the pointer to (x, y) of the window (--kbm-window's, headless), as it moves free in a menu */
-            s.e.type = SDL_EVENT_MOUSE_MOTION;
-            s.e.motion.which = MM_SYNTH_ID;
-            s.e.motion.x = x;
-            s.e.motion.y = y;
-        } else if (strcmp(kind, "wheel") == 0) {
-            s.e.type = SDL_EVENT_MOUSE_WHEEL;
-            s.e.wheel.y = strcmp(a1, "up") == 0 ? 1.0f : -1.0f;
-        } else if (strcmp(kind, "focus") == 0) {
-            s.e.type = strcmp(a1, "lost") == 0 ? SDL_EVENT_WINDOW_FOCUS_LOST : SDL_EVENT_WINDOW_FOCUS_GAINED;
-        } else {
-            port_log("[controls] %s: cannot read \"%s\"\n", path, line);
-            fclose(f);
-            return -1;
-        }
-        synth = realloc(synth, sizeof *synth * (size_t)(synth_count + 1));
-        synth[synth_count++] = s;
-    }
-    fclose(f);
-    port_log("[controls] %d synthetic events from %s\n", synth_count, path);
-    return 0;
-}
-
-int port_controls_synthetic(void) {
-    return synth_path != NULL;
-}
-
-static unsigned int synth_paused; /* the pause's pictures (port_controls_paused_picture) */
-
-void port_controls_paused_picture(void) {
-    synth_paused++;
-}
-
-int port_controls_lead_button(int button) {
-    return button >= 0 && button < 32 && (lead_buttons >> button & 1u) != 0;
-}
-
-int port_controls_synthetic_axis(int axis) {
-    return axis >= 0 && axis < SDL_GAMEPAD_AXIS_COUNT ? synth_axes[axis] : 0;
-}
-
-void port_controls_vblank(void) {
-    int k;
-
-    (void)port_controls_listening(); /* (a rebinding's wait ends on its own) */
-    for (k = 0; k < lead_pending_count; k++) {
-        lead_pending[k].common.timestamp = SDL_GetTicksNS();
-        SDL_PushEvent(&lead_pending[k]); /* (a padlead press's event, a vblank after its state) */
-    }
-    lead_pending_count = 0;
-    while (synth_next < synth_count && synth[synth_next].vblank <= port_vblank_count + synth_paused) {
-        SynthEvent *s = &synth[synth_next++];
-        SDL_Event e = s->e;
-
-        if (s->lead && e.gbutton.button < 32) {
-            if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-                lead_buttons |= 1u << e.gbutton.button;
-                if (lead_pending_count < (int)(sizeof lead_pending / sizeof lead_pending[0])) {
-                    lead_pending[lead_pending_count++] = e;
-                }
-                continue;
-            }
-            lead_buttons &= ~(1u << e.gbutton.button);
-        }
-        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
-            synth_axes[e.gaxis.axis] = e.gaxis.value; /* (SDL's state is ahead of its event too) */
-        }
-        e.common.timestamp = SDL_GetTicksNS();
-        if (!SDL_PushEvent(&e)) {
-            port_log("[controls] SDL_PushEvent: %s\n", SDL_GetError());
-        }
-    }
-}
-
 /* ---- options, start ----------------------------------------------------------------------------------- */
 
 int port_controls_parse_option(int argc, char **argv, int *i) {
     const char *arg = argv[*i];
 
     if (*i + 1 < argc && strcmp(arg, "--kbm-events") == 0) {
-        synth_path = argv[++*i];
+        controls_synth_path(argv[++*i]);
     } else if (strcmp(arg, "--kbm-log") == 0) {
         port_controls_log = 1;
     } else if (*i + 1 < argc && strcmp(arg, "--kbm-window") == 0) {
@@ -1990,40 +2206,32 @@ const char *port_controls_usage(void) {
            "  --kbm-events FILE synthetic keyboard and mouse events at given vblanks, headless too (tests):\n"
            "                    <vblank> key down|up NAME, button down|up Mouse Left, motion DX DY,\n"
            "                    move X Y (the pointer in a menu), wheel up|down, focus lost|gained,\n"
-           "                    pad down|up Pad a, axis leftx|lefty|rightx|righty -32768..32767\n"
+           "                    pad down|up Pad a, axis leftx|lefty|rightx|righty|lefttrigger|righttrigger N\n"
+           "                    (-32768 .. 32767; a trigger is a button from 12000)\n"
            "  --kbm-window WxH  the window `move` lines are in, headless (default 1280x720)\n"
            "  --kbm-log         a line per player_update_look: the view, the position, the buttons, the mouse's turn\n";
 }
 
 void port_controls_init(void) {
     const char *path = settings_path();
-    int a, has_section = 0;
+    int has_section = 0;
 
-    for (a = 0; a < action_total; a++) {
-        default_binds(a);
-    }
+    fill_key_slots(PORT_SCHEME_KEYBOARD_MOUSE);
+    fill_pad_slots(render_settings.controller_layout);
+    fill_added();
     if (path != NULL) {
         has_section = read_settings(path);
     }
-    /* a file from before the standard (no `scheme`): an action still on its old default gets the new one; a key
-     * or button the player chose is kept (docs/CONTROLS.md, "Settings from before the standard") */
-    if (has_section && !scheme_seen) {
-        int changed = 0;
-
-        for (a = 0; a < PORT_ACT_COUNT; a++) {
-            if (old_default[a]) {
-                int was[PORT_CONTROLS_MAX_BINDS];
-
-                memcpy(was, binds[a], sizeof was);
-                default_binds(a);
-                changed += memcmp(was, binds[a], sizeof was) != 0;
-            }
-        }
-        port_log("[controls] %s is from before the standard binds: %d old defaults moved to the new ones\n", path,
-            changed);
+    if (has_section && file_version < CONTROLS_VERSION) {
+        /* a section from before the actions were the game's features: its keys are not read, its scheme's defaults stand
+         * (the mouse's settings are kept) */
+        port_log("[controls] %s: an older [controls] section: the new default keys and buttons\n", path);
         if (!port_options.headless && render_settings_write_controls() == 0) {
             port_log("[controls] wrote the new defaults to %s\n", path);
         }
+    } else if (has_section && file_layout != pad_layout) {
+        /* (the layout was changed on the command line, by a preset, or by hand in the file) */
+        fill_pad_slots(render_settings.controller_layout);
     }
     if (cl_sensitivity > 0.0) {
         port_controls_set_mouse_sensitivity(cl_sensitivity);
@@ -2044,9 +2252,9 @@ void port_controls_init(void) {
     if (path != NULL && !has_section && !port_options.headless && render_settings_write_controls() == 0) {
         port_log("[controls] wrote the default controls to %s\n", path);
     }
-    if (synth_path != NULL && load_synthetic(synth_path) != 0) {
+    if (port_controls_synthetic() && controls_synth_load() != 0) {
         port_exit(1, "--kbm-events");
     }
     port_log("[controls] mouse: sensitivity %.3f, invert y %d, look %d, lead %d, menus %d%s\n", sensitivity, invert_y,
-        mouse_look, mouse_lead, menu_mouse, synth_path != NULL ? "; synthetic events" : "");
+        mouse_look, mouse_lead, menu_mouse, port_controls_synthetic() ? "; synthetic events" : "");
 }

@@ -1,0 +1,49 @@
+# The Classic controller layout (CMakeLists.txt, pad_classic; docs/CONTROLS.md): the PS1's own buttons and
+# combinations, from the same start as pad_modern_events.txt.
+# The D-pad walks, RB and LB step, the triggers look and level the view together
+300 pad down Pad dpup
+320 pad up Pad dpup
+330 pad down Pad rightshoulder
+334 pad up Pad rightshoulder
+340 pad down Pad leftshoulder
+344 pad up Pad leftshoulder
+360 axis lefttrigger 32767
+370 axis righttrigger 32767
+376 axis lefttrigger 0
+380 axis righttrigger 0
+# Y: the right hand
+400 pad down Pad y
+404 pad up Pad y
+# B then Y: the right hand's magic
+520 pad down Pad b
+526 pad down Pad y
+540 pad up Pad y
+544 pad up Pad b
+# A then Y: the right hand swapped
+700 pad down Pad a
+704 pad up Pad a
+708 pad down Pad y
+712 pad up Pad y
+# B: the PS1's quick items; Y the next, A uses it
+800 pad down Pad b
+804 pad up Pad b
+860 pad down Pad y
+864 pad up Pad y
+900 pad down Pad a
+904 pad up Pad a
+# Back: the menu; LB / RB flip the area list's pages; B twice out
+1000 pad down Pad back
+1004 pad up Pad back
+1080 pad down Pad y
+1084 pad up Pad y
+1180 pad down Pad rightshoulder
+1184 pad up Pad rightshoulder
+1220 pad down Pad b
+1224 pad up Pad b
+1320 pad down Pad b
+1324 pad up Pad b
+# Start pauses and Start goes on
+1400 pad down Pad start
+1404 pad up Pad start
+1480 pad down Pad start
+1484 pad up Pad start

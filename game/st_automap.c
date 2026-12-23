@@ -20,11 +20,14 @@
 #include <game/item/item_ids.h>
 #include <port/automap.h>
 #include <port/host.h>
+#include "render/st_render_fix.h"
 
 extern int port_program_current;            /* game/st_overlay.c */
 extern unsigned int port_frame_hook_vblank; /* game/st_overlay.c */
 
 #define FRAME_VBLANKS 6 /* a main-loop frame (3 vblanks at 20 Hz) ran this recently */
+
+static const unsigned char *map_records(void);
 
 void st_automap_read(PortAutomapGame *out) {
     memset(out, 0, sizeof *out);
@@ -41,7 +44,7 @@ void st_automap_read(PortAutomapGame *out) {
     }
     out->ready = 1;
     out->area = area_state.area;
-    out->records = (const unsigned char *)vis_records;
+    out->records = map_records();
     out->collision = (const unsigned char *)area_collision_buffer;
     out->collision_size = AREA_COLLISION_BYTES;
     out->position[0] = viewer.position.vx;
@@ -530,6 +533,41 @@ static int door_runs_of(int area) {
     }
     door_runs.area = area;
     return 0;
+}
+
+/* vis_records as the map reads them. A geometry fix gives a block its own collision in a part slot of its own
+ * (st_render_fix_floors); in a door's run that slot is neither of the disc's parts, and the door would be taken for
+ * neither open nor shut. There the fix's part is given instead. The other blocks keep their slot: the map's floors are
+ * then those the player walks on */
+static const unsigned char *map_records(void) {
+    static unsigned char records[512 * 12];
+    static u8 in_door[512];
+    static int in_door_area = -1;
+    int i, k, d, area = area_state.area;
+
+    for (i = 0; i < 512 && st_render_fix_part(vis_records[i].part) == vis_records[i].part; i++) {
+    }
+    if (i == 512 || !st_fdat_ready()) {
+        return (const unsigned char *)vis_records;
+    }
+    if (in_door_area != area) {
+        memset(in_door, 0, sizeof in_door);
+        in_door_area = area;
+        if (door_runs_of(area) == 0) {
+            for (d = 0; d < door_runs.count; d++) {
+                for (k = 0; k < door_runs.run[d].n; k++) {
+                    in_door[door_runs.run[d].a + k] = in_door[door_runs.run[d].b + k] = 1;
+                }
+            }
+        }
+    }
+    memcpy(records, vis_records, sizeof records);
+    for (i = 0; i < 512; i++) {
+        if (in_door[i]) {
+            records[i * 12] = (unsigned char)st_render_fix_part(records[i * 12]);
+        }
+    }
+    return records;
 }
 
 int st_automap_door_records(int area, const unsigned char *now, unsigned char *out, int open,

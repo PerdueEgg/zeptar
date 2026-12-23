@@ -39,6 +39,8 @@ enum {
                          RCpoly, clut_base added to the split ones */
 };
 
+#define R_LEAF_UNSEEN 255 /* (RModelPart.fade) the one of the two that is not in the picture */
+
 /* MeshVertex (game/gfx/gfx.h): what the face loops read. For projected parts screen x, y, the
  * GTE's SZ3 and the depth-cue p (0..4065); for camera-space parts (model_draw without a view
  * matrix, `camera` below) camera x, y, the caller's depth and camera z. */
@@ -54,7 +56,8 @@ typedef struct {
     r_u8 flags;            /* the part drawer's flags: & 4 semi-transparent, & 3 its ABR, 0x40 div, 0x80 NCDS */
     r_u8 camera;           /* 1: model_draw had no view matrix: the vertices were transformed, not projected */
     r_u8 rgb[3];           /* sp->rgb: the NCDS/NCCS input colour (128 = 1.0; lower with MESH_TINT_A) */
-    r_u8 pad0;
+    r_u8 fade;             /* a seamless door's leaf coming in over the other area's: how opaque (0: not so, all of it),
+                            * or R_LEAF_UNSEEN */
     r_u16 part;            /* the part index the drawer was given */
     r_u16 model;           /* the model slot (world_state.model_files) */
     int ot_base;           /* sp->ot - the frame's OT (ot_cur; ot2_cur for the hands): the face's key is ot_base + z */

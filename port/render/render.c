@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include <port/automap.h>
+#include <port/control_schemes.h>
 #include <port/controls.h>
 #include <port/gameplay.h>
 #include <port/stats.h>
@@ -47,8 +48,8 @@ extern int port_program_current; /* game/st_overlay.c: the running program (3 = 
 #endif
 
 /* texture sharpness (docs/M2_TEXTURES.md): the 3D's defaults */
-#define FILTER_3D_DEFAULT RF_BICUBIC
-#define FILTER_3D_DEFAULT_NAME "bicubic"
+#define FILTER_3D_DEFAULT RF_SHARP
+#define FILTER_3D_DEFAULT_NAME "sharp"
 #define TEXTURE_AA_DEFAULT 4
 #define TEXTURE_AA_DEFAULT_NAME "4"
 #define SHARPNESS_DEFAULT 100
@@ -105,7 +106,7 @@ RenderSettings render_settings = {
     0,             /* ps1_look */
     FILTER_3D_DEFAULT, /* filter_3d */
     RF_NEAREST,    /* filter_2d */
-    RF_BILINEAR,   /* filter_picture */
+    RF_SHARP,      /* filter_picture */
     RENDER_DEBUG_NONE,
     R_PATH_ALL,    /* draw_only */
     NULL, 1, 0.03, /* compare_dir, compare_every, compare_limit */
@@ -121,6 +122,7 @@ RenderSettings render_settings = {
     0,             /* frame_cap: none */
     0,             /* extrapolate_camera: off */
     0,             /* display_hz: headless, one picture per frame shown */
+    0,             /* slow_picture_ms: tests */
     0,             /* realtime: headless, simulated time */
     100,           /* volume (Master) */
     100, 100, 100, /* music_volume, sfx_volume, video_volume */
@@ -144,9 +146,12 @@ RenderSettings render_settings = {
     1,             /* message_dim: modern */
     1,             /* auto_key: on */
     -1,            /* fast_menu_loads: 1 with a window, 0 headless (render_options_done) */
+    0,             /* seamless_doors: off (the Remake preset turns it on) */
+    0,             /* draw_to_fog: off (the Remake preset turns it on) */
+    0,             /* geometry_fixes: off (the Remake preset turns it on) */
     1,             /* skip_area_blackout: on */
     1,             /* status_display: on */
-    0,             /* tick_rate: 15 with a window, 20 headless (render_options_done) */
+    100,           /* game_speed: the PS1's */
     RENDER_GPU_UNSET, /* gpu: vulkan with a window, gl headless (render_options_done) */
     1,             /* smooth_texture_anim: on */
     1,             /* potions_first: on */
@@ -158,7 +163,8 @@ RenderSettings render_settings = {
     CRT_CURVATURE_DEFAULT, /* crt_curvature */
     CRT_GLOW_DEFAULT, /* crt_glow */
     PAD_GLYPHS_AUTO, /* pad_glyphs: the controller's own look */
-    PORT_STICKS_TANK, /* stick_controls: the PS1's layout, analog */
+    PORT_LAYOUT_MODERN, /* controller_layout */
+    PORT_STICKS_TWIN, /* stick_controls: the Modern layout's */
     PORT_STICK_VIEW_SPEED_MIN, /* stick_turn_speed: the game's own */
     0,             /* stick_invert_x: off */
     0,             /* stick_invert_y: off */
@@ -181,6 +187,7 @@ static int name_index(const char *value, const char *const *names, int n, int *o
 }
 
 static const char *const pad_glyphs_names[] = { "auto", "game", "playstation", "xbox", "switch" };
+static const char *const controller_layout_names[] = { "modern", "classic" }; /* PORT_LAYOUT_* */
 static const char *const stick_controls_names[] = { "tank", "twin" }; /* PORT_STICKS_* */
 
 static const RenderBackend *backend;
@@ -492,6 +499,12 @@ static int set_option(const char *key, const char *value) {
             return -1;
         }
         render_settings.fov = (int)n;
+    } else if (strcmp(key, "seamless_doors") == 0) {
+        return on_off(value, &render_settings.seamless_doors);
+    } else if (strcmp(key, "draw_to_fog") == 0) {
+        return on_off(value, &render_settings.draw_to_fog);
+    } else if (strcmp(key, "geometry_fixes") == 0) {
+        return on_off(value, &render_settings.geometry_fixes);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         return on_off(value, &render_settings.skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -508,6 +521,14 @@ static int set_option(const char *key, const char *value) {
             }
         }
         return -1;
+    } else if (strcmp(key, "controller_layout") == 0) {
+        /* (the buttons follow in port/platform/controls.c; the sticks are the layout's until stick_controls is set) */
+        if (name_index(value, controller_layout_names, PORT_LAYOUT_COUNT, &render_settings.controller_layout) != 0) {
+            return -1;
+        }
+        render_settings.stick_controls =
+            render_settings.controller_layout == PORT_LAYOUT_CLASSIC ? PORT_STICKS_TANK : PORT_STICKS_TWIN;
+        return 0;
     } else if (strcmp(key, "stick_controls") == 0) {
         return name_index(value, stick_controls_names, 2, &render_settings.stick_controls);
     } else if (strcmp(key, "stick_turn_speed") == 0) {
@@ -534,13 +555,14 @@ static int set_option(const char *key, const char *value) {
         return on_off(value, &render_settings.mute_footsteps);
     } else if (strcmp(key, "fast_menu_loads") == 0) {
         return on_off(value, &render_settings.fast_menu_loads);
-    } else if (strcmp(key, "tick_rate") == 0) {
-        if (strcmp(value, "12") == 0 || strcmp(value, "15") == 0 || strcmp(value, "20") == 0 ||
-                strcmp(value, "30") == 0) {
-            render_settings.tick_rate = atoi(value);
-        } else {
+    } else if (strcmp(key, "game_speed") == 0) {
+        char *end;
+        long n = strtol(value, &end, 10);
+
+        if (end == value || *end != 0 || n < PORT_GAME_SPEED_MIN || n > PORT_GAME_SPEED_MAX) {
             return -1;
         }
+        render_settings.game_speed = (int)n;
     } else if (strcmp(key, "current_slot") == 0) {
         /* the save slot F2 / F4 save and load in (port/platform/save_slots.c): 1..PORT_SAVE_SLOT_MAX */
         char *end;
@@ -588,17 +610,17 @@ static int set_option(const char *key, const char *value) {
  * lacks, render_get_option formats each */
 static const char *const option_names[] = {
     "renderer", "ps1_look", "window", "fullscreen", "aspect", "scale", "msaa", "supersample", "filter", "filter_2d",
-    "filter_picture", "draw_distance", "debug", "interpolate", "vsync", "frame_cap", "extrapolate_camera",
+    "filter_picture", "draw_distance", "draw_to_fog", "debug", "interpolate", "vsync", "frame_cap", "extrapolate_camera",
     "display_hz", "volume", "music_volume", "sfx_volume", "video_volume", "mute_footsteps", "menu_pause", "show_fps", "ui_scale", "texture_aa", "shield_size", "shield_ghost", "sharpness",
     "smooth_shading", "texture_deband", "dither", "fog_shape", "darkness", "ssao", "vignette", "film_grain",
     "crt", "crt_scanlines", "crt_mask", "crt_mask_kind", "crt_curvature", "crt_glow",
-    "fov", "message_dim", "auto_key", "fast_menu_loads", "skip_area_blackout", "status_display", "tick_rate", "gpu",
+    "fov", "message_dim", "auto_key", "fast_menu_loads", "seamless_doors", "geometry_fixes", "skip_area_blackout", "status_display", "game_speed", "gpu",
     "smooth_texture_anim", "potions_first",
     "smooth_texture_anim", "two_handed_note",
     /* the controller's button pictures (port/ui/pad_glyphs.h) */
     "pad_glyphs",
-    /* the controller's sticks (port/include/port/sticks.h) */
-    "stick_controls", "stick_turn_speed", "stick_invert_x", "stick_invert_y",
+    /* the controller's layout (port/include/port/control_schemes.h) and its sticks (port/include/port/sticks.h) */
+    "controller_layout", "stick_controls", "stick_turn_speed", "stick_invert_x", "stick_invert_y",
     /* the save slot (port/platform/save_slots.c keeps it; not in the template: written only while it differs from
      * the default, settings_write) */
     "current_slot",
@@ -606,7 +628,7 @@ static const char *const option_names[] = {
     "automap", "automap_minimap", "automap_minimap_corner", "automap_minimap_size", "automap_minimap_zoom",
     "automap_minimap_opacity", "automap_minimap_area_name", "automap_full_opacity", "automap_pause",
     "automap_fog_reach",
-    "automap_cheat_reveal", "automap_cheat_items", "automap_cheat_creatures", "automap_cheat_secrets",
+    "automap_cheat_reveal", "automap_cheat_items", "automap_cheat_mechanisms", "automap_cheat_creatures", "automap_cheat_secrets",
     "automap_cheat_hints", "automap_cheat_ids", "automap_trail", "automap_trail_steps",
     /* the extended stats' (port/stats/stats_options.c keeps them) */
     "stats_overlay", "stats_compare", "stats_special", "stats_spoilers", "stats_side", "stats_scale",
@@ -629,15 +651,12 @@ static int option_index(const char *key) {
     return -1;
 }
 
-/* passes the field of view to the GTE; the oracle and the PS1 look always use the original */
-/* the game's tick rate as whole vblanks of the 60 Hz clock (port/sdk/etc.c); the PS1 look leaves it alone: it is
- * gameplay, not the picture */
-static void apply_tick_rate(void) {
-    if (render_settings.tick_rate > 0) {
-        port_set_tick_vblanks(60 / render_settings.tick_rate);
-    }
+/* the game's speed (port/sdk/etc.c); the PS1 look leaves it alone: it is gameplay, not the picture */
+static void apply_game_speed(void) {
+    port_set_game_speed(render_settings.game_speed);
 }
 
+/* passes the field of view to the GTE; the oracle and the PS1 look always use the original */
 static void apply_fov(void) {
     int original = render_settings.mode != RENDER_NATIVE || render_settings.ps1_look;
 
@@ -651,8 +670,12 @@ int render_set_option(const char *key, const char *value) {
         return -1;
     }
     option_changed[i] = 1;
+    if (strcmp(key, "controller_layout") == 0 || strcmp(key, "stick_controls") == 0) {
+        /* (written together: a file with the sticks alone is from before the layouts, read_settings) */
+        option_changed[option_index("controller_layout")] = option_changed[option_index("stick_controls")] = 1;
+    }
     apply_fov();
-    apply_tick_rate();
+    apply_game_speed();
     return 0;
 }
 
@@ -801,6 +824,12 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->crt_glow);
     } else if (strcmp(key, "fov") == 0) {
         snprintf(out, (size_t)size, "%d", s->fov);
+    } else if (strcmp(key, "seamless_doors") == 0) {
+        snprintf(out, (size_t)size, "%d", s->seamless_doors);
+    } else if (strcmp(key, "draw_to_fog") == 0) {
+        snprintf(out, (size_t)size, "%d", s->draw_to_fog);
+    } else if (strcmp(key, "geometry_fixes") == 0) {
+        snprintf(out, (size_t)size, "%d", s->geometry_fixes);
     } else if (strcmp(key, "skip_area_blackout") == 0) {
         snprintf(out, (size_t)size, "%d", s->skip_area_blackout);
     } else if (strcmp(key, "potions_first") == 0) {
@@ -809,6 +838,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->two_handed_note);
     } else if (strcmp(key, "pad_glyphs") == 0) {
         snprintf(out, (size_t)size, "%s", pad_glyphs_names[s->pad_glyphs]);
+    } else if (strcmp(key, "controller_layout") == 0) {
+        snprintf(out, (size_t)size, "%s", controller_layout_names[s->controller_layout]);
     } else if (strcmp(key, "stick_controls") == 0) {
         snprintf(out, (size_t)size, "%s", stick_controls_names[s->stick_controls]);
     } else if (strcmp(key, "stick_turn_speed") == 0) {
@@ -831,8 +862,8 @@ int render_get_option(const char *key, char *out, int size) {
         snprintf(out, (size_t)size, "%d", s->mute_footsteps);
     } else if (strcmp(key, "fast_menu_loads") == 0) {
         snprintf(out, (size_t)size, "%d", s->fast_menu_loads);
-    } else if (strcmp(key, "tick_rate") == 0) {
-        snprintf(out, (size_t)size, "%d", s->tick_rate);
+    } else if (strcmp(key, "game_speed") == 0) {
+        snprintf(out, (size_t)size, "%d", s->game_speed);
     } else if (strcmp(key, "gpu") == 0) {
         snprintf(out, (size_t)size, "%s", s->gpu == RENDER_GPU_VULKAN ? "vulkan" : "gl");
     } else if (strcmp(key, "setup_version") == 0) {
@@ -885,7 +916,7 @@ static const struct {
 } option_keys[] = {
     { "--renderer", "renderer" }, { "--render-scale", "scale" }, { "--render-filter", "filter" },
     { "--render-filter-2d", "filter_2d" }, { "--render-filter-picture", "filter_picture" },
-    { "--render-debug", "debug" }, { "--draw-distance", "draw_distance" }, { "--msaa", "msaa" },
+    { "--render-debug", "debug" }, { "--draw-distance", "draw_distance" }, { "--draw-to-fog", "draw_to_fog" }, { "--msaa", "msaa" },
     { "--supersample", "supersample" }, { "--aspect", "aspect" }, { "--window", "window" },
     { "--interpolate", "interpolate" }, { "--vsync", "vsync" }, { "--frame-cap", "frame_cap" },
     { "--extrapolate-camera", "extrapolate_camera" }, { "--display-hz", "display_hz" },
@@ -900,11 +931,14 @@ static const struct {
     { "--automap-trail-steps", "automap_trail_steps" },
     { "--automap-area-name", "automap_minimap_area_name" },
     { "--auto-key", "auto_key" }, { "--fast-menu-loads", "fast_menu_loads" },
-    { "--skip-area-blackout", "skip_area_blackout" }, { "--tick-rate", "tick_rate" },
+    { "--skip-area-blackout", "skip_area_blackout" }, { "--seamless-doors", "seamless_doors" },
+    { "--geometry-fixes", "geometry_fixes" },
+    { "--game-speed", "game_speed" },
     { "--status-display", "status_display" },
     { "--potions-first", "potions_first" },
     { "--two-handed-note", "two_handed_note" },
     { "--pad-glyphs", "pad_glyphs" },
+    { "--controller-layout", "controller_layout" },
     { "--stick-controls", "stick_controls" }, { "--stick-turn-speed", "stick_turn_speed" },
     { "--stick-invert-x", "stick_invert_x" }, { "--stick-invert-y", "stick_invert_y" },
     { "--gpu", "gpu" },
@@ -956,6 +990,11 @@ int render_parse_option(int argc, char **argv, int *i) {
     if (next == NULL) {
         return 0;
     }
+    if (strcmp(arg, "--slow-picture") == 0) {
+        render_settings.slow_picture_ms = atoi(next); /* (tests; not a settings key) */
+        (*i)++;
+        return 1;
+    }
     for (k = 0; k < sizeof option_keys / sizeof option_keys[0]; k++) {
         if (strcmp(arg, option_keys[k].option) == 0) {
             break;
@@ -980,7 +1019,7 @@ int render_parse_option(int argc, char **argv, int *i) {
             for (c = 0; port_automap_cheat_name(c) != NULL && strcmp(port_automap_cheat_name(c), name) != 0; c++) {
             }
             if (port_automap_cheat_name(c) == NULL) {
-                fprintf(stderr, "--automap-cheat wants reveal, items, creatures, secrets, hints or ids[,...], not %s\n",
+                fprintf(stderr, "--automap-cheat wants reveal, items, mechanisms, creatures, secrets, hints or ids[,...], not %s\n",
                     name);
                 exit(1);
             }
@@ -1073,13 +1112,15 @@ const char *render_usage(void) {
            "                    title (default 1; display only; 0 or the PS1 look: the PS1's black; docs/GAMEPLAY.md)\n"
            "  --status-display 0|1  native: the status icons as timers by the minimap (icon, bar, seconds left;\n"
            "                    default 1; display only; 0 or the PS1 look: the PS1's icons; docs/AUTOMAP.md)\n"
-           "  --tick-rate 12|15|20|30  the game's ticks a second, its speed: walking, enemies, timers (default 15, a\n"
-           "                    typical rate on the console; headless 20, the PS1's limit; docs/GAMEPLAY.md)\n"
+           "  --game-speed 60..150  the game's speed in percent: walking, enemies, timers (default 100, the PS1's\n"
+           "                    limit; 75 is a typical speed on the console; docs/GAMEPLAY.md)\n"
            "  --render-filter-2d nearest|bilinear  native: 2D (HUD, text, menus) filtering (default nearest)\n"
            "  --render-filter-picture nearest|bilinear|sharp  native: movies and pictures shown from VRAM (the title,\n"
-           "                    the logos, the loading picture) scaled to the window (default bilinear)\n"
+           "                    the logos, the loading picture) scaled to the window (default sharp)\n"
            "  --draw-distance N native, modern: extend the view N times (1..16; default 1: retail's fog and\n"
            "                    the map's range cut; creatures and objects keep retail's)\n"
+           "  --draw-to-fog 0|1 native, modern: the world drawn until the fog hides it, no pop-in through the fog\n"
+           "                    (default 0: retail's range; the Remake preset turns it on)\n"
            "  --render-debug vram|lighting|albedo|occlusion  native: show the VRAM store; or the 3D's light and\n"
            "                    depth cue alone on gray textures (lighting), its textures alone, unlit (albedo), or\n"
            "                    the ambient occlusion alone (occlusion, with --ssao)\n"
@@ -1111,6 +1152,7 @@ const char *render_usage(void) {
            "                    (default 1; display only; 0: in the game's steps; docs/M2_HIGHFPS.md)\n"
            "  --display-hz N    headless: pictures at a simulated N Hz display (tests; default 0: one per frame)\n"
            "  --realtime        headless: paced at real time, pictures capped by --frame-cap (timing harness)\n"
+           "  --slow-picture MS  tests: every picture of the display loop takes MS longer, as on a slow GPU\n"
            "  --picture-log FILE  native: one line per picture (times, the factor, the camera, a creature)\n"
            "  --dump-pictures DIR, --dump-pictures-at A:B  native: every picture presented in vblanks A..B\n"
            "  --volume N, --music-volume N, --sfx-volume N, --video-volume N  the sound's volume, 0..100 percent\n"
@@ -1165,9 +1207,12 @@ static const char settings_template[] =
     "# pictures shown from VRAM (movies, the title, the loading picture) nearest|bilinear|sharp\n"
     "filter = " FILTER_3D_DEFAULT_NAME "\n"
     "filter_2d = nearest\n"
-    "filter_picture = bilinear\n"
+    "filter_picture = sharp\n"
     "# 1 (retail's fog and map range) .. 16: the fog and the map's range extend N times\n"
     "draw_distance = 1\n"
+    "# the world drawn until the fog hides it, so walls and rocks do not pop in through the fog (1; the native\n"
+    "# renderer, display only); 0 (default): the map's range cut, as on the PS1. The PS1 look restores the PS1's\n"
+    "draw_to_fog = 0\n"
     "# horizontal field of view in degrees, measured at 4:3 (wider screens see more at the sides),\n"
     "# 40 .. 110; 56 is the PS1's\n"
     "fov = 56\n"
@@ -1225,6 +1270,12 @@ static const char settings_template[] =
     "# gameplay (docs/GAMEPLAY.md): no black screen for 2 seconds before an area's title, the world shows (1;\n"
     "# the native renderer, display only); 0: the PS1's blackout. The PS1 look restores the PS1's\n"
     "skip_area_blackout = 1\n"
+    "# a door to another area opens onto that area, seen through the doorway and walked into, with no black\n"
+    "# screen (1; the native renderer); 0 (default): the PS1's doors. The PS1 look restores the PS1's\n"
+    "seamless_doors = 0\n"
+    "# faces the game's models lack, so that one sees through them, stretched textures and an uneven stairway mended\n"
+    "# (1; the native renderer); 0 (default): as on the disc. The PS1 look restores the PS1's\n"
+    "geometry_fixes = 0\n"
     "# the status icons (ailments, timed effects) as a list by the minimap: icon, a bar of the time left, seconds\n"
     "# (1; the native renderer, display only); 0: the PS1's icons. The PS1 look restores the PS1's\n"
     "status_display = 1\n"
@@ -1251,9 +1302,9 @@ static const char settings_template[] =
     "stats_spoilers = 1\n"
     "stats_side = auto\n"
     "stats_scale = 100\n"
-    "# the game's ticks a second, and so its speed (walking, turning, enemies, timers; not the music): 12, 15, 20 or\n"
-    "# 30. The PS1 caps it at 20 and fell below wherever a frame took longer than 50 ms; 15 is a typical rate there\n"
-    "tick_rate = 15\n"
+    "# the game's speed in percent (walking, turning, enemies, timers; not the music), 60 to 150. 100 is the PS1's\n"
+    "# limit; it ran slower in heavy scenes, and 75 is a typical speed there\n"
+    "game_speed = 100\n"
     "# the sound's volume in percent (Master), over the three below\n"
     "volume = 100\n"
     "# the music's volume in percent (the title's, the opening text's)\n"
@@ -1273,10 +1324,13 @@ static const char settings_template[] =
     "# automap): auto (the controller in use: a PlayStation's the game's own art, a Switch's the Switch's, any other\n"
     "# the Xbox's), game (the game's own PlayStation art), playstation, xbox, switch (Kenney's pictures)\n"
     "pad_glyphs = auto\n"
+    "# the controller's buttons (docs/CONTROLS.md): modern (the hands on the triggers, magic on the shoulders, twin\n"
+    "# sticks) or classic (the PS1's own layout). A change puts that layout's buttons into [controls]\n"
+    "controller_layout = modern\n"
     "# a controller's sticks in play (docs/CONTROLS.md), both analog: tank (the left stick walks and turns, the right\n"
     "# looks up and down) or twin (the left walks and steps sideways, the right turns and looks); twin's turn and\n"
     "# look speed in percent of the game's (100 .. 300); the right stick's left / right and up / down swapped (1)\n"
-    "stick_controls = tank\n"
+    "stick_controls = twin\n"
     "stick_turn_speed = 100\n"
     "stick_invert_x = 0\n"
     "stick_invert_y = 0\n"
@@ -1297,11 +1351,13 @@ static const char settings_template[] =
     "# steps, half a block each, about 2 a second of walking, fading behind you; 10..400), off\n"
     "automap_trail = full\n"
     "automap_trail_steps = 60\n"
-    "# the automap's cheats, in place of an online guide (all 0: off): the whole map through the fog; hidden items\n"
-    "# and what creatures may drop; the creatures, waiting ones too, named; what the areas' scripts change; the\n"
+    "# the automap's cheats, in place of an online guide (all 0: off): the whole map through the fog; items on\n"
+    "# the ground, hidden ones too, and what creatures may drop; mechanisms, switches and key slots; the creatures,\n"
+    "# waiting ones too, named; what the areas' scripts change; the\n"
     "# guide's hand-written hints; the table entries' ids on hover (to write a hint: docs/AUTOMAP.md)\n"
     "automap_cheat_reveal = 0\n"
     "automap_cheat_items = 0\n"
+    "automap_cheat_mechanisms = 0\n"
     "automap_cheat_creatures = 0\n"
     "automap_cheat_secrets = 0\n"
     "automap_cheat_hints = 0\n"
@@ -1756,9 +1812,9 @@ void render_settings_print(void) {
  * as they are */
 static void read_settings(const char *path, int write_missing) {
     FILE *f = fopen(path, "r");
-    char line[256], renderer[16] = "";
+    char line[256], renderer[16] = "", sticks[16] = "";
     int section = 0; /* line_section's: 0 or 'r' (the general part), 'c' [controls], 'o' another */
-    int version = 1;
+    int version = 1, file_has_layout = 0;
 
     if (f == NULL) {
         if (write_missing && (f = fopen(path, "w")) != NULL) {
@@ -1800,11 +1856,21 @@ static void read_settings(const char *path, int write_missing) {
             snprintf(renderer, sizeof renderer, "%.*s", (int)sizeof renderer - 1, value); /* (applied below, once the version is known) */
             continue;
         }
+        if (strcmp(key, "stick_controls") == 0) {
+            snprintf(sticks, sizeof sticks, "%.*s", (int)sizeof sticks - 1, value); /* (after the layout, below) */
+            continue;
+        }
         if (set_option(key, value) != 0) {
             port_log("[render] %s: ignoring %s = %s\n", path, key, value);
+        } else if (strcmp(key, "controller_layout") == 0) {
+            file_has_layout = 1;
         }
     }
     fclose(f);
+    /* (a file without controller_layout is from before the layouts: its stick_controls is the old template's) */
+    if (sticks[0] != 0 && file_has_layout && set_option("stick_controls", sticks) != 0) {
+        port_log("[render] %s: ignoring stick_controls = %s\n", path, sticks);
+    }
     settings_file_version = version;
     if (renderer[0] != 0) {
         if (version < 2 && strcmp(renderer, "oracle") == 0) {
@@ -1820,9 +1886,17 @@ static void read_settings(const char *path, int write_missing) {
 static void compare_report(void);
 static void pictures_report(void);
 
-/* a record closes: the mouse's turn in its tick (the rendered camera's lead, docs/CONTROLS.md) */
+/* a record closes: its tick's even time, and the mouse's turn in its tick (the rendered camera's lead,
+ * docs/CONTROLS.md) */
 static void close_hook(RFrame *f) {
+    f->late = port_tick_fraction();
     port_controls_camera_turn(&f->mouse_yaw, &f->mouse_pitch);
+}
+
+/* a picture starts: the tick's game logic is over */
+static void frame_open_hook(void) {
+    st_cinematic_harm_end(); /* (nothing unless the cinematic camera flies) */
+    st_quick_items_frame_open();
 }
 
 int render_options_done(void) {
@@ -1885,9 +1959,6 @@ int render_options_done(void) {
     if (render_settings.gpu == RENDER_GPU_UNSET) {
         render_settings.gpu = port_options.headless ? RENDER_GPU_GL : RENDER_GPU_VULKAN;
     }
-    if (render_settings.tick_rate == 0) {
-        render_settings.tick_rate = port_options.headless ? 20 : 15;
-    }
     if (render_settings.fast_menu_loads < 0) {
         render_settings.fast_menu_loads = port_options.headless ? 0 : 1;
     }
@@ -1895,9 +1966,10 @@ int render_options_done(void) {
         render_settings.fast_menu_loads = 0; /* a replay of retail: retail's loading screens */
     }
     apply_fov();
-    apply_tick_rate();
+    apply_game_speed();
     render_records_init();
     render_frame_close_hook = close_hook;
+    render_frame_open_hook = frame_open_hook;
     return 0;
 }
 
@@ -1922,6 +1994,8 @@ static int oracle_filter(const void *prim, int from_drawprim) {
 /* ---- drawing ----------------------------------------------------------------------------------- */
 
 /* the read-back buffers hold a w x h picture (M2g: 4K, supersampled); 0: they do */
+static r_u32 seam_vram; /* seamless doors: the kept scene whose textures the backend has */
+
 static int ensure_pixels(int w, int h) {
     size_t need = (size_t)w * (size_t)h * 4;
 
@@ -1957,6 +2031,7 @@ int render_init(const RenderBackend *b, int es) {
         return -1;
     }
     backend = b;
+    seam_vram = 0; /* (a new backend has no scene's textures) */
     if (ensure_pixels(640, 480) != 0) {
         return -1;
     }
@@ -2013,6 +2088,22 @@ void render_shutdown(void) {
 
 int render_ready(void) {
     return backend != NULL;
+}
+
+/* the pictures go between the ticks (not headless with one picture per frame shown, whose pictures are the ticks
+ * themselves; not the comparison's) */
+static int between_ticks(const RenderSettings *s) {
+    return s->mode == RENDER_NATIVE && s->interpolate && (!platform_headless() || s->display_hz > 0 || s->realtime);
+}
+
+/* the records a picture at now_ns is drawn from: between the ticks those around its time, else the newest at once */
+static void picture_records(uint64_t now_ns, const RFrame **cur, const RFrame **prev) {
+    if (between_ticks(&render_settings)) {
+        render_records_at(now_ns, cur, prev);
+    } else {
+        *cur = render_latest();
+        *prev = render_previous();
+    }
 }
 
 /* smooth texture animation (render_texanim.c): what the picture being drawn moves */
@@ -2157,12 +2248,50 @@ static RInterp pic_interp;
 static RDrawCtx pic_ctx;
 static int pic_ctx_valid;
 
+/* ---- seamless doors (docs/SEAMLESS.md) ---- */
+
+static RDrawList seam_list;
+static RDrawOut seam_out, seam_shots;
+
+int render_seam_ready(void) {
+    return backend != NULL && backend->scene_vram != NULL && render_settings.mode == RENDER_NATIVE && !render_settings.ps1_look;
+}
+
+/* the doorway in the camera space of `c`, a camera in `side`'s area; its scene is cut as the eye stands */
+static void seam_cut(const RSeamSide *side, const RCamera *c, RSeamCut *cut) {
+    double out[3] = { side->axis[0], 0.0, side->axis[1] }, across[3] = { -side->axis[1], 0.0, side->axis[0] };
+    double down[3] = { 0.0, 1.0, 0.0 };
+    const double *from[3] = { out, across, down };
+    float *to[3] = { cut->out, cut->across, cut->up };
+    int i, j, k;
+
+    /* camera = r (world - eye) + t: axis . (world - at) = (r axis) . (camera - t) + axis . (eye - at) */
+    for (k = 0; k < 3; k++) {
+        double w = 0.0;
+
+        for (i = 0; i < 3; i++) {
+            double v = 0.0;
+
+            for (j = 0; j < 3; j++) {
+                v += c->r[i][j] * from[k][j];
+            }
+            to[k][i] = (float)v;
+            w += v * c->t[i] - from[k][i] * (c->eye[i] - side->at[i]);
+        }
+        to[k][3] = (float)(k == 0 ? w - side->cut : w);
+    }
+    cut->cut = cut->out[3] >= 0.0f ? R_SEAM_NEAR : R_SEAM_FAR;
+    cut->half = 1024.0f;
+    cut->top = (float)side->height;
+}
+
 /* the record's primitives into the bound target (ms_clear: the multisampled 3D starts from this colour, else
  * from the target's picture) */
 static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame *prev, uint64_t now_ns, const RView *v,
     const float *ms_clear) {
     RDrawCtx ctx;
     RUniforms u;
+    RSeamCut cut;
     float wide = v->box_w > 0 ? 1.0f : v->wide;
 
     ctx.cur = cur;
@@ -2171,6 +2300,11 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
     ctx.settings = s;
     ctx.wide = wide;
     ctx.ip = NULL;
+    ctx.seam_leaf = cur != NULL && cur->seam.on ? cur->seam.here.leaf : 0;
+    ctx.seam_scene = 0;
+    ctx.seam_crossed = cur != NULL && prev != NULL && render_seam_crossed(cur, prev);
+    ctx.seam_guests = NULL;
+    ctx.seam_cut = NULL;
     /* M2h: a picture between the ticks (not in the comparison or a saved screen: prev is NULL; not headless with one
      * picture per frame shown, whose pictures are the ticks themselves, as before). In the PS1 look too: the world
      * and the models are then replayed through the picture's camera in the PS1's arithmetic (render_world.c,
@@ -2201,13 +2335,35 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
                 render_interp_lead(&pic_interp, yaw, pitch);
             }
         }
+        render_interp_flight(&pic_interp, cur, prev);
         ctx.ip = &pic_interp;
+        if (render_seam_crossed(cur, prev)) {
+            /* the last tick was the other area's: this one's things are paired with its scene behind the door then */
+            ctx.prev = render_seam_scene(cur->seam.own_before);
+            memset(&pic_interp.prev, 0, sizeof pic_interp.prev);
+            if (ctx.prev != NULL) {
+                render_camera_of(ctx.prev, &pic_interp.prev);
+            }
+        }
         pic_ctx = ctx;
         pic_ctx_valid = 1;
     } else {
         ctx.t = 1.0f;
     }
     list.path_mask = s->draw_only;
+    if (cur != NULL && cur->seam.on && render_seam_ready() && !s->ps1_look && render_seam_scene(cur->seam.scene) != NULL) {
+        RCamera cam;
+
+        if (ctx.ip != NULL && ctx.ip->view.valid) {
+            cam = ctx.ip->view;
+        } else {
+            render_camera_of(cur, &cam);
+        }
+        if (cam.valid) {
+            seam_cut(&cur->seam.here, &cam, &cut);
+            ctx.seam_cut = &cut;
+        }
+    }
     build_timed(&ctx, cur);
     if (pic_texanim_on) {
         render_texanim_verts(&pic_texanim, out.verts, out.nverts); /* (smooth texture animation: the scrolling pages) */
@@ -2256,7 +2412,64 @@ static void draw_prims(const RenderSettings *s, const RFrame *cur, const RFrame 
             u.fog.far_z = u.fog.near_z + (u.fog.far_z - u.fog.near_z) * s->draw_distance;
         }
     }
-    render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear);
+    if (cur != NULL && cur->seam.on && render_seam_ready() && !s->ps1_look && u.view == 0) {
+        const RFrame *scene = render_seam_scene(cur->seam.scene), *before = NULL;
+        RInterp ip;
+        RCamera cam;
+        RDrawCtx sc = ctx;
+        RUniforms su = u;
+        int shots;
+
+        if (ctx.ip != NULL && ctx.ip->view.valid) {
+            cam = ctx.ip->view;
+        } else {
+            render_camera_of(cur, &cam);
+        }
+        if (scene != NULL && cam.valid) {
+            seam_cut(&cur->seam.here, &cam, &u.seam);
+            memset(&ip, 0, sizeof ip);
+            /* its things move from where they were in the last tick's scene, as this area's do */
+            if (ctx.ip != NULL && ctx.ip->on && prev != NULL && prev->seam.on && prev->seam.scene != cur->seam.scene &&
+                    !render_seam_crossed(cur, prev)) {
+                before = render_seam_scene(prev->seam.scene);
+            }
+            ip.t = ip.tcam = before != NULL ? ctx.t : 1.0f;
+            ip.on = 1;
+            render_camera_of(scene, &ip.cur);
+            if (before != NULL) {
+                render_camera_of(before, &ip.prev);
+            }
+            render_seam_camera(&cur->seam, &cam, &ip.view);
+            sc.cur = scene;
+            sc.prev = before;
+            sc.t = ip.t;
+            sc.ip = &ip;
+            sc.seam_leaf = cur->seam.there.leaf;
+            sc.seam_scene = 1;
+            sc.seam_guests = cur->seam.guests;
+            seam_cut(&cur->seam.there, &ip.view, &su.seam);
+            su.seam.scene = 1;
+            su.seam.top = u.seam.top = su.seam.top < u.seam.top ? su.seam.top : u.seam.top;
+            su.seam.cut = u.seam.cut == R_SEAM_NEAR ? R_SEAM_FAR : R_SEAM_NEAR; /* (one eye: never both the same) */
+            sc.seam_cut = &su.seam;
+            seam_list.path_mask = s->draw_only;
+            render_build(&sc, &seam_list, &seam_out);
+            shots = (sc.seam_guests[0] | sc.seam_guests[1] | sc.seam_guests[2] | sc.seam_guests[3]) != 0;
+            if (shots) {
+                sc.seam_scene = R_SEAM_SHOTS;
+                render_build(&sc, &seam_list, &seam_shots);
+            }
+            su.fog = scene->fog;
+            su.fog.far_z = su.fog.near_z + (su.fog.far_z - su.fog.near_z) * s->draw_distance;
+            if (seam_vram != scene->vram_serial) {
+                backend->scene_vram(scene->vram);
+                seam_vram = scene->vram_serial;
+            }
+            render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear, &seam_out, shots ? &seam_shots : NULL, &su);
+            return;
+        }
+    }
+    render_draw_out_ms(backend, &out, &u, v->msaa, ms_clear, NULL, NULL, NULL);
 }
 
 /* the filter flags of a picture shown from VRAM (the PS1 look: nearest) */
@@ -2362,17 +2575,53 @@ static int saved_screen(int slot, int w, int h, const RenderSettings *s, int msa
     return next;
 }
 
+/* the setup's Lighting page (render.h) */
+static const RFrame *preview;
+static int lighting_bypass;
+
+int render_view_has_world(void) {
+    RCamera cam;
+
+    return render_settings.mode == RENDER_NATIVE && render_camera_of(render_latest(), &cam);
+}
+
+void render_preview_show(const RFrame *f) {
+    static int valid, pillar;
+    static r_u32 shows;
+
+    if (f != NULL && preview == NULL) {
+        valid = slots[0].valid;
+        pillar = slots[0].pillar;
+        shows = slots[0].shows;
+    } else if (f == NULL && preview != NULL) {
+        slots[0].valid = valid; /* (as if the game's picture had been there all along) */
+        slots[0].pillar = pillar;
+        slots[0].shows = shows;
+    }
+    preview = f;
+}
+
+void render_lighting_bypass(int on) {
+    lighting_bypass = on;
+}
+
 /* a record (the newest, or `which`) into target `slot` (0 the picture, 1 the comparison's) at w x h, `wide`
  * times as wide as a 4:3 picture of that height (M2g: Hor+; 1: 4:3) */
 static int draw_picture(int slot, int w, int h, int ps1_look, unsigned int draw_only, uint64_t now_ns, const RFrame *which,
     float wide) {
     RenderSettings s = render_settings;
-    const RFrame *cur = which != NULL ? which : render_latest(), *prev = which != NULL ? NULL : render_previous();
+    const RFrame *cur = which, *prev = NULL;
     int snap = -1, pillar, saved = -1;
     RView v;
 
+    if (which == NULL) {
+        picture_records(now_ns, &cur, &prev);
+    }
     s.ps1_look = ps1_look;
     s.draw_only = draw_only;
+    if (lighting_bypass) {
+        s.ssao = s.darkness = s.fog_radial = s.smooth_shading = s.vignette = s.film_grain = 0;
+    }
     if (cur != NULL && cur->base == R_BASE_KEEP && slots[slot].valid && slots[slot].shows == cur->index &&
             slots[slot].w == w && slots[slot].h == h) {
         return 0; /* drawn over the last picture once: the target holds it */
@@ -2680,12 +2929,15 @@ static void crt_values(const RenderSettings *s, int vh, int sw, int sh, double h
 void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_ns) {
     int vw, vh, w, h, ow = 0, oh = 0, ss, ov_w;
     const unsigned char *osd;
-    const RFrame *cur = render_latest();
+    const RFrame *cur = preview, *prev;
     RCrt crt;
     double a, hor, t0 = 0.0;
 
     if (backend == NULL || target_w <= 0 || target_h <= 0) {
         return;
+    }
+    if (cur == NULL) {
+        picture_records(now_ns, &cur, &prev);
     }
     stats_init();
     pic_ctx_valid = 0;
@@ -2719,7 +2971,7 @@ void render_present(unsigned int fbo, int target_w, int target_h, uint64_t now_n
          * other one at a small render scale: the picture keeps its shape, only its columns are finer */
         w = cur->screen_w;
     }
-    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, NULL,
+    if (draw_picture(0, w, h, render_settings.ps1_look, render_settings.draw_only, now_ns, preview,
             render_settings.ps1_look ? 1.0f : (float)hor) != 0) {
         return;
     }

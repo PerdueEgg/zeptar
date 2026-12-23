@@ -19,7 +19,11 @@ namespace {
 
 
 const Choice renderers[] = {{"Native (the PC renderer)", "native"}, {"Oracle (the PS1 reference)", "oracle"}};
+#ifdef ST_HAVE_VULKAN
 const Choice gpus[] = {{"OpenGL", "gl"}, {"Vulkan", "vulkan"}};
+#else // (greyed out; OpenGL draws whatever the settings file says)
+const Choice gpus[] = {{"OpenGL", "gl"}, {"OpenGL", "vulkan"}};
+#endif
 const Choice windows[] = {{"Maximized", "maximized"},
                           {"960 x 720", "960x720"},     {"1280 x 720", "1280x720"},   {"1280 x 960", "1280x960"},
                           {"1600 x 900", "1600x900"},   {"1920 x 1080", "1920x1080"}, {"2560 x 1080", "2560x1080"},
@@ -46,29 +50,45 @@ const Choice frame_caps[] = {{"Unlimited", "0"},  {"20", "20"},   {"30", "30"}, 
                              {"144", "144"}, {"165", "165"}, {"240", "240"}, {"360", "360"}};
 
 const Row display_rows[] = {
-    {nullptr, "Renderer", "", RowKind::heading},
+    {nullptr, "Window", "", RowKind::heading},
+    {"fullscreen", "Fullscreen", "Borderless fullscreen at desktop resolution. Toggle with Alt+Enter or the Full Screen key.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
+    {"window", "Window Size", "Window size in windowed mode.", RowKind::choice, windows,
+     COUNT(windows), 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
+    {nullptr, "Picture", "", RowKind::heading},
     {"renderer", "Renderer",
      "Native: the PC renderer (widescreen, MSAA, high frame rate). Oracle: the PS1's GPU in software, the "
      "comparison's reference. Switches at once; the screen shown may be off until the next one.",
      RowKind::choice, renderers, COUNT(renderers), 0, 0, 1, "%d", DEV_ONLY},
     {"gpu", "Graphics API",
      "OpenGL 3.3 or Vulkan 1.1. Vulkan may run better on some drivers and falls back to OpenGL if it fails.",
-     RowKind::choice, gpus, COUNT(gpus), 0, 0, 1, "%d", PREVIEW},
+     RowKind::choice, gpus, COUNT(gpus), 0, 0, 1, "%d", PREVIEW | NEEDS_VULKAN},
     {"ps1_look", "PS1 Look",
      "Renders like the PS1 at 320x240 and 4:3, with vertex wobble and dithering. Turns off graphics enhancements; "
      "frame rate is set separately.", RowKind::toggle,
      nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | PREVIEW},
-    {nullptr, "Window", "", RowKind::heading},
-    {"fullscreen", "Fullscreen", "Borderless fullscreen at desktop resolution. Toggle with F11 or Alt+Enter.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
-    {"window", "Window Size", "Window size in windowed mode.", RowKind::choice, windows,
-     COUNT(windows), 0, 0, 1, "%d", NEEDS_WINDOW | PREVIEW},
     {"aspect", "Aspect Ratio",
      "Auto matches the window (Hor+ widescreen). Menus and movies stay 4:3.",
      RowKind::choice, aspects, COUNT(aspects), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {"scale", "Internal Resolution",
      "Resolution of the 3D scene: the window's, or a multiple of the PS1's 240p. Low values give large, sharp pixels.",
      RowKind::choice, scales, COUNT(scales), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {nullptr, "Frame Rate", "", RowKind::heading},
+    {"interpolate", "Interpolate",
+     "Renders frames between game updates for high FPS (one update of latency). When off, matches Game Speed (20 FPS at 100%).",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
+    {"vsync", "V-Sync", "Syncs frames to the display's refresh rate. Off: up to the frame cap.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
+    {"frame_cap", "Frame Cap", "Maximum FPS, with V-Sync off or below the refresh rate.",
+     RowKind::choice, frame_caps, COUNT(frame_caps), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
+    {"extrapolate_camera", "Extrapolate Camera",
+     "Predicts the camera one tick ahead to remove turning latency. May overshoot slightly when a turn stops.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
+    {"smooth_texture_anim", "Smooth Texture Animation",
+     "Interpolates animated textures such as flowing lava. Visual only.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
+    {"show_fps", "FPS Counter", "Shows FPS and frame time in the top-right corner.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", PREVIEW},
     // the CRT filter (docs/M2_FEATURES.md, "CRT filter"): the game's picture and its HUD, not this menu
     {nullptr, "CRT Filter", "", RowKind::heading},
     {"crt", "CRT Filter",
@@ -113,6 +133,10 @@ const Row graphics_rows[] = {
     {"draw_distance", "Draw Distance",
      "How far the world is drawn; fog moves out with it. Creatures and objects keep their original range.",
      RowKind::choice, distances, COUNT(distances), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {"draw_to_fog", "Reduce Pop-In",
+     "Draws the world until the fog hides it, so walls and rocks no longer pop in through the fog. The fog itself "
+     "stays where it is.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {"fov", "Field of View",
      "FOV in degrees, measured at 4:3. Wider screens see more at the sides; 56 is the PS1 default.",
      // (render.h: FOV_MIN, FOV_MAX)
@@ -121,6 +145,10 @@ const Row graphics_rows[] = {
     {nullptr, "Lighting", "", RowKind::heading},
     {"smooth_shading", "Smooth Shading",
      "Smooth lighting on round pillars and cave walls instead of flat facets. Sharp corners stay sharp.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {"geometry_fixes", "Geometry Fixes",
+     "Fills in surfaces missing from the original models, such as undersides you could see through, straightens "
+     "stretched textures, and evens out a badly built stairway (where you walk too).",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {"texture_deband", "Texture Debanding",
      "Smooths banding in shading painted into textures. Applies to Sharp and Nearest filtering; texels stay crisp.",
@@ -140,36 +168,11 @@ const Row graphics_rows[] = {
      NEEDS_NATIVE | NEEDS_MODERN | PREVIEW, true},
     {"film_grain", "Film Grain", "Animated grain over the 3D scene. 0 is off.", RowKind::slider, nullptr, 0, 0, 100,
      5, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW, true},
-    {nullptr, "HUD", "", RowKind::heading},
-    {"status_display", "Status Timers",
-     "Lists ailments and timed item effects beside the minimap, with icons, seconds left and bars. Off: original "
-     "icons at the screen edges.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
     {nullptr, "PS1 Quirks", "", RowKind::heading},
     {"message_dim", "Inscription Dimming",
      "Keeps the screen dimmed while reading wall inscriptions, as with dialogue. Off: the screen brightens, then "
      "flashes dark on close.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
-};
-
-const Row frame_rows[] = {
-    {nullptr, "High Frame Rate", "", RowKind::heading},
-    {"interpolate", "Interpolate",
-     "Renders frames between the game's 20 ticks per second for high FPS (one tick of latency). Off: 20 FPS.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE},
-    {"vsync", "V-Sync", "Syncs frames to the display's refresh rate. Off: up to the frame cap.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_WINDOW},
-    {"frame_cap", "Frame Cap", "Maximum FPS, with V-Sync off or below the refresh rate.",
-     RowKind::choice, frame_caps, COUNT(frame_caps), 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
-    {"extrapolate_camera", "Extrapolate Camera",
-     "Predicts the camera one tick ahead to remove turning latency. May overshoot slightly when a turn stops.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
-    {"smooth_texture_anim", "Smooth Texture Animation",
-     "Interpolates animated textures such as flowing lava. Visual only.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_HIGH_RATE},
-    {nullptr, "Counter", "", RowKind::heading},
-    {"show_fps", "FPS Counter", "Shows FPS and frame time in the top-right corner.",
-     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", PREVIEW},
 };
 
 const Row audio_rows[] = {
@@ -190,31 +193,24 @@ const Row audio_rows[] = {
 // the extended stats (port/stats/stats_options.c's keys, docs/STATS.md)
 const Choice stats_spoilers[] = {{"Figures only", "0"}, {"Hidden effects", "1"}, {"Everything", "2"}};
 const Choice stats_sides[] = {{"Both sides", "auto"}, {"Left", "left"}, {"Right", "right"}};
-const Choice tick_rates[] = {{"30 (Fast)", "30"}, {"20 (PS1 Max)", "20"}, {"15 (Default)", "15"},
-                             {"12 (Slow)", "12"}};
+const int game_speeds[] = {60, 75, 100, 125, 150}; // (port/host.h: PORT_GAME_SPEED_MIN, MAX)
 
 const Row gameplay_rows[] = {
     {nullptr, "World", "", RowKind::heading},
-    {"tick_rate", "Tick Rate",
-     "Game updates per second. Movement, enemies and timers scale with it; music does not. 15 matches typical "
-     "PS1 performance.",
-     RowKind::choice, tick_rates, COUNT(tick_rates)},
+    {"game_speed", "Game Speed",
+     "Speed of movement, enemies and timers. Audio is not affected. 100% is the default; 75% is a typical PS1 speed.",
+     RowKind::slider, nullptr, 0, 60, 150, 1, "%d%%", 0, true, game_speeds, COUNT(game_speeds)},
     {nullptr, "Quality of Life", "", RowKind::heading},
+    {"seamless_doors", "Seamless Doors",
+     "Doors to other areas open onto the next area, seen through the doorway and walked into, with no loading "
+     "screen.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"skip_area_blackout", "Skip Blackout",
      "Keeps the world visible during the 2-second black screen on entering an area. Visual only.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN},
     {"auto_key", "Auto Unlock",
      "Examining a locked door or gate opens it when you carry its key, as using the key from the item menu "
      "would.",
-     RowKind::toggle},
-    {"potions_first", "Potions First",
-     "Lists potions first in the item use menu.",
-     RowKind::toggle},
-    {"two_handed_note", "Two-Handed Note",
-     "The equip screen marks weapons that need both hands and leave no room for a shield.",
-     RowKind::toggle},
-    {"fast_menu_loads", "Instant Menus",
-     "ARRANGE ITEMS, CREATURE BOOK and EQUIP INFO open and close without a loading screen.",
      RowKind::toggle},
     {nullptr, "Shield", "", RowKind::heading},
     {"shield_size", "Shield Size",
@@ -223,22 +219,6 @@ const Row gameplay_rows[] = {
     {"shield_ghost", "Transparent Shield",
      "Makes the raised shield see-through (65% opacity).", RowKind::toggle, nullptr, 0, 0, 0,
      1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
-    {nullptr, "Extended Stats", "", RowKind::heading},
-    {"stats_overlay", "Stats Panels",
-     "Panels beside item screens with hidden stats: equip changes, hidden effects, repair price. At 4:3, show "
-     "them with the Stats Panels key (F6).",
-     RowKind::toggle},
-    {"stats_compare", "Compare", "Compares the item with what you have equipped: max HP/MP, attack, defense, "
-     "weight and attributes.", RowKind::toggle},
-    {"stats_special", "Special", "Shows hidden effects such as regeneration, drain or element, plus durability "
-     "and repair price.", RowKind::toggle},
-    {"stats_spoilers", "Spoilers", "How much the panels reveal: stats only, plus hidden effects, or also the "
-     "weaknesses of creatures you have not met.", RowKind::choice, stats_spoilers,
-     COUNT(stats_spoilers), 0, 0, 1, "%d", CHEAT},
-    {"stats_side", "Panel Position", "Panel placement in widescreen. Both sides puts Compare on the right and the "
-     "rest on the left.", RowKind::choice, stats_sides, COUNT(stats_sides)},
-    {"stats_scale", "Panel Text Size", "Text size of the stats panels.", RowKind::slider, nullptr, 0, 50, 200, 10,
-     "%d%%"},
     {nullptr, "Gameplay Fixes", "", RowKind::heading},
     {"fix_weapon_element", "Weapon Elements", "Changes gameplay. Fixes a bug where every weapon element counts as the "
      "first one.", RowKind::toggle},
@@ -249,19 +229,34 @@ const Row gameplay_rows[] = {
 };
 
 const Row menu_rows[] = {
-    {nullptr, "Interface", "", RowKind::heading},
+    {nullptr, "Menu", "", RowKind::heading},
     {"menu_pause", "Pause While Open", "Pauses the game while this menu is open.", RowKind::toggle},
-    {"ui_scale", "Menu Size",
-     "Scales the menus on top of the display's scaling. In F1, scales the text.",
-     RowKind::slider, nullptr, 0, 50, 200, 10, "%d%%"},
 };
 
 // the automap (port/automap/automap.c's keys, docs/AUTOMAP.md)
 const Choice map_corners[] = {{"Top right", "0"}, {"Bottom right", "1"}, {"Top left", "2"}, {"Bottom left", "3"}};
 const Choice map_trails[] = {{"Off", "off"}, {"Recent", "recent"}, {"Full", "full"}};
 
-const Row map_rows[] = {
-    {nullptr, "Automap", "", RowKind::heading},
+const Row interface_rows[] = {
+    {nullptr, "Menus", "", RowKind::heading},
+    {"ui_scale", "Menu Size",
+     "Scales the menus on top of the display's scaling. In F1, scales the text.",
+     RowKind::slider, nullptr, 0, 50, 200, 10, "%d%%"},
+    {"two_handed_note", "Two-Handed Note",
+     "The equip screen marks weapons that need both hands and leave no room for a shield.",
+     RowKind::toggle},
+    {"potions_first", "Potions First",
+     "Lists potions first in the item use menu.",
+     RowKind::toggle},
+    {"fast_menu_loads", "Instant Menus",
+     "ARRANGE ITEMS, CREATURE BOOK and EQUIP INFO open and close without a loading screen.",
+     RowKind::toggle},
+    {nullptr, "HUD", "", RowKind::heading},
+    {"status_display", "Status Timers",
+     "Lists ailments and timed item effects beside the minimap, with icons, seconds left and bars. Off: original "
+     "icons at the screen edges.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", NEEDS_NATIVE | NEEDS_MODERN | PREVIEW},
+    {nullptr, "Map", "", RowKind::heading},
     {"automap", "Automap",
      "Maps areas as you explore, with a minimap in a corner. Open the full map with the Map key (M by "
      "default).",
@@ -294,7 +289,23 @@ const Row map_rows[] = {
      "Shows the area's world and name on the minimap's edges, in the game's font. Hidden while the area title "
      "shows.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", PREVIEW},
-    {nullptr, "Cheats", "", RowKind::heading, nullptr, 0, 0, 0, 1, "%d", CHEAT},
+    {nullptr, "Extended Stats", "", RowKind::heading},
+    {"stats_overlay", "Stats Panels",
+     "Panels beside item screens with hidden stats: equip changes, hidden effects, repair price. At 4:3, show "
+     "them with the Stats Panels key.",
+     RowKind::toggle},
+    {"stats_compare", "Compare", "Compares the item with what you have equipped: max HP/MP, attack, defense, "
+     "weight and attributes.", RowKind::toggle},
+    {"stats_special", "Special", "Shows hidden effects such as regeneration, drain or element, plus durability "
+     "and repair price.", RowKind::toggle},
+    {"stats_spoilers", "Spoilers", "How much the panels reveal: stats only, plus hidden effects, or also the "
+     "weaknesses of creatures you have not met.", RowKind::choice, stats_spoilers,
+     COUNT(stats_spoilers), 0, 0, 1, "%d", CHEAT},
+    {"stats_side", "Panel Position", "Panel placement in widescreen. Both sides puts Compare on the right and the "
+     "rest on the left.", RowKind::choice, stats_sides, COUNT(stats_sides)},
+    {"stats_scale", "Panel Text Size", "Text size of the stats panels.", RowKind::slider, nullptr, 0, 50, 200, 10,
+     "%d%%"},
+    {nullptr, "Map Cheats", "", RowKind::heading, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {nullptr,
      "In place of an online guide: they show what the game keeps from you. All off by default; on, they spoil the "
      "exploring.",
@@ -302,7 +313,9 @@ const Row map_rows[] = {
     {"automap_cheat_reveal", "Reveal Map", "Shows the full map of every area, explored or not.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_items", "Items",
-     "Shows hidden items (faint), what each gate hides and what creatures may drop.",
+     "Shows items on the ground, hidden items (faint), chest contents and what creatures may drop.",
+     RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
+    {"automap_cheat_mechanisms", "Mechanisms", "Shows mechanisms, switches and key slots.",
      RowKind::toggle, nullptr, 0, 0, 0, 1, "%d", CHEAT},
     {"automap_cheat_creatures", "Creatures",
      "Shows creatures, named even before your creature book has them, and where more may appear (faint).",
@@ -326,12 +339,17 @@ const Choice pad_glyph_looks[] = {{"Auto", "auto"},
                                   {"Xbox", "xbox"},
                                   {"Switch", "switch"}};
 
-// a controller's sticks (port/include/port/sticks.h)
+// a controller's buttons (port/include/port/control_schemes.h) and sticks (port/include/port/sticks.h)
+const Choice controller_layouts[] = {{"Modern", "modern"}, {"Classic (PS1)", "classic"}};
 const Choice stick_layouts[] = {{"Tank (Original)", "tank"}, {"Twin-Stick", "twin"}};
 const Choice stick_turn_speeds[] = {
     {"1x (Original)", "100"}, {"1.5x", "150"}, {"2x", "200"}, {"2.5x", "250"}, {"3x", "300"}};
 
 const Row controls_rows[] = {
+    {"controller_layout", "Controller Layout",
+     "Modern: triggers for the hands, shoulder buttons for magic, D-pad for quick items. Classic: the original PS1 "
+     "buttons and tank sticks. A change resets the controller buttons.",
+     RowKind::choice, controller_layouts, COUNT(controller_layouts)},
     {"stick_controls", "Stick Controls",
      "Tank: the left stick walks and turns, the right stick looks up and down. Twin-Stick: the left stick walks and "
      "strafes, the right stick turns and looks.",
@@ -349,11 +367,10 @@ const Row controls_rows[] = {
 const Tab tabs[] = {
     {"display", "Display", display_rows, COUNT(display_rows), nullptr},
     {"graphics", "Graphics", graphics_rows, COUNT(graphics_rows), nullptr},
-    {"framerate", "Frame Rate", frame_rows, COUNT(frame_rows), nullptr},
     {"audio", "Audio", audio_rows, COUNT(audio_rows), nullptr},
     {"gameplay", "Gameplay", gameplay_rows, COUNT(gameplay_rows), nullptr},
+    {"interface", "Interface", interface_rows, COUNT(interface_rows), nullptr},
     {"controls", "Controls", controls_rows, COUNT(controls_rows), controls_tab},
-    {"map", "Map", map_rows, COUNT(map_rows), nullptr},
     {"guide", "Guide", nullptr, 0, stats_guide_tab},
     {"tools", "Tools", nullptr, 0, tools_tab},
 };
@@ -376,6 +393,11 @@ const Row *menu_option_rows(int *count) {
 }
 
 const char *row_blocked(const Row &row, bool headless) {
+#ifndef ST_HAVE_VULKAN
+    if (row.needs & NEEDS_VULKAN) {
+        return "This build does not include Vulkan. OpenGL is used.";
+    }
+#endif
     if ((row.needs & NEEDS_WINDOW) && headless) {
         return "Requires a window.";
     }

@@ -415,18 +415,120 @@ int audio_init(int sample_rate) {
     return ok;
 }
 
-void audio_vblank(void) {
-    audio_s16 buf[2 * 800];
+static unsigned int vblank_samples(void) {
     unsigned int n;
 
     if (au.oracle_clock) {
-        n = ORACLE_VBLANK_SAMPLES;
-    } else {
-        au.frac += VBLANK_NUM;
-        n = (unsigned int)(au.frac / VBLANK_DEN);
-        au.frac %= VBLANK_DEN;
+        return ORACLE_VBLANK_SAMPLES;
     }
+    au.frac += VBLANK_NUM;
+    n = (unsigned int)(au.frac / VBLANK_DEN);
+    au.frac %= VBLANK_DEN;
+    return n;
+}
+
+/* ---- a seamless door's other area (port/platform/seam.c) ----------------------------------------------------------
+ * Its game runs a tick at a time, ahead of the sound: its samples wait here and are mixed with the player's area's, both
+ * as loud as ever. As he walks through, the sound of the area he leaves has to go on until that game's next tick: the
+ * next BESIDE_LEAD samples of it are made there and then. */
+#define BESIDE_FRAMES 8192
+#define BESIDE_LEAD 3675   /* 5 vblanks: a tick at the slowest game speed */
+#define BESIDE_STEP 16     /* (of 4096) a change per sample: 6 ms, as the other area comes, goes or changes over */
+static struct {
+    audio_s16 ring[2 * BESIDE_FRAMES];
+    unsigned int head, count;
+    audio_s16 lead[2 * BESIDE_LEAD];
+    audio_s16 tail[2 * (4096 / BESIDE_STEP)]; /* what was to come of the area walked into, as it was heard until then */
+    int tail_at, tail_count;
+    int on, gain;
+} beside;
+
+void audio_vblank_beside(int keep) {
+    audio_s16 buf[2 * 800];
+    unsigned int n = vblank_samples(), i;
+
     spu_render(buf, (int)n);
+    if (!keep) {
+        return;
+    }
+    beside.on = 1;
+    for (i = 0; i < n && beside.count < BESIDE_FRAMES; i++, beside.count++) {
+        unsigned int at = (beside.head + beside.count) % BESIDE_FRAMES;
+
+        beside.ring[at * 2] = buf[i * 2];
+        beside.ring[at * 2 + 1] = buf[i * 2 + 1];
+    }
+}
+
+void audio_beside_lead(void) {
+    int i;
+
+    for (i = 0; i < BESIDE_LEAD; i += 735) {
+        spu_render(beside.lead + 2 * i, 735);
+    }
+}
+
+void audio_beside_swap(void) {
+    unsigned int i;
+
+    beside.tail_at = beside.tail_count = 0;
+    for (i = 0; i < beside.count && i < 4096 / BESIDE_STEP; i++, beside.tail_count++) {
+        unsigned int at = (beside.head + i) % BESIDE_FRAMES;
+
+        beside.tail[i * 2] = beside.ring[at * 2];
+        beside.tail[i * 2 + 1] = beside.ring[at * 2 + 1];
+    }
+    memcpy(beside.ring, beside.lead, sizeof beside.lead);
+    beside.head = 0;
+    beside.count = BESIDE_LEAD;
+    beside.on = 1;
+    beside.gain = 4096;
+}
+
+void audio_beside_end(void) {
+    beside.on = 0;
+}
+
+static void beside_mix(audio_s16 *buf, unsigned int n) {
+    unsigned int i;
+    int c;
+
+    if (!beside.on && beside.gain == 0) {
+        beside.count = 0;
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        int target = beside.on ? 4096 : 0;
+
+        beside.gain += beside.gain < target ? BESIDE_STEP : beside.gain > target ? -BESIDE_STEP : 0;
+        for (c = 0; c < 2; c++) {
+            int v = buf[i * 2 + c] * 4096;
+
+            if (beside.tail_at < beside.tail_count) {
+                int in = beside.tail_at * BESIDE_STEP;
+
+                v = buf[i * 2 + c] * in + beside.tail[beside.tail_at * 2 + c] * (4096 - in);
+            }
+            v = v / 4096;
+            if (beside.count > 0) {
+                v += beside.ring[beside.head * 2 + (unsigned int)c] * beside.gain / 4096;
+            }
+            buf[i * 2 + c] = (audio_s16)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
+        }
+        beside.tail_at += beside.tail_at < beside.tail_count;
+        if (beside.count > 0) {
+            beside.head = (beside.head + 1) % BESIDE_FRAMES;
+            beside.count--;
+        }
+    }
+}
+
+void audio_vblank(void) {
+    audio_s16 buf[2 * 800];
+    unsigned int n = vblank_samples();
+
+    spu_render(buf, (int)n);
+    beside_mix(buf, n);
     if (n > 0) {
         unsigned int i;
 
@@ -647,7 +749,7 @@ void port_audio_state(PortStateIo *io) {
             spu_set_cd_source(cd_source);
         }
     }
-    if (io->loading) {
+    if (io->loading && !port_state_swapping) {
 #ifdef ST_AUDIO_SDL
         audio_feed_clear(&au.feed); /* the sound a hidden menu load kept belongs to the game left behind */
 #endif

@@ -7,21 +7,29 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <utility>
 
+#include "general_rows.h"
 #include "guide.h"
 #include "menu_rows.h"
+#include "own_row.h"
 
 #include <SDL3/SDL.h>
 
 extern "C" {
-#include "../platform/save_slots.h"
+#include <port/automap.h>
+#include <port/cheats.h>
 #include <port/control_schemes.h>
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/mods.h>
 #include <port/mod_settings.h>
 #include <port/presets.h>
 #include <port/problem_report.h>
+#include <port/overlays.h>
+#include <port/quicksave.h>
 #include <port/update_notice.h>
+extern int port_overlay_area; // game/st_overlay.c: the area loaded (-1: none yet)
 int render_get_option(const char *key, char *out, int size);
 int render_set_option(const char *key, const char *value);
 void port_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -34,14 +42,14 @@ namespace {
 // ---- The sections -------------------------------------------------------------------------------------------------
 enum class Source {
     tab,      // the shared table's tab of the same id
-    gameplay, // the shared Gameplay tab, then This Menu's rows under their heading
     controls, // the mouse and the controller
     bindings, // the keys and buttons of each action
     guide,    // the Guide's topics (port/ui/guide.h), each page beside the list
     mods,     // the mods found, each on or off (port/include/port/mods.h)
-    updates,  // the version, a newer release and Update (port/include/port/update_notice.h)
+    general,  // the save slot, the updates, this menu's own setting (port/ui/general_rows.h)
     report,   // Create Report (port/include/port/problem_report.h)
     cheats,   // every shared row marked CHEAT, shown once unlocked (five clicks on the menu's name)
+    quit,     // Quit to Desktop
 };
 
 struct SectionSpec {
@@ -49,90 +57,42 @@ struct SectionSpec {
     Source source;
 };
 
-// (the order the other ports keep: the picture, the sound, the controls, then play; the Guide, a reference page; then
-// Updates and Report a Problem (Citadel's name; Holyland's Report an Issue), then the Cheats, hidden until unlocked,
-// last, as holyland's)
+// (the order the other ports keep: the picture, the sound, the controls, then play, the interface and General; the
+// Guide, a reference page; Report a Problem; the Cheats, hidden until unlocked; Quit last)
 const SectionSpec section_specs[] = {
-    {"display", "Display", Source::tab},         {"graphics", "Graphics", Source::tab},
-    {"framerate", "Frame Rate", Source::tab},    {"audio", "Audio", Source::tab},
-    {"controls", "Controls", Source::controls},  {"bindings", "Key Bindings", Source::bindings},
-    {"gameplay", "Gameplay", Source::gameplay},  {"map", "Map", Source::tab},
-    {"guide", "Guide", Source::guide},          {"mods", "Mods", Source::mods},
-    {"updates", "Updates", Source::updates},    {"report", "Report a Problem", Source::report},
-    {"cheats", "Cheats", Source::cheats},
+    {"display", "Display", Source::tab},            {"graphics", "Graphics", Source::tab},
+    {"audio", "Audio", Source::tab},                {"controls", "Controls", Source::controls},
+    {"bindings", "Key Bindings", Source::bindings}, {"gameplay", "Gameplay", Source::tab},
+    {"interface", "Interface", Source::tab},        {"general", "General", Source::general},
+    {"guide", "Guide", Source::guide},              {"mods", "Mods", Source::mods},
+    {"report", "Report a Problem", Source::report}, {"cheats", "Cheats", Source::cheats},
+    {"quit", "Quit", Source::quit},
 };
 
-// the Cheats section's heading for each shared tab's cheat rows
+// the Cheats section's headings, each over the shared tables' cheat rows whose keys start so
 const struct {
-    const char *tab, *heading;
-} cheat_groups[] = {{"map", "Automap"}, {"gameplay", "Extended Stats"}};
+    const char *keys, *heading;
+} cheat_groups[] = {{"automap_", "Automap"}, {"stats_", "Extended Stats"}};
 
-// older ids (--ui-open, --ui-shot) and where their rows are now
+// older ids (--ui-open, --ui-shot), the section their rows are in now and the heading over them there
 const struct {
-    const char *id, *now;
-} section_aliases[] = {{"menu", "gameplay"}, {"keys", "bindings"}};
+    const char *id, *now, *heading;
+} section_aliases[] = {{"framerate", "display", "Frame Rate"}, {"map", "interface", "Map"},
+                       {"updates", "general", "Updates"},      {"menu", "general", "Menu"},
+                       {"keys", "bindings", ""}};
 
-const char *section_id_now(const char *id) {
-    for (const auto &alias : section_aliases) {
-        if (std::strcmp(alias.id, id) == 0) {
-            return alias.now;
-        }
-    }
-    return id;
-}
-
-// the actions' names in Key Bindings, shorter than the developers' menu's (port_controls_action_label)
+// the Key Bindings' groups: the first and the last action of each (port_controls_action_label has their names)
 const struct {
-    int action;
-    const char *label;
-} action_labels[] = {
-    {PORT_ACT_FORWARD, "Walk Forward"},
-    {PORT_ACT_BACK, "Walk Back"},
-    {PORT_ACT_STRAFE_LEFT, "Strafe Left"},
-    {PORT_ACT_STRAFE_RIGHT, "Strafe Right"},
-    {PORT_ACT_TURN_LEFT, "Turn Left"},
-    {PORT_ACT_TURN_RIGHT, "Turn Right"},
-    {PORT_ACT_LOOK_UP, "Look Up"},
-    {PORT_ACT_LOOK_DOWN, "Look Down"},
-    {PORT_ACT_LOOK_CENTER, "Center View"},
-    {PORT_ACT_RIGHT_HAND, "Right Hand (Attack)"},
-    {PORT_ACT_LEFT_HAND, "Left Hand"},
-    {PORT_ACT_CAST_RIGHT, "Right Hand Magic"},
-    {PORT_ACT_CAST_LEFT, "Left Hand Magic"},
-    {PORT_ACT_SWAP_RIGHT, "Swap Right Hand"},
-    {PORT_ACT_SWAP_LEFT, "Swap Left Hand"},
-    {PORT_ACT_INTERACT, "Examine / Confirm"},
-    {PORT_ACT_QUICK_ITEMS, "Quick Items / Cancel"},
-    {PORT_ACT_MENU, "Menu / Back"},
-    {PORT_ACT_PAUSE, "Pause"},
-    {PORT_ACT_PAD_L1, "Previous Page (L1)"},
-    {PORT_ACT_PAD_R1, "Next Page (R1)"},
-    {PORT_ACT_CANCEL, "Cancel (Circle)"},
-    {PORT_ACT_RELEASE_MOUSE, "Release Mouse"},
-    {PORT_ACT_STATS, "Stats Panels"},
-    {PORT_ACT_MAP, "Map"},
-    {PORT_ACT_FAST_FORWARD, "Fast Forward (Hold)"},
-};
-
-const char *action_label(int action) {
-    for (const auto &a : action_labels) {
-        if (a.action == action) {
-            return a.label;
-        }
-    }
-    return port_controls_action_label(action);
-}
-
-// the Key Bindings' groups: the first action of each and its heading
-const struct {
-    int first;
     const char *heading;
+    int first, last;
 } binding_groups[] = {
-    {PORT_ACT_FORWARD, "Movement"},
-    {PORT_ACT_RIGHT_HAND, "Combat"},
-    {PORT_ACT_INTERACT, "Menus"},
-    {PORT_ACT_RELEASE_MOUSE, "Other"},
-    {PORT_ACT_COUNT, "Mods"},
+    {"Movement", PORT_ACT_FORWARD, PORT_ACT_TURN_RIGHT},
+    {"Hands", PORT_ACT_RIGHT_HAND, PORT_ACT_SWAP_LEFT},
+    {"Items", PORT_ACT_INTERACT, PORT_ACT_QUICK_ITEMS},
+    {"View", PORT_ACT_LOOK_UP, PORT_ACT_MAP},
+    {"System", PORT_ACT_MENU, PORT_ACT_RELEASE_MOUSE},
+    {"Menus", PORT_ACT_MENU_UP, PORT_ACT_TIDY},
+    {"Cinematic Camera", PORT_ACT_CINEMATIC, PORT_ACT_FLY_FAST}, // (last: only listed with the cheat on, row_count)
 };
 
 const menu::Tab *shared_tab(const char *id) {
@@ -200,20 +160,7 @@ RowKind kind_of(menu::RowKind kind) {
 
 } // namespace
 
-// ---- The player menu's own rows: the mouse, Reset to Defaults ------------------------------------------------------
-struct OwnRow {
-    const char *label;
-    const char *help;
-    RowKind kind;
-    int (*get)() = nullptr; // toggle: 0 / 1; number: the value
-    void (*set)(int value) = nullptr;
-    int min = 0, max = 1, step = 1;              // number
-    void (*describe)(int value, char *out, size_t size) = nullptr; // number: its text (nullptr: the number)
-    void (*act)() = nullptr;                                       // action
-    std::string (*text_now)() = nullptr; // the label (an action) or the words (a note) as they are now
-    bool (*enabled)() = nullptr;         // nullptr: always
-};
-
+// ---- The player menu's own rows (own_row.h): the mouse, Reset to Defaults -----------------------------------------
 namespace {
 
 void saved() {
@@ -238,7 +185,7 @@ const OwnRow invert_y = {
     [] { return port_controls_mouse_invert_y(); }, [](int v) { port_controls_set_mouse_invert_y(v); saved(); },
 };
 const OwnRow mouse_lead = {
-    "Low-Latency Mouse", "The view follows the mouse instantly instead of at the game's tick rate.",
+    "Low-Latency Mouse", "The view follows the mouse instantly instead of once per game update.",
     RowKind::toggle, [] { return port_controls_mouse_lead(); },
     [](int v) { port_controls_set_mouse_lead(v); saved(); },
 };
@@ -255,17 +202,17 @@ void pick_scheme(int scheme) {
 }
 const OwnRow scheme_keyboard_mouse = {
     "Keyboard and Mouse Defaults",
-    "Restores the default keys and mouse buttons (mouse look, E examines). Controller buttons are kept.",
+    "Restores the default keys and mouse buttons and turns on Mouse Look. Controller buttons are kept.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD_MOUSE); },
 };
 const OwnRow scheme_keyboard = {
     "Keyboard Only Defaults",
-    "Restores keys for playing without a mouse (Q/E turn, R/V look, F examines) and turns off Mouse Look. "
+    "Restores keys for playing without a mouse (Q/E turn, R/V look, F interacts) and turns off Mouse Look. "
     "Controller buttons are kept.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_KEYBOARD); },
 };
 const OwnRow scheme_controller = {
-    "Controller Defaults", "Restores the default controller buttons. Keys are kept.", RowKind::action, nullptr,
+    "Controller Defaults", "Restores the default buttons of the selected Controller Layout. Keys are kept.", RowKind::action, nullptr,
     nullptr, 0, 1, 1, nullptr, [] { pick_scheme(PORT_SCHEME_CONTROLLER); },
 };
 const OwnRow scheme_now = {
@@ -279,24 +226,28 @@ std::string key_or_dash(int action) {
     return name[0] ? name : "-";
 }
 // every key of the action ("Tab or Escape"), mouse buttons and the wheel left out
-std::string keys_of(int action) {
+std::string keys_of(int action, const char *between) {
     std::string out;
     for (int slot = 0; slot < PORT_CONTROLS_KEY_BINDS; slot++) {
         std::string name = port_controls_binding(action, slot);
         if (name.empty() || name.rfind("Mouse ", 0) == 0 || name.rfind("Wheel ", 0) == 0) {
             continue;
         }
-        out += (out.empty() ? "" : " or ") + name;
+        out += (out.empty() ? "" : between) + name;
     }
     return out.empty() ? "-" : out;
 }
 const OwnRow fixed_keys = {
     "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
-        return "In the game's menus, " + key_or_dash(PORT_ACT_FORWARD) + ", " + key_or_dash(PORT_ACT_BACK) + ", " +
-               key_or_dash(PORT_ACT_STRAFE_LEFT) + ", " + key_or_dash(PORT_ACT_STRAFE_RIGHT) +
-               " and the arrows move, " + key_or_dash(PORT_ACT_INTERACT) + " or a click confirms, " +
-               keys_of(PORT_ACT_MENU) + " or " + keys_of(PORT_ACT_CANCEL) + " goes back and " +
-               key_or_dash(PORT_ACT_RIGHT_HAND) + " is TRIANGLE.";
+        return "In menus, " + key_or_dash(PORT_ACT_MENU_UP) + ", " + key_or_dash(PORT_ACT_MENU_LEFT) + ", " +
+               key_or_dash(PORT_ACT_MENU_DOWN) + ", " + key_or_dash(PORT_ACT_MENU_RIGHT) +
+               " and the arrows move. Enter, " + keys_of(PORT_ACT_CONFIRM, ", ") + " or a click confirms. Escape, " +
+               keys_of(PORT_ACT_CANCEL, ", ") + " or a right-click goes back.";
+    },
+};
+const OwnRow release_mouse_note = {
+    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
+        return key_or_dash(PORT_ACT_RELEASE_MOUSE) + " releases the mouse; click the window to capture it again.";
     },
 };
 bool setup_requested = false;
@@ -304,75 +255,6 @@ const OwnRow run_setup = {
     "Run Setup",
     "Opens the first-start setup to choose a preset. Cancel restores your settings.",
     RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { setup_requested = true; },
-};
-
-// a folder in the file manager (headless: only named in the log)
-bool headless_rows = false;
-void open_folder(const char *what, const std::string &folder) {
-    port_log("[menu] the %s folder: %s%s\n", what, folder.c_str(), headless_rows ? " (headless: not opened)" : "");
-    if (headless_rows) {
-        return;
-    }
-    std::string url = "file:///" + folder;
-    for (char &c : url) {
-        c = c == '\\' ? '/' : c;
-    }
-    SDL_OpenURL(url.c_str());
-}
-
-// the save slots' folder (<data>/saves)
-const OwnRow open_saves_folder = {
-    "Open Saves Folder",
-    "Opens the save slot folders in your file manager.",
-    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] {
-        char folder[1000];
-        port_save_slot_folder(folder, sizeof folder, nullptr, 1);
-        std::string root = folder;
-        size_t cut = root.find_last_of("/\\");
-        open_folder("saves", cut == std::string::npos ? root : root.substr(0, cut)); // (slotNN's parent)
-    },
-};
-
-// ---- Updates (port/include/port/update_notice.h) ----
-bool update_known() {
-    return port_update_newer()[0] != 0;
-}
-const OwnRow update_status = {
-    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
-        const std::string version = port_update_version(), newer = port_update_newer();
-        if (version.empty()) {
-            return std::string("Developer build. Update checks are off.");
-        }
-        if (!newer.empty()) {
-            return "Zeptar " + newer + " is available. You have " + version + ".";
-        }
-        return "Zeptar " + version + " is up to date.";
-    },
-};
-const OwnRow update_now = {
-    "Update",
-    "Closes the game, then the launcher downloads and installs the new release. Settings and saves are kept.",
-    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_start(); },
-    [] {
-        const std::string newer = port_update_newer();
-        if (newer.empty()) {
-            return std::string("Update");
-        }
-        return port_update_by_launcher() ? "Update to " + newer : "Download " + newer;
-    },
-    update_known,
-};
-const OwnRow update_skip = {
-    "Skip This Version", "Stops notices for this release. Newer releases still show.", RowKind::action,
-    nullptr, nullptr, 0, 1, 1, nullptr, [] { port_update_skip(); }, nullptr, update_known,
-};
-const OwnRow update_how = {
-    "", "", RowKind::note, nullptr, nullptr, 0, 1, 1, nullptr, nullptr, [] {
-        return std::string(port_update_by_launcher()
-                               ? "The launcher checks for updates at most once an hour."
-                               : "Started without the launcher: only updates found on earlier runs show. Start Zeptar "
-                                 "from the launcher to update automatically.");
-    },
 };
 
 // ---- Report a Problem (port/include/port/problem_report.h) ----
@@ -426,20 +308,180 @@ std::string mod_note(const PortMod &mod) {
     return mod.replaced_by[0] != 0 ? std::string(mod.replaced_by) + " replaces some of its files." : "";
 }
 
+// ---- Cheats (port/include/port/cheats.h), and the teleport (port/include/port/quicksave.h) ----
+bool game_has_run() {
+    return st_teleport_ready() != 0; // (the disc's arrival points are known: a game was started or loaded)
+}
+const OwnRow invincible = {
+    "Invincible", "You take no damage and cannot die. Turns off when the game closes.", RowKind::toggle,
+    [] { return port_cheat_invincible(); }, [](int v) { port_cheat_set_invincible(v); },
+};
+const OwnRow enemies_ignore = {
+    "Enemies Ignore You", "Enemies never notice or chase you, even after you hit them. Turns off when the game closes.",
+    RowKind::toggle, [] { return port_cheat_enemies_ignore(); }, [](int v) { port_cheat_set_enemies_ignore(v); },
+};
+
+// the Teleport rows' choice: an entry of port_overlays (-1: not chosen yet, the area the player is in) and a place
+int teleport_overlay = -1, teleport_place = 0;
+int teleport_overlay_now() {
+    for (int i = 0; teleport_overlay < 0 && i < port_overlay_count; i++) {
+        if (port_overlays[i].area == port_overlay_area) {
+            teleport_overlay = i;
+        }
+    }
+    return teleport_overlay < 0 ? 0 : teleport_overlay;
+}
+int teleport_area() {
+    return port_overlays[teleport_overlay_now()].area;
+}
+std::string teleport_area_name(int overlay) {
+    const int area = port_overlays[overlay].area;
+    const std::string name = automap_area_name(area);
+    for (int i = 0; i < port_overlay_count; i++) {
+        if (i != overlay && name == automap_area_name(port_overlays[i].area)) {
+            return name + " (Area " + std::to_string(area) + ")"; // (three areas are named SHADOW TOWER)
+        }
+    }
+    return name;
+}
+int teleport_places() {
+    return game_has_run() ? st_teleport_place(teleport_area(), 0, nullptr) : 0;
+}
+std::string teleport_place_name(int place) {
+    PortTeleportPlace p{};
+    if (place < 0 || place >= st_teleport_place(teleport_area(), place, &p)) {
+        return "None";
+    }
+    const std::string number = std::to_string(place + 1) + ". ";
+    return p.from_area >= 0  ? number + "From " + automap_area_name(p.from_area)
+           : p.from_area == -1 ? number + "Start"
+                               : number + "Exit";
+}
+std::string teleport_note() {
+    return !game_has_run() ? "Start or load a game first." : teleport_places() == 0 ? "No arrival points." : "";
+}
+const OwnRow teleport_to_area = {
+    "Area", "Selects the destination area.", RowKind::choice, teleport_overlay_now,
+    [](int i) {
+        teleport_overlay = i;
+        teleport_place = 0;
+    },
+    0, 1, 1, nullptr, nullptr, nullptr, game_has_run, [] { return port_overlay_count; }, teleport_area_name,
+    teleport_note,
+};
+const OwnRow teleport_to_place = {
+    "Place", "Selects an arrival point in the area.", RowKind::choice, [] { return teleport_place; },
+    [](int i) { teleport_place = i; }, 0, 1, 1, nullptr, nullptr, nullptr, [] { return teleport_places() > 0; },
+    teleport_places, teleport_place_name, teleport_note,
+};
+const OwnRow teleport_now = {
+    "Teleport", "Closes the menu and moves you to the selected place. Stats, items and progress are kept.",
+    RowKind::action, nullptr, nullptr, 0, 1, 1, nullptr,
+    [] {
+        port_teleport_select(teleport_area(), teleport_place);
+        port_teleport_go();
+        request_close();
+    },
+    nullptr, [] { return teleport_places() > 0; }, nullptr, nullptr, teleport_note,
+};
+
+std::string give_note() {
+    return game_has_run() ? port_cheat_message() : "Start or load a game first.";
+}
+const OwnRow give_equipment = {
+    "All Equipment", "Adds one of every weapon, armor piece and accessory you do not have.", RowKind::action, nullptr,
+    nullptr, 0, 1, 1, nullptr, [] { port_cheat_give(PORT_GIVE_EQUIPMENT); }, nullptr, game_has_run, nullptr, nullptr,
+    give_note,
+};
+const OwnRow give_items = {
+    "All Items", "Fills usable items and cunes to 99. Keys and story items are not included.", RowKind::action,
+    nullptr, nullptr, 0, 1, 1, nullptr, [] { port_cheat_give(PORT_GIVE_ITEMS); }, nullptr, game_has_run, nullptr,
+    nullptr, give_note,
+};
+const OwnRow give_stats = {
+    "Max Stats", "Raises every attribute to 999, which also raises maximum HP and MP.", RowKind::action, nullptr,
+    nullptr, 0, 1, 1, nullptr, [] { port_cheat_give(PORT_GIVE_STATS); }, nullptr, game_has_run, nullptr, nullptr,
+    give_note,
+};
+const OwnRow give_repair = {
+    "Repair Equipment", "Restores full durability to all of your equipment.", RowKind::action, nullptr, nullptr, 0, 1,
+    1, nullptr, [] { port_cheat_give(PORT_GIVE_REPAIR); }, nullptr, game_has_run, nullptr, nullptr, give_note,
+};
+const OwnRow give_restore = {
+    "Restore HP and MP", "Fills HP and MP and cures all ailments.", RowKind::action, nullptr, nullptr, 0, 1, 1,
+    nullptr, [] { port_cheat_give(PORT_GIVE_RESTORE); }, nullptr, game_has_run, nullptr, nullptr, give_note,
+};
+const OwnRow give_all = {
+    "Give Everything", "Applies all of the options above in this group.", RowKind::action, nullptr, nullptr, 0, 1, 1,
+    nullptr, [] { port_cheat_give(PORT_GIVE_ALL); }, nullptr, game_has_run, nullptr, nullptr, give_note,
+};
+
 constexpr int binding_slots = PORT_CONTROLS_MAX_BINDS; // (two keys or mouse buttons, then two controller buttons)
 constexpr int key_slots = 2;
+
+bool close_requested = false;
+
+} // namespace
+
+// ---- The Cinematic Camera cheat (port/include/port/cinematic.h): the run's only, nothing saved ----------------------
+namespace {
+
+bool cinematic_on() {
+    return port_cinematic_enabled() != 0;
+}
+
+void describe_seconds(int hundredths, char *out, size_t size) {
+    std::snprintf(out, size, "%d.%02d s", hundredths / 100, hundredths % 100);
+}
+
+const OwnRow cinematic_camera = {
+    "Cinematic Camera", "Flies a free camera through walls with the HUD hidden. Your character stays put and takes no "
+    "damage. Off again at the next start.",
+    RowKind::toggle, port_cinematic_enabled, port_cinematic_set_enabled,
+};
+const OwnRow flight_speed = {
+    "Flight Speed", "Camera speed. Fly Fast is four times as fast.", RowKind::number, port_cinematic_speed,
+    port_cinematic_set_speed, PORT_CINEMATIC_SPEED_MIN, PORT_CINEMATIC_SPEED_MAX, 100, nullptr, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow move_smoothing = {
+    "Move Smoothing", "Time the camera takes to speed up and slow down.", RowKind::number,
+    port_cinematic_move_smoothing, port_cinematic_set_move_smoothing, 5, 200, 5, describe_seconds, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow look_smoothing = {
+    "Look Smoothing", "Time the camera takes to follow the mouse or right stick.", RowKind::number,
+    port_cinematic_look_smoothing, port_cinematic_set_look_smoothing, 5, 200, 5, describe_seconds, nullptr, nullptr,
+    cinematic_on,
+};
+const OwnRow *const cinematic_rows[] = {&cinematic_camera, &flight_speed, &move_smoothing, &look_smoothing};
+
+// the keys that fly the camera, as they are bound now
+std::string cinematic_keys() {
+    return keys_of(PORT_ACT_CINEMATIC, " or ") + " starts and ends the flight. " + keys_of(PORT_ACT_FLY_UP, " or ") + " and " +
+           keys_of(PORT_ACT_FLY_DOWN, " or ") + " go up and down, " + keys_of(PORT_ACT_FLY_FAST, " or ") + " goes faster.";
+}
+
+// a key on both actions does two things at one press (port_actions_clash; the camera's only count with its cheat on)
+bool key_clash(int a, int b) {
+    if (!cinematic_on() && (port_controls_action_cinematic(a) || port_controls_action_cinematic(b))) {
+        return false;
+    }
+    return port_actions_clash(a, b) != 0;
+}
 
 } // namespace
 
 PlayerRows::PlayerRows(bool headless) : headless_(headless) {
-    headless_rows = headless;
+    general_rows_start(headless);
     for (const SectionSpec &spec : section_specs) {
         Section section{spec.id, spec.title, {}};
         // (a cheat row only in the Cheats section)
-        auto add_setting_rows = [&](const menu::Row *rows, int count, bool cheats = false) {
+        auto add_setting_rows = [&](const menu::Row *rows, int count, bool cheats = false, const char *keys = "") {
             for (int i = 0; i < count; i++) {
                 if ((rows[i].needs & menu::DEV_ONLY) || ((rows[i].needs & menu::CHEAT) != 0) != cheats ||
-                    (cheats && rows[i].key == nullptr)) { // (the section has its own headings and note)
+                    (cheats && (rows[i].key == nullptr || // (the section has its own headings and note)
+                                std::strncmp(rows[i].key, keys, std::strlen(keys)) != 0))) {
                     continue;
                 }
                 section.lines.push_back(Line{kind_of(rows[i].kind), rows[i].label, "", &rows[i], nullptr, -1});
@@ -462,39 +504,62 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             }
             break;
         case Source::cheats:
-            words(RowKind::note, "Reveal hidden information and spoil some exploration. All off by default. Click "
-                                 "the name five more times to hide this section.");
+            words(RowKind::note, "Cheats and spoilers. All off by default. Click the name five more times to hide this "
+                                 "section.");
+            words(RowKind::heading, "Player");
+            for (const OwnRow *row : {&invincible, &enemies_ignore}) {
+                own(*row);
+            }
             for (const auto &group : cheat_groups) {
-                if (const menu::Tab *tab = shared_tab(group.tab)) {
-                    words(RowKind::heading, group.heading);
-                    add_setting_rows(tab->rows, tab->row_count, true);
+                words(RowKind::heading, group.heading);
+                if (const menu::Tab *tab = shared_tab("interface")) {
+                    add_setting_rows(tab->rows, tab->row_count, true, group.keys);
                 }
             }
+            words(RowKind::heading, "Teleport");
+            for (const OwnRow *row : {&teleport_to_area, &teleport_to_place, &teleport_now}) {
+                own(*row);
+            }
+            words(RowKind::heading, "Give");
+            for (const OwnRow *row : {&give_equipment, &give_items, &give_stats, &give_repair, &give_restore,
+                                      &give_all}) {
+                own(*row);
+            }
+            words(RowKind::heading, "Cinematic Camera");
+            for (const OwnRow *row : cinematic_rows) {
+                own(*row);
+            }
             break;
-        case Source::gameplay: {
-            if (const menu::Tab *tab = shared_tab(spec.id)) {
-                add_setting_rows(tab->rows, tab->row_count);
+        case Source::general: {
+            words(RowKind::heading, "Save Slot");
+            for (const OwnRow *row : {&save_slot, &save_slot_newest, &quick_save, &quick_load, &earlier_save,
+                                      &load_earlier_save, &open_saves_folder}) {
+                own(*row);
+            }
+            words(RowKind::heading, "Updates");
+            for (const OwnRow *row : {&update_status, &update_check, &update_now, &update_skip}) {
+                own(*row);
             }
             int count = 0;
             const menu::Row *rows = menu::menu_option_rows(&count);
-            add_setting_rows(rows, count);
+            add_setting_rows(rows, count); // (Menu: Pause While Open)
             words(RowKind::note, "Shift+F1 opens the developer menu (save states, teleport, frame times).");
-            words(RowKind::heading, "Saves");
-            own(open_saves_folder);
             break;
         }
+        case Source::quit:
+            own(quit_to_desktop);
+            break;
         case Source::controls:
             words(RowKind::heading, "Mouse");
             for (const OwnRow *row : {&sensitivity, &mouse_look, &invert_y, &mouse_lead, &menu_mouse}) {
                 own(*row);
             }
-            words(RowKind::note, "F8 releases the mouse; click the window to capture it again.");
+            own(release_mouse_note);
             words(RowKind::heading, "Controller");
             if (const menu::Tab *tab = shared_tab(spec.id)) {
-                add_setting_rows(tab->rows, tab->row_count); // (the sticks, Button Prompts)
+                add_setting_rows(tab->rows, tab->row_count); // (the layout, the sticks, Button Prompts)
             }
-            words(RowKind::note, "Buttons work as on the PS1 controller. In menus the left stick acts as the "
-                                 "d-pad.");
+            words(RowKind::note, "In play the sticks walk and look. In menus the left stick acts as the D-pad.");
             words(RowKind::note, "Remap buttons in Key Bindings. The game's BUTTON option opens it too.");
             words(RowKind::heading, "Menu Keys");
             own(fixed_keys);
@@ -503,18 +568,28 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::note, "Each action has two key slots and two controller slots.");
             words(RowKind::note, "Press Enter, then the new key within 5 seconds. Delete clears a slot; F1 or Escape "
                                  "cancels.");
-            words(RowKind::note, "Keys in red are also bound to another action. A shared controller button does both.");
+            words(RowKind::note, "A key can have one action in play and another in menus. Keys in red have two actions at "
+                                 "once.");
+            words(RowKind::note, "In menus Enter always confirms and Escape always goes back.");
             words(RowKind::heading, "Defaults");
             own(scheme_now);
             for (const OwnRow *row : {&scheme_keyboard_mouse, &scheme_keyboard, &scheme_controller}) {
                 own(*row);
             }
-            size_t group = 0;
-            for (int a = 0; a < port_controls_action_count(); a++) {
-                if (group < std::size(binding_groups) && binding_groups[group].first == a) {
-                    words(RowKind::heading, binding_groups[group++].heading);
+            auto actions = [&](const char *heading, int first, int last) {
+                if (first <= last) {
+                    words(RowKind::heading, heading);
                 }
-                section.lines.push_back(Line{RowKind::binding, action_label(a), "", nullptr, nullptr, a});
+                for (int a = first; a <= last; a++) {
+                    section.lines.push_back(
+                        Line{RowKind::binding, port_controls_action_label(a), "", nullptr, nullptr, a});
+                }
+            };
+            for (const auto &group : binding_groups) {
+                if (group.first == PORT_ACT_CINEMATIC) { // (the camera's stay last: row_count)
+                    actions("Mods", PORT_ACT_COUNT, port_controls_action_count() - 1);
+                }
+                actions(group.heading, group.first, group.last);
             }
             break;
         }
@@ -535,12 +610,6 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
             words(RowKind::heading, "Folder");
             own(open_mods_folder);
             break;
-        case Source::updates:
-            own(update_status);
-            own(update_now);
-            own(update_skip);
-            own(update_how);
-            break;
         case Source::report:
             words(RowKind::note, "Something wrong? A report helps us find and fix it.");
             own(make_report);
@@ -557,14 +626,22 @@ PlayerRows::PlayerRows(bool headless) : headless_(headless) {
     }
 }
 
+const PlayerRows::Section *PlayerRows::shown(int section) const {
+    for (const Section &s : sections_) {
+        if (std::strcmp(s.id, "cheats") == 0 && !cheats_shown()) {
+            continue; // (hidden until unlocked)
+        }
+        if (section-- == 0) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
 const PlayerRows::Line &PlayerRows::line(int section, int row) const {
     static const Line none{RowKind::note, "", "", nullptr, nullptr, -1};
-    // (a hidden section's rows too: the setup finds its rows wherever they are)
-    if (section < 0 || size_t(section) >= sections_.size() || row < 0 ||
-        size_t(row) >= sections_[size_t(section)].lines.size()) {
-        return none;
-    }
-    return sections_[size_t(section)].lines[size_t(row)];
+    const Section *s = shown(section);
+    return s != nullptr && row >= 0 && size_t(row) < s->lines.size() ? s->lines[size_t(row)] : none;
 }
 
 PlayerRows::Range PlayerRows::range_of(const Line &l) {
@@ -638,16 +715,17 @@ bool PlayerRows::cheats_shown() {
 }
 
 int PlayerRows::section_count() const {
-    return int(sections_.size()) - (cheats_shown() ? 0 : 1); // (Cheats, the last, hidden until unlocked)
+    return int(sections_.size()) - (cheats_shown() ? 0 : 1); // (Cheats, hidden until unlocked)
 }
 
 std::string PlayerRows::cheat_rows_shown() const {
     std::string out;
     for (int s = 0; s < section_count(); s++) {
-        for (const Line &l : sections_[size_t(s)].lines) {
-            if (l.setting != nullptr && l.setting->key != nullptr && (l.setting->needs & menu::CHEAT)) {
+        for (const Line &l : shown(s)->lines) {
+            if ((l.setting != nullptr && l.setting->key != nullptr && (l.setting->needs & menu::CHEAT)) ||
+                (l.own != nullptr && std::strcmp(section_id(s), "cheats") == 0)) {
                 out += out.empty() ? "" : ", ";
-                out += l.setting->label;
+                out += l.label;
             }
         }
     }
@@ -655,14 +733,15 @@ std::string PlayerRows::cheat_rows_shown() const {
 }
 
 bool PlayerRows::find(const char *id, const char *label, int &section, int &row) const {
-    for (size_t s = 0; s < sections_.size(); s++) {
-        if (std::strcmp(sections_[s].id, id) != 0) {
+    for (int s = 0; s < section_count(); s++) {
+        if (std::strcmp(section_id(s), id) != 0) {
             continue;
         }
-        for (size_t r = 0; r < sections_[s].lines.size(); r++) {
-            const Line &l = sections_[s].lines[r];
+        const std::vector<Line> &lines = shown(s)->lines;
+        for (size_t r = 0; r < lines.size(); r++) {
+            const Line &l = lines[r];
             if (l.kind != RowKind::heading && l.kind != RowKind::note && std::strcmp(l.label, label) == 0) {
-                section = int(s);
+                section = s;
                 row = int(r);
                 return true;
             }
@@ -695,7 +774,16 @@ void PlayerRows::set_row_value(int section, int row, const std::string &value) {
 }
 
 int PlayerRows::row_count(int section) const {
-    return section >= 0 && size_t(section) < sections_.size() ? int(sections_[size_t(section)].lines.size()) : 0;
+    const Section *s = shown(section);
+    if (s == nullptr) {
+        return 0;
+    }
+    const std::vector<Line> &lines = s->lines;
+    int count = int(lines.size());
+    if (!lines.empty() && lines.back().action == PORT_ACT_FLY_FAST && !cinematic_on()) {
+        count -= PORT_ACT_FLY_FAST - PORT_ACT_CINEMATIC + 2; // (Key Bindings' last group and its heading: cheat only)
+    }
+    return count;
 }
 
 RowShape PlayerRows::shape(int section, int row) const {
@@ -709,6 +797,9 @@ RowShape PlayerRows::shape(int section, int row) const {
     } else if (l.kind == RowKind::choice && l.mod_setting >= 0) {
         s.choice_count = range_of(l).most + 1;
         s.current = number_of(l);
+    } else if (l.kind == RowKind::choice) {
+        s.choice_count = l.own->choice_count();
+        s.current = l.own->get();
     } else if (l.kind == RowKind::toggle) {
         s.current = toggle_on(l) ? 1 : 0;
     } else if (l.kind == RowKind::binding) {
@@ -726,6 +817,8 @@ void PlayerRows::choose(int section, int row, int choice) {
         menu::menu_apply(l.setting->key, l.setting->choices[choice].value);
     } else if (l.kind == RowKind::choice && l.mod_setting >= 0) {
         set_number(l, choice);
+    } else if (l.kind == RowKind::choice && l.own != nullptr && choice >= 0 && choice < l.own->choice_count()) {
+        l.own->set(choice);
     } else if (l.kind == RowKind::toggle) {
         set_toggle(l, choice != 0);
     }
@@ -736,13 +829,11 @@ void PlayerRows::step(int section, int row, int delta) {
     if (l.kind != RowKind::number || blocked(l)) {
         return;
     }
-    const auto [lo, hi, step] = range_of(l);
-    const int by = step > 0 ? step : 1;
+    const auto [lo, hi, by] = range_of(l);
     const int now = number_of(l);
-    // to the next whole step that way (a value off the grid, from the settings file, lands on it)
-    int steps = (now - lo) / by + (delta > 0 ? 1 : ((now - lo) % by != 0 ? 0 : -1));
-    int next = lo + steps * by;
-    next = next < lo ? lo : next > hi ? hi : next;
+    const int next = l.setting != nullptr
+                         ? number_step(lo, hi, by, l.setting->stops, l.setting->stop_count, now, delta)
+                         : number_step(lo, hi, by, nullptr, 0, now, delta);
     if (next != now) {
         set_number(l, next);
     }
@@ -837,18 +928,31 @@ void PlayerRows::tick() {
 }
 
 const char *PlayerRows::section_id(int section) const {
-    return section >= 0 && size_t(section) < sections_.size() ? sections_[size_t(section)].id : "";
+    const Section *s = shown(section);
+    return s != nullptr ? s->id : "";
 }
 
 const char *PlayerRows::section_title(int section) const {
-    return section >= 0 && size_t(section) < sections_.size() ? sections_[size_t(section)].title : "";
+    const Section *s = shown(section);
+    return s != nullptr ? s->title : "";
 }
 
 int PlayerRows::section_of(const char *id) const {
-    id = section_id_now(id);
+    id = player_section_now(id);
     for (int i = 0; i < section_count(); i++) {
-        if (std::strcmp(sections_[size_t(i)].id, id) == 0) {
+        if (std::strcmp(section_id(i), id) == 0) {
             return i;
+        }
+    }
+    return -1;
+}
+
+int PlayerRows::heading_of(int section, const char *id) const {
+    for (const auto &alias : section_aliases) {
+        for (int r = 0; std::strcmp(alias.id, id) == 0 && r < row_count(section); r++) {
+            if (line(section, r).kind == RowKind::heading && label(section, r) == alias.heading) {
+                return r;
+            }
         }
     }
     return -1;
@@ -876,6 +980,9 @@ std::string PlayerRows::value_text(int section, int row) const {
     case RowKind::choice: {
         if (l.mod_setting >= 0) {
             return port_mods_setting_choice(l.mod, l.mod_setting, number_of(l));
+        }
+        if (l.own != nullptr) {
+            return l.own->choice_text(l.own->get());
         }
         int i = choice_index(*l.setting);
         return i >= 0 ? l.setting->choices[i].label : value_of(l.setting->key) + " (Custom)";
@@ -908,6 +1015,9 @@ std::string PlayerRows::choice_label(int section, int row, int choice) const {
     const Line &l = line(section, row);
     if (l.kind == RowKind::choice && l.mod_setting >= 0) {
         return choice >= 0 && choice <= range_of(l).most ? port_mods_setting_choice(l.mod, l.mod_setting, choice) : "";
+    }
+    if (l.kind == RowKind::choice && l.own != nullptr) {
+        return l.own->choice_text(choice);
     }
     if (l.kind != RowKind::choice || l.setting == nullptr || choice < 0 || choice >= l.setting->choice_count) {
         return "";
@@ -951,20 +1061,14 @@ std::string PlayerRows::help_note(int section, int row) const {
     if (l.mod >= 0 && l.mod_setting < 0) {
         return mod_note(port_mods_get(l.mod));
     }
-    if (l.own == &open_saves_folder) {
-        char name[128], folder[1000];
-        port_save_slot_name(port_save_slot(), name, sizeof name);
-        port_save_slot_folder(folder, sizeof folder, nullptr, 0);
-        return std::string("Current slot: ") + name + " (" + folder + "). Change slots from CONTINUE or LOAD DATA.";
+    if (l.own != nullptr && l.own->note != nullptr) {
+        return l.own->note();
+    }
+    if (l.own == &cinematic_camera && cinematic_on()) {
+        return cinematic_keys();
     }
     if (l.own == &make_report) {
         return port_report_message();
-    }
-    if (l.own == &update_now || l.own == &update_skip) {
-        if (port_update_message()[0] != 0) {
-            return port_update_message();
-        }
-        return update_known() ? "" : "No update available.";
     }
     if (l.own == &run_setup) {
         std::string preset = value_of("preset");
@@ -980,10 +1084,15 @@ std::string PlayerRows::help_note(int section, int row) const {
             }
         }
         if (!also.empty()) {
-            return also + " is also bound to another action.";
+            return also + " is also bound to another action that works at the same time.";
         }
     }
     return "";
+}
+
+std::string PlayerRows::choice_note(int section, int row, int choice) const {
+    const Line &l = line(section, row);
+    return l.own != nullptr && l.own->choice_note != nullptr ? l.own->choice_note(choice) : "";
 }
 
 bool PlayerRows::has_help(int section) const {
@@ -1033,7 +1142,7 @@ bool PlayerRows::slot_shared(int section, int row, int slot) const {
     }
     for (int a = 0; a < port_controls_action_count(); a++) {
         for (int s = 0; s < PORT_CONTROLS_MAX_BINDS && a != l.action; s++) {
-            if (std::strcmp(port_controls_binding(a, s), name) == 0) {
+            if (std::strcmp(port_controls_binding(a, s), name) == 0 && key_clash(a, l.action)) {
                 return true;
             }
         }
@@ -1048,8 +1157,25 @@ bool PlayerRows::listening(int section, int row, int slot) const {
 }
 
 const char *player_section_ids() {
-    return "display, graphics, framerate, audio, controls, bindings, gameplay, map, guide, updates, report, cheats (once "
-           "shown)";
+    return "display, graphics, audio, controls, bindings, gameplay, interface, general, guide, report, cheats (once "
+           "shown), quit";
+}
+
+const char *player_section_now(const char *id) {
+    for (const auto &alias : section_aliases) {
+        if (std::strcmp(alias.id, id) == 0) {
+            return alias.now;
+        }
+    }
+    return id;
+}
+
+void request_close() {
+    close_requested = true;
+}
+
+bool take_close_request() {
+    return std::exchange(close_requested, false);
 }
 
 bool take_setup_request() {
@@ -1059,7 +1185,7 @@ bool take_setup_request() {
 }
 
 bool player_section_exists(const char *id) {
-    id = section_id_now(id);
+    id = player_section_now(id);
     for (const SectionSpec &spec : section_specs) {
         if (std::strcmp(spec.id, id) == 0) {
             return true;

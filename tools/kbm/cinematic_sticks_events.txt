@@ -1,0 +1,13 @@
+# The cinematic camera with a controller (cinematic_sticks, cmake/cinematic_check.cmake), from area 0's start: the mute
+# button starts the flight, the left stick flies forward, the right stick turns on the way; the button ends it with the
+# left stick still pushed, which walks the player only once it is let go and pushed again.
+300 pad down Pad misc1
+304 pad up Pad misc1
+320 axis lefty -32768
+420 axis rightx 16384
+440 axis rightx 0
+500 pad down Pad misc1
+504 pad up Pad misc1
+600 axis lefty 0
+620 axis lefty -32768
+650 axis lefty 0

@@ -3,7 +3,8 @@
 #   REPO     this repository
 #   VERSION  MAJOR.MINOR.PATCH, built into the launcher (its updates) and the package's name
 #   OUT      the build directory and the finished zip
-# clang, cmake and ninja on PATH (llvm-mingw's clang); SDL3 is fetched by cmake/sdl3.cmake.
+# clang, cmake and ninja on PATH (llvm-mingw's clang); SDL3 is fetched by cmake/sdl3.cmake, Vulkan's headers and
+# glslang by cmake/vulkan.cmake.
 set -eu
 repo=$1
 version=$2
@@ -15,7 +16,7 @@ stage="$out/$name"
 # The release: the game and the launcher at the test builds' optimisation, without debug info (-s). -static in the
 # launcher (launcher/CMakeLists.txt): SDL3.dll is the one library beside the two programs.
 cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang \
-  -DCMAKE_CXX_COMPILER=clang++ -DZEPTAR_VERSION="$version" -DCMAKE_EXE_LINKER_FLAGS=-s ${ST_PACKAGE_CMAKE_ARGS:-}
+  -DCMAKE_CXX_COMPILER=clang++ -DST_REQUIRE_VULKAN=ON -DZEPTAR_VERSION="$version" -DCMAKE_EXE_LINKER_FLAGS=-s ${ST_PACKAGE_CMAKE_ARGS:-}
 cmake --build "$build" --target zeptar zeptar_launcher
 
 rm -rf "$stage"

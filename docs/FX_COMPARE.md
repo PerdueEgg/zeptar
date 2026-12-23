@@ -21,6 +21,7 @@ each step `VBLANK:OP[:ARGS]`, run at the first frame at or after that vblank:
 | `V:heal` | from then on, HP and MP full every frame (a spell can take more than a new character's HP) |
 | `V:still` | from then on, every other creature stays where it was |
 | `V:trace:N` | for N frames, logs the caster and every live effect slot (kind, mode, model, life, position) |
+| `V:damage:N[:N[:N]]` | queues each N in the HUD's damage numbers (`hud_queue_damage_number`), as a hit for N does: no creature is hurt |
 
 For example `--teleport 18 --fx-test 300:heal,300:still,700:cast:89:5000` has the BERZERKER of
 area 18 cast its flame (effect 89) 5,000 units in front of the player at vblank 700.

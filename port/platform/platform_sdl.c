@@ -12,6 +12,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 
+#include <port/cinematic.h>
 #include <port/controls.h>
 #include <port/mods.h>
 #include <port/host.h>
@@ -23,7 +24,6 @@
 
 #include "../gpu/gpu.h"
 #include "display.h"
-#include "keys.h"
 #include "saves.h"
 #include "../render/render.h"
 #include "../sdk/menu_load.h"
@@ -33,7 +33,7 @@
  * vblank the SPU renders 737.24 samples for (port/audio/audio.h, AUDIO_VBLANK_NUM/DEN), so paced at
  * this rate the sound reaches the device at 44,100 Hz; paced at 59.94 Hz it came 0.19% fast and the
  * device's queue filled until a vblank's sound was dropped (a click every 8 s). */
-#define VBLANK_NS 16717572ull /* rounded */
+#define VBLANK_NS RENDER_VBLANK_NS /* rounded */
 /* the time of the nth vblank since the pacing started: n * 1e9 * 263 * 3413 / 53693175 ns, exact to
  * the microsecond (no overflow for 90 hours) */
 static Uint64 vblank_time_ns(unsigned int n) {
@@ -270,19 +270,30 @@ static void gamepad_removed(SDL_JoystickID id) {
         if (gamepads[i] != NULL && SDL_GetGamepadID(gamepads[i]) == id) {
             SDL_CloseGamepad(gamepads[i]);
             gamepads[i] = NULL;
+            if (i == 0) {
+                port_controls_pad_gone();
+            }
         }
     }
 }
 
-/* the save, load and teleport keys (port/platform/keys.c, docs/SAVE_STATES.md) */
-static void state_key(SDL_Scancode key, int shift) {
-    switch (key) {
-    case SDL_SCANCODE_F2: port_key(PORT_KEY_F2, shift); break;
-    case SDL_SCANCODE_F4: port_key(PORT_KEY_F4, shift); break;
-    case SDL_SCANCODE_F9: port_key(PORT_KEY_F9, shift); break;
-    case SDL_SCANCODE_F10: port_key(PORT_KEY_F10, shift); break;
-    default: break;
+void platform_toggle_fullscreen(void) {
+    if (window == NULL || headless) {
+        return;
     }
+    render_settings.fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
+    SDL_SetWindowFullscreen(window, render_settings.fullscreen);
+}
+
+/* a controller's event the game's pad 1 takes: the first controller's (or --kbm-events', which names none) */
+static int other_pad(const SDL_Event *e) {
+    SDL_JoystickID id = e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ? e->gaxis.which : e->gbutton.which;
+
+    if (e->type != SDL_EVENT_GAMEPAD_AXIS_MOTION && e->type != SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+            e->type != SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        return 0;
+    }
+    return id != 0 && (gamepads[0] == NULL || SDL_GetGamepadID(gamepads[0]) != id);
 }
 
 void platform_pump(void) {
@@ -298,35 +309,32 @@ void platform_pump(void) {
             port_state_notify("%s", port_mods_take_package(e.drop.data));
             continue;
         }
-        if (port_controls_listening() && port_controls_event(&e)) {
+        if (port_controls_listening() && !other_pad(&e) && port_controls_event(&e)) {
             continue; /* (the Controls tab is rebinding: the press is the controls', not the menu's) */
         }
         if (menu_event(&e)) {
             /* the F1 menu's (port/ui/menu.cpp): F1, L3 + R3, and every input while it is open. A release still
              * reaches the controls: a key pressed before a menu opened and let go in it (Enter on the pause menu's
              * LOAD DATA, let go on the Load screen) is up again for the game, not held (swallowed) until its next
-             * release, which ate its next press */
-            if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
-                    e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
-                (void)port_controls_event(&e);
+             * release, which ate its next press. So does a trigger's movement */
+            if (!other_pad(&e)) {
+                port_controls_event_taken(&e);
             }
             continue;
         }
-        if (port_controls_event(&e)) {
+        if (!other_pad(&e) && port_controls_event(&e)) {
             continue; /* (the controls' own: a rebinding press, the click that takes the mouse back) */
         }
-        if (headless) {
-            continue;
+        if (headless && e.type != SDL_EVENT_QUIT) {
+            continue; /* (but for the F1 menu's Quit to Desktop, and Ctrl+C) */
         }
         switch (e.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            port_exit(0, "the window was closed");
+            port_exit(0, "the window was closed, or Quit to Desktop");
         case SDL_EVENT_KEY_DOWN:
-            if (!e.key.repeat && (e.key.scancode == SDL_SCANCODE_F11 ||
-                                     (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
-                render_settings.fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
-                SDL_SetWindowFullscreen(window, render_settings.fullscreen);
+            if (!e.key.repeat && e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)) {
+                platform_toggle_fullscreen(); /* (always; the Full Screen key is port/platform/controls.c's) */
             }
 #ifndef ZEPTAR_RELEASE
             if (!e.key.repeat && e.key.scancode == SDL_SCANCODE_F12) {
@@ -337,9 +345,6 @@ void platform_pump(void) {
                 port_log("[render] F12: the %s renderer\n", render_settings.mode == RENDER_NATIVE ? "native" : "oracle");
             }
 #endif
-            if (!e.key.repeat) {
-                state_key(e.key.scancode, (e.key.mod & SDL_KMOD_SHIFT) != 0);
-            }
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
             gamepad_added(e.gdevice.which);
@@ -398,7 +403,26 @@ static unsigned int left_stick_dpad(int port) {
     return bits;
 }
 
+/* the first controller for the cinematic camera: left x, y and right x, y, -1 .. 1 (the game's own dead zone), and the
+ * d-pad (+ right, + down) */
+void platform_fly_sticks(float stick[4], int *dpad_x, int *dpad_y) {
+    static const SDL_GamepadAxis axes[4] = { SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX,
+        SDL_GAMEPAD_AXIS_RIGHTY };
+    SDL_Gamepad *g = gamepads[0];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        stick[i] = port_stick_position(pad_axis(0, axes[i]));
+    }
+    *dpad_x = *dpad_y = 0;
+    if (g != NULL && !headless) {
+        *dpad_x = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        *dpad_y = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN) - SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    }
+}
+
 PortSticks platform_pad_sticks(void) {
+    static int wait_release;
     PortSticks sticks = { 0.0f, 0.0f, 0.0f, 0.0f };
 
     if (!sdl_up || menu_holds_input() || !port_controls_owns_buttons()) {
@@ -408,6 +432,18 @@ PortSticks platform_pad_sticks(void) {
     sticks.left_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_LEFTY));
     sticks.right_x = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTX));
     sticks.right_y = port_stick_position(pad_axis(0, SDL_GAMEPAD_AXIS_RIGHTY));
+    /* the sticks are the cinematic camera's while it flies, and one still pushed as it lands does not walk the player
+     * on until both are let go (the buttons' rule too: port_controls_flight_pad) */
+    if (port_cinematic_flying()) {
+        wait_release = 1;
+    } else if (sticks.left_x == 0.0f && sticks.left_y == 0.0f && sticks.right_x == 0.0f && sticks.right_y == 0.0f) {
+        wait_release = 0;
+    }
+    if (wait_release) {
+        static const PortSticks rest;
+
+        return rest;
+    }
     return sticks;
 }
 
@@ -416,32 +452,29 @@ unsigned int platform_stick_dpad_lately(void) {
 }
 
 unsigned int platform_pad_buttons(int port) {
-    unsigned int held = 0, lead = 0;
+    unsigned int held = 0;
     size_t i;
 
     if (!sdl_up || port < 0 || port > 1) {
         return 0;
     }
     if (port == 0) {
-        held |= port_controls_pad_buttons(); /* the keyboard and the mouse (nothing headless without --kbm-events) */
-        for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
-            if (port_controls_lead_button(gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
-                lead |= gamepad_map[i].pad; /* (--kbm-events' padlead: a controller's state, ahead of its event) */
-            }
-        }
+        /* the keyboard, the mouse and the first controller's buttons, all through the bindings (nothing headless without
+         * --kbm-events), and its left stick as the menus' d-pad */
+        held = port_controls_pad_buttons() | port_controls_stick_bits(left_stick_dpad(0));
+        held = port_controls_button_page(port_controls_flight_pad(held)); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
+        return menu_pad_filter(held); /* nothing while the F1 menu is open */
     }
     if (headless) {
-        lead |= left_stick_dpad(port);
-        held |= lead != 0 ? menu_pad_filter(lead) : 0; /* (padlead and `axis` as a controller's, below) */
-        return port == 0 ? port_controls_button_page(held) : held; /* (the game's BUTTON page: controls.h) */
+        return 0;
     }
-    held |= lead | left_stick_dpad(port);
+    held = left_stick_dpad(port);
     if (gamepads[port] != NULL) {
         SDL_Gamepad *g = gamepads[port];
         const int dead = 16000; /* (the triggers') */
 
         for (i = 0; i < sizeof gamepad_map / sizeof gamepad_map[0]; i++) {
-            if (SDL_GetGamepadButton(g, gamepad_map[i].button) && !port_controls_pad_reserved(gamepad_map[i].button)) {
+            if (SDL_GetGamepadButton(g, gamepad_map[i].button)) {
                 held |= gamepad_map[i].pad;
             }
         }
@@ -452,10 +485,7 @@ unsigned int platform_pad_buttons(int port) {
             held |= PAD_R2;
         }
     }
-    if (port == 0) {
-        held = port_controls_button_page(held); /* (the game's BUTTON entry opens Key Bindings: controls.h) */
-    }
-    return menu_pad_filter(held); /* nothing while the F1 menu is open */
+    return menu_pad_filter(held);
 }
 
 int platform_pad_connected(int port) {
@@ -637,6 +667,23 @@ static int high_rate(void) {
     return picture_ready && render_settings.mode == RENDER_NATIVE && render_settings.interpolate;
 }
 
+/* A whole vblank behind at `now` (a picture takes longer than a vblank: a slow GPU, a busy computer): this vblank gets
+ * no picture, so the game catches up. Until 12-19 every vblank drew one: below 60 pictures a second the game ran in
+ * slow motion and its sound starved (scratchy, jumping). A game that cannot keep up at all still shows 10 a second. */
+#define PICTURE_GAP_MAX_NS 100000000ull
+static Uint64 last_picture_ns; /* when the last picture started */
+
+static int skip_picture(Uint64 now) {
+    return now > pace_start + vblank_time_ns(pace_vblanks + 1) && now - last_picture_ns < PICTURE_GAP_MAX_NS;
+}
+
+/* --slow-picture (tests): a slow GPU */
+static void slow_picture(void) {
+    if (render_settings.slow_picture_ms > 0) {
+        SDL_DelayPrecise((Uint64)render_settings.slow_picture_ms * 1000000ull);
+    }
+}
+
 /* M2h, the display loop: while the host waits for the next simulated vblank, a picture per display refresh (vsync),
  * or per frame_cap period, or as many as it draws, each at its real time (the renderer interpolates from the
  * records' timestamps). The first picture of a vblank is always drawn, and a later one whenever it can start
@@ -676,7 +723,10 @@ static void display_loop(unsigned int shown) {
             break;
         }
         if (n == 0 && now > due) {
-            loop_stats.late_vblanks++; /* the game's slice ran past the vblank: one picture, then on */
+            loop_stats.late_vblanks++;
+            if (skip_picture(now)) {
+                break;
+            }
         }
         if (start > now) {
             SDL_DelayPrecise(start - now);
@@ -695,6 +745,7 @@ static void display_loop(unsigned int shown) {
         presented = SDL_GetTicksNS();
         /* wait for the GPU (and with vsync the swap's refresh): the next picture's time is then the display's */
         render_finish();
+        slow_picture();
         finished = end = SDL_GetTicksNS();
         if (headless && render_settings.display_hz > 0) {
             /* --realtime --display-hz N: the swap's wait for the next refresh of a simulated N Hz display */
@@ -724,7 +775,7 @@ static void display_loop(unsigned int shown) {
         if (loop_stats.first_ns == 0) {
             loop_stats.first_ns = start;
         }
-        loop_stats.last_ns = start;
+        loop_stats.last_ns = last_picture_ns = start;
         if (n++ == 0) {
             frame_shown(shown);
         }
@@ -862,12 +913,16 @@ void platform_vblank(void) {
     if (high_rate() && !fast_forward) {
         display_loop(shown);
     } else {
-        picture_ns = SDL_GetTicksNS() + clock_ahead;
-        if (!fast_forward || fast_picture_due()) {
+        Uint64 now = SDL_GetTicksNS();
+
+        picture_ns = now + clock_ahead;
+        if (fast_forward ? fast_picture_due() : !skip_picture(now)) {
+            last_picture_ns = now;
             platform_present();
             if (headless) {
                 render_finish();
             }
+            slow_picture();
         }
         frame_shown(shown);
     }

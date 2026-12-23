@@ -423,8 +423,9 @@ static int sel_cap;
 
 /* M2g: whether a block lies at least partly inside the native view: the PS1's 4:3 screen widened to
  * `wide` (Hor+, around the screen's centre) and the near plane. A sphere around the block's mesh, in camera
- * space, against the frustum's planes (conservative: only blocks wholly outside one plane are dropped). */
-static int block_in_view(const World *o, const RCamera *cam, const RWorldBlock *b, float wide) {
+ * space, against the frustum's planes (conservative: only blocks wholly outside one plane are dropped). `nearest`: the
+ * depth it begins at */
+static int block_in_view(const World *o, const RCamera *cam, const RWorldBlock *b, float wide, double *nearest) {
     const RWorldView *w = o->w;
     const RWorldMesh *m = &o->meshes[b->mesh];
     const double (*q)[3] = cam->q[b->turn & 3];
@@ -456,6 +457,7 @@ static int block_in_view(const World *o, const RCamera *cam, const RWorldBlock *
         t[a] = cam->t[a] + (cam->r[a][0] * d[0] + cam->r[a][1] * d[1] + cam->r[a][2] * d[2] + q[a][0] * c[0] +
                                q[a][1] * c[1] + q[a][2] * c[2]);
     }
+    *nearest = t[2] - r;
     if (t[2] + r < 16.0) {
         return 0; /* behind the near plane */
     }
@@ -486,17 +488,33 @@ static int block_seen(const RWorldBlock *b) {
     return (seen[b->id >> 3] >> (b->id & 7)) & 1;
 }
 
+/* the Shadow Tower's shaft with seamless doors: the record has blocks of its other sections (game/st_shaft.c) */
+static int in_shaft(const World *o) {
+    int i = o->w->n_blocks, end = i + o->w->n_extra;
+
+    while (i < end && o->blocks[i].id < 512) {
+        i++;
+    }
+    return i < end;
+}
+
 /* the blocks modern draws: retail's (the latest tick's); with the extended draw distance or a wider view
  * the PVS blocks it did not draw that are in range and view; M2h, when the camera interpolates: those seen
  * from the picture's camera, and the previous tick's blocks the latest did not draw (they are static: one
- * pairs by its vis_records index) */
+ * pairs by its vis_records index).
+ * Seen as far as the fog (docs/M2_2D.md section 4): `fog_far` > 0, at any draw distance. Retail's range is measured to a
+ * block's corner, in a straight line, and the fog by the depth in the picture: a long hall's walls at the picture's edges,
+ * a cave's rocks and the tower's large blocks come into view before the fog has covered them, popping in. A block is drawn
+ * until all of it is past that depth: with Reduce Pop-In (draw_to_fog), and always with a seamless door open or down the
+ * Shadow Tower's shaft (`fog_far` 0: retail's range, scaled by the draw distance) */
 static int select_blocks(const World *o, const World *po, const RCamera *cam, int moved, float draw_distance,
-    float wide) {
+    float wide, double fog_far) {
     const RWorldView *w = o->w;
     /* a wider field of view (scale below 1) also sees past retail's wedge */
     int more = draw_distance > 1.0f || wide > 1.0001f || moved || stgte_h_scale < 1.0;
-    int total = w->n_blocks + (more ? w->n_extra : 0), n = 0, i, pass;
+    int total = w->n_blocks + w->n_extra, n = 0, i, pass;
     long r, range;
+    double nearest;
 
     if (po != NULL) {
         total += po->w->n_blocks + po->w->n_extra;
@@ -514,9 +532,6 @@ static int select_blocks(const World *o, const World *po, const RCamera *cam, in
     for (i = 0; i < w->n_blocks; i++) {
         n = add_block(n, o, i);
     }
-    if (!more) {
-        return n;
-    }
     r = (long)((double)w->depth_cue_far * draw_distance) / 2048 + 2;
     range = r * r;
     for (pass = 0; pass < 2; pass++) {
@@ -526,7 +541,7 @@ static int select_blocks(const World *o, const World *po, const RCamera *cam, in
         if (src == NULL) {
             continue;
         }
-        end = src->w->n_blocks + (pass == 0 || more ? src->w->n_extra : 0);
+        end = src->w->n_blocks + src->w->n_extra;
         for (i = first; i < end; i++) {
             const RWorldBlock *b = &src->blocks[i];
             long dx = (long)floor(((double)b->cell[0] - cam->eye[0]) / 2048.0);
@@ -539,11 +554,16 @@ static int select_blocks(const World *o, const World *po, const RCamera *cam, in
                 dy = (b->cell[1] - w->eye[1]) / 2048;
                 dz = (b->cell[2] - w->eye[2]) / 2048;
             }
+            if (!more && fog_far <= 0.0) {
+                continue;
+            }
             if (block_seen(b) || b->mesh >= src->w->n_meshes) {
                 continue;
             }
             /* M2g: within the range, and inside the native view (the widescreen picture sees past retail's wedge) */
-            if (dx * dx + dy * dy + dz * dz <= range && block_in_view(src, cam, b, wide > 1.0f ? wide : 1.0f)) {
+            if ((fog_far > 0.0 || dx * dx + dy * dy + dz * dz <= range) &&
+                    block_in_view(src, cam, b, wide > 1.0f ? wide : 1.0f, &nearest) &&
+                    (fog_far <= 0.0 || nearest <= fog_far)) {
                 n = add_block(n, src, i);
             }
         }
@@ -713,8 +733,8 @@ static const RWorldVec *smooth_normals(const World *o, const RWorldMesh *m) {
 }
 
 static void modern_world(const World *o, const World *po, const RCamera *cam, int moved, RDrawList *out,
-    float draw_distance, float wide, int smooth) {
-    int n = select_blocks(o, po, cam, moved, draw_distance, wide), i, total = 0, pass;
+    float draw_distance, float wide, int smooth, double fog_far) {
+    int n = select_blocks(o, po, cam, moved, draw_distance, wide, fog_far), i, total = 0, pass;
     static int *firsts;
     static int firsts_cap;
     MFace f;
@@ -1047,6 +1067,7 @@ void render_world_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
     const RInterp *ip = ctx->ip;
     RCamera cam;
     int moved;
+    double fog_far = 0.0;
 
     if (!world_open(chunk, &o)) {
         return;
@@ -1065,6 +1086,14 @@ void render_world_draw(const RDrawCtx *ctx, const RChunk *chunk, const RChunk *p
     } else if (!render_camera_of(ctx->cur, &cam)) {
         return;
     }
-    modern_world(&o, moved && prev != NULL && world_open(prev, &po) ? &po : NULL, &cam, moved, out,
-        ctx->settings->draw_distance, ctx->wide, ctx->settings->smooth_shading);
+    /* drawn until the fog covers them (select_blocks): with Reduce Pop-In, and always through an open seamless door and
+     * down the tower's shaft, whose large blocks would pop in at the doorway (the depth the fog covers all from:
+     * render.c, RUniforms.fog) */
+    if (ctx->settings->draw_to_fog > 0 || ctx->seam_cut != NULL || in_shaft(&o)) {
+        fog_far = o.w->depth_cue_near + (double)(o.w->depth_cue_far - o.w->depth_cue_near) * ctx->settings->draw_distance;
+    }
+    /* (a flight's tick gives the drawers only the nearest blocks: the rest are the record's extra ones) */
+    modern_world(&o, moved && prev != NULL && world_open(prev, &po) ? &po : NULL, &cam,
+        moved || (ctx->cur != NULL && ctx->cur->flight.flight != 0), out,
+        ctx->settings->draw_distance, ctx->wide, ctx->settings->smooth_shading, fog_far);
 }

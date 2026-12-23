@@ -1,0 +1,49 @@
+# The menu keys beyond Confirm and Back (CMakeLists.txt, menu_keys; docs/CONTROLS.md, "What each menu key does"), from
+# area 0's start (--skip-frontend). ARRANGE ITEMS (row 2) as the list: PageDown pages the list the cursor is on, F
+# switches the view, Left Shift selects a range, T tidies
+300 key down Escape
+304 key up Escape
+380 key down S
+384 key up S
+400 key down S
+404 key up S
+440 key down Return
+444 key up Return
+700 key down PageDown
+704 key up PageDown
+740 key down PageUp
+744 key up PageUp
+780 key down F
+784 key up F
+840 key down F
+844 key up F
+900 key down Left Shift
+904 key up Left Shift
+940 key down Left Shift
+944 key up Left Shift
+980 key down T
+984 key up T
+1040 key down Escape
+1044 key up Escape
+# with C held: as icons
+1200 key down C
+1210 key down E
+1214 key up E
+1230 key up C
+1500 key down Escape
+1504 key up Escape
+# EQUIP's slot list (row 1): C and PageDown go down a page, Z up; T and Left Shift do nothing there
+1700 key down W
+1704 key up W
+1740 key down E
+1744 key up E
+1900 key down C
+1904 key up C
+1940 key down PageUp
+1944 key up PageUp
+1980 key down T
+1984 key up T
+2000 key down Left Shift
+2004 key up Left Shift
+2040 key down Escape
+2044 key up Escape

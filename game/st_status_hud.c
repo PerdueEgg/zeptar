@@ -17,6 +17,7 @@
 #include <game/core/data.h>
 #include <game/player/player_ids.h>
 #include <game/ui/hud.h>
+#include <port/controls.h>
 #include <port/host.h>
 #include <port/status_hud.h>
 
@@ -104,7 +105,7 @@ void st_status_hud_read(PortStatusHud *out) {
     }
     out->ready = 1;
     out->hud = game_settings.show_status != 0 && area_state.area < AREA_SHOP_BUY;
-    out->quick_item = viewer.state == VIEWER_STATE_QUICK_ITEM;
+    out->quick_item = st_quick_items_strip(); /* (the PS1's own selection open, or the port's strip) */
     if (!out->hud) {
         return;
     }

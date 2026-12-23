@@ -1,8 +1,8 @@
 # The automap's card sidecar test (cmake/automap_fog.cmake): area 1's arrival point 1 (--teleport 1:1) is in front of
 # its save point, facing it (in play from vblank ~360). E examines it (SAVE DATA), then memory card slot 1, NEW DATA,
 # and YES.
-450 key down E
-454 key up E
+480 key down E
+484 key up E
 550 key down E
 554 key up E
 650 key down E
