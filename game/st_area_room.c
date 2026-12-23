@@ -20,12 +20,15 @@
 #define CREATURES_ADDED (CREATURE_ROOM - PORT_CREATURES_DISC)
 #define OBJECTS_ADDED (OBJECT_ROOM - PORT_OBJECTS_DISC)
 #define ITEMS_ADDED (GROUND_ITEM_ROOM - PORT_GROUND_ITEMS_DISC)
+#define ALWAYS_COMES 100 /* Creature.spawn_chance */
 #define NO_OBJECT 0xffff /* AreaObject.type, GroundItem.item: a free place */
 #define SOUNDS_EACH 10
 #define OBJECT_RECORD_BYTES 24
 
 unsigned char port_creature_texture_tags[CREATURE_TYPE_ROOM];
 unsigned char port_creature_model_flags[128] __attribute__((aligned(4)));
+
+static u8 has_come[CREATURE_ROOM]; /* since the area was loaded */
 
 /* what has become of those the mods added (PORT_THING_GONE...), by area and place after the disc's */
 static u8 creatures[AREA_ROOM][CREATURES_ADDED];
@@ -46,6 +49,17 @@ void port_hook_creatures_load(void) {
     for (i = 0; i < CREATURE_ROOM; i++) {
         vis_table_a.entries[i].spawn_chance = 0xff;
         vis_table_a.entries[i].state = CREATURE_STATE_WAITING;
+        has_come[i] = 0;
+    }
+}
+
+int port_creature_is_there(int index) {
+    return index >= 0 && index < CREATURE_ROOM && !has_come[index] && vis_table_a.entries[index].spawn_chance == ALWAYS_COMES;
+}
+
+void port_creature_has_come(int index) {
+    if (index >= 0 && index < CREATURE_ROOM) {
+        has_come[index] = 1;
     }
 }
 

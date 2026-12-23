@@ -59,6 +59,11 @@ const char *port_creature_type_name(int area, int type);                     /* 
 /* ---- The decomp's hooks (kf/lib/port_hook.h; game/st_area_room.c) ---- */
 
 void port_hook_creatures_load(void);            /* the table is about to be filled */
+
+/* A creature of the mods' that always comes (its chance is 100) stands there as the player enters the area, near them too: the game
+ * brings the disc's only when they are 4 metres away. Once it has come it comes again only from afar, as those do. */
+int port_creature_is_there(int index); /* 1: it need not be far away */
+void port_creature_has_come(int index);
 void port_hook_objects_load(void);
 void port_hook_ground_items_load(const void *src); /* the disc's part of the table is filled from the list at `src` */
 void port_hook_creature_bank_wanted(int type);  /* its sounds are about to take the buffer it shares */

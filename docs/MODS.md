@@ -168,6 +168,8 @@ and in `maps/000.json`:
   `sounds.bin` (a sound bank as the disc's, the third of a creature's five members).
 - In scripts `creature.id` is `"my-mod/first_spider"`, `creature.type_key` `"my-mod/pale_spider"`, and
   `game.spawn("my-mod/first_spider")` brings one into play, also one that is dead.
+- One whose `spawn_chance` is 100 stands there as the player comes into the area, near the entrance too. Any other comes, as the disc's do,
+  only while the player is 4 metres away or more.
 - Some areas have rules of their own for their creatures (in area 17 none is seen until an item is used), which hold for new
   ones as well; and some kinds have an order that is code of the area they are from, which does nothing elsewhere.
 - Sounds: the game has room for those of four kinds at a time, so more kinds near each other load them again and again.
@@ -398,6 +400,16 @@ game. `modding/examples/new_beginning` is an example. Where several mods have on
 `game.play_ending()`, or the step `the_end` in a story, ends the game: the game asks whether to save, then comes its ending, then the title.
 `game.return_to_title()` (`"ending": false`) goes to the title at once, and what was not saved is lost.
 
+### A game of its own
+
+A mod can leave nothing of the game's own story: its title (`title.json`), where a new game begins and as whom (`new_game.json`), areas
+nobody has seen, with ways between them (`areas/`), people, creatures, items and magic of its own (`shared.json`), what they say, want and
+do (`story.json`, or scripts), its music, and an end (`the_end`). `modding/examples/whole_game` is a small one, played through in a few
+minutes and without any code: copy it and change it piece by piece.
+
+What still is the game's: its menus and their pictures, the ways the player moves and fights, what armour and weapons there can be (each is
+a copy of one of the disc's, with other numbers, looks and scripts), and the looks of its magic.
+
 ### Models
 
 Verdot makes the game's models from glTF files (Drawn With, of a kind of item, object or creature) and writes them to `files`: an
@@ -463,7 +475,7 @@ what a shop has, and what a creature does with its time. There is no code in it,
 | `game_begun` | | the first moment of a new game |
 | `area_entered` | | |
 | `came_near` | `position`, `reach` (2000) | the player is so near a place; again after going away |
-| `creature_used`, `creature_killed` | `creature` | used: the player faces it and presses the key that opens doors |
+| `creature_used`, `creature_killed` | `creature` | used: the player faces it and presses the key that opens doors. One lower than the player's eyes is only met looking down, so give the kind of someone who talks a `height` of 1600 or more |
 | `object_used` | `object` | |
 | `item_used` | `item`, `used_up` (false) | |
 | `item_picked_up` | `item` | |

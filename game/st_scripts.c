@@ -239,6 +239,7 @@ void port_hook_creature_hurt(Creature *e, int kind, int *lost) {
 }
 
 void port_hook_creature_spawned(Creature *e) {
+    port_creature_has_come((int)(e - vis_table_a.entries));
     forget(place_of(e)); /* (another in its place: met at the next frame, when it is whole) */
 }
 
@@ -249,6 +250,10 @@ void port_hook_creature_gone(Creature *e) {
 int port_take_over_creature_choice(int *result, Creature *e) {
     if (e->script_state == SCRIPT_KEPT || e->script_state == SCRIPT_BEGUN) {
         return 0;
+    }
+    if (port_scripts_any() && told_area != area_state.loaded_area) {
+        *result = 0;
+        return 1; /* (it is there before the scripts know of the area: nothing until they can say what it does) */
     }
     meet(place_of(e));
     places[place_of(e)].turned = 0;

@@ -1363,8 +1363,9 @@ void reshape(int number, const Loaded::Reshaped &reshaped, AddedTextures &textur
     constexpr int kBlocks = 1, kLists = 3, kDrawn = 4, kWalked = 5;
     const auto file = [number](int part) { return read_bytes(port_disc_read_member, number * 10 + part); };
     auto area = open_area(port_disc_read_member, number);
-    const auto files = std::array{file(kBlocks), file(kDrawn), file(kWalked)};
-    auto map = AreaMap::open({files[0], files[1], files[2]});
+    const auto files = std::array{file(kDrawn), file(kWalked)};
+    // (as the blocks were: those added are of parts it does not have yet)
+    auto map = AreaMap::open({reshaped.before, files[0], files[1]});
     if (!area || !map) {
         port_log("[mods] area %s keeps its shape: its map is damaged\n", area_in_words(number).c_str());
         return;

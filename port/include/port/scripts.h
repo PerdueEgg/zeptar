@@ -91,6 +91,8 @@ void port_scripts_game_loaded(const char *save_path);
 /* (st_scripts.c, at a frame of play) 1 once after the start and each game begun or loaded: the scripts have been given what
  * they kept, and nothing they knew of the game's creatures holds any more */
 int port_scripts_take_game(void);
+/* 1: a mod's scripts or plugin hear what happens in the game */
+int port_scripts_any(void);
 
 #ifdef __cplusplus
 }

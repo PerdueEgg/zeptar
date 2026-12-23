@@ -17,7 +17,8 @@
 #define CREATURE_IS_RATIONED(index) ((index) < 32)
 #define CREATURE_IS_COUNTED(creature)                                                                                  \
     ((creature) < &vis_table_a.entries[48] || (creature) >= &vis_table_a.entries[PORT_CREATURES_DISC])
-#define CREATURE_COMES_FROM_AFAR(index) ((index) < 56 || (index) >= PORT_CREATURES_DISC)
+#define CREATURE_COMES_FROM_AFAR(index)                                                                                 \
+    ((index) < 56 || ((index) >= PORT_CREATURES_DISC && !port_creature_is_there(index)))
 #define CREATURE_IS_DOOR_LEAF(creature, left)                                                                          \
     ((creature) >= &vis_table_a.entries[56] && (creature) < &vis_table_a.entries[PORT_CREATURES_DISC])
 /* (the disc's kinds have model slots 128 to 143, their second models 112 to 127; 144 to 255 are free) */

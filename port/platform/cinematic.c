@@ -34,6 +34,7 @@ static PortCinematicPlayer home; /* the player at the last tick */
 static struct {
     int on;       /* from its first shot to its end */
     int is_new;   /* the shot has not had a tick */
+    int is_from_cut; /* nor had the one before it, without a time: `from` is where that one was */
     PortCinematicPose from, to;
     double at, seconds;
 } film;
@@ -113,6 +114,12 @@ static void end(const char *why) {
 }
 
 void port_cinematic_shot(const PortCinematicPose *to, double seconds) {
+    const int follows_cut = film.on && film.is_new && (film.is_from_cut || film.seconds <= 0.0);
+
+    if (follows_cut && film.seconds <= 0.0) {
+        film.from = film.to;
+    }
+    film.is_from_cut = follows_cut && seconds > 0.0;
     film.on = film.is_new = 1;
     film.to = *to;
     film.at = 0.0;
@@ -225,16 +232,18 @@ static void film_step(double passed) {
 
     if (film.is_new) {
         film.is_new = 0;
-        if (film.seconds <= 0.0) {
+        if (film.seconds <= 0.0 || film.is_from_cut) {
             static const int none[3];
 
             place(none, 0, 0); /* (another flight: nothing is drawn between the two) */
         }
-        for (int i = 0; i < 3; i++) {
-            film.from.eye[i] = motion.eye[i];
+        if (!film.is_from_cut) {
+            for (int i = 0; i < 3; i++) {
+                film.from.eye[i] = motion.eye[i];
+            }
+            film.from.yaw = motion.yaw;
+            film.from.pitch = motion.pitch;
         }
-        film.from.yaw = motion.yaw;
-        film.from.pitch = motion.pitch;
         turns = (film.to.yaw - film.from.yaw) / 4096.0;
         film.to.yaw -= 4096.0 * floor(turns + 0.5);
     }

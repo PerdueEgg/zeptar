@@ -339,9 +339,13 @@ extern "C" void port_scripts_game_loaded(const char *save_path) {
     port::mods::take_areas(running().kept);
 }
 
+extern "C" int port_scripts_any(void) {
+    return running().godot || port_plugins_any() != 0 ? 1 : 0;
+}
+
 extern "C" int port_scripts_take_game(void) {
     Running &state = running();
-    if ((!state.godot && port_plugins_any() == 0) || !std::exchange(state.fresh, false)) {
+    if (port_scripts_any() == 0 || !std::exchange(state.fresh, false)) {
         return 0;
     }
     port::plugins::take_kept(state.kept);
