@@ -80,6 +80,8 @@ live; none needs a restart.
 | | Video and Voices | `video_volume` (new) | 0..100 % | yes: heard while dragging (in the mix) |
 | | Mute Footsteps | `mute_footsteps` (new) | 0, 1 | yes: the player's own steps from the next one on ([AUDIO.md](AUDIO.md) "Mute Footsteps") |
 | Gameplay | Game Speed | `game_speed` | 60..150 %; 100 is the PS1's limit and the default | yes ([GAMEPLAY.md](GAMEPLAY.md)) |
+| | Run Button | `run_button` (new) | 0, 1 | yes, either renderer, not part of the PS1 look ([GAMEPLAY.md](GAMEPLAY.md)) |
+| | Walk Speed | `walk_speed` (new) | 50..100 % | yes, with Run Button |
 | | Seamless Doors | `seamless_doors` (new) | 0, 1 | yes (native, modern; [SEAMLESS.md](SEAMLESS.md)) |
 | | Graphics: Geometry Fixes | `geometry_fixes` (new) | 0, 1 | yes (native, modern; the picture, and a stair it evens out; [GEOMETRY_FIXES.md](GEOMETRY_FIXES.md)) |
 | | Skip Blackout | `skip_area_blackout` (new) | 0, 1 | yes (native, modern; display only; [GAMEPLAY.md](GAMEPLAY.md)) |

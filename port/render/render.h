@@ -110,6 +110,9 @@ typedef struct {
                              the game runs every vblank either way */
     int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
                              default: the Remake preset turns it on) */
+    int run_button;       /* a button to run, as in King's Field II and III (game/st_run.c, docs/GAMEPLAY.md; 0, default:
+                             the Remake preset turns it on) */
+    int walk_speed;       /* with run_button: the walk's speed in percent of the game's, 50..100 (80, default); the run goes by it */
     int draw_to_fog;      /* native, modern: the world drawn until the fog covers it, no pop-in through the fog
                              (docs/M2_2D.md section 4; 0, default: the Remake preset turns it on); 0: retail's range
                              (but through an open seamless door and down the tower's shaft) */

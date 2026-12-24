@@ -49,6 +49,7 @@ static const struct {
     { "seamless_doors", { "0", "0", "1" } },
     { "draw_to_fog", { "0", "0", "1" } },
     { "geometry_fixes", { "0", "0", "1" } },
+    { "run_button", { "0", "0", "1" } },
     { "skip_area_blackout", { "0", "0", "1" } },
     { "auto_key", { "0", "0", "1" } },
     { "potions_first", { "0", "0", "1" } },

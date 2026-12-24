@@ -91,6 +91,7 @@ static const struct {
     [PORT_ACT_STRAFE_RIGHT] = { "strafe_right", "Step Right", GAME_MOVE_RIGHT, 0 },
     [PORT_ACT_TURN_LEFT] = { "turn_left", "Turn Left", GAME_TURN_LEFT, 0 },
     [PORT_ACT_TURN_RIGHT] = { "turn_right", "Turn Right", GAME_TURN_RIGHT, 0 },
+    [PORT_ACT_RUN] = { "run", "Run (Hold)", GAME_NONE, 0 },
     [PORT_ACT_LOOK_UP] = { "look_up", "Look Up", GAME_LOOK_UP, 0 },
     [PORT_ACT_LOOK_DOWN] = { "look_down", "Look Down", GAME_LOOK_DOWN, 0 },
     [PORT_ACT_LOOK_CENTER] = { "look_center", "Level View", GAME_NONE, 0 },
@@ -1270,6 +1271,10 @@ int port_controls_action_held(int action) {
 
 int port_controls_fast_forward(void) {
     return port_controls_action_held(PORT_ACT_FAST_FORWARD);
+}
+
+int port_controls_run_held(void) {
+    return !blocked && listen_action < 0 && action_held(PORT_ACT_RUN);
 }
 
 /* the combination keys. pad_read (src/game/input/pad.c) makes a combination of two presses of the hand, event and

@@ -21,6 +21,7 @@ static const char *const keyboard_mouse[PORT_ACT_COUNT] = {
     [PORT_ACT_STRAFE_RIGHT] = "D",
     [PORT_ACT_TURN_LEFT] = "Left",
     [PORT_ACT_TURN_RIGHT] = "Right",
+    [PORT_ACT_RUN] = "Left Shift",
     [PORT_ACT_LOOK_UP] = "PageUp, I",
     [PORT_ACT_LOOK_DOWN] = "PageDown, K",
     [PORT_ACT_LOOK_CENTER] = "Home",
@@ -74,6 +75,7 @@ static const char *const keyboard[PORT_ACT_COUNT] = {
     [PORT_ACT_STRAFE_RIGHT] = "D",
     [PORT_ACT_TURN_LEFT] = "Q, Left",
     [PORT_ACT_TURN_RIGHT] = "E, Right",
+    [PORT_ACT_RUN] = "Left Shift",
     [PORT_ACT_LOOK_UP] = "R, PageUp",
     [PORT_ACT_LOOK_DOWN] = "V, PageDown",
     [PORT_ACT_LOOK_CENTER] = "Home",
@@ -132,6 +134,7 @@ static const char *const keyboard[PORT_ACT_COUNT] = {
     [PORT_ACT_DETAILS] = "Pad y",                     \
     [PORT_ACT_SELECT_RANGE] = "Pad x",                \
     [PORT_ACT_TIDY] = "Pad back",                     \
+    [PORT_ACT_RUN] = "Pad leftstick", /* (in play, in both layouts) */ \
     [PORT_ACT_FAST_FORWARD] = "Pad rightstick",       \
     [PORT_ACT_CINEMATIC] = "Pad misc1", /* the mute or share button */ \
     [PORT_ACT_FLY_FAST] = "Pad a"
@@ -253,6 +256,9 @@ int port_actions_clash(int a, int b) {
     if (port_action_flight_only(a) != port_action_flight_only(b)) {
         int other = port_action_flight_only(a) ? b : a;
 
+        if (other == PORT_ACT_RUN) {
+            return 0; /* (nobody runs in flight) */
+        }
         return port_action_moves(other) || other == PORT_ACT_MENU || other == PORT_ACT_PAUSE ||
                other == PORT_ACT_CINEMATIC || port_action_context(other) != PORT_CONTEXT_PLAY;
     }
