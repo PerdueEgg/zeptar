@@ -49,6 +49,7 @@ static const struct {
     { "seamless_doors", { "0", "0", "1" } },
     { "draw_to_fog", { "0", "0", "1" } },
     { "geometry_fixes", { "0", "0", "1" } },
+    { "run_button", { "0", "0", "1" } },
     { "versus_time", { "30", "30", "60" } }, /* (Balanced Creatures' fights take longer) */
     { "versus_2d", { "0", "0", "1" } },
     { "versus_prompts", { "0", "0", "1" } },

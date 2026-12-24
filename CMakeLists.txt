@@ -477,6 +477,7 @@ add_library(st_sdk STATIC
     game/st_auto_key.c
     game/st_items.c
     game/st_new_game.c
+    game/st_new_game_plus.c
     game/st_area_light.c
     game/st_magic.c
     game/st_area_room.c
@@ -489,6 +490,7 @@ add_library(st_sdk STATIC
     game/st_mods.c
     game/st_scripts.c
     game/st_cheats.c
+    game/st_run.c
     game/st_use_item.c
     game/st_fx_test.c
     game/st_void_hall.c
@@ -1326,6 +1328,9 @@ st_disc_test(area_export_list COMMAND zeptar --disc ${ST_TEST_DISC} --headless -
 # the mods' scripts in the game (tools/scripts_test): events, what they ask, saves, an endless one, a reload
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
+    # New Game+ from a cleared save: what is brought and collected, all else as in a new game
+    st_disc_test(new_game_plus COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/new_game_plus_test.py
+        $<TARGET_FILE:zeptar> ${ST_TEST_DISC} ${CMAKE_BINARY_DIR}/test_new_game_plus)
     st_disc_test(mods_scripts COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/scripts_test/run.py
         --zeptar $<TARGET_FILE:zeptar> --disc ${ST_TEST_DISC} --work ${CMAKE_BINARY_DIR}/test_scripts)
     set_tests_properties(mods_scripts PROPERTIES SKIP_RETURN_CODE 77)
@@ -1699,7 +1704,7 @@ if(ST_SDL3)
         --max-vblanks 640 --renderer native --window 1280x720 --render-settings none --ui-open bindings
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/player_menu_mouse_rest.txt)
     set_tests_properties(player_menu_mouse_rest PROPERTIES PASS_REGULAR_EXPRESSION
-        "row 13 .Step Right.*row 15 .*row 17 .*row 24 .*row 28 .Magic / Quick Items .Classic..\n.*bindings, row 21 .Swap Right Hand."
+        "row 13 .Step Right.*row 15 .*row 16 .Run .Hold..*row 18 .*row 25 ."
         FAIL_REGULAR_EXPRESSION "RmlUi:")
     st_disc_test(player_menu_input COMMAND zeptar --disc ${ST_TEST_DISC} --headless --no-audio --skip-frontend
         --max-vblanks 720 --renderer native --window 1280x720 --render-settings none --ui-open display
@@ -1789,7 +1794,7 @@ if(ST_SDL3)
         --renderer native --window 1280x720 --render-settings none --first-start
         --kbm-events ${CMAKE_SOURCE_DIR}/tools/kbm/setup_at_launch.txt)
     set_tests_properties(setup_at_launch PROPERTIES PASS_REGULAR_EXPRESSION
-        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .50 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
+        "running STR.EXE\n.*setup opens .the first start, page welcome, vblank [0-9]\\)\n.*preset classic .51 settings.\n.*sound confirm .the disc's bank.: [1-9][0-9]* samples, peak [1-9][0-9]*\n.*setup done: setup_version 1, preset classic\n"
         FAIL_REGULAR_EXPRESSION "RmlUi:|running TITLE.EXE")
     # the menu's sounds in the front end, from the disc's bank (tools/kbm/player_menu_sounds_fe.txt): on the title,
     # and on the boot logo and in the opening movie; not silent
@@ -2404,6 +2409,12 @@ foreach(mode invincible ignore give)
         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC} -DMODE=${mode}
             -DDIR=${CMAKE_BINARY_DIR}/test_cheats/${mode} -P ${CMAKE_SOURCE_DIR}/cmake/cheats_check.cmake)
 endforeach()
+# the Run Button: speed, gauges, the wait, the shield, a hit at a run (cmake/run_button_check.cmake, docs/GAMEPLAY.md)
+if(ST_SDL3)
+    st_disc_test(run_button COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:zeptar> -DDISC=${ST_TEST_DISC}
+        -DDIR=${CMAKE_BINARY_DIR}/test_run_button -DEVENTS=${CMAKE_SOURCE_DIR}/tools/kbm/run_button.txt
+        -P ${CMAKE_SOURCE_DIR}/cmake/run_button_check.cmake)
+endif()
 # unlock with keys you carry (docs/GAMEPLAY.md): area 6's BRASS KEY door built from the disc (a new game, the game's
 # warp, the key given), interacted with: unlocked and opened exactly as after the item menu's use of the key, also
 # with the PS1 look; nothing with auto_key 0 or without the key

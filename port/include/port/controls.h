@@ -34,6 +34,7 @@ enum {
     PORT_ACT_STRAFE_RIGHT, /* step right */
     PORT_ACT_TURN_LEFT,
     PORT_ACT_TURN_RIGHT,
+    PORT_ACT_RUN,          /* held: run, with the Run Button on (game/st_run.c) */
     PORT_ACT_LOOK_UP,
     PORT_ACT_LOOK_DOWN,
     PORT_ACT_LOOK_CENTER,  /* level the view (L2 and R2 together) */
@@ -323,6 +324,8 @@ int st_controls_hands_busy(void);
  * whether a use was */
 int port_controls_take_quick_steps(void);
 int port_controls_take_quick_use(void);
+/* (host) the run key is held (game/st_run.c) */
+int port_controls_run_held(void);
 /* (host) the PS1's own quick items (PORT_ACT_QUICK_ITEMS) were asked for lately: CIRCLE in the game's pressed word is
  * the player's, not a menu's key pressed as a scene ended */
 int port_controls_quick_menu_asked(void);

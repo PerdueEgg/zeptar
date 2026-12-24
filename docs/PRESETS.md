@@ -154,6 +154,8 @@ the setup must write for that key (`-`: the preset does not touch it).
 | `mute_footsteps` | Audio > Mute Footsteps | c | - | - | - | Personal. |
 | `game_speed` | Gameplay > Game Speed | c | - | - | - | Borderline: the game's speed. Left alone, as holyland's presets leave game speed alone; the default is 100, the PS1's limit. |
 | `seamless_doors` | Gameplay > Seamless Doors | b | 0 | 0 | 1 | A change to play ([SEAMLESS.md](SEAMLESS.md)). |
+| `run_button` | Gameplay > Run Button | b | 0 | 0 | 1 | A change to play: a button to run, and a slower walk ([GAMEPLAY.md](GAMEPLAY.md)). |
+| `walk_speed` | Gameplay > Walk Speed | c | - | - | - | Personal; only with Run Button. |
 | `versus_time` | Gameplay > Round Time | b | 30 | 30 | 60 | Seconds. A change to play, versus mode only: with Balanced Creatures fights last longer ([VERSUS.md](VERSUS.md)). |
 | `versus_2d` | Gameplay > 2D Controls | b | 0 | 0 | 1 | A change to play, versus mode only ([VERSUS.md](VERSUS.md)). |
 | `versus_balance` | Gameplay > Balanced Creatures | b | 0 | 0 | 1 | A change to play, versus mode only ([VERSUS.md](VERSUS.md)). |

@@ -64,6 +64,9 @@ static char message[160];
 static int title_screen;           /* the screen is the title's (CONTINUE, NEW GAME): no game waits in card_screen_run */
 static int pending;                /* the title's CONTINUE chose pending_entry: ST.EXE's take-over loads it at once */
 static PortSaveEntry pending_entry;
+static int plus_pending;            /* a New Game+ was chosen: the new game about to start takes plus_image */
+static int plus_size;
+static uint8_t plus_image[SAVE_FILE_IMAGE_MAX];
 static int start_slot, start_clear; /* (NEW GAME) the slot chosen, and whether its saves go first */
 static uint8_t image_buf[SAVE_FILE_IMAGE_MAX];
 
@@ -287,6 +290,25 @@ void port_saves_choose_slot(int slot, int clear) {
     port_log("[saves] new game: slot %d%s\n", slot, clear ? " (its saves deleted first)" : "");
 }
 
+int port_saves_choose_new_game_plus(const PortSaveEntry *entry) {
+    SaveFileHeader h;
+
+    if (screen != PORT_SAVES_SCREEN_LOAD || !title_screen || !entry->facts.cleared) {
+        return 0;
+    }
+    if (!save_file_read(entry->path, &h, plus_image, sizeof plus_image)) {
+        snprintf(message, sizeof message, "That save cannot be read");
+        return 0;
+    }
+    message[0] = 0;
+    plus_size = (int)h.image_size;
+    plus_pending = 1;
+    start_slot = port_save_slot_first_empty();
+    choice = PORT_SAVES_GO;
+    port_log("[saves] New Game+ in slot %d from %s\n", start_slot, entry->path);
+    return 1;
+}
+
 void port_saves_back(void) {
     if (screen != 0) {
         choice = PORT_SAVES_BACK;
@@ -484,6 +506,7 @@ static int title_open_now(int which) {
         return 0;
     }
     pending = 0;
+    plus_pending = 0;
     if (which == PORT_TITLE_NEW_GAME && !port_saves_any()) {
         port_save_slot_make_current(PORT_SAVE_SLOT_DEFAULT); /* (a new player: slot 1, no question) */
         port_log("[saves] new game: slot %d (nothing is saved yet)\n", port_save_slot());
@@ -527,6 +550,9 @@ static int title_poll_now(void) {
         }
         port_save_slot_make_current(start_slot);
         port_log("[saves] new game: slot %d is the current slot\n", port_save_slot());
+    }
+    if (plus_pending) {
+        port_save_slot_make_current(start_slot);
     }
     port_log("[saves] the title's picker is done: %s (vblank %u)\n", was == PORT_SAVES_BACK ? "back" : "go",
         port_vblank_count);
@@ -775,6 +801,18 @@ int port_saves_title_poll(void) {
     HostCall c = { CALL_TITLE_POLL, 0, NULL, 0, NULL, NULL, NULL, 0 };
 
     return call(&c)->result;
+}
+
+int port_saves_title_is_new_game(void) {
+    return plus_pending;
+}
+
+const void *port_saves_new_game_plus(int size) {
+    if (!plus_pending) {
+        return NULL;
+    }
+    plus_pending = 0;
+    return plus_size == size ? plus_image : NULL;
 }
 
 /* ---- The command line ------------------------------------------------------------------------------------------ */

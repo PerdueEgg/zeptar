@@ -110,6 +110,9 @@ typedef struct {
                              the game runs every vblank either way */
     int seamless_doors;   /* a door to another area opens onto it, seen and walked into (docs/SEAMLESS.md; 0,
                              default: the Remake preset turns it on) */
+    int run_button;       /* a button to run, as in King's Field II and III (game/st_run.c, docs/GAMEPLAY.md; 0, default:
+                             the Remake preset turns it on) */
+    int walk_speed;       /* with run_button: the walk's speed in percent of the game's, 50..100 (80, default); the run goes by it */
     int versus_opponent;  /* versus mode: who player 1 fights, PORT_VERSUS_* (port/versus.h, docs/VERSUS.md; chosen on
                              its setup page; the computer at its normal level, default) */
     int versus_time;      /* versus mode's rounds in seconds (30; 0: no limit) */

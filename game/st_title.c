@@ -10,7 +10,7 @@
  * kept from the title while the picker is open, and its timeout held. Back: the title's menu again, as if nothing was
  * pressed. A choice (NEW GAME: the slot, CONTINUE: the save) gives the title one START, and it goes on as it would
  * have (its own sound, its fade, OPTXT.EXE or ST.EXE, whose card screen take-over then loads the save chosen). NEW
- * GAME with nothing saved anywhere starts in slot 1 with no picker.
+ * GAME with nothing saved anywhere starts in slot 1 with no picker. A New Game+ chosen under CONTINUE goes on as NEW GAME.
  */
 #include <port/saves.h>
 #include <port/title.h>
@@ -56,6 +56,9 @@ static int picker_buttons(unsigned int held) {
         prg_title_menu[0] = 1200;
         if (r == PORT_SAVES_GO) {
             give_start = 1;
+            if (port_saves_title_is_new_game()) {
+                prg_title_menu[2] = MENU_NEW_GAME; /* (New Game+, chosen on CONTINUE's screen) */
+            }
         }
         return (int)(held & ~kept & ~(PAD_UP | PAD_DOWN));
     }

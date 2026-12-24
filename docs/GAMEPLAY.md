@@ -46,6 +46,36 @@ the remainder, the blink, the status timers' seconds), `st_render_test` (`ti_spe
 (with the disc, `cmake/game_speed_check.cmake`: the ticks' vblanks and an even turn at 240 Hz), `game_speed_menu` (the
 presets by the keys, 1% by the mouse), `st_player_menu_test`, `st_menu_rows_test`.
 
+## Run Button
+
+| settings.ini | Command line | F1 > Gameplay | Default |
+| --- | --- | --- | --- |
+| `run_button` | `--run-button 0\|1` | Run Button | 0; the Remake preset turns it on |
+| `walk_speed` | `--walk-speed 50..100` | Walk Speed | 80 (percent of the game's walk; only with Run Button on) |
+
+Hold Run (Left Shift, or the left stick's click) while walking or stepping any way. Shadow Tower has no run; this one goes
+by the rules of King's Field II and III, whose gauges work as Shadow Tower's do. Code: `game/st_run.c`; the decomp is unedited.
+
+- **Speed**: 1.68 times the walk that Walk Speed gives, reached in 4 ticks. At 80 percent walk and run are 153 and 257 units a
+  tick (the PS1's walk is 192), 3060 and 5140 a second at 20 ticks a second: close to King's Field II and III, whose 200 and 336
+  a tick are 3000 and 5040 a second at the 15 ticks a second Verdite2 and Verdite3 run at.
+- **Gauges**: the weapon and the magic gauge lose a tenth of a full one a tick, so a full one lasts half a second. Running
+  goes on with both empty.
+- **The wait**: once the weapon gauge is empty it does not fill, and the right hand does not strike, until 40 ticks (2
+  seconds) after the run. The game's own `weapon_gauge_delay` does it, as after a swing.
+- **No attack** starts with the right hand while running. A swing under way goes on.
+- **Defense**: the part of both defenses that is the player's own (from max HP and MP, DEF and magic DEF without gear) falls
+  to a quarter in 24 ticks and comes back as fast. What the gear gives stays. The figures on the game's screens are not
+  changed: it counts for the length of a hit.
+- **Bows**: as in King's Field, the gauge is how far the bow is drawn and rests at 0, with no wait. So running with one costs
+  the magic gauge and the defense alone. No shot is drawn while running; one already drawn is kept.
+- **Walls**: a run's step is longer than the player's radius (256), which could take him out of a corner through the wall.
+  Past 192 units it is made in several steps, each checked as the game checks a walk's (`st_run_walk`), and so is a faster
+  walk that a mod's script asks for.
+- **Not while** slowed, paralyzed, carrying too much or with the left hand up (a shield): the player walks.
+
+Tests: `ctest -R run_button` (`cmake/run_button_check.cmake`, with the disc).
+
 ## Unlock with keys you carry
 
 | Setting | Command line | F1 menu | Default |

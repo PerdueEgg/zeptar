@@ -72,6 +72,16 @@ int port_saves_title_open(int which);
  * the slot is set; CONTINUE: the save chosen, which ST.EXE's card screen take-over loads at once) */
 int port_saves_title_poll(void);
 
+/* ---- New Game+ (docs/SAVE_STATES.md) ----------------------------------------------------------------------------- */
+/* in a save's event_flags2: bit 7, which the game sets at its end, and above its own flags which New Game+ it is */
+#define PORT_CLEARED_BIT 7
+#define PORT_NEW_GAME_PLUS_SHIFT 26
+#define PORT_NEW_GAME_PLUS_MOST 63
+/* PORT_SAVES_GO on CONTINUE was a New Game+: the title is to start a new game */
+int port_saves_title_is_new_game(void);
+/* the new game that starts is a New Game+: the cleared save's image, once (it stays valid); NULL when it is not */
+const void *port_saves_new_game_plus(int size);
+
 #ifdef __cplusplus
 }
 #endif

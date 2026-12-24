@@ -66,6 +66,7 @@ layout's buttons in the controller slots and sets the sticks to the layout's (se
 | `strafe_right` | D | D | - | Pad rightshoulder | step right |
 | `turn_left` | Left | Q, Left | - | Pad dpleft | turn left (and the mouse, the right stick in Modern, the left in Classic) |
 | `turn_right` | Right | E, Right | - | Pad dpright | turn right |
+| `run` | Left Shift | Left Shift | Pad leftstick | Pad leftstick | held: run, with Run Button on ([GAMEPLAY.md](GAMEPLAY.md)) |
 | `right_hand` | Mouse Left | Space | Pad righttrigger | Pad y | the right hand: attack |
 | `left_hand` | Mouse Right | Left Ctrl | Pad lefttrigger | Pad x | the left hand: guard, a second weapon |
 | `cast_right` | 1, Mouse X2 | 1 | Pad rightshoulder | - | the right hand's magic, one press |
