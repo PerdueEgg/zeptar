@@ -13,6 +13,9 @@
 
 #include "game_process.h"
 #include "game_stopped.h"
+#include "mod_fetch.h"
+#include "mod_list.h"
+#include "mod_list_key.h"
 #include "monocypher-ed25519.h"
 #include "release_update.h"
 #include "report_lines.h"
@@ -334,6 +337,153 @@ void test_release_key() {
                 ZEPTAR_RELEASE_KEY_HEX);
 }
 
+// ---- Mods from verdite.org (mod_list.h, mod_fetch.h) ----
+
+std::string hex_of(const std::uint8_t *bytes, std::size_t count) {
+    std::string out;
+    for (std::size_t i = 0; i < count; ++i) {
+        char digits[3];
+        std::snprintf(digits, sizeof(digits), "%02x", bytes[i]);
+        out += digits;
+    }
+    return out;
+}
+
+// The site's key, made for the test, and its signatures as the site writes them
+struct TestSigner {
+    std::uint8_t secret[64];
+    ReleaseKey key{};
+    TestSigner() {
+        std::uint8_t seed[32] = {7};
+        crypto_ed25519_key_pair(secret, key.data(), seed);
+    }
+    [[nodiscard]] std::string sign(const std::string &text) const {
+        std::uint8_t signature[64];
+        crypto_ed25519_sign(signature, secret, reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
+        return hex_of(signature, sizeof(signature)) + "\n";
+    }
+};
+
+void write_text(const fs::path &file, const std::string &text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+struct EntryParts {
+    std::string id = "hello";
+    std::string game = "zeptar";
+    std::string folder = "Hello.Mod";
+    std::string url = "https://github.com/someone/mods/hello.stmod";
+    std::string sha256 = std::string(64, 'a');
+    std::string size = "12";
+    std::string code = "\"has_code\": false,";
+};
+std::string entry_text(const EntryParts &p) {
+    return "{\"id\": \"" + p.id + "\", \"game\": \"" + p.game + "\", \"name\": \"Hello\", \"author\": \"Someone\", " + p.code +
+           " \"version\": \"1.0\", \"requires\": [\"other\"], \"download\": {\"url\": \"" + p.url + "\", \"size_bytes\": " +
+           p.size + ", \"sha256\": \"" + p.sha256 + "\", \"folder\": \"" + p.folder + "\"}}\n";
+}
+
+void test_mod_links() {
+    CHECK(is_mod_link("zeptar://install/hello") && is_mod_link("zeptar:nonsense") && !is_mod_link("disc.cue"));
+    CHECK(mod_link_id("zeptar://install/hello-2") == "hello-2");
+    CHECK(mod_link_id("zeptar://install/hello/") == "hello");
+    for (const char *bad : {"zeptar://install/", "zeptar://install/a", "zeptar://install/-ab", "zeptar://install/Hello",
+                            "zeptar://install/../etc", "zeptar://install/a/b", "zeptar://install/ab?x=1",
+                            "zeptar://install/ab%2f", "holyland://install/hello", "zeptar://remove/hello"})
+        CHECK(!mod_link_id(bad));
+    CHECK(!mod_link_id("zeptar://install/" + std::string(41, 'a')) && mod_link_id("zeptar://install/" + std::string(40, 'a')));
+    CHECK(release_key_from_hex(mod_list_key_hex).has_value());
+}
+
+void test_mod_entries() {
+    const TestSigner signer;
+    const ModListSource source{"https://site/", "https://github.com/", signer.key, Protocols::https_only};
+    const auto taken = [&](const EntryParts &parts) {
+        const std::string text = entry_text(parts);
+        return listed_mod(source, "hello", text, signer.sign(text));
+    };
+    const ListedModOrWhy good = taken({});
+    CHECK(good.mod && good.mod->name == "Hello" && good.mod->folder == "Hello.Mod" && good.mod->size_bytes == 12);
+    CHECK(good.mod && !good.mod->has_code && good.mod->needs == std::vector<std::string>{"other"});
+    const ListedModOrWhy unsaid = taken({.code = ""});
+    CHECK(unsaid.mod && unsaid.mod->has_code); // (not said: taken as having code)
+
+    CHECK(!taken({.id = "other"}).mod);
+    CHECK(!taken({.game = "holyland"}).mod);
+    CHECK(!taken({.url = "http://github.com/x"}).mod && !taken({.url = "https://github.com.evil/x"}).mod);
+    CHECK(!taken({.sha256 = "abc"}).mod);
+    for (const char *folder : {"", "../x", "a/b", "a\\\\b", ".hidden", "_off", "dot.", "c:x"})
+        CHECK(!taken({.folder = folder}).mod);
+    for (const char *size : {"0", "-1", "1e12", "\"12\"", "null"})
+        CHECK(!taken({.size = size}).mod);
+
+    const std::string text = entry_text({});
+    CHECK(!listed_mod(source, "hello", text, "").mod);
+    CHECK(!listed_mod(source, "hello", text, std::string(128, '0')).mod);
+    CHECK(!listed_mod(source, "hello", text + " ", signer.sign(text)).mod); // (changed after signing)
+    ModListSource no_key = source;
+    no_key.key = {};
+    CHECK(!listed_mod(no_key, "hello", text, std::string(128, '0')).mod);
+    for (const char *broken : {"", "[]", "{", "null", "{\"download\": 3}"})
+        CHECK(!listed_mod(source, "hello", broken, signer.sign(broken)).mod);
+}
+
+ModFetch::View wait_while(const ModFetch &fetch, ModFetch::State state) {
+    for (int i = 0; i < 200 && fetch.view().state == state; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return fetch.view();
+}
+
+// A pretend site in a folder, by file:// (as ZEPTAR_MODS_URL gives one)
+void test_mod_fetch(const fs::path &scratch) {
+    const TestSigner signer;
+    const fs::path site = scratch / "site";
+    const fs::path mods = scratch / "mods";
+    fs::create_directories(mods);
+    const auto address = [](const fs::path &path) {
+        const std::string text = path.generic_string();
+        return (text.starts_with('/') ? "file://" : "file:///") + text;
+    };
+    const std::string package = "not a zip: the game says so, not the launcher";
+    write_text(site / "hello.stmod", package);
+    EntryParts parts;
+    parts.url = address(site / "hello.stmod");
+    parts.sha256 = file_sha256(site / "hello.stmod").value_or("");
+    parts.size = std::to_string(package.size());
+    const auto publish = [&](const EntryParts &entry) {
+        write_text(site / "hello/entry.json", entry_text(entry));
+        write_text(site / "hello/entry.json.sig", signer.sign(entry_text(entry)));
+    };
+    publish(parts);
+    set_env("ZEPTAR_MODS_URL", address(site));
+    set_env("ZEPTAR_MODS_KEY", hex_of(signer.key.data(), signer.key.size()));
+    const ModListSource source = mod_list_source();
+    {
+        ModFetch fetch(source, "hello", mods);
+        CHECK(wait_while(fetch, ModFetch::State::looking).state == ModFetch::State::asking);
+        CHECK(fs::is_empty(mods)); // (nothing kept before the player agrees)
+        fetch.accept();
+        CHECK(wait_while(fetch, ModFetch::State::downloading).state == ModFetch::State::waiting);
+        CHECK(read_text(mods / "Hello.Mod.stmod") == package);
+    }
+    fs::remove(mods / "Hello.Mod.stmod");
+    write_text(site / "hello.stmod", std::string(package.size(), 'x')); // (as large, another file)
+    {
+        ModFetch fetch(source, "hello", mods);
+        CHECK(wait_while(fetch, ModFetch::State::looking).state == ModFetch::State::asking);
+        fetch.accept();
+        CHECK(wait_while(fetch, ModFetch::State::downloading).state == ModFetch::State::failed);
+    }
+    CHECK(!fetch_listed_mod(source, "nothing", mods).mod);
+    fs::remove(site / "hello/entry.json.sig");
+    CHECK(!fetch_listed_mod(source, "hello", mods).mod);
+    CHECK(fs::is_empty(mods));
+    set_env("ZEPTAR_MODS_URL", "");
+    set_env("ZEPTAR_MODS_KEY", "");
+    CHECK(mod_list_source().site == "https://verdite.org/mods/zeptar/");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -352,6 +502,9 @@ int main(int argc, char **argv) {
     test_updates(scratch);
     test_update_thread(scratch);
     test_release_key();
+    test_mod_links();
+    test_mod_entries();
+    test_mod_fetch(scratch);
     test_commands(scratch); // (last: it points the launcher at a game that is not there)
     fs::remove_all(scratch, error);
     if (failures != 0) {
