@@ -22,7 +22,8 @@ static void check(int ok, const char *what, int line) {
 
 /* the action of a settings key ("interact"), -1 none (the ids as port/platform/controls.c has them) */
 static const char *const action_ids[PORT_ACT_COUNT] = {
-    "forward", "back", "strafe_left", "strafe_right", "turn_left", "turn_right", "look_up", "look_down",
+    "forward", "back", "strafe_left", "strafe_right", "turn_left", "turn_right", "run", "look_up",
+    "look_down",
     "look_center", "map", "right_hand", "left_hand", "cast_right", "cast_left", "swap_right", "swap_left", "interact",
     "quick_next", "quick_previous", "quick_use", "quick_items", "menu", "pause", "fast_forward", "quick_save",
     "quick_load", "teleport_next", "teleport", "fullscreen", "stats", "release_mouse", "menu_up", "menu_down",
@@ -165,6 +166,7 @@ static void test_contexts(void) {
     CHECK(port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_FORWARD) && port_actions_clash(PORT_ACT_MENU, PORT_ACT_FLY_FAST));
     CHECK(port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_FLY_DOWN) && port_actions_clash(PORT_ACT_FLY_UP, PORT_ACT_SAVE));
     CHECK(!port_actions_clash(PORT_ACT_FLY_FAST, PORT_ACT_SELECT_RANGE));
+    CHECK(!port_actions_clash(PORT_ACT_FLY_FAST, PORT_ACT_RUN) && port_actions_clash(PORT_ACT_RUN, PORT_ACT_LEFT_HAND));
 }
 
 /* the owner's choices (2026-12-19) */

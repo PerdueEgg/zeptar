@@ -163,6 +163,10 @@ int port_controls_take_quick_use(void) {
     return 0;
 }
 
+int port_controls_run_held(void) {
+    return 0;
+}
+
 int port_controls_quick_menu_asked(void) {
     return 1; /* (no keys of the port's: the game's buttons are its own) */
 }

@@ -195,11 +195,23 @@ const Choice stats_spoilers[] = {{"Figures only", "0"}, {"Hidden effects", "1"},
 const Choice stats_sides[] = {{"Both sides", "auto"}, {"Left", "left"}, {"Right", "right"}};
 const int game_speeds[] = {60, 75, 100, 125, 150}; // (port/host.h: PORT_GAME_SPEED_MIN, MAX)
 
+const int walk_speeds[] = {50, 60, 70, 75, 80, 85, 90, 95, 100};
+
 const Row gameplay_rows[] = {
     {nullptr, "World", "", RowKind::heading},
     {"game_speed", "Game Speed",
      "Speed of movement, enemies and timers. Audio is not affected. 100% is the default; 75% is a typical PS1 speed.",
      RowKind::slider, nullptr, 0, 60, 150, 1, "%d%%", 0, true, game_speeds, COUNT(game_speeds)},
+    {nullptr, "Running", "", RowKind::heading},
+    {"run_button", "Run Button",
+     "Hold Run (Key Bindings, under Movement) to run, as in King's Field II and III. Running drains the weapon and magic "
+     "gauges and lowers your defense, and you cannot attack. Run the weapon gauge empty and it stays empty for 2 "
+     "seconds after you stop.",
+     RowKind::toggle},
+    {"walk_speed", "Walk Speed",
+     "How fast you walk while Run Button is on, and running with it. 100% is the original speed; 80% is about the speed of "
+     "King's Field II and III.",
+     RowKind::slider, nullptr, 0, 50, 100, 1, "%d%%", 0, true, walk_speeds, COUNT(walk_speeds)},
     {nullptr, "Quality of Life", "", RowKind::heading},
     {"seamless_doors", "Seamless Doors",
      "Doors to other areas open onto the next area, seen through the doorway and walked into, with no loading "

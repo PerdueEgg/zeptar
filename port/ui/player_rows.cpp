@@ -86,7 +86,7 @@ const struct {
     const char *heading;
     int first, last;
 } binding_groups[] = {
-    {"Movement", PORT_ACT_FORWARD, PORT_ACT_TURN_RIGHT},
+    {"Movement", PORT_ACT_FORWARD, PORT_ACT_RUN},
     {"Hands", PORT_ACT_RIGHT_HAND, PORT_ACT_SWAP_LEFT},
     {"Items", PORT_ACT_INTERACT, PORT_ACT_QUICK_ITEMS},
     {"View", PORT_ACT_LOOK_UP, PORT_ACT_MAP},
