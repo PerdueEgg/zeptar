@@ -463,6 +463,7 @@ add_library(st_sdk STATIC
     game/st_auto_key.c
     game/st_items.c
     game/st_new_game.c
+    game/st_new_game_plus.c
     game/st_area_light.c
     game/st_magic.c
     game/st_area_room.c
@@ -1302,6 +1303,9 @@ st_disc_test(area_export_list COMMAND zeptar --disc ${ST_TEST_DISC} --headless -
 # the mods' scripts in the game (tools/scripts_test): events, what they ask, saves, an endless one, a reload
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
+    # New Game+ from a cleared save: what is brought and collected, all else as in a new game
+    st_disc_test(new_game_plus COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/new_game_plus_test.py
+        $<TARGET_FILE:zeptar> ${ST_TEST_DISC} ${CMAKE_BINARY_DIR}/test_new_game_plus)
     st_disc_test(mods_scripts COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/scripts_test/run.py
         --zeptar $<TARGET_FILE:zeptar> --disc ${ST_TEST_DISC} --work ${CMAKE_BINARY_DIR}/test_scripts)
     set_tests_properties(mods_scripts PROPERTIES SKIP_RETURN_CODE 77)
